@@ -21,18 +21,18 @@ The **baseline** covers the application scope across all declared targets. A **b
   - The full range and an explicit declaration resolving to no browsers share a baseline ID and have distinct generation IDs.
 - **matcher-1** - For a recognized engine in the declared range, the nearest lower or equal threshold must cover every required module. Check this property against live compat data, including versions between thresholds. Missing engines and versions below the first threshold select the baseline.
 - **matcher-2** - For a named browser and its underlying Chromium, select the candidate whose modules cover both. Incomparable module sets select the baseline. EdgeHTML's `Edge/` token suppresses the Chromium candidate.
-- **matcher-3** - A Safari UA on macOS can also describe an iPad or iPhone. Match both `safari` and `ios` at the resolved Safari version using the same coverage rule.
+- **matcher-3** - A Safari UA on macOS can also describe an iPad or iPhone. Match the Safari version and a separate iOS lower bound. With `AppleWebKit/605.1.15`, use `11.1` for iOS, or up to `26.2` with explicit `zstd` support. Without a known WebKit floor, use the baseline.
 
 ### Browser identification
 
 - **resolver-1** - An empty, non-string, oversized or unrecognized UA resolves to `null`. The matcher selects the baseline.
-- **resolver-2** - Use a conservative engine version. On iOS prefer a stated OS version or an app-reported system version. If both exist, take the lower. Treat frozen OS values `18.6`, `18.6.2` and `18.7` as floors. Only a WebKit-positioned `Version/` token can raise that floor as a Safari version.
+- **resolver-2** - Use a conservative engine version. On iOS prefer a stated OS version or an app-reported system version. If both exist, take the lower. For frozen OS values `18.6`, `18.6.2` and `18.7`, a Safari-positioned `Version/` can also be a Firefox compatibility string. Cap it at the Firefox iOS floor from resolver-4.
 - **resolver-3** - Chrome and Firefox compat thresholds use major versions on desktop and Android. When the UA exposes only the major version, use that lower bound for matching.
-- **resolver-4** - When Bowser identifies iOS and the Firefox major version is 147 or higher, use the iOS floor `15.0`, or `26.2` if the client explicitly accepts `zstd` with positive quality. For other browsers identified as running on iOS, this signal raises a frozen floor only when no stated OS, app-reported OS or Safari version is available. Proxies must preserve the client's encoding signal.
+- **resolver-4** - On iOS, Firefox 20 always reports iOS 13.0. Use its deployment floor of `11.4`. When Bowser identifies iOS and the Firefox major version is 147 or higher, use the iOS floor `15.0`, or `26.2` if the client explicitly accepts `zstd` with positive quality. Other iOS WebViews with only a frozen OS token use that value, or `26.2` with the same encoding signal. Proxies must preserve the client's encoding signal.
 - **resolver-5** - Resolve iOS browsers to `ios`. The tokens `CriOS`, `EdgiOS`, `FxiOS` and `OPiOS` identify iOS even in a desktop UA. On that path, `AppleWebKit/605.1.15` establishes a floor of `11.1`. An Apple device with no usable WebKit version falls back to the baseline.
 - **resolver-6** - Bowser supplies browser and OS names and versions. Read engine-specific tokens from the original UA:
   - `OculusBrowser/` identifies Quest. Known `Trident/` versions identify IE and establish its minimum version, including in compatibility view.
-  - `Goanna/`, `Ladybird/`, `Servo/` and `EkiohFlow/` identify engines outside the compat data and resolve to `null`.
+  - `EkiohFlow/`, `Goanna/`, `Ladybird/`, `SeaMonkey/`, `Servo/` and `Waterfox/` identify browsers without a reliable compat row. They resolve to `null` even when they advertise another browser.
   - Recognize both `Chrome/` and `Chr0me/`. A Gecko fallback accepts `rv:` only beside a dotted Gecko version or a build-date token matching the supported format.
   - Read dotted and underscored iOS versions. Accept an app-reported OS from `FBSV/` or a device-model-qualified iOS field.
 - **resolver-7** - A parsed browser name requires a usable version. If the name came from a device model, continue with engine tokens.

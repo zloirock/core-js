@@ -38,7 +38,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15",
     "engine": "safari",
     "version": "27.0",
-    "note": "an iPad since iPadOS 13, and an iPhone asked for the desktop site, send exactly this - the two are not separable server-side, so they land on the `safari` row rather than on `ios`"
+    "note": "desktop Safari and an iPad can send the same string; the iOS candidate uses the WebKit floor"
   },
   {
     "browser": "iPhone Safari",
@@ -46,7 +46,7 @@
     "license": "https://unpkg.com/top-user-agents@2.1.134/LICENSE.md",
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1",
     "engine": "ios",
-    "version": "27.0"
+    "version": "15.0"
   },
   {
     "browser": "Windows Firefox",
@@ -129,7 +129,16 @@
     "license": "https://unpkg.com/user-agents@2.1.177/LICENSE",
     "userAgent": "Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1",
     "engine": "ios",
-    "version": "26.6.1"
+    "version": "15.0"
+  },
+  {
+    "browser": "Firefox 20 on iOS",
+    "source": "https://github.com/mozilla-mobile/firefox-ios/blob/cf113ab794abcd0be84b9aaf66fe8849991a45a0/Shared/UserAgent.swift#L48-L50",
+    "license": "https://github.com/mozilla-mobile/firefox-ios/blob/cf113ab794abcd0be84b9aaf66fe8849991a45a0/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 13_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/20.0 Mobile/15E148 Safari/605.1.15",
+    "engine": "ios",
+    "version": "11.4",
+    "note": "Firefox 20 always reports iOS 13.0. Its minimum supported iOS version is 11.4."
   },
   {
     "browser": "iPhone Firefox (FxiOS)",

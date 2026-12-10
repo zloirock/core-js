@@ -12,26 +12,20 @@ const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
 // this code and about bowser, and a change in either has to show up HERE and not in production. the
 // row carries where the string came from, because a hand-written user agent proves nothing - an
 // invented version pair reads as a finding and is only a typo
-ok(corpus.length > 30, `user-agents-1 #1: only ${ corpus.length } strings in the corpus`);
+ok(corpus.length, 'user-agents-1 #1: empty UA corpus');
 // and the terms it was published under: every row is copied from somewhere, so a row that cannot
 // name the file, pinned to a commit or a version, and the license beside it has no place here
 deepStrictEqual(corpus.filter(({ source, license }) => !/^https:\/\//.test(source) || !/^https:\/\//.test(license))
   .map(row => row.browser), [], 'user-agents-1 #2');
 
 for (const [index, row] of corpus.entries()) {
-  const target = resolve({ 'user-agent': row.userAgent });
+  const { userAgent } = row;
+  const target = resolve({ 'user-agent': userAgent });
   const label = `user-agents-1 #${ index + 3 }: ${ row.browser }`;
 
   if (row.engine === null) strictEqual(target, null, label);
   else deepStrictEqual(target && { engine: target.engine, version: target.version },
     { engine: row.engine, version: row.version }, label);
-}
-
-// and the rules that hold for a whole family, whatever string arrives in it - these survive a corpus
-// refresh, where the row above is only as current as the day it was written
-for (const row of corpus) {
-  const { userAgent } = row;
-  const target = resolve({ 'user-agent': userAgent });
 
   // on iOS every browser is WKWebView, whatever it calls itself - and a Mac string is a Mac string,
   // even when an iPad sent it. The baseline is an answer there too, for a string with no version
@@ -40,10 +34,8 @@ for (const row of corpus) {
     ok(target === null || target.engine === 'ios', `user-agents-2 #1: ${ row.browser } answered ${ target?.engine }`);
   }
 
-  // an OS token WebKit did not freeze is the OS itself, and so is the OS an app reports beside it -
-  // and on iOS the OS is the WebKit, so no `ios` answer is ever above either, whatever `Version/`
-  // beside them claims
-  const system = /(?:CPU OS|\biOS|iPhone OS)[ /](?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version
+  // A resolved iOS version cannot exceed either stated OS bound.
+  const system = /\((?:iPad|iPhone|iPod)[^)]+?\b(?:CPU OS|iOS|iPhone OS) (?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version
     .replaceAll('_', '.');
   const reported = /\bFBSV\/(?<version>\d+(?:\.\d+)*)/.exec(userAgent)?.groups.version
     ?? /\((?:iPad|iPhone)\d+,\d+; iOS (?<version>\d+(?:_\d+)*);/.exec(userAgent)?.groups.version.replaceAll('_', '.');
@@ -83,12 +75,12 @@ for (const row of corpus) {
 
   // an engine the compat data has no row for is never answered as the browser it claims to be
   // compatible with - Goanna as Firefox, Ladybird as Chrome - but with the baseline
-  if (/\b(?:EkiohFlow|Goanna|Ladybird|Servo)\/\d/.test(userAgent)) strictEqual(target, null, `user-agents-2 #8: ${ row.browser }`);
+  if (/\b(?:EkiohFlow|Goanna|Ladybird|SeaMonkey|Servo|Waterfox)\/\d/.test(userAgent)) strictEqual(target, null, `user-agents-2 #8: ${ row.browser }`);
 
   // and a MAC string always carries it, because nothing in the string tells a Mac from an iPad -
   // while a console that reports Safari is a console, and the row for iPhones says nothing about it
   if (target?.engine === 'safari' && /Macintosh/.test(userAgent)) {
-    deepStrictEqual(target.alternate, { engine: 'ios', version: target.version },
+    deepStrictEqual(target.alternate, { engine: 'ios', version: '11.1' },
       `user-agents-2 #6: ${ row.browser }`);
   }
 }

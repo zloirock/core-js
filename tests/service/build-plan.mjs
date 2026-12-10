@@ -121,6 +121,7 @@ strictEqual(service.identify({ 'user-agent': 'x' }), null, 'build-plan #21');
 strictEqual(match(service.identify({ 'user-agent': CHROME })), service.chooseBundle({ 'user-agent': CHROME }),
   'build-plan #22');
 strictEqual(service.chooseBundle({ 'user-agent': 'x' }), service.plan.baseline.bundleId, 'build-plan #23');
+
 const mixedCaseHeaders = Object.freeze({ host: 'example.org', 'UsEr-AgEnT': CHROME });
 const chromeBundle = match(resolve({ 'user-agent': CHROME }));
 deepStrictEqual(service.identify(mixedCaseHeaders), { engine: 'chrome', version: '143.0.0.0' }, 'serve-2 #1');
@@ -131,6 +132,35 @@ ok(built.has(match(resolve({ 'user-agent': IE }))), 'build-plan #9');
 ok(match(resolve({ 'user-agent': CHROME })) !== match(resolve({ 'user-agent': IE })), 'build-plan #10');
 // an unrecognized visitor gets the baseline, which is what the project would have shipped anyway
 strictEqual(match(resolve({ 'user-agent': 'x' })), service.plan.baseline.bundleId, 'build-plan #11');
+
+for (const { fork, firefox, floor, scope: required } of [
+  { fork: 'SeaMonkey/2.53.24', firefox: '140.0', floor: '60', scope: ['es.promise.any', 'es.array.to-sorted'] },
+  {
+    fork: 'Waterfox/56.6.2022.11',
+    firefox: '68.0',
+    floor: '56',
+    scope: ['es.array.unscopables.flat', 'es.array.unscopables.flat-map'],
+  },
+]) {
+  const api = createService({ targets: { firefox: floor }, scope: required });
+  const gecko = `Mozilla/5.0 (X11; Linux x86_64; rv:${ firefox }) Gecko/20100101 Firefox/${ firefox }`;
+  deepStrictEqual(api.plan.baseline.modules.toSorted(), required.toSorted(), `resolver-6 #22: ${ fork }`);
+  strictEqual(api.chooseBundle({ 'user-agent': `${ gecko } ${ fork }` }), api.plan.baseline.bundleId, `resolver-6 #23: ${ fork }`);
+  notStrictEqual(api.chooseBundle({ 'user-agent': gecko }), api.plan.baseline.bundleId, `resolver-6 #24: Firefox ${ firefox }`);
+}
+
+const webkit = createService({ targets: { ios: '16', safari: '16' }, scope: ['es.promise.with-resolvers'] });
+deepStrictEqual(webkit.plan.baseline.modules, ['es.promise.with-resolvers'], 'matcher-3 #1');
+for (const [platform, suffix] of [
+  ['Macintosh; Intel Mac OS X 10_15_7', 'Safari/605.1.15'],
+  ['iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Mobile/15E148 Safari/604.1'],
+]) {
+  const userAgent = `Mozilla/5.0 (${ platform }) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 ${ suffix }`;
+  const headers = { 'user-agent': userAgent };
+  strictEqual(webkit.chooseBundle(headers), webkit.plan.baseline.bundleId, `matcher-3 #2: ${ platform }`);
+  notStrictEqual(webkit.chooseBundle({ ...headers, 'accept-encoding': 'br, zstd' }), webkit.plan.baseline.bundleId,
+    `matcher-3 #5: ${ platform }`);
+}
 
 // the address that goes into the tag, at the edge form of the route: one slash, never two
 const mounted = createService({ scope, route: '/', warn: noop });

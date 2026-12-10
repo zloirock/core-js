@@ -24,7 +24,7 @@ const IOS_IN_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_3_1 like Mac OS X) App
 // here, and handing that to compat as real Chrome builds a bundle far thinner than WebKit needs - a
 // broken page, not extra weight
 strictEqual(resolveUA(IOS_CHROME), 'ios 18.7', 'resolver-5 #1');
-strictEqual(resolveUA(IOS_SAFARI), 'ios 26.1', 'resolver-5 #2');
+strictEqual(resolveUA(IOS_SAFARI), 'ios 15.0', 'resolver-5 #2');
 // asked for the desktop site, Chrome on iOS sends a Mac string and keeps only its own token, which no
 // other system carries. The `Version/11.1.1` is a literal of that string, so the WebKit build is the
 // one floor left - and without the frozen build there is none at all
@@ -47,24 +47,17 @@ strictEqual(resolveUA(IOS_NO_VERSION.replace('Version/26.1', 'CriOS/140.0.7339.1
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 4.1.5; iPhone5 Build/IMM76D) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/29.0.1547.72 Mobile Safari/537.36'), 'chrome 29.0.1547.72', 'resolver-5 #7');
 
-// the OS token is a lower bound, never a version - Apple froze it at 18_7 with iOS 26, so the live
-// version lives in `Version/` alone. both cases above come out of this one rule: on a current device
-// the token itself reads 18.7, on an old one it tells the truth
+// A WebView without a Safari version uses its frozen OS token as a lower bound.
 strictEqual(resolveUA(IOS_SAFARI.replace('Version/26.1 ', '')), 'ios 18.7', 'resolver-2 #1');
-// and neither signal is taken on trust, because a string an app assembles itself is whatever the app
-// wrote. `Version/` is WebKit's only where Safari writes it, straight after `(KHTML, like Gecko)` -
-// a browser that writes one of its own puts it elsewhere. Without that, Edge's `Version/18.0` would
-// be read as the WebKit of an iOS 17 device
+// Ignore Version/ supplied by an app after its own product name.
 strictEqual(resolveUA('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 '
   + '(KHTML, like Gecko) EdgiOS/150.0.3179.54 Version/18.0 Mobile/15E148 Safari/604.1'), 'ios 17.5', 'resolver-2 #2');
 strictEqual(resolveUA('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 '
   + '(KHTML, like Gecko) Mobile/15E148 YaBrowser/26.6.2.732.10 Safari/604.1 SA/3 Version/26.5'), 'ios 18.7', 'resolver-2 #3');
-// and the OS token is a lower bound only where it is one of the values WebKit writes in place of the
-// OS - `18_6`, `18_6_2`, `18_7`. Any other value is the OS itself, and on iOS the OS is the WebKit:
-// a Safari-shaped `Version/` above it was not written by that WebKit
+// A stated OS wins. A frozen OS beside Version/ can be a Firefox compatibility string.
 strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_7_8').replace('26.1', '26.0')), 'ios 18.7.8', 'resolver-2 #4');
-strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_6')), 'ios 26.1', 'resolver-2 #5');
-strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_6_2')), 'ios 26.1', 'resolver-2 #6');
+strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_6')), 'ios 15.0', 'resolver-2 #5');
+strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_6_2')), 'ios 15.0', 'resolver-2 #6');
 // Firefox writes `18_7` as a literal from 147 on, on every device down to iOS 15 - there the token
 // is not a lower bound, it is not a signal at all. What is left is the iOS the app installs on: 15.0
 // for 147 (`IPHONEOS_DEPLOYMENT_TARGET` of its `Client` target), and it only ever rises
@@ -73,7 +66,7 @@ const IOS_FIREFOX = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Appl
 
 strictEqual(resolveUA(IOS_FIREFOX), 'ios 15.0', 'resolver-4 #3');
 strictEqual(resolveUA(IOS_FIREFOX.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS')), 'ios 15.0', 'resolver-4 #4');
-// before 147 it wrote the device's own version, which is the OS and so the WebKit
+// Firefox 146 reports the device OS.
 strictEqual(resolveUA(IOS_FIREFOX.replace('18_7', '16_7_10').replace('147.0', '146.1')), 'ios 16.7.10', 'resolver-4 #5');
 // the network stack the WebKit runs on says more than the string does: `zstd` in `Accept-Encoding`.
 // An app's WKWebView asks for it later than Safari - none on 26.3.1 in Firefox, Chrome or Telegram,
@@ -121,6 +114,9 @@ strictEqual(resolveUA(IOS_FACEBOOK.replace('18_7', '17_5')), 'ios 17.5', 'resolv
 strictEqual(resolveUA(IOS_FACEBOOK.replace('18_7', '26_1').replace('18.7.3', '26.0.1')), 'ios 26.0.1', 'resolver-6 #8');
 // `iOS` inside a name of an app's own is not that segment: it has to sit behind a device model
 strictEqual(resolveUA(IOS_IN_APP.replace('WKWebView/1', 'GNews iOS/5.104')), 'ios 13.3.1', 'resolver-6 #9');
+for (const product of ['Reader-iOS/25.1', 'Reader iOS/25.1']) {
+  strictEqual(resolveUA(`${ product } (iPhone; iOS 14.8)`), 'ios 14.8', `resolver-6 #25: ${ product }`);
+}
 
 // an in-app WKWebView carries no `Version/` at all. the OS token is all there is, and building a
 // version up from it would hand a thin bundle to what may be an old engine
@@ -219,10 +215,11 @@ strictEqual(resolveUA(ICECAT), 'firefox 2.0', 'resolver-6 #13');
 strictEqual(resolveUA(ICECAT.replace('rv:2.0', 'rv:140.0').replace('IceCat/4.0', 'IceCat/140.0')), 'firefox 140.0', 'resolver-6 #21');
 strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile VR; rv:140.0) Gecko/140.0 Wolvic/1.8'),
   'firefox-android 140.0', 'resolver-6 #14');
+// SeaMonkey controls both the rv: and Firefox/ compatibility versions.
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Additional-Tests.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:60.0) Gecko/20100101 Firefox/60.0 SeaMonkey/2.53.9'),
-  'firefox 60.0', 'resolver-6 #15');
+  null, 'resolver-6 #15');
 // but only beside a `Gecko/` token Gecko could have written - its build date or its version.
 // `Gecko/2000000000` is neither, and the `rv:12.3` in front of it sits on an Iceape 1.1.5, a Gecko
 // 1.8 - the string was rewritten, and nothing in it says which engine is underneath
@@ -246,6 +243,11 @@ const MAC_WEBVIEW = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 
 deepStrictEqual(resolve({ 'user-agent': MAC_WEBVIEW }),
   { engine: 'safari', version: '11.1', alternate: { engine: 'ios', version: '11.1' } }, 'resolver-8 #1');
+const macSafari = `${ MAC_WEBVIEW } Version/26.4 Safari/605.1.15`;
+deepStrictEqual(resolve({ 'user-agent': macSafari, 'accept-encoding': 'gzip, zstd' }),
+  { engine: 'safari', version: '26.4', alternate: { engine: 'ios', version: '26.2' } }, 'matcher-3 #3');
+strictEqual(resolveUA(macSafari.replaceAll('605.1.15', '604.4.7').replace('Version/26.4', 'Version/11.0.2')),
+  null, 'matcher-3 #4');
 strictEqual(resolveUA(`${ MAC_WEBVIEW } MailMaster/4.17.24.1344`), 'safari 11.1', 'resolver-8 #2');
 // a `Version/` Safari wrote is still the answer, and one an app wrote below the floor is not
 strictEqual(resolveUA(`${ MAC_WEBVIEW } Version/26.2 Safari/605.1.15`), 'safari 26.2', 'resolver-8 #3');
