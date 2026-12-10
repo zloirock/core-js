@@ -15,6 +15,7 @@ import "core-js/modules/web.url.constructor";
 import "core-js/modules/web.url.can-parse";
 import "core-js/modules/web.url.parse";
 import "core-js/modules/web.url-search-params.constructor";
+// A parameter pattern beside a rest element reads `URL.canParse` through `= globalThis` and keeps `= SuppressedError` live.
 export function gathered({
   URL: {
     canParse,

@@ -1,7 +1,4 @@
-// dynamic `await import(varName)` with a variable source argument is a runtime call
-// whose target isn't statically known. the entry detector cannot determine which entry
-// to expand, so the call must stay as-is (no substitution)
-async function loadLater(spec) {
-  await import(spec);
-}
-loadLater('core-js/actual/array/from');
+// Top-level `await import(spec)` with a variable specifier has no static entry name,
+// so entry detection skips it and leaves the dynamic import untouched.
+const spec = 'core-js/actual/array/from';
+await import(spec);

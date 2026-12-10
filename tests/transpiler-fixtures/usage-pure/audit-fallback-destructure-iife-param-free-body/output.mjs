@@ -1,10 +1,6 @@
-import _globalThis from "@core-js/pure/actual/global-this";
-// param-free body IIFE: `(arg => globalThis)(Array)` resolves to `globalThis`, so the
-// `_globalThis` proxy polyfill emits. the destructure rewrite doesn't unfold the const alias
-// chain (it expects a direct proxy-global init), so `{ from } = Result` stays inline; the
-// emitted import confirms resolution traced through. complements the body-references-param negative.
-const Result = (arg => _globalThis)(Array);
-const {
-  from
-} = Result;
+import _Array$from from "@core-js/pure/actual/array/from";
+// Param-free body IIFE `(arg => Array)(Object)` peels through to `Array` independently of the
+// unused argument, so `const { from } = Result` folds directly to `const from = _Array$from`.
+const Result = (arg => Array)(Object);
+const from = _Array$from;
 from([1, 2]);

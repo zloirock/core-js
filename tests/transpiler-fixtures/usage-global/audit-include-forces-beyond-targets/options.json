@@ -9,7 +9,7 @@
           "chrome": 130
         },
         "include": [
-          "es.array.from",
+          "es.array.of",
           "es.array.at",
           "es.map.constructor",
           "es.array.iterator",

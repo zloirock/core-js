@@ -1,3 +1,3 @@
-// instance-method access via `super.method` (no call): the lookup is rewritten through
-// the superclass binding, with the pure-mode polyfill emitted accordingly.
-class C extends Map { m() { return super.get(1); } }
+// Instance-method access via `super.get` (no call): `extends Map` rewrites to `extends _Map`
+// while `super.get` remains verbatim.
+class C extends Map { m() { return super.get; } }

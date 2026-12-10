@@ -1,12 +1,11 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// ReadonlyArray<T> is a concrete annotation, not a Record-style open utility.
-// classify should return 'closed' so the typeof guard does NOT narrow it;
-// readonly-ness affects only mutability, not the receiver shape. Method `at`
-// is shared by string and array so the polyfill import alone confirms the
-// receiver kept its ReadonlyArray<number> classification.
+// `ReadonlyArray<number>` is a closed array annotation, not an open utility type: even inside
+// `if (typeof input === "string")`, `input.at(0)` keeps `_atMaybeArray` rather than narrowing
+// to `_atMaybeString`.
 function probe(input: ReadonlyArray<number>) {
-  if (typeof input === "string") return null;
-  return _atMaybeArray(input).call(input, 0);
+  // @ts-expect-error the member read is the probe, and the right answer is a type without it
+  if (typeof input === "string") return _atMaybeArray(input).call(input, 0);
+  return null;
 }
 
 // @ts-expect-error the call supplies nothing, so only the annotation types the parameter

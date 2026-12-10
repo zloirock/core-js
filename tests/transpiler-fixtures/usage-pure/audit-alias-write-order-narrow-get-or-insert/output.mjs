@@ -1,5 +1,7 @@
-import _WeakMap from "@core-js/pure/actual/weak-map/constructor";
+import _Reflect from "@core-js/pure/actual/reflect/namespace";
+import _Reflect$ownKeys from "@core-js/pure/actual/reflect/own-keys";
+// A hoisted `var` constructor alias inside a block reaches a top-level static read after the block.
 {
-  var HoistedTwin = _WeakMap;
+  var HoistedTwin = _Reflect;
 }
-export const j = HoistedTwin.getOrInsert;
+export const j = _Reflect$ownKeys;

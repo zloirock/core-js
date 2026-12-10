@@ -1,5 +1,4 @@
-// nested-proxy assignment cascade with multiple polyfillable props inside an unbraced
-// if body. without block-wrapping the second polyfill assignment escapes the gate
-// and runs unconditionally, breaking the if's runtime semantics
+// Nested proxy destructuring assignment with multiple polyfilled statics in an unbraced `if` body
+// stays a single assignment expression over a synthetic mirror object inside the guard.
 let from, fromEntries;
 if (cond) ({ Array: { from }, Object: { fromEntries } } = globalThis);

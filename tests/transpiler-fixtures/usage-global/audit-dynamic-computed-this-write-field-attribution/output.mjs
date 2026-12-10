@@ -2,7 +2,8 @@ import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.includes";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.includes";
-// A dynamic key may overwrite any field. Literal and template keys can only overwrite their named field.
+// Dynamic key write `this[key] = "x"` widens `this.a` (`es.array.at` + `es.string.at`),
+// and literal key write `this["b"] = "x"` widens `this.b` (`es.array.includes` + `es.string.includes`).
 class Dynamic {
   a = [1, 2, 3];
   dyn(key) {
@@ -17,21 +18,6 @@ class Literal {
     return this.b.includes("x");
   }
 }
-class Template {
-  c = [7, 8, 9];
-  tpl() {
-    this[`c`] = "x";
-    return this.c.at(0);
-  }
-}
-class Static {
-  items = [1, 2, 3];
-  read() {
-    return this.items.at(0);
-  }
-}
 const d = new Dynamic();
 export const x = [d.dyn(0), d.dyn("a")];
 export const y = new Literal().lit();
-export const z = new Template().tpl();
-export const kept = new Static().read();

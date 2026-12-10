@@ -1,16 +1,13 @@
-// the value spelled at a write is read through one canon wherever it lands: a pattern write's slot
-// (`[k] = [j = V]`), an arm of a branching write, a container slot's write (`w.k = q = V`) and a
-// callee's own init (`const mk = q = () => V`) all install the chain's TAIL. the pattern slot and
-// the init resolve in both methods; the arm and the slot write join the usage-global union only
-
+// Chain assignments in pattern slots, branching arms, container slots, and callee inits install
+// the chain tail; using `Iterator.zip` keeps the branching arm unmasked by array-pattern syntax.
 let key = 'isArray', k2;
 [key] = [k2 = 'fromAsync'];
 export const patternSlot = Array[key]([]);
 
 let arm = [Object], a2;
-arm = c ? (a2 = [Array]) : [Object];
-const [{ from }] = arm;
-export const branchingArm = from('ab');
+arm = c ? (a2 = [Iterator]) : [Object];
+const [{ zip }] = arm;
+export const branchingArm = zip([]);
 
 const box = { k: Object };
 let s2;

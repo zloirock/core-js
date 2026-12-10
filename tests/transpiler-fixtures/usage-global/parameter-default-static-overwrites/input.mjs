@@ -1,5 +1,6 @@
-// Effectful keys keep the native pattern; both statics are served in the body.
-function read([{ of, from, [(effect(), "key")]: other } = Array]) {
-  return [of(4), from([9]), other];
+// Effectful computed key beside `of` and `fromAsync` keeps both statics observable independently
+// of array-pattern syntax's `es.array.from`.
+function read([{ of, fromAsync, [(effect(), "key")]: other } = Array]) {
+  return [of(4), fromAsync([9]), other];
 }
 read([void 0]);

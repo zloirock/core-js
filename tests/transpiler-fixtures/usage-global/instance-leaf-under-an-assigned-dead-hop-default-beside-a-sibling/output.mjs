@@ -1,19 +1,17 @@
-import "core-js/modules/es.array.flat";
-import "core-js/modules/es.array.species";
-import "core-js/modules/es.array.unscopables.flat";
-// An assigned literal supplies the live nested instance receiver beside an outer sibling.
-// The live Array slot supplies the imports; the dead hop default never runs.
-let fl, zw;
+import "core-js/modules/es.array.at";
+// An assigned literal supplies the live nested Array receiver (`es.array.at` only);
+// the dead string hop default never runs and must not inject `es.string.at`.
+let at, zw;
 const holder = {
   list: [1, 2]
 };
 ({
   w: {
     y: {
-      flat: fl
+      at
     }
   } = {
-    y: [1]
+    y: 'ab'
   },
   zw
 } = {

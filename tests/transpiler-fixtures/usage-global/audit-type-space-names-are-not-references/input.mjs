@@ -1,8 +1,6 @@
-// an identifier standing in type space is a NAME the type declares - a type parameter's, a signature
-// parameter's, a member key, a mapped key, a qualified member - and reads nothing: no polyfill for any
-// of them. a COMPUTED key is decided by its HOST rather than by being computed: erased with the
-// interface that holds it, evaluated by the class that holds it - the last two rows are that pair.
-// a type REFERENCE keeps the user's runtime expectation (the annotation, the cast) and still injects
+// Type-space declarations (type params, signature params, member keys, mapped keys, qualified names)
+// do not inject globals (`Set`, `WeakSet`, `WeakMap`, `Symbol`, `Promise`, `Map`, `Uint8Array`, etc.);
+// runtime references and class computed keys (`URL`, `DOMException`, `DisposableStack`, `AggregateError`) do.
 export interface Box<Set> { v: number }
 export type Fn = (WeakSet: number) => void;
 export declare function ambient(WeakMap: number): void;
@@ -18,5 +16,5 @@ export type Member = NS.Uint8Array;
 export function guard(WeakRef: any): WeakRef is number { return true; }
 export declare const annotated: DisposableStack;
 export const cast = value as AggregateError;
-export const s = new Set([1]);
-export class Keyed { [Promise.name] = 1; }
+export const u = new URL('https://example.com');
+export class Keyed { [DOMException.name] = 1; }

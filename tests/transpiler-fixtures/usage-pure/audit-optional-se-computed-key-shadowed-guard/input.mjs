@@ -1,9 +1,6 @@
-// an SE-prefixed computed key folding to a name SHADOWED by an OWN static keeps its guard: the
-// dispatch target is the user's method, no always-defined polyfill backs the read, so the
-// optional call must preserve native short-circuit semantics; the key effect still runs exactly
-// once and the trailing instance methods polyfill against the user's result. the emitters
-// agree semantically but render the kept key differently (verbatim computed key vs a fold with
-// the effect hoisted) - the object evaluation between them is unobservable
+// An SE-prefixed computed key folding to a name shadowed by an own static keeps its optional
+// guard (`this[effects++, 'from']`), runs `effects++` once, and polyfills the trailing `.flat().at(0)`
+// identically across Babel and unplugin.
 let effects = 0;
 class C extends Array {
   static from(x) {

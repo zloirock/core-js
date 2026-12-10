@@ -1,16 +1,19 @@
+import _Array$from from "@core-js/pure/actual/array/from";
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _Symbol$iterator from "@core-js/pure/actual/symbol/iterator";
-// an UNRESOLVABLE computed key bails the whole synth (later-key-wins would let the raw
-// read overwrite a polyfilled sibling, and the key would evaluate twice)
+// Key edges in synth-swap / parameter extraction:
+// - unresolvable `[window.k]` bails the whole synth;
+// - `__proto__` on an instance receiver extracts into the body (`let { __proto__: p } = _ref`);
+// - `__proto__` on a static receiver (`Array`) emits `get __proto__()` (own accessor, not prototype setter);
+// - bound `Symbol.iterator` alias routes through `_getIteratorMethod`, while string `"Symbol.iterator"` stays plain;
+// - folded computed keys keep their effect and property read.
 export const f = function ({
   at,
   [window.k]: alias
 } = [1, 2]) {
   return [at, alias];
 }();
-// a `__proto__` pattern key spells COMPUTED-STRING in the synth literal: an own property,
-// not the prototype-setter form - the literal keeps its own prototype
 export const g = function (_ref = [1, 2]) {
   let {
     __proto__: p
@@ -18,8 +21,17 @@ export const g = function (_ref = [1, 2]) {
   let at = _atMaybeArray(_ref);
   return [p, at];
 }();
-// a WELL-KNOWN-SYMBOL key through a bound alias joins the synth: the slot renders the
-// method lookup (`getIteratorMethod(recv)`), not a raw pure-symbol read
+export const p = function ({
+  __proto__: proto,
+  from
+} = (Array, {
+  get __proto__() {
+    return Array.__proto__;
+  },
+  from: _Array$from
+})) {
+  return [proto, from];
+}();
 const s = _Symbol$iterator;
 export const h = function ({
   at,
@@ -33,8 +45,6 @@ export const h = function ({
 })()) {
   return [at, it];
 }();
-// a STRING spelling of a symbol's own name is an ordinary property, never the symbol: the
-// slot keeps the plain read (reading it through the symbol would substitute a different value)
 export const s2 = function (_ref3 = [1, 2]) {
   let at = _atMaybeArray(_ref3);
   let {
@@ -42,8 +52,6 @@ export const s2 = function (_ref3 = [1, 2]) {
   } = _ref3;
   return [at, x];
 }();
-// a FOLDED computed key reads back COMPUTED with its own string, whatever produced the fold:
-// a side-effecting key whose prefix stays on the pattern, and a plain string literal
 export const s3 = function (_ref4 = void 0) {
   let _ref5 = false;
   let _ref6 = _ref4 === void 0 ? (_ref5 = true, [1, 2]) : _ref4,

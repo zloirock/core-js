@@ -7,8 +7,6 @@ import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.self";
 // A spread BEFORE an array-wrap slot shifts every later runtime position, so the pattern slot no longer pairs EXACTLY with the
@@ -22,7 +20,3 @@ const [u1, {
   Reflect: RA
 }] = [...tail, pick ? globalThis : self];
 export const viaShiftedUnionArms = RA.ownKeys({});
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];

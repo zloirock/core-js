@@ -9,6 +9,15 @@ import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
 import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
+import "core-js/modules/es.set.constructor";
+import "core-js/modules/es.set.species";
+import "core-js/modules/es.set.difference";
+import "core-js/modules/es.set.intersection";
+import "core-js/modules/es.set.is-disjoint-from";
+import "core-js/modules/es.set.is-subset-of";
+import "core-js/modules/es.set.is-superset-of";
+import "core-js/modules/es.set.symmetric-difference";
+import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
@@ -16,7 +25,7 @@ import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/esnext.function.metadata";
 import "core-js/modules/esnext.symbol.metadata";
 import "core-js/modules/web.dom-collections.iterator";
-// decorator argument is a polyfilled built-in call: the expression inside the
-// decorator parens is scanned and rewritten like any other call site.
-@inject(new Map())
+// Decorator argument `new Set()` is scanned and injects `es.set.*` independently of the
+// decorator lowering's own `Map`/`WeakMap` scaffold.
+@inject(new Set())
 class C {}

@@ -1,13 +1,15 @@
+import "core-js/modules/es.object.group-by";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
+import "core-js/modules/es.map.group-by";
 import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A local catch alias writes the held constructor slot before it is read.
-// The catch itself hands no constructor out; the written slot still contributes its own family.
+// Reassigning a container slot via a `catch` alias (`caught.k = Map`) injects both
+// `es.object.group-by` and `es.map.group-by`.
 const escapedByThrow = function () {
   const thrownBox = {
     k: Object
@@ -19,7 +21,7 @@ const escapedByThrow = function () {
   }
   const {
     k: {
-      create: viaThrow
+      groupBy: viaThrow
     }
   } = thrownBox;
   return viaThrow;

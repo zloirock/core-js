@@ -1,5 +1,5 @@
-// `mode: 'actual'` includes Stage 3+ proposals on top of stable. RegExp.escape (Stage 3)
-// is included in `actual` polyfill set; `mode: 'stable'` would skip it
-const safe = RegExp.escape('a.b*');
+// `mode: 'actual'` includes Stage 3 proposals on top of `stable`: `Promise.allKeyed` emits
+// `esnext.promise.all-keyed` in `actual` mode, whereas `mode: 'stable'` skips it.
+const keyed = Promise.allKeyed({ a: 1 });
 const last = [1, 2, 3].at(-1);
-console.log(safe, last);
+console.log(keyed, last);

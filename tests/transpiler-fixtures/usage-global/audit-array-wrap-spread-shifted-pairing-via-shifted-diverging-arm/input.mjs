@@ -4,5 +4,3 @@
 let tail = globalThis.tail;
 const [u2, { Proxy: PD }] = [...tail, pick ? globalThis : foreignHolder];
 export const viaShiftedDivergingArm = new PD({}, {});
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

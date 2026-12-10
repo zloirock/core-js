@@ -1,10 +1,7 @@
 import _Map from "@core-js/pure/actual/map";
 import _self from "@core-js/pure/actual/self";
-// optional proxy chains in a body-extracted param default collapse onto the substituted
-// root with exactly ONE connector: an optional ROOT connector belongs to the root rewrite
-// (it emits `_globalThis.`), so the hop deletion starts past it; a plain root re-establishes
-// the `.` itself. a COMPUTED leaf collapses too (no connector at all) - keeping the hop
-// verbatim would read `.self` off the global object, undefined on hosts without it
+// Exported rest-bearing parameter defaults stay in the parameter list while collapsing their
+// optional `.self` proxy hops to `_self.Array`, `_self.Object`, `_self['Object']`, and `_Map`.
 export function f({
   from,
   ...rest

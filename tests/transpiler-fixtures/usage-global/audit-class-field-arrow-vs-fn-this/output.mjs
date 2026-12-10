@@ -1,13 +1,15 @@
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.at";
+import "core-js/modules/es.array.includes";
 import "core-js/modules/es.function.name";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/web.dom-collections.iterator";
-// The arrow changes the actual private slot from an Array to a String.
+// The arrow updates `#value` to a string (`es.array.at` + `es.string.at`), whereas the unbranded
+// regular function write throws and leaves `Dynamic`'s `#value` narrowed strictly to `es.array.includes`.
 class Lexical {
   #value = [3];
   write() {
@@ -19,7 +21,6 @@ class Lexical {
     return this.#value.at(0);
   }
 }
-// An unbranded receiver rejects the regular function's write. This slot stays an Array.
 class Dynamic {
   #value = [4];
   write() {
@@ -27,8 +28,8 @@ class Dynamic {
       this.#value = "other";
     }).call({});
   }
-  first() {
-    return this.#value.at(0);
+  has() {
+    return this.#value.includes(4);
   }
 }
 const local = new Lexical();
@@ -41,4 +42,4 @@ try {
 } catch (caught) {
   error = caught.name;
 }
-export const values = [before, local.first(), other.first(), error];
+export const values = [before, local.first(), other.has(), error];

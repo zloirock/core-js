@@ -2,6 +2,7 @@ import "<CWD>/packages/core-js/modules/es.object.assign.js";
 import "<CWD>/packages/core-js/modules/es.object.entries.js";
 import "<CWD>/packages/core-js/modules/es.object.freeze.js";
 import "<CWD>/packages/core-js/modules/es.object.from-entries.js";
+import "<CWD>/packages/core-js/modules/es.object.has-own.js";
 import "<CWD>/packages/core-js/modules/es.object.keys.js";
 import "<CWD>/packages/core-js/modules/es.object.to-string.js";
 import "<CWD>/packages/core-js/modules/es.object.values.js";
@@ -21,10 +22,10 @@ import "<CWD>/packages/core-js/modules/es.promise.with-resolvers.js";
 import "<CWD>/packages/core-js/modules/es.array.iterator.js";
 import "<CWD>/packages/core-js/modules/es.array.from.js";
 import "<CWD>/packages/core-js/modules/es.array.of.js";
+import "<CWD>/packages/core-js/modules/es.array.sort.js";
 import "<CWD>/packages/core-js/modules/es.global-this.js";
 import "<CWD>/packages/core-js/modules/es.map.constructor.js";
 import "<CWD>/packages/core-js/modules/es.map.species.js";
-import "<CWD>/packages/core-js/modules/es.map.group-by.js";
 import "<CWD>/packages/core-js/modules/es.map.get-or-insert.js";
 import "<CWD>/packages/core-js/modules/es.map.get-or-insert-computed.js";
 import "<CWD>/packages/core-js/modules/es.number.constructor.js";
@@ -39,16 +40,25 @@ import "<CWD>/packages/core-js/modules/es.set.is-subset-of.js";
 import "<CWD>/packages/core-js/modules/es.set.is-superset-of.js";
 import "<CWD>/packages/core-js/modules/es.set.symmetric-difference.js";
 import "<CWD>/packages/core-js/modules/es.set.union.js";
+import "<CWD>/packages/core-js/modules/es.string.from-code-point.js";
 import "<CWD>/packages/core-js/modules/es.string.iterator.js";
+import "<CWD>/packages/core-js/modules/es.string.to-well-formed.js";
+import "<CWD>/packages/core-js/modules/es.weak-map.constructor.js";
+import "<CWD>/packages/core-js/modules/es.weak-map.get-or-insert.js";
+import "<CWD>/packages/core-js/modules/es.weak-map.get-or-insert-computed.js";
+import "<CWD>/packages/core-js/modules/es.weak-set.constructor.js";
 import "<CWD>/packages/core-js/modules/esnext.promise.all-keyed.js";
 import "<CWD>/packages/core-js/modules/esnext.promise.all-settled-keyed.js";
+import "<CWD>/packages/core-js/modules/web.dom-exception.constructor.js";
+import "<CWD>/packages/core-js/modules/web.dom-exception.to-string-tag.js";
 import "<CWD>/packages/core-js/modules/web.dom-collections.iterator.js";
-// the flatten's sibling walk substitutes proxy-global reads in the declarators it re-emits, but a
-// slot another channel replaces WHOLESALE has no room for that transform: the `key in obj` fold,
-// and all three receiver slots a synth swap owns - a destructure host's init and right, and an
-// IIFE argument the callee destructures in its own param pattern, in every shape that invokes it
-// (plain call, optional call, `new`). a computed hop key it cannot
-// fold in the DECLARATION scope is not a verdict either: the natural visitor may still claim it
+import "<CWD>/packages/core-js/modules/web.url.constructor.js";
+import "<CWD>/packages/core-js/modules/web.url.can-parse.js";
+import "<CWD>/packages/core-js/modules/web.url.parse.js";
+import "<CWD>/packages/core-js/modules/web.url-search-params.constructor.js";
+// Sibling-slot proxy substitution skips slots owned wholesale by another channel (`in`, destructure
+// init/right, and IIFE param-pattern args in call, optional call, and `new`). Each channel uses a
+// distinct constructor family so losing any one channel drops its modules.
 const {
     Array: {
       of
@@ -71,11 +81,11 @@ const {
     }
   } = globalThis,
   arrowArg = (({
-    Map
-  }) => Map)(globalThis);
+    WeakMap
+  }) => WeakMap)(globalThis);
 const {
-    Promise: {
-      allSettled
+    Object: {
+      hasOwn
     }
   } = globalThis,
   secondArg = function (a, {
@@ -89,9 +99,9 @@ const {
     }
   } = globalThis,
   optionalArg = function ({
-    Set
+    WeakSet
   }) {
-    return Set;
+    return WeakSet;
   }?.(globalThis);
 const {
     Object: {
@@ -99,9 +109,9 @@ const {
     }
   } = globalThis,
   constructedArg = new function ({
-    Map
+    URL
   }) {
-    this.m = Map;
+    this.u = URL;
   }(globalThis);
 const {
     Number: {
@@ -109,12 +119,11 @@ const {
     }
   } = globalThis,
   nested = () => {
-    const NAME = 'Promise';
+    const NAME = 'DOMException';
     return globalThis[NAME];
   };
 
-// negatives: a plain sibling read and a static off a known constructor keep their substitution,
-// and an IIFE whose parameter is not a pattern owns nothing
+// Negatives: plain sibling read, static off known ctor, and non-pattern IIFE param keep substitution.
 const {
     Array: {
       from
@@ -135,6 +144,6 @@ const {
   plainArg = function (g) {
     return g;
   }(globalThis);
-export { of, hasMap, entries, fnArg, assign, arrowArg, allSettled, secondArg, isInteger, nested };
+export { of, hasMap, entries, fnArg, assign, arrowArg, hasOwn, secondArg, isInteger, nested };
 export { keys, optionalArg, freeze, constructedArg };
 export { from, plain, values, staticOff, isFinite, plainArg };

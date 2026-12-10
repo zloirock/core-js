@@ -1,3 +1,3 @@
-// doubled optional-chain `obj?.a?.b()`: every step is tracked so both the member
-// access and the call site fire the right polyfill rewrites.
+// Optional member plus optional call (`arr?.includes?.(1)`): lowers to a null check on `arr`
+// paired with an optional `.call` on `_includes(arr)`.
 arr?.includes?.(1);

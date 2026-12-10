@@ -1,28 +1,28 @@
-// function/class declaration names
+// Distinct unshadowed built-in names in non-reference positions must not inject polyfills.
+// Function/class declaration names
 function Promise() {}
 class Map {}
 
-// catch clause parameter
-try {} catch (Promise) {}
+// Catch clause parameter
+try {} catch (Set) {}
 
-// for-in/for-of left (assignment target)
-var x;
-for (x in { Promise: 1 }) {}
-for (x of [1]) {}
+// for-in / for-of left (assignment targets, unbound names)
+for (WeakMap in { a: 1 }) {}
+for (WeakSet of [1]) {}
 
-// export specifier exported name
+// Export specifier exported name
 var y = 1;
-export { y as Promise };
+export { y as Reflect };
 
-// object literal property keys (non-computed, non-shorthand)
-var obj = { Promise: 1 };
-var obj2 = { Promise() {} };
+// Object literal property keys (non-computed, non-shorthand)
+var obj = { Iterator: 1 };
+var obj2 = { URL() {} };
 
-// class method name
+// Class method name
 class C {
-  Promise() {}
+  RegExp() {}
 }
 
-// labeled statement label name (not body)
-Promise: for (;;) break Promise;
-Map: while (true) continue Map;
+// Labeled statement label names
+Symbol: for (;;) break Symbol;
+AggregateError: while (true) continue AggregateError;

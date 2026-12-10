@@ -1,9 +1,7 @@
 // The iterable an element-reading static is handed stays the iterable behind a transparent wrapper,
-// and both parsers have to see it that way: one strips parentheses while parsing, the other keeps a
-// node for them, so a shape test on the raw argument answered differently for one source and the
-// two emitters injected different helpers. Every method here exists on more than one built-in, so
+// and both parsers have to see it that way. Every method here exists on more than one built-in, so
 // the choice of helper is what the narrow buys. The last case declines: nothing names what the
-// argument holds, so the element stays unknown and the call dispatches generically.
+// argument holds, so the element stays unknown and `opaque.at(0)` dispatches generically (`_at`).
 async function wrappedIterable() {
   const paren = (await Promise.all((['ab', 'cd'])))[0];
   paren.at(0);
@@ -12,6 +10,6 @@ async function wrappedIterable() {
   // @ts-expect-error a declaration inside a body, which tsc refuses, gives the row a value of a local type
   declare const dynamic: any;
   const opaque = (await Promise.all((dynamic)))[0];
-  opaque.indexOf('a');
+  opaque.at(0);
 }
 wrappedIterable();

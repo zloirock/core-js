@@ -1,3 +1,2 @@
-// instance-method access via `super.method` (no call): the lookup is rewritten through
-// the superclass binding, with the polyfill emitted accordingly.
-class C extends Map { m() { return super.get(1); } }
+// Instance-method property access via `super.at` (without calling it) injects `.at` polyfills.
+class C extends Array { m() { return super.at; } }

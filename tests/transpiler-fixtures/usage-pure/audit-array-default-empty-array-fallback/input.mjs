@@ -1,4 +1,4 @@
-// array-destructure with default value: `a` falls back to a string fallback, the
-// subsequent instance call is rewritten via the pure-mode generic instance polyfill.
+// Array destructuring of an empty literal always takes the string default `'fallback'`,
+// so `a.at(0)` narrows to the string-specific `at` ponyfill.
 const [a = 'fallback'] = [];
 a.at(0);

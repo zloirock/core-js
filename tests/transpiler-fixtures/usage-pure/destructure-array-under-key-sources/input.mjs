@@ -1,7 +1,6 @@
-// the level under the key may come from a CALL yielding the container - under a declarator, a for-of
-// head and a parameter default - from a slot the callee fills from a parameter, from a nested array
-// level, or from a container wrapped in an outer array. One static per row; the last still iterates
-// both array levels before binding its pure method.
+// A single array level under a key from a call-returned container (declarator, for-of head,
+// parameter default) or parameter-filled slot mirrors its pure static; deeper nested arrays
+// (`deep`) and containers wrapped in an outer array (`wrapped`) remain native.
 const build = () => ({ k: [Object] });
 const { k: [{ entries: viaCall }] } = build();
 use(viaCall({}));

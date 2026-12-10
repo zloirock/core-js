@@ -1,11 +1,11 @@
 // Pristine Object.prototype methods are Function values on an ordinary literal.
-// A nested instance read must not inject array, string or iterator methods.
+// Nested multi-family instance reads (`at`, `includes`, `entries`) must not inject polyfills.
 use(({}).toString.at);
 const box = {};
 use(box.hasOwnProperty.includes);
 const {
   valueOf: {
-    some
+    entries
   }
 } = {};
-use(some);
+use(entries);

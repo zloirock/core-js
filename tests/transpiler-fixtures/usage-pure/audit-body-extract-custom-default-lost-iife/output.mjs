@@ -1,7 +1,7 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _Array$of from "@core-js/pure/actual/array/of";
-// Rest-bearing parameters keep their native bindings and defaults in parameter scope.
-// Independent reads and key/default expressions still receive their own polyfills.
+// A rest-bearing parameter with an omitted argument keeps the rest pattern on the default
+// object and extracts the polyfilled static binding into the function body.
 const customFromFn = () => [9];
 const customOfFn = () => [9];
 (function f({

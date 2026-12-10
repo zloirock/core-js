@@ -1,5 +1,4 @@
-// function declarations are hoisted: a top-level `function Array() {}` shadows the
-// global `Array` for the entire module, so all `Array` uses skip polyfilling.
-f();
-function Array() {}
+// Function declarations are hoisted: `function Array() {}` shadows global `Array` even before
+// its declaration site, so `Array.from([1])` above it skips polyfilling.
 Array.from([1]);
+function Array() {}

@@ -1,5 +1,5 @@
-// the entry-global final pass must canonical-sort the whole import region across all
-// flushes so sibling-plugin imports injected between entry detection and the final flush
-// land in compat-data order, not registration order. a single `core-js/actual/array/at`
-// entry expands into multiple `core-js/modules/*` imports that MUST come out in registry order
-import "core-js/modules/es.array.at";
+// Entry-global expansion sorts all emitted `core-js/modules/*` imports into canonical
+// compat-data order: `core-js/actual/array/from` expands into multiple ordered modules.
+import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.array.from";
+import "core-js/modules/es.string.iterator";

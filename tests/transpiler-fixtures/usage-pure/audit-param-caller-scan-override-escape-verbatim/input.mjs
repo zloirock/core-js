@@ -1,6 +1,5 @@
-// the call-site scan's NEGATIVE cases keep params VERBATIM: `over` is called with a real
-// argument (the caller value must win over any lossy emission), `leak` escapes through an
-// alias (external calls are unknown). distinct methods per function
+// Negative cases of the call-site scan keep parameters verbatim with zero imports:
+// `over` receives an explicit argument, and `leak` escapes via an exported alias `export { alias }`.
 function over({ from, ...rest } = Array) {
   return [from, rest];
 }
@@ -9,4 +8,4 @@ function leak({ of, ...rest } = Array) {
   return [of, rest];
 }
 const alias = leak;
-alias();
+export { alias };

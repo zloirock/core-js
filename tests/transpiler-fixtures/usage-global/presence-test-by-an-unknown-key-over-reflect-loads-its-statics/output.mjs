@@ -1,4 +1,23 @@
+import "core-js/modules/es.object.assign";
+import "core-js/modules/es.object.entries";
+import "core-js/modules/es.object.freeze";
+import "core-js/modules/es.object.from-entries";
+import "core-js/modules/es.object.get-own-property-descriptor";
+import "core-js/modules/es.object.get-own-property-descriptors";
+import "core-js/modules/es.object.get-own-property-names";
+import "core-js/modules/es.object.get-own-property-symbols";
+import "core-js/modules/es.object.get-prototype-of";
+import "core-js/modules/es.object.group-by";
+import "core-js/modules/es.object.has-own";
+import "core-js/modules/es.object.is";
+import "core-js/modules/es.object.is-extensible";
+import "core-js/modules/es.object.is-frozen";
+import "core-js/modules/es.object.is-sealed";
+import "core-js/modules/es.object.keys";
+import "core-js/modules/es.object.prevent-extensions";
+import "core-js/modules/es.object.seal";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.object.values";
 import "core-js/modules/es.reflect.namespace";
 import "core-js/modules/es.reflect.apply";
 import "core-js/modules/es.reflect.construct";
@@ -35,18 +54,19 @@ import "core-js/modules/es.math.sinh";
 import "core-js/modules/es.math.sum-precise";
 import "core-js/modules/es.math.tanh";
 import "core-js/modules/es.math.trunc";
-// a presence test by a key no fold names - a parameter's - may ask after any static of `Reflect`, so the
-// namespace it tests carries every one, bare or off the realm. Native owners such as Math
-// load their static modules even though they have no replaceable constructor entry
+import "core-js/modules/es.string.iterator";
+import "core-js/modules/web.dom-collections.iterator";
+// A presence test by an unknown key loads every static of its namespace or constructor, bare (`Reflect`,
+// `Math`) or off the realm (`globalThis.Object`), with distinct owners so every row is observable.
 function supports(name) {
   return name in Reflect;
 }
 function realmSupports(name) {
-  return name in globalThis.Reflect;
+  return name in globalThis.Object;
 }
 function mathSupports(name) {
   return name in Math;
 }
 export const ownKeys = supports('ownKeys');
-export const apply = realmSupports('apply');
+export const hasOwn = realmSupports('hasOwn');
 export const max = mathSupports('max');

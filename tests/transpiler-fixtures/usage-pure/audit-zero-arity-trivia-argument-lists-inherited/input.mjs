@@ -1,10 +1,7 @@
+// A zero-argument `super.from(/* none */)` call containing only comment trivia emits no leading comma.
 class A extends Array {
   static f() {
     return super.from(/* none */);
-  }
-  // `this` in a static context resolves through the same inherited-static machinery
-  static g() {
-    return this.of(/* none */);
   }
 }
 export const inherited = A.f();

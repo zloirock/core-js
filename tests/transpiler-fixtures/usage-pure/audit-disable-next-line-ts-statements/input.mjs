@@ -11,9 +11,10 @@ interface I { x: string;
 }
 export const afterInterface = b.flat();
 
-// an enum is a brace host too - the directive covers its whole body, nothing past it
+// an enum is a brace host too - the directive covers its whole multi-line body, nothing past it
 // core-js-disable-next-line
-enum E { A,
-  B,
+enum E {
+  A = Array.of(1).length,
+  B = Array.from([2]).length,
 }
 export const afterEnum = c.toSorted(f);

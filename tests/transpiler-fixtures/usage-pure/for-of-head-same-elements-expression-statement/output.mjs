@@ -1,7 +1,7 @@
 import _at from "@core-js/pure/actual/instance/at";
 import _entries from "@core-js/pure/actual/instance/entries";
-// an emptied SOLE host with a pure init leaves on both legs, the wrapper husk included; an effectful
-// neighbour stays in the shared array evaluation ahead of extraction, in source order
+// An emptied sole object-destructuring host over pure `rec` extracts both instance leaves and
+// drops the wrapper husk (array-neighbour side effects live in `-expression-statement-3`).
 let viaEmptiedObject = _entries(rec.w);
 let viaEmptiedObjectAt = _at(rec.y);
 [viaEmptiedObject, viaEmptiedObjectAt];

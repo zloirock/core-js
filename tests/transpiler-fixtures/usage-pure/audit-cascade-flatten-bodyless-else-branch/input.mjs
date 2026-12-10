@@ -1,6 +1,5 @@
-// bodyless slot at `IfStatement.alternate` (else branch). path.key === 'alternate'
-// (not 'consequent'); same wrap-needs-applying because `listKey === undefined`. asserts
-// the wrap-detector keys off listKey absence rather than a specific slot-key whitelist.
+// Nested proxy destructuring assignment in an unbraced `else` branch stays a single assignment
+// expression over a synthetic mirror object.
 let from;
 if (cond) skip(); else ({ Array: { from } } = globalThis);
 console.log(from);

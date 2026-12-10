@@ -1,7 +1,7 @@
 import _joinMaybeArray from "@core-js/pure/actual/array/instance/join";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
-// Iterator keys preserve source guards, effects and receiver identity.
+// Optional `(w = globalThis.window)?.self?.[key]` keeps the null guard on `w` and reads `w[key]` for an opaque key.
 export function read(choice) {
   var _ref, _ref2;
   const effects = [];

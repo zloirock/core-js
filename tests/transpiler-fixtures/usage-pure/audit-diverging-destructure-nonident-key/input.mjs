@@ -10,7 +10,7 @@ const { Map: { groupBy }, [dash]: v } = c2 ? globalThis : otherObj;
 export const r3 = groupBy;
 export const r4 = v;
 
-// An unquoted numeric key keeps the existing native branch.
-const { Set: { union }, 0: zero } = c3 ? globalThis : thirdObj;
-export const r5 = union;
+// An unquoted numeric key keeps the native branch (with a quoted string key, `Array.of` rewrites).
+const { Array: { of }, 0: zero } = c3 ? globalThis : thirdObj;
+export const r5 = of;
 export const r6 = zero;

@@ -1,7 +1,6 @@
-// outer alias's typearg flows through an inner generic into the callback param.
-// without nested subst, `p.items` resolves to the raw `U[]` and `.findLast(...)` falls
-// back to the generic polyfill instead of the array-specific helper
+// outer alias's typearg (`U = string`) flows through an inner generic `Pair<T>` into the callback param.
+// reading `p.items[0].at(0)` directly observes the substituted element type (`_atMaybeString`).
 type Pair<T> = { items: T[] };
 type Holder<U> = { use(cb: (p: Pair<U>) => void): void };
-declare const h: Holder<number>;
-h.use(p => { p.items.findLast(Boolean); });
+declare const h: Holder<string>;
+h.use(p => { p.items[0].at(0); });

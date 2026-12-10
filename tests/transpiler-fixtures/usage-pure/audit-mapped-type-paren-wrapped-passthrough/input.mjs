@@ -1,8 +1,7 @@
-// passthrough recognition for `{[K in keyof T]: (T[K])}`: oxc preserves the paren as a
-// TSParenthesizedType on `node.typeAnnotation`, babel parser drops it. without peeling that
-// paren the oxc path misses the cheap passthrough and walks per-key instead (equivalent but
-// slower). validates both parsers reach the same narrow through the paren-wrapped passthrough
+// Passthrough recognition for `{ [K in keyof T]: (T[K]) }` with parenthesized body type:
+// `declare const x: Items` relies solely on the annotation (no `= []` initializer) so both
+// parsers must peel the paren to narrow `x.at(-1)` to `_atMaybeArray`.
 type Container<T> = { [K in keyof T]: (T[K]) };
 type Items = Container<{ items: number[] }>['items'];
-const x: Items = [];
+declare const x: Items;
 x.at(-1);

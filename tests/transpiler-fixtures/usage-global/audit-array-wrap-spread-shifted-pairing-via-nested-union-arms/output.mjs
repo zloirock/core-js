@@ -47,8 +47,6 @@ import "core-js/modules/es.uint8-array.set-from-base64";
 import "core-js/modules/es.uint8-array.set-from-hex";
 import "core-js/modules/es.uint8-array.to-base64";
 import "core-js/modules/es.uint8-array.to-hex";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.self";
 // A spread BEFORE an array-wrap slot shifts every later runtime position, so the pattern slot no longer pairs EXACTLY with the
@@ -61,7 +59,3 @@ const [, {
   Uint8Array: U8
 }] = [...tail, deep ? deeper ? globalThis : self : window];
 export const viaNestedUnionArms = U8.fromBase64;
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];

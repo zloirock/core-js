@@ -1,17 +1,18 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
+import _includes from "@core-js/pure/actual/instance/includes";
 var _ref, _ref2, _ref3;
-// a ternary's statically-nullable branch folds away, so the survivor narrows the
-// receiver - in an expression body, a block-body return, and any value position alike
+// Nullable ternary branches (`c ? arr : null`) fold away for an unknown runtime `flag`,
+// narrowing `exprBody(flag)` / `blockBody(flag)` to Array, while a non-nullish conflict
+// (`c ? arr : 's'`) degrades to generic `_includes`.
+declare const flag: boolean;
 const arr: number[] = [1];
 const exprBody = (c: boolean) => c ? arr : null;
-_atMaybeArray(_ref = exprBody(true)).call(_ref, 0);
+_atMaybeArray(_ref = exprBody(flag)).call(_ref, 0);
 const blockBody = (c: boolean) => {
   return c ? arr : null;
 };
-_flatMaybeArray(_ref2 = blockBody(true)).call(_ref2);
-// A literal argument selects the Array return of this call.
+_includesMaybeArray(_ref2 = blockBody(flag)).call(_ref2, 1);
 const conflict = (c: boolean) => c ? arr : 's';
 // @ts-expect-error a call on a union receiver tsc cannot type is the shape under test
-_includesMaybeArray(_ref3 = conflict(true)).call(_ref3, 1);
+_includes(_ref3 = conflict(flag)).call(_ref3, 1);

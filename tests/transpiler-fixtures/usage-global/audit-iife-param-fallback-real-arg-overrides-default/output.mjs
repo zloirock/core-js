@@ -53,8 +53,9 @@ import "core-js/modules/es.uint8-array.set-from-hex";
 import "core-js/modules/es.uint8-array.to-base64";
 import "core-js/modules/es.uint8-array.to-hex";
 import "core-js/modules/web.dom-collections.iterator";
-// a real (classifiable) call-arg overrides the parameter default, so only the arg branch is
-// emitted: the default ternary is dead code at runtime and must not contribute its polyfills
+// A classifiable call argument (`Int8Array`) overrides the `{ from }` default binding so
+// `es.typed-array.from` is injected without `es.array.from` (the syntactic `Set` reference in the
+// default expression still brings in `es.set.*`).
 const cond = Math.random() > 0.5;
 (function ({
   from

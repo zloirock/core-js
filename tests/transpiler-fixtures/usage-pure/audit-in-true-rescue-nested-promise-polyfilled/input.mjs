@@ -1,6 +1,5 @@
-// extension of the in-true-rescue family: nested PROMISE polyfill inside rescued
-// AssignmentExpression value. exempting AssignmentExpression-RHS from the skippedNodes
-// sweep lets the inner `Promise.all([])` static rewrite emit `_Promise$all` alongside
-// the `(y = ..., true)` rescue text - both polyfill imports survive
+// Extension of the `in`-true rescue: `"at" in (y = [Promise.all([1, 2])])` folds to
+// `(y = [_Promise$all([1, 2])], true)` while keeping the rescued AssignmentExpression RHS
+// exempt from the skip sweep so `Promise.all` still rewrites to `_Promise$all`.
 let y;
-const r = "foo" in (y = Promise.all([1, 2]));
+const r = "at" in (y = [Promise.all([1, 2])]);

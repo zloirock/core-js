@@ -2,15 +2,14 @@ import _Array$from from "@core-js/pure/actual/array/from";
 import _Array$of from "@core-js/pure/actual/array/of";
 import _entries from "@core-js/pure/actual/instance/entries";
 import _values from "@core-js/pure/actual/instance/values";
+import _Number$isInteger from "@core-js/pure/actual/number/is-integer";
 import _Object$entries from "@core-js/pure/actual/object/entries";
 import _Object$values from "@core-js/pure/actual/object/values";
 import _String$fromCodePoint from "@core-js/pure/actual/string/from-code-point";
-var _ref, _ref2, _ref3, _ref4, _ref5;
-// a NAMESAKE of a local callee bound in another scope - a parameter of some other function, a local
-// of another body - is no read of the callee: its caller set stays closed, the argument pairs with the
-// parameter and the returned slot's static read takes the runtime identity guard against it. the
-// escaping callback literal is what the escape census classifies before the container census runs.
-// constructors only: an unknown index keeps a NAMESPACE's whole family (no constructor selection)
+var _ref, _ref2, _ref3, _ref4, _ref5, _ref6;
+// A namesake of a local callee bound in another scope is no read of the callee: its caller set
+// stays closed, the argument pairs with the parameter, and every returned slot static call emits
+// a runtime identity guard.
 export const escaping = {
   of: () => other
 };
@@ -42,7 +41,7 @@ const relabelArrow = box4 => box4;
 function box4(value) {
   return [value];
 }
-export const viaArrowParam = box4(String)[key].raw`x`;
+export const viaArrowParam = (_ref4 = box4(String)[key], _ref4 === String ? _String$fromCodePoint(65) : _ref4.fromCodePoint(65));
 const relabelling = {
   relabel(box5) {
     return box5;
@@ -51,7 +50,7 @@ const relabelling = {
 function box5(value) {
   return [value];
 }
-export const viaMethodParam = (_ref4 = box5(String)[key], _ref4 === String ? _String$fromCodePoint(65) : _ref4.fromCodePoint(65));
+export const viaMethodParam = (_ref5 = box5(Number)[key], _ref5 === Number ? _Number$isInteger(1) : _ref5.isInteger(1));
 function elsewhere() {
   const box6 = 1;
   return box6;
@@ -59,4 +58,4 @@ function elsewhere() {
 function box6(value) {
   return [value];
 }
-export const viaForeignLocal = (_ref5 = box6(Object)[key], _ref5 === Object ? _Object$values({}) : _values(_ref5).call(_ref5, {}));
+export const viaForeignLocal = (_ref6 = box6(Object)[key], _ref6 === Object ? _Object$values({}) : _values(_ref6).call(_ref6, {}));

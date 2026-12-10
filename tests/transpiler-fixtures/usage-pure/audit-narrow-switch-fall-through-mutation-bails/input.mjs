@@ -1,14 +1,13 @@
-// switch fall-through guard: `case 'a': x = ...; case 'b': use(x);` - fall-through
-// predecessors merge into a typeof-or guard for the body of `case 'b'`. but the
-// reassignment in `case 'a'` reaches the use through fall-through; scanning only the
-// current SwitchCase's descendants misses the preceding case's mutation, so it must bail
-function probe(arg: string | number[]) {
-  let x: string | number[] = arg;
+// Switch fall-through guard: `case "number": x = ["a", "b"]; case "string": return x.includes("a");`
+// Without the preceding reassignment, `x: string | string[]` narrows to `string` (`_includesMaybeString`);
+// the fall-through mutation invalidates the narrow and forces generic `_includes`.
+function probe(arg: string | string[]) {
+  let x: string | string[] = arg;
   switch (typeof x) {
+    case "number":
+      x = ["a", "b"];
     case "string":
-      x = [1, 2, 3];
-    case "object":
-      return x.includes(1);
+      return x.includes("a");
   }
   return false;
 }

@@ -1,11 +1,12 @@
-import "core-js/modules/es.array.find-last";
-// A later numeric key selects its own element rather than the first array element.
+import "core-js/modules/es.array.at";
+// A later numeric key (`1`) selects the array element instead of slot 0 (`'ab'`),
+// injecting only `es.array.at` (not `es.string.at`).
 const laterSlot = function () {
   const {
     1: {
-      findLast
+      at
     }
-  } = [[5], [6, 7]];
-  return findLast;
+  } = ['ab', [6, 7]];
+  return at;
 }();
 export { laterSlot };

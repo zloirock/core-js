@@ -1,9 +1,7 @@
-// `const [{ x }] = items` where `items: { x: T }[]` - the same nested-pattern descent
-// applies to annotation-on-init path (not just for-of). Element index 0 against the array
-// element type yields `{ x: T }`, then property lookup for `x`. Distinct .at / .toFixed
-// per typed slot keeps the init-path narrowing observable independent of the for-of path.
-declare const rows: { name: string; age: number }[];
-const [{ name, age }] = rows;
+// Nested destructuring `const [{ name, tags }] = rows` narrows both string and array slots on
+// the init path; distinct multi-family `.at` and `.includes` keep each slot observable.
+declare const rows: { name: string; tags: number[] }[];
+const [{ name, tags }] = rows;
 name.at(0);
-age.toFixed(2);
+tags.includes(1);
 export {};

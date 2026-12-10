@@ -1,4 +1,7 @@
-// two `var` heads iterating each other: each element reads the other head's hoisted `undefined` on the
-// first pass, so neither names a value, the walk ends instead of following the cycle, and the selections
-// over them keep their live reads
-for (var A of [B]) for (var B of [A]) use((A || Object).from(x), (B || Object).from(x));
+// Two `var` heads iterating each other: neither names a concrete value, the walk terminates
+// instead of looping, and the `|| Array` selections emit runtime identity guards with live reads.
+for (var A of [B]) {
+  for (var B of [A]) {
+    use((A || Array).from(x), (B || Array).from(x));
+  }
+}

@@ -1,8 +1,7 @@
-// Static method on `declare class` with explicit method-level type-arg.
-// the class-member resolution TSDeclareMethod branch threads only classSubst, not call-site
-// method-level type args - Box.make<string>() return type stays raw T[] (generic Array).
+// Static generic method on `declare class` threads its explicit call-site type argument `<string>`
+// into the return type `T[]`, narrowing `r[0].at(0)` to `_atMaybeString`.
 declare class Box {
   static make<T>(): T[];
 }
 const r = Box.make<string>();
-r.at(0);
+r[0].at(0);

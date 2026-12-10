@@ -6,9 +6,7 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Parameter defaults and decorators see the outer scope, before body declarations apply.
-// The local identity call retains Map without exposing it; the external decorator exposes Promise.
-// An enclosing block still shadows a default's Symbol reference.
+// Parameter default evaluates in outer scope before body `var Map`, so `hand(Map)` alone triggers `es.map.*`.
 function hand(x) {
   return x;
 }

@@ -37,12 +37,12 @@ const {
 export const r3 = groupBy;
 export const r4 = v;
 
-// An unquoted numeric key keeps the existing native branch.
+// An unquoted numeric key keeps the native branch (with a quoted string key, `Array.of` rewrites).
 const {
-  Set: {
-    union
+  Array: {
+    of
   },
   0: zero
 } = c3 ? _globalThis : thirdObj;
-export const r5 = union;
+export const r5 = of;
 export const r6 = zero;

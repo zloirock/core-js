@@ -1,4 +1,5 @@
-// the other lexical hosts the recovery climbs: a plain block and a class static block
+// Lagged alias redeclaration recovery across a plain block host (class static block is covered
+// in the sibling `-class-assignment-object-pattern-map-r9-find-last-index` fixture).
 {
   let K;
   ({ Map: K } = globalThis);

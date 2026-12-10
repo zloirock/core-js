@@ -1,4 +1,5 @@
-// Each assignment serves its own static read and yields the original receiver.
-let from, rest;
-const held = ({ from, ...rest } = ({ from, ...rest } = Array));
-use(held === Array, from([1]), rest);
+// Chained destructuring assignments each inject their own distinct static (`es.array.of` on the
+// outer level, `es.array.from-async` on the inner level).
+let of, fromAsync, rest;
+const held = ({ of, ...rest } = ({ fromAsync, ...rest } = Array));
+use(held === Array, of(1), fromAsync([1]), rest);

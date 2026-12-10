@@ -6,13 +6,12 @@ import "core-js/modules/es.object.group-by";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// the inject-if-might twin of the wrapped-spelling follow: each wrapped spelling of the wrapper
-// alias still pulls its leaf's module (per-line methods are load-bearing - injection is the only
-// observable). the spread boundary lives in the spread-slot fixture: there the maybe-union still
-// injects, so no negative row is expressible here
+// Wrapped spellings of a wrapper alias each pull their own unmasked static
+// (`es.object.from-entries`, `es.object.group-by`, `es.array.of`).
 const [parenElement] = [[globalThis]];
 export const [{
   Object: {
@@ -29,7 +28,7 @@ let seq = 0;
 const [seqInit] = (seq++, [[globalThis]]);
 export const [{
   Array: {
-    from: viaSeqInit
+    of: viaSeqInit
   }
 }] = seqInit;
-export const results = [viaParenElement([["k", 1]]), viaParenInit([2], x => x), viaSeqInit([3])];
+export const results = [viaParenElement([["k", 1]]), viaParenInit([2], x => x), viaSeqInit(3)];

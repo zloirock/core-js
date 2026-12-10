@@ -1,4 +1,4 @@
-// channel: user-type instantiation with an explicit opaque type-arg
+// Omitted type argument on `Box` uses its declared `= number[]` default, narrowing `.at(0)` to `es.array.at`.
 interface Box<T = number[]> { v: T; }
 declare const defaultedBox: Box;
 defaultedBox.v.at(0);

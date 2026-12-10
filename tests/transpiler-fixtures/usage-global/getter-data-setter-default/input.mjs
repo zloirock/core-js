@@ -1,11 +1,11 @@
-// A data property breaks a getter/setter pair, so the final setter reads undefined.
-// Only the array default supplies the includes receiver.
+// A data property breaks a getter/setter pair, so the trailing setter reads undefined.
+// Only the array default supplies `includes`; leaking the string getter would inject `es.string.includes`.
 const log = [];
 const box = {
   get toString() {
-    return [8, 9];
+    return "ab";
   },
-  toString: [1],
+  toString: "c",
   set toString(value) {}
 };
 const {

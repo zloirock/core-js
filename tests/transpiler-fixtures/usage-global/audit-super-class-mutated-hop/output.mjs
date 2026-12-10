@@ -3,8 +3,8 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.self";
-// a mutated hop slot no longer re-enters the global surface - the super-class key declines.
-// isolated file: the slot write records file-wide and would poison every hop-leaf row
+// Usage-global keeps over-inject-safe imports (`es.array.from`, `es.global-this`, `web.self`)
+// even when `globalThis.self` is mutated; declining the rewrite is locked by the pure twin.
 globalThis.self = fake;
 const {
   Array: AM

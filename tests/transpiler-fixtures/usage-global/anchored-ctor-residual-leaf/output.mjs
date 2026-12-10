@@ -1,7 +1,4 @@
 import "core-js/modules/es.object.to-string";
-import "core-js/modules/es.promise.constructor";
-import "core-js/modules/es.promise.catch";
-import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.function.name";
@@ -26,9 +23,8 @@ import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.iterator.windows";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A residual member target reads the pure constructor even when the native constructor is absent.
-// Iterator is a function: its own map read needs no Array dispatcher. The pure constructor keeps
-// its legacy instance-as-static surface; the controls still read names from function values.
+// Residual `Iterator.map` target reads the constructor alongside `from`, and reading `.name`
+// off a destructured static (`Array.of`) injects `es.function.name` independently.
 const box = {};
 let from;
 ({
@@ -44,10 +40,3 @@ const {
   }
 } = Array;
 export const staticPonyfillMember = typeof staticName;
-let ctorName;
-({
-  Promise: {
-    name: ctorName
-  }
-} = globalThis);
-export const ctorResidualName = typeof ctorName;

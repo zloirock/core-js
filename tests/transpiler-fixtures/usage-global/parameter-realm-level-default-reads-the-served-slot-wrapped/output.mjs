@@ -13,6 +13,7 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
+// An array-wrapped `[globalThis]` parameter default serves `Promise.all` and keeps `= Error` live.
 export function wrapped([{
   Promise: {
     all

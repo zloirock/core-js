@@ -1,10 +1,8 @@
-// the realm logical default claims only READ positions: a WRITE and a DELETE through the
-// carrier inject nothing beyond the name's own module and the key-bias constructor row, a
-// SHADOWED name is the user's binding, and `global` has no entry - no es.array.* static
-// module joins the import set from these rows
+// Realm logical defaults claim only read positions (`Array` write and `Number` delete inject no
+// static modules); shadowed `self` reads `Map.groupBy` without `es.map.*`, while `global.Symbol` reads.
 (self ?? {}).Array = 1;
 delete (self ?? {}).Number;
 export function viaShadow(self) {
-  return (self ?? { Number: { EPSILON: 0 } }).Number.EPSILON;
+  return (self ?? { Map: { groupBy: 0 } }).Map.groupBy;
 }
-export const viaGlobal = (global ?? {}).Number;
+export const viaGlobal = (global ?? {}).Symbol;

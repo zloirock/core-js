@@ -10,6 +10,7 @@ import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/es.weak-set.constructor";
 import "core-js/modules/web.dom-collections.iterator";
+// A parameter default referencing a `globalThis` alias serves `Promise` statics and keeps `= WeakSet` live.
 const realm = globalThis;
 export function settle({
   Promise: {

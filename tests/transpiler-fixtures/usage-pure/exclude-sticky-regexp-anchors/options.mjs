@@ -1,4 +1,4 @@
-// the usage-pure twin of the sticky-anchor lock: the exclude matches nothing, both reads rewrite
+// usage-pure sticky-anchor lock: `/array/y` matches no module and fails unmatched-exclude validation.
 export default {
   plugins: [
     ['@core-js', {

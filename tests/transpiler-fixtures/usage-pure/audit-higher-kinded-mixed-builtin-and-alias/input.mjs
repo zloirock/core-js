@@ -1,6 +1,6 @@
-// both HKT paths in one file: Wrap<Array, ...> via the Type-object lane (built-in F),
-// Wrap<Boxed, ...> via the AST splice lane (user-alias F). distinct methods
-// (.at vs .findLast) prove each line routes through its own lane independently
+// Both HKT paths in one file: `Wrap<Array, ...>` via the Type-object lane (built-in F), and
+// `Wrap<Boxed, ...>` via the AST splice lane (user-alias F). Both `.at` and `.includes` are
+// polymorphic across Array and String, proving each lane narrows to Array independently.
 type Boxed<T> = { val: T };
 // @ts-expect-error a higher-kinded application tsc refuses is the shape under test
 type Wrap<F, X> = F<X>;
@@ -9,4 +9,4 @@ declare const a: Wrap<Array, string>;
 // @ts-expect-error a generic named without its type arguments is the shape under test
 declare const b: Wrap<Boxed, string[]>;
 a.at(0);
-b.val.findLast(s => s.length > 0);
+b.val.includes('x');

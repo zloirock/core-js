@@ -1,9 +1,13 @@
 import _Map from "@core-js/pure/actual/map/constructor";
-// ES2019 catch-binding-omission: `try {} catch {}` has no `node.param`. the binding
-// collector must not register any name, so `new Map()` outside / inside the catch body
-// both polyfill normally.
+import _Set from "@core-js/pure/actual/set/constructor";
+// ES2019 catch-binding omission (`try {} catch {}` without a param): the binding collector handles
+// the absent param while both `new Set()` inside the catch body and `new Map()` outside polyfill normally.
 @(function () {
-  try {} catch {}
+  try {
+    throw 1;
+  } catch {
+    new _Set();
+  }
   return new _Map();
 })
 class C {}

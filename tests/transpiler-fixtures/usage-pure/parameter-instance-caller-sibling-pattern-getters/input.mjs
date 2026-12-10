@@ -1,5 +1,5 @@
-// Independent instance reads retain their method getter order after positional capture.
-// A foreign prototype handout leaves the yielded receiver families open.
+// Independent instance reads across sibling parameter patterns retain their method getter order
+// after positional capture while still narrowing the array literals to `_atMaybeArray` / `_flatMaybeArray`.
 import { restoreProperty } from '../../../helpers/restore-property.cjs';
 const priorAt = Object.getOwnPropertyDescriptor(Array.prototype, 'at');
 const priorFlat = Object.getOwnPropertyDescriptor(Array.prototype, 'flat');

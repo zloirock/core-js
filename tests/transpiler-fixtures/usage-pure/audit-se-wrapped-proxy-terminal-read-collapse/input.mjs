@@ -1,7 +1,5 @@
-// SE-wrapped proxy-global chains (`(eff(), globalThis.self).X`) in TERMINAL read positions: a bare static read,
-// a non-global member, a `.window` hop, a class-extends superclass. The SE-tail proxy leaf is polyfilled to the
-// pure root (`_globalThis`) instead of left raw - a bare `globalThis` is a ReferenceError in ie:11. The
-// `.self` / `.window` hop resolves to the global in browsers (the target); the buried call effect is preserved.
+// SE-wrapped proxy-global chains in terminal read positions collapse `.self` to `_self` (or
+// whole-swap `_Error` for pure constructors) and `.window` to `_globalThis`.
 let log = [];
 function eff(tag) {
   log.push(tag);

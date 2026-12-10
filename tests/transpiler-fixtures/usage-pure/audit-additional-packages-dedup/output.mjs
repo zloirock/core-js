@@ -1,4 +1,5 @@
-import _Array$from from "@core-js/pure/actual/array/from";
-// `additionalPackages` may repeat the main `package` or itself - resolver uses a `Set` over
-// lowercased entries to dedup. hot-loop `stripPkgPrefix` hits main pkg first
-_Array$from(x);
+import _getIterator from "@core-js/pure/actual/get-iterator";
+// Duplicate and mixed-case entries in `additionalPackages` are deduplicated case-insensitively
+// while still teaching the provider to recognize `my-fork` symbol imports.
+import iterator from 'my-fork/actual/symbol/iterator';
+_getIterator(value);

@@ -4,14 +4,19 @@ import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.get-own-property-descriptor";
 import "core-js/modules/es.object.get-prototype-of";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.promise.constructor";
+import "core-js/modules/es.promise.catch";
+import "core-js/modules/es.promise.finally";
+import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.from-async";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.array.push";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
 // fixture-size: 32 -- The getter installs an iterator return accessor during the same parameter read. Installation, read and restoration must share one input to test that order.
-// A visible late return accessor keeps IteratorClose around the original native reads.
+// A visible late return accessor keeps IteratorClose around native reads; `of` and `'fromAsync'` stay unmasked.
 const events = [];
 const rawArray = Function('return Array')();
 const iteratorPrototype = Object.getPrototypeOf([][Symbol.iterator]());
@@ -38,11 +43,11 @@ Object.defineProperty(rawArray, 'fc551ParameterSibling', {
 });
 function read([{
   of,
-  [(events.push('key'), 'from')]: from,
+  [(events.push('key'), 'fromAsync')]: fromAsync,
   length,
   fc551ParameterSibling: sibling
 }] = [Array]) {
-  return [of(3)[0], from([4])[0], length, sibling];
+  return [of(3)[0], fromAsync([4]), length, sibling];
 }
 let result;
 try {

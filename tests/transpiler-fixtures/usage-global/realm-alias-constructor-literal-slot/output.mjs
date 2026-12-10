@@ -11,7 +11,8 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A literal wrapper remains native; the constructor it reads needs its static namespace.
+// A literal wrapper remains native; in usage-global the constructor read loads its constructor bundle
+// and the named static (`es.promise.resolve`) rather than the full Promise static namespace.
 const w = globalThis.window;
 const [{
   resolve

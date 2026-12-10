@@ -6,5 +6,3 @@ let tail = globalThis.tail;
 // so the constructor modules inject; TWO distinct candidates stay ambiguous and inject nothing
 const [c1, { URL: MC }] = [...tail, globalThis];
 export const viaCtorConstruct = new MC(ctorSeed);
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

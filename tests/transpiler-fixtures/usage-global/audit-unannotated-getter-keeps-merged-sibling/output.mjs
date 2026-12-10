@@ -1,7 +1,7 @@
 import "core-js/modules/es.array.at";
-import "core-js/modules/es.array.find-last";
-// an UNANNOTATED accessor must not halt the member walk: declaration merging can supply the type
-// from a sibling declaration, and stopping at the untyped accessor degrades to the generic family
+import "core-js/modules/es.array.includes";
+// An unannotated class getter does not block a merged sibling interface (`es.array.at` only),
+// and a typed interface getter narrows `typed.names.includes(1)` strictly to `es.array.includes`.
 class Holder {
   get items() {
     return [];
@@ -17,4 +17,4 @@ interface Typed {
   get names(): number[];
 }
 declare const typed: Typed;
-export const last = typed.names.findLast(x => x);
+export const last = typed.names.includes(1);

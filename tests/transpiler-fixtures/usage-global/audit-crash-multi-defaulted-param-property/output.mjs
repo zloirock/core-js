@@ -6,11 +6,9 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// usage-global realistic DI: a constructor with TWO defaulted parameter-properties of different
-// shapes (`public readonly cache = new Map()`, `private items = [...]`). both parse as
-// TSParameterProperty wrapping an AssignmentPattern and crashed estree-toolkit's scope crawl; both
-// default initializers must still be processed. regression lock
+// Multiple defaulted constructor parameter-properties inject `es.map.*` solely from the default
+// initializer (`: object` avoids masking by the type annotation).
 export class Service {
-  constructor(public readonly cache: Map<string, number> = new Map(), private items = [1, 2, 3]) {}
+  constructor(public readonly cache: object = new Map(), private items = [1, 2, 3]) {}
 }
 [Service];

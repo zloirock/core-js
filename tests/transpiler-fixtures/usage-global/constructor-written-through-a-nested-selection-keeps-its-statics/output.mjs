@@ -1,6 +1,5 @@
 import "core-js/modules/es.symbol.constructor";
 import "core-js/modules/es.symbol.description";
-import "core-js/modules/es.symbol.for";
 import "core-js/modules/es.object.group-by";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.promise.constructor";
@@ -16,9 +15,8 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a constructor written through a selection lands on every container its arms spell at any depth - an arm
-// that is itself a selection or a logical fallback included - so a static read back through a nested arm owes
-// the written constructor's family
+// A constructor written through a nested selection or reachable logical fallback lands on every
+// reachable container arm (`Map`, `Promise`, `Symbol`).
 const a = {
   C: Object
 };
@@ -52,6 +50,6 @@ const h = {
 const i = {
   C: Object
 };
-const fallen = flag ? g : h || i;
+const fallen = flag ? g : (other ? h : null) || i;
 fallen.C = Symbol;
 export const registered = i.C.for('a');

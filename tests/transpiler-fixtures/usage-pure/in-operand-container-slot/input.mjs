@@ -1,6 +1,6 @@
-// an `in` probe whose object is a container slot - a class static stored in a literal, a literal
-// slot, an array slot over a call or over a constructor, a const-folded key - names the
-// constructor the slot holds: pure folds the probe, global injects the probed static
+// An `in` probe whose object is a container slot (class static, literal slot, array slot over a
+// call or constructor) folds to `true` in pure; a computed const-bound key (`symbols[k]`) stays
+// unfolded (`'for' in symbols[k]`) and imports the full `actual/symbol` namespace.
 class K { static M = Map; }
 const box = { M: K.M, P: Promise };
 function iterator() { return Iterator; }

@@ -3,20 +3,21 @@ import "core-js/modules/es.promise.constructor";
 import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.with-resolvers";
-// A private method and a public string key select different returned values.
+// Public `["#c"]()` returns `Promise` (`es.promise.with-resolvers`), while private `#c()` returns
+// a user object with `race` (must not inject `es.promise.race`).
 const effects = [];
 let r;
 class F {
   static #c() {
     return {
-      withResolvers: 17
+      race: 17
     };
   }
   static ["#c"]() {
     return Promise;
   }
   static run() {
-    return [F.#c().withResolvers, typeof F["#c"]().withResolvers];
+    return [F.#c().race, typeof F["#c"]().withResolvers];
   }
 }
 r = F.run();

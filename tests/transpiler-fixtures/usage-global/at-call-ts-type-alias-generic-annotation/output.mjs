@@ -1,5 +1,6 @@
 import "core-js/modules/es.array.at";
+import "core-js/modules/es.string.includes";
+// Generic type alias `MyArray<string>` narrows both outer `.at(-1)` (`es.array.at`) and inner `.includes('a')` (`es.string.includes`).
 type MyArray<T> = Array<T>;
-const x: MyArray<string> = ['hello'];
-// @ts-expect-error the member read is the probe, and the right answer is a type without it
-x.at(-1).toFixed(2);
+declare const x: MyArray<string>;
+x.at(-1).includes('a');

@@ -1,7 +1,7 @@
 import _Map from "@core-js/pure/actual/map";
 import _Promise from "@core-js/pure/actual/promise";
-import _Reflect from "@core-js/pure/actual/reflect";
 import _Set from "@core-js/pure/actual/set";
+import _URL from "@core-js/pure/actual/url";
 import _WeakMap from "@core-js/pure/actual/weak-map";
 // the union resolves the base where `extends` CAPTURED it - in the class scope, anchored at the
 // class node. a method-local shadow of the alias, or of the container the base is read from, names
@@ -31,7 +31,7 @@ switch (c) {
     break;
   default:
     shadowedNs = {
-      Base: _Reflect
+      Base: _URL
     };
 }
 class OverShadowedContainer extends shadowedNs.Base {
@@ -39,7 +39,7 @@ class OverShadowedContainer extends shadowedNs.Base {
     const shadowedNs = {
       Base: _WeakMap
     };
-    return [shadowedNs, super.ownKeys({})];
+    return [shadowedNs, super.canParse('https://example.com')];
   }
 }
 let writtenAfter = {
@@ -56,4 +56,5 @@ class OverWriteAfterCapture extends writtenAfter.Base {
     return super.groupBy([1], x => x);
   }
 }
-export { OverShadowedAlias, OverShadowedContainer, OverWriteAfterCapture };
+export { OverShadowedAlias, OverWriteAfterCapture };
+export const rContainer = c === 1 ? undefined : OverShadowedContainer.go();

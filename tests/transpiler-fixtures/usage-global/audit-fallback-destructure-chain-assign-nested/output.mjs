@@ -34,10 +34,9 @@ import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// receiver is `cond1 ? (cond2 ? Array : Iterator) : Set` after a chain assignment - all
-// four constructors must be polyfilled because the destructured `from` could land on any
-// of them. `foo`, declared nowhere, is the realm's slot: the selection it stores leaves
-// the file, so each constructor core-js polyfills loads its whole family, and `Array` the `from` named here
+// Chain-assigned nested ternary `foo = cond1 ? (cond2 ? Array : Iterator) : Set` collects all
+// three constructors: `foo` escapes to the realm so `Iterator` and `Set` load their full families
+// alongside `es.array.from`.
 const {
   from
 } = foo = cond1 ? cond2 ? Array : Iterator : Set;

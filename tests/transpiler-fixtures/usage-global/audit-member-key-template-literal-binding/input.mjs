@@ -1,9 +1,7 @@
-// Const-bound single-quasi TemplateLiteral as computed key: `const k = `foo`; data[k]`
-// resolves through the runtime-expression binding-follow, then the single-quasi text extraction must
-// pick up the TemplateLiteral init. Distinct methods (.at vs .toFixed) per resolved key
-// catch any regression where the alias-follow drops the template fallback.
-declare const data: { foo: string; bar: number };
+// Const-bound single-quasi TemplateLiteral computed keys narrow `data[sKey].at(0)` strictly to
+// `es.string.at` and `data[aKey].includes(1)` strictly to `es.array.includes`.
+declare const data: { foo: string; bar: number[] };
 const sKey = `foo`;
-const nKey = `bar`;
+const aKey = `bar`;
 data[sKey].at(0);
-data[nKey].toFixed(2);
+data[aKey].includes(1);

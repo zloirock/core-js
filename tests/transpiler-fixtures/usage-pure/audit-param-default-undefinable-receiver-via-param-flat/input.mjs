@@ -1,7 +1,3 @@
-// Plain parameter and inner defaults synthesize covered keys even when an optional host is absent.
-// Supplied arguments and logical-left branches preserve branch selection and their live static polyfills.
-// Flat sealed reads still throw; unresolved sibling keys retain their receiver reads.
-// Alias-held and nested defaults keep their fallback forms, and receiver effects run once.
-
-// flat synth-swap, plain optional nav receiver
+// Flat synth-swap on a plain optional nav parameter default: synthesizes `{ of: _Array$of }`
+// directly even when `globalThis.window` may be absent.
 export function viaParamFlat({ of } = globalThis.window?.Array) { return of; }

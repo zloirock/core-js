@@ -1,7 +1,5 @@
-// An unknown computed key can replace a literal slot, so its statics dispatch on the stored constructor.
-// The clean Iterator container retains the full constructor and native property read.
-const clean = { S: Iterator };
-const { S: { from } } = clean;
+// An unknown computed key `[o.k]` can replace a literal slot `P`, so static extraction guards
+// with a runtime identity check (`_ref === _Iterator ? _Iterator$from : _ref === Array ? _Array$from : _ref.from`).
 export function dynamicBails(o) {
   const ns = { P: Array, [o.k]: Iterator };
   const { P: { from } } = ns;

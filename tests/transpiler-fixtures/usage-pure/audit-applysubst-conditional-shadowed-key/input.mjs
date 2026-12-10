@@ -1,9 +1,8 @@
-// Conditional type uses outer K as the substituted parameter, with inner mapped type
-// re-binding K via `as`. applySubst should not re-substitute the inner-bound K with
-// the outer subst when applying outer typeArgs through the conditional
+// Conditional type uses outer `K` as the substituted parameter while the inner mapped type
+// shadows `K` (`[K in 'a' | 'b' as ...]`): outer `K = 'narrow'` must not overwrite the inner-bound `K`.
 type ShadowedRenameProbe<K extends string> = K extends 'narrow' ? {
-  [InnerKey in 'a' | 'b' as `${ InnerKey }_${ K }`]: number[];
+  [K in 'a' | 'b' as `p_${ K }`]: number[];
 } : never;
 declare const narrowed: ShadowedRenameProbe<'narrow'>;
-narrowed['a_narrow'].at(0);
-narrowed['b_narrow'].includes(1);
+narrowed['p_a'].at(0);
+narrowed['p_b'].includes(1);

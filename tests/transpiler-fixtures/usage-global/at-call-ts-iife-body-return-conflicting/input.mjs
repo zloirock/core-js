@@ -1,4 +1,6 @@
+// An IIFE called with an unknown boolean returns `number[] | string`, injecting both `es.array.at` and `es.string.at`.
+declare const flag: boolean;
 ((x) => {
   if (x) return [1, 2, 3];
   return 'hello';
-})(true).at(-1);
+})(flag).at(-1);

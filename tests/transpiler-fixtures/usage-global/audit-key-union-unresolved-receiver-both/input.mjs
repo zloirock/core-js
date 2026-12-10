@@ -1,7 +1,6 @@
-// A conditionally reassigned computed-key alias on an UNRESOLVED receiver (a local instance) unions its reachable keys through the
-// typeless dispatch the primary key already gets: every reachable branch may run at runtime, so each earns its side-effect import
-// (over-inject-safe).
+// A conditionally reassigned computed-key alias on an unresolved receiver unions every reachable
+// key (`at`, `flat`) through generic dispatch (`es.array.at`, `es.string.at`, `es.array.flat`).
 let k = 'at';
 if (c) k = 'flat';
-const arr = [1, 2];
+const arr = unknownReceiver();
 export const both = arr[k];

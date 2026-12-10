@@ -1,18 +1,30 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// `var A = B; var B = A; class Sub extends A {}` - mutual aliases form a cycle with no
-// canonical class anchor. The extends-name walk must return null on cycle exit rather than
-// the last-visited name. without the null return, Sub registers under the cycle's last name,
-// polluting any class registered there with off-class subclass writes. with it, Sub stays
-// unregistered and the unrelated `Base` keeps narrow on its own static field.
-class Base {
+import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
+// `var A = B; var B = A; class Sub extends A {}` forms a mutual alias cycle with no canonical
+// class anchor. `aliasChainCanonicalRoot` must return null on cycle exit rather than the
+// last-visited name (`A` or `B`): otherwise `Sub` would register under the name bucket `"A"` or
+// `"B"`, and `Sub.items = "fromSub"` would widen the outer `class A` or `class B` static field.
+class A {
   static items = [1, 2, 3];
   static getFirst() {
     var _ref;
-    return _atMaybeArray(_ref = Base.items).call(_ref, 0);
+    return _atMaybeArray(_ref = A.items).call(_ref, 0);
   }
 }
-var A = B;
-var B = A;
-class Sub extends A {}
-Sub.unrelatedStatic = "fromSub";
-Base.getFirst();
+class B {
+  static items = [4, 5, 6];
+  static hasFour() {
+    var _ref2;
+    return _includesMaybeArray(_ref2 = B.items).call(_ref2, 4);
+  }
+}
+function run() {
+  var A = B;
+  var B = A;
+  class Sub extends A {}
+  Sub.items = "fromSub";
+  return Sub;
+}
+A.getFirst();
+B.hasFour();
+run();

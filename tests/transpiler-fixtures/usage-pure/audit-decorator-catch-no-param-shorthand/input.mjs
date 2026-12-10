@@ -1,8 +1,11 @@
-// ES2019 catch-binding-omission: `try {} catch {}` has no `node.param`. the binding
-// collector must not register any name, so `new Map()` outside / inside the catch body
-// both polyfill normally.
+// ES2019 catch-binding omission (`try {} catch {}` without a param): the binding collector handles
+// the absent param while both `new Set()` inside the catch body and `new Map()` outside polyfill normally.
 @(function () {
-  try {} catch {}
+  try {
+    throw 1;
+  } catch {
+    new Set();
+  }
   return new Map();
 })
 class C {}

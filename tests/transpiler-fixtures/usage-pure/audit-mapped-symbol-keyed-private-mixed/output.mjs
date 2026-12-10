@@ -1,16 +1,15 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
-import _Symbol$iterator from "@core-js/pure/actual/symbol/iterator";
+import _includesMaybeString from "@core-js/pure/actual/string/instance/includes";
 var _ref, _ref2;
-// keyof-source mapped expansion with mix of computed (Symbol-keyed), private, and string
-// keys; all non-string-keyed members must skip continue while string-keyed survive
+// Keyof-source mapped enumeration (`as K`, bypassing passthrough) over a class with a private
+// field `#priv`: private fields are skipped while public string-keyed properties keep their
+// narrow types (`items` -> `_atMaybeArray`, `label` -> `_includesMaybeString`).
 class Mixed {
-  ['#priv'] = 1;
-  [_Symbol$iterator] = () => null;
+  #priv = 1;
   declare items: number[];
-  declare flags: boolean[];
+  declare label: string;
 }
-type Mapped = { [K in keyof Mixed]: Mixed[K] };
+type Mapped = { [K in keyof Mixed as K]: Mixed[K] };
 declare const m: Mapped;
 _atMaybeArray(_ref = m.items).call(_ref, 0);
-_includesMaybeArray(_ref2 = m.flags).call(_ref2, true);
+_includesMaybeString(_ref2 = m.label).call(_ref2, 'a');

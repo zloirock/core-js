@@ -1,7 +1,8 @@
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.string.iterator";
-// A static patched through an array slot keeps the user replacement when destructured.
+// Usage-global still injects `es.array.from` when `patched[0].from` is monkey-patched
+// (keeping the patched destructure native is locked by the pure twin).
 const patched = [Array];
 patched[0].from = function () {
   return [];

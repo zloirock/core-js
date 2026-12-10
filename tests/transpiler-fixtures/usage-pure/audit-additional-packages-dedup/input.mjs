@@ -1,3 +1,4 @@
-// `additionalPackages` may repeat the main `package` or itself - resolver uses a `Set` over
-// lowercased entries to dedup. hot-loop `stripPkgPrefix` hits main pkg first
-Array.from(x);
+// Duplicate and mixed-case entries in `additionalPackages` are deduplicated case-insensitively
+// while still teaching the provider to recognize `my-fork` symbol imports.
+import iterator from 'my-fork/actual/symbol/iterator';
+value[iterator]();

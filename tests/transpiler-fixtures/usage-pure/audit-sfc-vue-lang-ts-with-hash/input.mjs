@@ -1,8 +1,6 @@
-// Vue SFC virtual id with `lang=ts` followed by a `#L<line>` hash terminator. Sourcemap
-// pipelines append `#L<n>` for line annotations. The SFC_LANG_RE pattern's `(?:[#&]|$)`
-// boundary must accept the hash so the lang hint is lifted onto the synthesised `.ts`
-// extension; without it oxc would treat the bare `.vue` extension as JS and reject TS
-// syntax. Each line uses a distinct prototype method to keep dispatch identifiable
+// Vue SFC virtual id `Component.vue?vue&type=script&lang=ts#L42`: `parseModuleId` strips `#L42`
+// before `URLSearchParams` and `liftSfcLangSuffix` (`SFC_JS_LANG_RE`) lifts `lang=ts` so oxc
+// parses TS syntax cleanly.
 const a = arr as Array<number>;
 arr.findLastIndex(x => x);
 str.codePointAt(0);

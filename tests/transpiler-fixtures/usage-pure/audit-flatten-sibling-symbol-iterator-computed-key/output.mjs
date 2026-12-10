@@ -2,10 +2,9 @@ import _Array$from from "@core-js/pure/actual/array/from";
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _Symbol$iterator from "@core-js/pure/actual/symbol/iterator";
-// flatten on inner `from` plus a sibling `[Symbol.iterator]: iter` computed key: the
-// destructure splits into two extractions (`from` and `iter = _getIteratorMethod(obj)`).
-// the receiver `obj` aliases `globalThis`, so the receiver slice must survive the rewrite
-// while the unrelated `globalThis -> _globalThis` substitution still applies in its own statement
+// Nested-proxy destructure with a sibling `[Symbol.iterator]: iter` computed key off an alias
+// `obj = globalThis`: both emitters replace the RHS with a single mirrored literal whose
+// `[_Symbol$iterator]` getter delegates to `_getIteratorMethod(_globalThis)`.
 const obj = _globalThis;
 const {
   Array: {

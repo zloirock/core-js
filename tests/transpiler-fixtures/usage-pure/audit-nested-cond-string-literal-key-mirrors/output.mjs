@@ -1,7 +1,7 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// a string-LITERAL inner key resolves to a static name (unlike a COMPUTED key), so it IS mirrored:
-// the proxy branch becomes the synth literal binding the polyfill, the user-object branch verbatim.
-// distinguishes string-literal keys (mirrorable) from computed keys (which bail to a per-branch default)
+// A string-literal inner key (`"from": f`) resolves to a static name and mirrors the global
+// branch as `{ Array: { from: _Array$from } }` while leaving the user-object branch verbatim
+// (resolved computed keys mirror too; only dynamic unresolved keys bail).
 const userObj = {
   Array: {
     from: () => "U"

@@ -1,7 +1,6 @@
-// a member value read back through `this` or an instance - an instance field, getter or constructor
-// return, a static read through `this` in a static member or through a subclass, and a literal slot one
-// of its functions reads through `this` - is a route the census does not follow, so pure keeps the
-// narrow entry there, which carries none of the statics read through it
+// Usage-global parity for constructor values stored in class/object members: bare constructor
+// values load their bundles and `new B().from([1])` loads `es.iterator.from` through the constructor
+// return, while unfollowed `this`/`super`/instance routes skip their statics (`groupBy`, `withResolvers`, `for`, `isError`, `canParse`).
 class A { map = Map; get promise() { return Promise; } }
 class B { constructor() { return Iterator; } }
 class C { static symbol = Symbol; static run() { return this.symbol.for('c'); } }

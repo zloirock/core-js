@@ -1,5 +1,4 @@
-// Only undefined selects the parameter default; the supplied constructor keeps its own value.
+// Only undefined selects the parameter default (`Object.groupBy`); the supplied constructor (`Map.groupBy`) keeps its own arm.
 export function read(pick) {
-  // Only undefined selects the parameter default; the other arm keeps its own value.
-  return (({ from, missing = 9 } = Array) => [from([7])[0], missing])(pick ? void 0 : globalThis.Array);
+  return (({ groupBy, missing = 9 } = Object) => [groupBy([7], x => x), missing])(pick ? void 0 : globalThis.Map);
 }

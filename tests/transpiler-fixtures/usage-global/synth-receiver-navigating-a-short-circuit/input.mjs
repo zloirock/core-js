@@ -1,6 +1,5 @@
-// the same short-circuiting synth receivers under the method that only injects: what is locked here
-// is that neither the nav nor the mirrored keys lose their module - one constructor per row so a
-// dropped one is visible in the import set
+// Short-circuiting synth receivers in usage-global: one distinct constructor per row (`Array`, `Map`,
+// `Object`, `String`) so neither the navigation nor any mirrored key can be dropped unseen.
 export function overAHop({ of, from } = globalThis.window?.self.Array) {
   return [of, from];
 }
@@ -8,6 +7,6 @@ export function unpolyfilledSibling({ groupBy, other } = globalThis.window?.Map)
   return [groupBy, other];
 }
 export const viaIifeArgument = (({ entries, other }) => [entries, other])(globalThis.window?.self.Object);
-export function directlyUnderTheGuard({ of, fromAsync, other } = globalThis.window?.Array) {
-  return [of, fromAsync, other];
+export function directlyUnderTheGuard({ fromCodePoint, raw, other } = globalThis.window?.String) {
+  return [fromCodePoint, raw, other];
 }

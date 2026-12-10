@@ -1,8 +1,7 @@
 // chained generic aliases with a composite type parameter: `A<T> = B<T[]>; B<U> = U[]`.
-// when resolving `A<string>`, the substitution map accumulates `{T: string, U: T[]}`; naive
-// lookup leaks `T` from `U`'s value. deep alias substitution must re-recurse replacements
-// so the outer chain resolves to `string[][]` and Array-specific polyfills fire on both hops
+// when resolving `A<string>`, deep alias substitution resolves `string[][]` so the first two
+// `.at(0)` hops emit `_atMaybeArray` and the third hop observes the substituted `string` (`_atMaybeString`).
 type A<T> = B<T[]>;
 type B<U> = U[];
 declare const x: A<string>;
-x.at(0)?.at(0);
+x.at(0)?.at(0)?.at(0);

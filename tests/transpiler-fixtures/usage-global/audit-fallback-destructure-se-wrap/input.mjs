@@ -1,6 +1,4 @@
-// SE-wrapped fallback receiver: `(0, cond ? Array : Iterator)`. Branch enumeration
-// peels safe-SE tails before reaching the conditional so each branch contributes its
-// polyfill. The peel gates on side-effect-free preceding slots: observable effects in
-// the prefix bail rather than dropping them implicitly
+// Sequence-wrapped fallback receiver `(0, cond ? Array : Iterator)` peels to the conditional tail
+// and injects both `es.array.from` and `es.iterator.from` while keeping source verbatim.
 const { from } = (0, cond ? Array : Iterator);
 from([1, 2]);

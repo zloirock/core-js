@@ -1,7 +1,5 @@
-// destructure with default value on `.prototype` key: `const { prototype: P = fallback } = Set`.
-// when Set.prototype is defined (normal case), P binds to Set.prototype; default is only
-// reached if Set is undefined. plugin treats P as the prototype of Set (instance surface),
-// so `.union(...)` routes to the Set instance polyfill. default-value-param wrapper on the
-// property value must be peeled to recover the underlying identifier
-const { prototype: P = { union() {} } } = Set;
-P.union(new Set([1, 2]));
+// Destructure with a default value on `.prototype`: `const { prototype: P = fallback } = Array`.
+// Unwrapping the AssignmentPattern recovers `P` as `Array.prototype`, so `P.at(0)` narrows to
+// the Array instance polyfill (`_atMaybeArray`).
+const { prototype: P = { at() {} } } = Array;
+P.at(0);

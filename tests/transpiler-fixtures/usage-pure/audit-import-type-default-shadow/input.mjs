@@ -1,8 +1,6 @@
-// `import type Map from "./mod"` - ImportDefaultSpecifier under ImportDeclaration with
-// importKind === 'type'. `type-only import filter` filters this in
-// `ambient binding filter`, so the binding does NOT block polyfill emission. references
-// to Map resolve to the global at runtime (tsc elides type-only imports)
+// `import type Map from "./not-a-real-mod"` is a type-only default import; it must NOT shadow
+// the runtime global `Map`, so direct `new Map()` still rewrites to `new _Map()`.
 import type Map from "./not-a-real-mod";
-const m = new globalThis.Map();
+const m = new Map();
 const r = m.has(1);
 export { r };

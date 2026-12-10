@@ -1,5 +1,5 @@
-// A conditional write or parameter can supply a constructor key at runtime.
-// Those keys keep whole-family global coverage.
+// A conditional write of a single literal key injects only that static (`es.array.from`),
+// while an unknown parameter key injects whole-family global coverage for Object.
 let key;
 if (flag) key = "from";
 use(Array[key]);

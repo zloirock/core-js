@@ -1,6 +1,11 @@
 import "core-js/modules/es.object.entries";
-import "core-js/modules/es.object.group-by";
+import "core-js/modules/es.object.from-entries";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.promise.constructor";
+import "core-js/modules/es.promise.catch";
+import "core-js/modules/es.promise.finally";
+import "core-js/modules/es.promise.resolve";
+import "core-js/modules/es.promise.all-settled";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.map.constructor";
@@ -10,10 +15,8 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Global injection follows the possible values of written and repositioned container slots.
-// A local slot change alone does not require every static method of its constructors.
-// Pure keeps the written slot native and retains the replacement constructor's statics.
-// The unconditional write makes the initial Object unreachable; it needs no identity guard.
+// Global injection follows written/repositioned container slots and reaching bindings, while an
+// unknown receiver injects no static (`es.object.group-by` stays absent).
 const w = {
   k: Object
 };
@@ -30,20 +33,17 @@ const {
     entries
   }
 } = b;
-// the binding-reassignment canon injects by REACHING value (`O = Map` kills the Object init), the
-// clean container injects its literal's candidate, and a bare unknown receiver injects no static -
-// statics never inject by name alone
 let O = Object;
-O = Map;
+O = Promise;
 const {
-  groupBy: reachingValue
+  allSettled: reachingValue
 } = O;
 const cleanContainer = {
   k: Object
 };
 const {
   k: {
-    groupBy: viaCleanContainer
+    fromEntries: viaCleanContainer
   }
 } = cleanContainer;
 export function unknownReceiverNoStaticInjection(anything) {
@@ -52,8 +52,6 @@ export function unknownReceiverNoStaticInjection(anything) {
   } = anything;
   return nothingInjected;
 }
-// a repositioned container read through a MEMBER injects every element-candidate (the union axis);
-// the const-bound method key is the unreadable-spelling twin of the plain call
 const repositioned = [{
   q: 1
 }, Array];

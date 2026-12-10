@@ -1,8 +1,8 @@
-// Each literal element supplies its own static; the custom element and head names survive.
+// Each `for-of` over a mixed literal injects `es.array.of` independently of `for-of`'s `es.array.from`.
 export function read() {
   const seen = [];
-  for (var { from } of [Array, { from: 'mine' }]) seen.push(typeof from);
-  for (let { from } of [{ from: 'first' }, Array]) seen.push(typeof from);
-  for (const { from } of [Array, { from: undefined }]) seen.push(typeof from);
+  for (var { of } of [Array, { of: 'mine' }]) seen.push(typeof of);
+  for (let { of } of [{ of: 'first' }, Array]) seen.push(typeof of);
+  for (const { of } of [Array, { of: undefined }]) seen.push(typeof of);
   return seen;
 }

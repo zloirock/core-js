@@ -1,9 +1,9 @@
-// A named array parameter consumes the supplied element or its own Array default.
+// A named array parameter consumes the supplied element or its own Array default (`of` avoids ArrayPattern's `from` mask).
 // Every known call needs an extraction; custom methods retain their identity.
-function read([{ from } = Array]) { return from; }
-function ownFrom(value) { return value; }
-read([Array])([1]);
-read([Array])([2]);
-read([])([3]);
-read([undefined])([4]);
-read([{ from: ownFrom }])(5);
+function read([{ of } = Array]) { return of; }
+function ownOf(value) { return value; }
+read([Array])(1);
+read([Array])(2);
+read([])(3);
+read([undefined])(4);
+read([{ of: ownOf }])(5);

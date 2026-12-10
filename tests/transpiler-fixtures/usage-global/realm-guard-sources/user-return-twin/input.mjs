@@ -1,2 +1,2 @@
-// Keep the source guard and distinguish realm values from user properties.
-function inner() { return globalThis.lib; } function outer() { return inner(); } export const r = outer().window.X;
+// Keep the source guard and distinguish realm values from user properties (`Array.from` stays absent on `globalThis.lib`).
+function inner() { return globalThis.lib; } function outer() { return inner(); } export const r = outer().window.Array.from([1]);

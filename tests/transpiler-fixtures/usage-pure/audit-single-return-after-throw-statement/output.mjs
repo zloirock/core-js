@@ -1,10 +1,9 @@
-import _Set from "@core-js/pure/actual/set/constructor";
-// IIFE body conditionally throws before the tail return. ThrowStatement may unwind the
-// call before the tail. receiver resolution must bail on ThrowStatement: inlining the
-// tail return at the caller would silently drop the throw, changing observable runtime
-// behavior (ReferenceError vs silent value)
-const out = (() => {
+import _Array$of from "@core-js/pure/actual/array/of";
+var _ref;
+// IIFE body conditionally throws before `return Array`: single-return inlining bails so the
+// throw is preserved, guarding `Array.of` via a runtime identity check.
+const out = (_ref = (() => {
   if (cond) throw new Error('fail');
-  return _Set;
-})().of(1);
+  return Array;
+})(), _ref === Array ? _Array$of(1) : _ref.of(1));
 export { out };

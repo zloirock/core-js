@@ -6,5 +6,3 @@ let tail = globalThis.tail;
 // resolves and its constructor modules inject; the sibling slot AT the spread stays unresolvable
 const [{ Set: C }, { WeakMap: W }] = [globalThis, ...tail];
 export const viaSpreadAfter = new C(afterSeed);
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

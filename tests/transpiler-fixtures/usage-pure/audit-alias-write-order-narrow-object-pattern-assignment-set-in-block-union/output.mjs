@@ -1,8 +1,11 @@
-import _Set from "@core-js/pure/actual/set/constructor";
-// A block-scoped constructor alias serves only its block: the same-named read after the block
-// is a runtime ReferenceError and must not be narrowed by the block binding.
+import _globalThis from "@core-js/pure/actual/global-this";
+import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
+// A block-scoped constructor alias serves only its block (`_Object$fromEntries` inside): the same-named
+// read after the block is a runtime ReferenceError and stays raw instead of folding.
 {
-  let BlockScoped = _Set;
-  export_.inBlock = BlockScoped.union;
+  let {
+    Object: BlockScoped
+  } = _globalThis;
+  export_.inBlock = _Object$fromEntries;
 }
-export const i = BlockScoped.union;
+export const i = BlockScoped.fromEntries;

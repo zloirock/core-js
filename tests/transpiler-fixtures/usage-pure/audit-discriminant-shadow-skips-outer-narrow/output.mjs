@@ -1,9 +1,6 @@
-import _atMaybeString from "@core-js/pure/actual/string/instance/at";
-// outer guard `if (f.kind === 'a')` does not leak narrowing into an inner block where
-// `f` is shadowed by a different declaration. The inner `f` is a fresh binding with its
-// own annotation, so its members resolve against the inner type (string) and the call
-// dispatches to the generic `_at`. The discriminant-guard collection enforces a binding-
-// identity check, rejecting guards whose root resolves to a different binding
+import _at from "@core-js/pure/actual/instance/at";
+// Outer guard `if (f.kind === 'a')` does not leak narrowing into an inner block where `f` is
+// shadowed by a fresh union binding `Foo`, so `f.data.at(0)` stays generic `_at`.
 type FooA = {
   kind: 'a';
   data: number[];
@@ -14,11 +11,9 @@ type FooB = {
 };
 type Foo = FooA | FooB;
 declare const f: Foo;
+declare const other: Foo;
 if (f.kind === 'a') {
   var _ref;
-  const f: FooB = {
-    kind: 'b',
-    data: 'hello'
-  };
-  _atMaybeString(_ref = f.data).call(_ref, 0);
+  const f: Foo = other;
+  _at(_ref = f.data).call(_ref, 0);
 }

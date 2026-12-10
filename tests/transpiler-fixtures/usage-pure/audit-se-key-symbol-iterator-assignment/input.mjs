@@ -1,10 +1,9 @@
-// A computed iterator-key assignment coerces a receiver that may be nullish before the key effect;
-// a literal binding is never nullish and needs no check. The iterator method is read once after
-// that effect, and the expression yields the receiver.
+// Computed iterator-key assignment in value position: coerces a possibly-nullish receiver
+// (`source`) before the key effect, omits the check for literal `arr`, and yields the receiver.
 let eff = 0;
 const arr = [3];
 let it;
-({ [(eff++, Symbol.iterator)]: it } = arr);
+const r1 = ({ [(eff++, Symbol.iterator)]: it } = arr);
 let viaOpaque;
-({ [(eff++, Symbol.iterator)]: viaOpaque } = source);
-export const r = [it, viaOpaque, eff];
+const r2 = ({ [(eff++, Symbol.iterator)]: viaOpaque } = source);
+export const r = [r1, r2, it, viaOpaque, eff];

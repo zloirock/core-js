@@ -6,16 +6,17 @@ import "core-js/modules/es.object.get-own-property-symbols";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
 // A computed exclusion before a nested static and rest keeps the pure pattern native.
-// Native getter order wins over polyfill coverage; global injection remains active.
+// Using `Array.of` keeps global static detection observable alongside the array-pattern protocol.
 const [{
   [Symbol.iterator]: iterator,
   Array: {
-    from
+    of
   },
   ...rest
 }] = [globalThis];
-use(iterator, from, rest);
+use(iterator, of, rest);

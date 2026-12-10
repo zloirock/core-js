@@ -1,7 +1,7 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 var _ref;
-// Getter property whose return value is a known callable -
-// object-member resolution should detect the getter and route through its body's return value.
+// Object-literal getter returning an array literal: object-member resolution follows the
+// getter body's return value and narrows `obj.fn.at(0)` to `_atMaybeArray`.
 const obj = {
   get fn() {
     return [1, 2, 3];

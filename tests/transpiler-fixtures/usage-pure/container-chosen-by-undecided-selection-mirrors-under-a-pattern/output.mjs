@@ -5,10 +5,10 @@ import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
 import _Object$groupBy from "@core-js/pure/actual/object/group-by";
 import _Promise from "@core-js/pure/actual/promise";
 var _ref2;
-// a nested pattern over an undecided selection of containers reads the slot of whichever arm ran, so
-// every arm's slot takes the static of the constructor it holds - declared, assigned or passed to a
-// parameter - and an arm whose constructor has no such static keeps its own.
-// An arm that is no container remains the raw branch of the guard.
+// A nested pattern over an undecided selection of containers guards the slot in declared and
+// assigned hosts (while an arm whose constructor lacks the static stays native, and passing an
+// undecided selection to a parameter keeps the parameter pattern native). An arm that is no
+// container remains the raw branch of the guard.
 const {
     C: _ref
   } = flag ? {

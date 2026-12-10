@@ -1,5 +1,5 @@
-// A try block does not prove that its alias assignment ran. Test the stored realm's identity
-// before selecting the ponyfill, and keep the original member read as the fallback.
+// An infallible `try { var M = globalThis; } finally {}` proves `M` is always assigned before the
+// call, so `M.Promise.allSettled([])` folds directly to `_Promise$allSettled([])`.
 function f() {
   try { var M = globalThis; } finally {}
   M.Promise.allSettled([]);

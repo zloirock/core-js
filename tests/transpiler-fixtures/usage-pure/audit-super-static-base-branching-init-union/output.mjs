@@ -1,6 +1,6 @@
 import _Map from "@core-js/pure/actual/map";
 import _Promise from "@core-js/pure/actual/promise";
-import _Reflect from "@core-js/pure/actual/reflect";
+import _URL from "@core-js/pure/actual/url";
 // a bare `extends` alias is ambiguous through more than a reassignment: a branching INIT, a
 // short-circuit default and a switch that writes every arm each leave the capture undecided, and
 // the union owes each reachable constructor's statics there too. an IIFE around such an alias
@@ -24,11 +24,11 @@ switch (c) {
     viaSwitch = Boolean;
     break;
   default:
-    viaSwitch = _Reflect;
+    viaSwitch = _URL;
 }
 class OverSwitch extends viaSwitch {
   static go() {
-    return super.ownKeys({});
+    return super.canParse('https://example.com');
   }
 }
 let viaIife = Boolean;
@@ -38,4 +38,5 @@ class OverIife extends (() => viaIife)() {
     return super.groupBy([1], x => x);
   }
 }
-export { OverTernary, OverDefault, OverSwitch, OverIife };
+export { OverTernary, OverDefault, OverIife };
+export const rSwitch = c === 1 ? undefined : OverSwitch.go();

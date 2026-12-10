@@ -2,9 +2,9 @@ import _Iterator from "@core-js/pure/actual/iterator/constructor";
 import _Map from "@core-js/pure/actual/map/constructor";
 import _Promise from "@core-js/pure/actual/promise/constructor";
 import _Symbol from "@core-js/pure/actual/symbol";
-// an `in` probe whose object is a container slot - a class static stored in a literal, a literal
-// slot, an array slot over a call or over a constructor, a const-folded key - names the
-// constructor the slot holds: pure folds the probe, global injects the probed static
+// An `in` probe whose object is a container slot (class static, literal slot, array slot over a
+// call or constructor) folds to `true` in pure; a computed const-bound key (`symbols[k]`) stays
+// unfolded (`'for' in symbols[k]`) and imports the full `actual/symbol` namespace.
 class K {
   static M = _Map;
 }

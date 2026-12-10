@@ -1,8 +1,6 @@
-// `[Symbol.iterator]: {next}` - a nested ObjectPattern value consumes like the identifier
-// form, destructuring the get-iterator-method RESULT (`{ next } = _getIteratorMethod(obj)`):
-// value-correct on modern engines (the helper returns the same method a raw read yields) and
-// polyfill-visible where a raw symbol read misses native iterators; the receiver keeps the
-// user binding `obj`
+// Nested-proxy destructure with `[Symbol.iterator]: { next }` off `obj = globalThis`:
+// replaces the RHS with a single mirrored literal whose `[_Symbol$iterator]` getter delegates
+// to `_getIteratorMethod(_globalThis)`, preserving the nested `{ next }` pattern.
 const obj = globalThis;
 const { Array: { from }, [Symbol.iterator]: { next } } = obj;
 console.log(from, next);

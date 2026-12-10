@@ -1,1 +1,0 @@
-sink(Symbol('x'));

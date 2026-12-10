@@ -2,10 +2,8 @@ import _Array$from from "@core-js/pure/actual/array/from";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
 import _globalThis from "@core-js/pure/actual/global-this";
 var _ref;
-// AssignmentExpression cascade flatten with a residual sibling whose default holds an
-// instance call. the cascade emits `from = _Array$from` after the rebuilt destructure; the
-// residual `other` default `[7].includes(8)` must still polyfill in place (the cascade LHS
-// skip used to blanket-suppress the whole pattern, dropping the `_includesMaybeArray` rewrite)
+// Nested proxy destructuring assignment with a residual sibling whose default holds an instance call:
+// the assignment binds `from` through the synthetic mirror object while `[7].includes(8)` still rewrites to `_includesMaybeArray`.
 let from, other;
 ({
   Array: {

@@ -1,8 +1,6 @@
-// An optional-chained ASSERTION predicate (`asserts x is string` via `obj.assertStr?.(input)`)
-// may short-circuit to undefined WITHOUT running the assertion when the receiver is null/undefined,
-// so the code after the statement must NOT trust the asserted type. Same optional-chain gate as the
-// user-predicate form, but the assertion only ever narrows forward (the unsound direction), so it
-// bails entirely: input stays string | number[] and .at must emit BOTH array and string arms.
+// Optional-call assertion `obj.assertStr?.(input)` may skip the call when `obj.assertStr` is
+// null/undefined without asserting, so the post-call `input` keeps its `string | number[]` union
+// and `input.at(-1)` stays generic `_at`.
 declare const obj: { assertStr?(x: unknown): asserts x is string };
 declare const input: string | number[];
 

@@ -1,41 +1,48 @@
 import "core-js/modules/es.symbol.constructor";
 import "core-js/modules/es.symbol.description";
 import "core-js/modules/es.symbol.iterator";
+import "core-js/modules/es.object.get-own-property-descriptor";
 import "core-js/modules/es.object.group-by";
+import "core-js/modules/es.object.prevent-extensions";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.reflect.namespace";
+import "core-js/modules/es.reflect.get-own-property-descriptor";
+import "core-js/modules/es.reflect.prevent-extensions";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
-import "core-js/modules/es.array.of";
+import "core-js/modules/es.map.constructor";
+import "core-js/modules/es.map.species";
+import "core-js/modules/es.map.group-by";
+import "core-js/modules/es.map.get-or-insert";
+import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/es.string.raw";
 import "core-js/modules/web.dom-collections.iterator";
-// a pattern WRITE reads a container slot the way a declarator does: a slot the file wrote holds the
-// literal's value or the written one, so pure guards the read on both and usage-global injects for
-// both - an object key, an array index and a nested key alike
+// A pattern write reads both the container slot's initial constructor and the written constructor:
+// each pair shares the queried static so both initial and written constructors contribute unique modules.
 const box = {
-  a: Math
+  a: Object
 };
-box.a = Array;
-let A = Math;
+box.a = Map;
+let M = {};
 ({
-  a: A
+  a: M
 } = box);
-export const fromBox = A.of(1);
-const list = [Math];
-list[0] = String;
-let S = Math;
-[S] = list;
-export const fromList = S.raw`x`;
+export const fromBox = M.groupBy([1], x => x);
+const list = [Object];
+list[0] = Reflect;
+let R = {};
+[R] = list;
+export const fromList = R.getOwnPropertyDescriptor(val, 'a');
 const deep = {
   k: {
-    m: Math
+    m: Object
   }
 };
-deep.k.m = Object;
-let O = Math;
+deep.k.m = Reflect;
+let D = {};
 ({
   k: {
-    m: O
+    m: D
   }
 } = deep);
-export const fromDeep = O.groupBy([1], x => x);
+export const fromDeep = D.preventExtensions(val);

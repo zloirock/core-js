@@ -1,5 +1,5 @@
-// A dynamic sibling keeps its native key read while a relocated realm head
-// still supplies the nested static in realms without the globalThis slot.
+// A dynamic computed sibling beside `Array.of` in a `for-of` realm head keeps `es.array.of`
+// observable independently of `for-of` syntax's `es.array.from`.
 export function read(key) {
-  for (const { globalThis: { [key]: value, Array: { from } } } of [globalThis]) return [value, from];
+  for (const { globalThis: { [key]: value, Array: { of } } } of [globalThis]) return [value, of];
 }

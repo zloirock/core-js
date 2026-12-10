@@ -1,8 +1,8 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
-// destructure assignment with one polyfill-eligible and one opaque outer prop. the
-// polyfill extracts; the opaque prop stays in the residual destructure (with a polyfilled
-// receiver); the host statement survives because the residual still has a consumer
+// Nested proxy destructuring assignment with one polyfilled prop (`Array.from`) and one custom
+// prop (`custom.x`): keeps the pattern and replaces the RHS with a mirrored literal whose
+// `get custom()` getter reads `_globalThis.custom`.
 let from, x;
 ({
   Array: {

@@ -1,8 +1,7 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _Set from "@core-js/pure/actual/set/constructor";
-// top-level destructure with ConditionalExpression receiver: `const { from } = cond ? Array : Set;`.
-// per-branch synth-swap is intentionally skipped here (would break `_Set.from`); only
-// function-param destructure triggers branch rewrites
+// Top-level destructure with a ConditionalExpression receiver synthesizes `{ from: _Array$from }`
+// on the `Array` arm while preserving `_Set` on the alternate arm.
 const cond = Math.random() > 0.5;
 const {
   from

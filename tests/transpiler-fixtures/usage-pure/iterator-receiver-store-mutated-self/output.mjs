@@ -1,6 +1,6 @@
 import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
-// Iterator keys preserve source guards, effects and receiver identity.
+// Mutating `globalThis.self` prevents `.self?.` collapse and preserves the optional check on `(w = _globalThis.window).self`.
 export function read(choice) {
   var _ref, _ref2;
   const effects = [];

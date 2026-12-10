@@ -1,13 +1,11 @@
-// a FULLY-consumed declarator whose receiver keeps its side effect inside a computed MEMBER key
-// (`bag[(e++, 'A')]` resolves to the constructor through the const-object walk while the effect
-// stays in the receiver text) beside a nested-proxy flatten sibling: the lifted init re-emits as
-// a bare EXPRESSION statement, never dressed with the declaration keyword. a static-key member
-// receiver has no retained effect and keeps the plain extraction route (control).
-// sidecar: the text splice keeps the source's authored parens around the key sequence
-// (`bag[(e++, 'A')]`), the AST reprint drops them - values identical
+// A fully-consumed declarator whose receiver keeps a side effect inside a computed member key
+// (`bag[(e++, 'A')]`) beside a nested-proxy sibling lifts its receiver as a bare expression
+// statement before extracting `m1 = _Array$from`, while the sibling rewrites to a mirrored
+// literal (`{ Array: { of: _Array$of } }`). The static-key control `bag['A']` keeps the plain
+// extraction route (`m2 = _Array$of`) alongside `{ Array: { fromAsync: _Array$fromAsync } }`.
 var bag = { A: Array };
 var e = 0;
-const { from: m1 } = bag[(e++, 'A')], { Array: { of2 } } = globalThis;
+const { from: m1 } = bag[(e++, 'A')], { Array: { of: of2 } } = globalThis;
 console.log(m1, of2, e);
-const { isArray: m2 } = bag['A'], { Array: { of3 } } = globalThis;
+const { of: m2 } = bag['A'], { Array: { fromAsync: of3 } } = globalThis;
 console.log(m2, of3);

@@ -31,9 +31,8 @@ import "core-js/modules/es.string.from-code-point";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/es.string.raw";
 import "core-js/modules/web.dom-collections.iterator";
-// A class whose own name reads a static it inherits owes its base's whole namespace where the base has no
-// constructor module of its own (`Array`, `Object`, `String`) - and still does where the base's binding leaves
-// the file another way first: handed to a call, stored on an object, stored on the realm.
+// Handing out `Array`, `Object`, or `String` before subclassing loads each base's full namespace
+// in usage-global (the pure twin locks inherited static resolution alongside the escaped bases).
 export function listed(items) {
   const A = Array;
   hand(A);

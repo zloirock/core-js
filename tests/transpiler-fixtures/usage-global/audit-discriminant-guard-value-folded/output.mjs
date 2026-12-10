@@ -1,12 +1,11 @@
-import "core-js/modules/es.string.repeat";
-import "core-js/modules/es.string.pad-start";
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.find";
+import "core-js/modules/es.array.flat-map";
+import "core-js/modules/es.array.species";
+import "core-js/modules/es.array.unscopables.flat-map";
 import "core-js/modules/es.string.includes";
-// A guard's right-hand side may be folded from a binding instead of written as a literal.
-// Every fold path has to keep the value's runtime type, or a numeric tag stops matching its
-// numeric branch while a string one still matches. One method per row keeps each path
-// attributable: the literal-typed binding, the const alias, the enum member, the template.
+// Discriminant guards whose RHS is folded from a literal-typed binding, const alias, enum member,
+// or single-quasi template literal each narrow their own multi-family method without overlap.
 type Tagged = {
   kind: 1;
   a: number[];
@@ -16,10 +15,10 @@ type Tagged = {
 };
 type Named = {
   tag: "x";
-  items: number[];
+  items: string;
 } | {
   tag: "y";
-  items: string;
+  items: number[];
 };
 declare const tagged: Tagged;
 declare const named: Named;
@@ -39,5 +38,5 @@ if (tagged.kind === Kind.First) {
   tagged.a.find(x => x);
 }
 if (named.tag === `y`) {
-  named.items.padStart(2);
+  named.items.flatMap(x => [x]);
 }

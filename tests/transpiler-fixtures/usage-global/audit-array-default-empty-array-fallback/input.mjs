@@ -1,5 +1,4 @@
-// array-destructure with default value: `a` falls back to `'fallback'` (a string),
-// so `a.at(0)` could resolve to either string or array instance polyfill - test uses
-// the generic instance form for safety.
+// Array destructuring of an empty literal always takes the string default `'fallback'`,
+// so `a.at(0)` narrows to `es.string.at` without loading `es.array.at`.
 const [a = 'fallback'] = [];
 a.at(0);

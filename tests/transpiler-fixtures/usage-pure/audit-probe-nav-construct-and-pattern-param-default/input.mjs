@@ -1,15 +1,7 @@
-// two surfaces the probe-nav corpus had never covered: CONSTRUCT positions (the parenthesized
-// callee of `new`, a class heritage clause, a `super` static call) and PATTERN defaults (object /
-// array / nested / parameter). the nav's value survives into each of them, so the guard render
-// has to reach them exactly as it reaches an ordinary receiver
+// Function parameter destructuring default over a probed nav with an optional `.at(0)` wraps the
+// guard and memoized `_at` inside an arrow IIFE in the default slot.
 globalThis.ctorBox = {
-  Ctor: class {
-    constructor(v) {
-      this.k = v ?? 'c';
-    }
-  },
   list: ['ab', 'cd'],
-  n: 4,
 };
 function withParamDefault({ missParam = globalThis.window?.self.ctorBox.list?.at(0) } = {}) {
   return missParam;

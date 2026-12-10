@@ -1,5 +1,5 @@
 // fixture-size: 32 -- The getter installs an iterator return accessor during the same parameter read. Installation, read and restoration must share one input to test that order.
-// A visible late return accessor keeps IteratorClose around the original native reads.
+// A visible late return accessor keeps IteratorClose around native reads; `of` and `'fromAsync'` stay unmasked.
 const events = [];
 const rawArray = Function('return Array')();
 const iteratorPrototype = Object.getPrototypeOf([][Symbol.iterator]());
@@ -19,8 +19,8 @@ Object.defineProperty(rawArray, 'fc551ParameterSibling', {
     return 17;
   },
 });
-function read([{ of, [(events.push('key'), 'from')]: from, length, fc551ParameterSibling: sibling }] = [Array]) {
-  return [of(3)[0], from([4])[0], length, sibling];
+function read([{ of, [(events.push('key'), 'fromAsync')]: fromAsync, length, fc551ParameterSibling: sibling }] = [Array]) {
+  return [of(3)[0], fromAsync([4]), length, sibling];
 }
 let result;
 try { result = read(); } finally {

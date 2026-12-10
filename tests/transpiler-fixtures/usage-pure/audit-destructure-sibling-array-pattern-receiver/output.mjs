@@ -1,8 +1,8 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
-// a preserved sibling holding an ArrayPattern-WRAPPED nested proxy destructure is flatten-eligible
-// like the bare object form; the outer sibling-walk must skip its receiver, or a queued transform
-// survives the inner flatten overwrite and crashes text composition
+// Outer nested-proxy destructure rewrites to a mirrored literal while its sibling initializer
+// contains an ArrayPattern-wrapped `[{ Array: { of } }] = [globalThis]`, which stays native
+// under the literal-wrapper policy (only substituting `_globalThis`).
 const {
     Array: {
       from

@@ -1,12 +1,9 @@
-// Map.get / Map.set / Map.has with mixed-typed keys: NumericLiteral, StringLiteral,
-// BigIntLiteral. ESTree parses all three as `Literal` with .value of different types -
-// nodeType() in estree-compat must dispatch correctly to BigIntLiteral / StringLiteral /
-// NumericLiteral so resolve-node-type detection branches stay symmetric
-const m = new Map();
-m.set(1, 'a');
-m.set('two', 'b');
-m.set(3n, 'c');
-
-const v1 = m.getOrInsertComputed(2, () => 'x');
-const v2 = m.getOrInsertComputed('three', () => 'y');
-const v3 = m.getOrInsertComputed(4n, () => 'z');
+// NumericLiteral, StringLiteral, and BigIntLiteral dispatch symmetrically across Babel and
+// ESTree/oxc (`Literal` with typed `.value`): `1` narrows to Number (`_toFixedMaybeNumber`),
+// `'two'` narrows to String (`_atMaybeString`), and `3n` resolves to BigInt (leaving `b.at(0)` raw).
+const n = 1;
+const s = 'two';
+const b = 3n;
+export const r1 = n.toFixed(2);
+export const r2 = s.at(0);
+export const r3 = b.at(0);

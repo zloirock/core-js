@@ -1,7 +1,6 @@
-// A selecting factory keeps the static claim on its default arm. Its supplied constructor
-// stays native under the existing factory-source proof boundary.
+// A selecting factory (`Map.groupBy`) and its default arm (`Object.groupBy`) each contribute a distinct static module.
 const events = [];
 const choose = events.length === 0;
-function select() { return { k: choose ? Array : undefined }; }
-const { k: { of, [(events.push('key'), 'missing')]: value } = Array } = select();
-use(of(3), value, events);
+function select() { return { k: choose ? Map : undefined }; }
+const { k: { groupBy, [(events.push('key'), 'missing')]: value } = Object } = select();
+use(groupBy([3], x => x), value, events);

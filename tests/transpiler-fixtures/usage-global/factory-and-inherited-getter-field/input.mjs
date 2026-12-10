@@ -1,3 +1,4 @@
+// Both the mutating factory (`at`) and the inherited setter/getter mutation (`includes`) widen `items` to Array | String.
 const log = [];
 function make(change) {
   const holder = { items: [7] };
@@ -7,7 +8,7 @@ function make(change) {
 const box = {
   __proto__: { get touch() { log.push("get"); this.items = "xyz"; } },
   items: [4],
-  read() { return this.items.at(-1); }
+  read() { return this.items.includes(4); }
 };
 const first = box.read();
 void box.touch;

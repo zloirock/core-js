@@ -1,19 +1,6 @@
+import "core-js/modules/es.object.assign";
 import "core-js/modules/es.object.to-string";
-import "core-js/modules/es.reflect.namespace";
-import "core-js/modules/es.reflect.apply";
-import "core-js/modules/es.reflect.construct";
-import "core-js/modules/es.reflect.define-property";
-import "core-js/modules/es.reflect.delete-property";
-import "core-js/modules/es.reflect.get";
-import "core-js/modules/es.reflect.get-own-property-descriptor";
-import "core-js/modules/es.reflect.get-prototype-of";
-import "core-js/modules/es.reflect.has";
-import "core-js/modules/es.reflect.is-extensible";
 import "core-js/modules/es.reflect.own-keys";
-import "core-js/modules/es.reflect.prevent-extensions";
-import "core-js/modules/es.reflect.set";
-import "core-js/modules/es.reflect.set-prototype-of";
-import "core-js/modules/es.reflect.to-string-tag";
 import "core-js/modules/es.aggregate-error.constructor";
 import "core-js/modules/es.promise.constructor";
 import "core-js/modules/es.promise.catch";
@@ -28,11 +15,7 @@ import "core-js/modules/es.promise.try";
 import "core-js/modules/es.promise.with-resolvers";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
-import "core-js/modules/es.map.constructor";
-import "core-js/modules/es.map.species";
-import "core-js/modules/es.map.group-by";
-import "core-js/modules/es.map.get-or-insert";
-import "core-js/modules/es.map.get-or-insert-computed";
+import "core-js/modules/es.array.sort";
 import "core-js/modules/es.set.constructor";
 import "core-js/modules/es.set.species";
 import "core-js/modules/es.set.difference";
@@ -42,18 +25,20 @@ import "core-js/modules/es.set.is-subset-of";
 import "core-js/modules/es.set.is-superset-of";
 import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
+import "core-js/modules/es.string.from-code-point";
 import "core-js/modules/es.string.iterator";
+import "core-js/modules/es.string.to-well-formed";
 import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/esnext.promise.all-keyed";
 import "core-js/modules/esnext.promise.all-settled-keyed";
 import "core-js/modules/web.dom-collections.iterator";
-// the union resolves the base where `extends` CAPTURED it - in the class scope, anchored at the
-// class node. a method-local shadow of the alias, or of the container the base is read from, names
-// another value that the capture never saw, and a write reaching the slot after the capture cannot
-// change what was captured. each line keeps its shadow value live so only the union's family moves
-
+import "core-js/modules/web.url.constructor";
+import "core-js/modules/web.url.can-parse";
+import "core-js/modules/web.url-search-params.constructor";
+// `extends` base unions resolve at the class capture point despite later method-local shadows or
+// post-capture writes; each class owns its own static (`from`, `canParse`, `fromCodePoint`).
 let shadowedAlias;
 switch (c) {
   case 1:
@@ -77,7 +62,7 @@ switch (c) {
     break;
   default:
     shadowedNs = {
-      Base: Reflect
+      Base: URL
     };
 }
 class OverShadowedContainer extends shadowedNs.Base {
@@ -85,21 +70,22 @@ class OverShadowedContainer extends shadowedNs.Base {
     const shadowedNs = {
       Base: WeakMap
     };
-    return [shadowedNs, super.ownKeys({})];
+    return [shadowedNs, super.canParse('https://example.com')];
   }
 }
 let writtenAfter = {
   Base: Boolean
 };
 if (c) writtenAfter = {
-  Base: Map
+  Base: String
 };
 class OverWriteAfterCapture extends writtenAfter.Base {
   static go() {
     writtenAfter = {
       Base: Set
     };
-    return super.groupBy([1], x => x);
+    return super.fromCodePoint(65);
   }
 }
-export { OverShadowedAlias, OverShadowedContainer, OverWriteAfterCapture };
+export { OverShadowedAlias, OverWriteAfterCapture };
+export const rContainer = c === 1 ? undefined : OverShadowedContainer.go();

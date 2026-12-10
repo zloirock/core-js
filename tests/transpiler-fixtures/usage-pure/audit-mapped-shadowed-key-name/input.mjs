@@ -1,8 +1,6 @@
-// Outer alias type-param `K` shadowed by mapped-type's inner `K` binding. When the alias
-// chain folds outer-K substitution into the mapped body, capture would replace the inner-
-// bound K references with the outer K substitute. Each method probes a different field type
-// so per-key dispatch is observable in the emitted imports.
-type Wrap<K> = { [K in keyof { items: number[]; name: string[] }]: { items: number[]; name: string[] }[K] };
+// Outer alias type-param `K` is shadowed by the mapped type's inner `K` binding. Distinct field
+// types (`items: number[]`, `label: string`) prove per-key lookup maps each field to its own type.
+type Wrap<K> = { [K in keyof { items: number[]; label: string }]: { items: number[]; label: string }[K] };
 declare const r: Wrap<symbol>;
 r.items.at(0);
-r.name.includes('foo');
+r.label.includes('foo');

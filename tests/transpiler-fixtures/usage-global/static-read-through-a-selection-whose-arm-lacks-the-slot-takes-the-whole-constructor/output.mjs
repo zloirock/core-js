@@ -41,10 +41,9 @@ import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.url.constructor";
 import "core-js/modules/web.url.can-parse";
 import "core-js/modules/web.url-search-params.constructor";
-// a static read through a selection of containers one arm of which holds no such slot names no single
-// constructor: the read stays as written and reads the static off what the other arm holds, so that
-// constructor takes its whole entry - an empty literal, one spelled in place, an array hole and a class
-// without the static alike, one constructor per row. a container holding the slot is read by name
+// Usage-global parity for a static read through a selection where one arm lacks the slot: each read
+// stays as written and injects its constructor bundle plus the named static (`Map.groupBy`, `Promise.withResolvers`,
+// `Iterator.from`, `URL.canParse`, `Symbol.for`); the pure twin locks the whole-constructor fallback.
 const spare = {};
 const maps = {
   C: Map

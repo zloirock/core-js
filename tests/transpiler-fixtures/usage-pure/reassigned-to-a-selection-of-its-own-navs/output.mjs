@@ -1,6 +1,7 @@
 import _Map from "@core-js/pure/actual/map/constructor";
-// a binding reassigned to a selection of its own navs (`p = p && (p.a || p.b)`) adds no value of its
-// own to the union over its writes: the union terminates and still names the constructor its init holds
+// Self-referencing loop reassignment (`parent = parent && (parent.a || parent.b)`) terminates
+// cleanly; in pure, the `while` test always executes before `parent.groupBy`, so `parent.groupBy`
+// stays native and only `let parent = _Map` rewrites (usage-global still injects `es.map.group-by`).
 let parent = _Map;
 while (parent = parent && (parent.assignedSlot || parent.parentNode || parent.host)) {
   if (parent.done) break;

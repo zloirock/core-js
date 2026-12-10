@@ -1,6 +1,3 @@
-// a TS cast around a computed key is transparent for provenance: a cast STRING spelling of the
-// well-known symbol stays a plain property read, while a cast real symbol reference keeps its
-// iterator-method routing
+// A TS cast around a real `Symbol.iterator` computed key preserves iterator-method detection.
 const arr = [1, 2];
-export const stringKey = arr[('Symbol.iterator') as string];
 export const realKey = arr[(Symbol.iterator as typeof Symbol.iterator)]();

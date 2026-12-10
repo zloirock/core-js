@@ -5,6 +5,7 @@ import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.reject";
 import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.filter";
 import "core-js/modules/es.array.map";
 import "core-js/modules/es.array.species";
@@ -27,12 +28,8 @@ import "core-js/modules/es.iterator.take";
 import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.iterator.windows";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/esnext.async-iterator.constructor";
-import "core-js/modules/esnext.async-iterator.filter";
-import "core-js/modules/esnext.async-iterator.map";
 import "core-js/modules/esnext.iterator.to-async";
 import "core-js/modules/web.dom-collections.iterator";
-// Iterator.from on an Array-method chain: `arr.map(f).filter(g)` produces an Array
-// (Array.prototype.map / filter polyfilled if needed), Iterator.from lifts the result
-// into Iterator; subsequent .take(n).toArray() requires Iterator-helper polyfills
-Iterator.from(arr.map(f).filter(g)).take(5).toArray();
+// Iterator.from on a known Array chain (`[1, 2, 3].map(f).filter(g)`) avoids async-iterator fallback;
+// trailing `.toArray().at(0)` proves the Iterator helper chain returns an Array (`es.array.at` only).
+Iterator.from([1, 2, 3].map(f).filter(g)).take(5).toArray().at(0);

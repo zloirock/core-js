@@ -1,6 +1,4 @@
-// control for the direct-substitution branch: a LOCAL binding (not a proxy-global) must
-// stay verbatim in the chain template. receiver-polyfill resolution returns null for any
-// Identifier shadowed by an in-scope binding via `scope.hasBinding`, so the direct-subst
-// check falls through and the receiver text comes from a paren-peel unchanged
-const arr = [1, 2];
-arr.flat?.().includes(1);
+// A local binding shadowing `globalThis` stays verbatim in the optional chain (no `_globalThis`
+// import) while still narrowing its array methods to `_flatMaybeArray` and `_includesMaybeArray`.
+const globalThis = [1, 2];
+globalThis.flat?.().includes(1);

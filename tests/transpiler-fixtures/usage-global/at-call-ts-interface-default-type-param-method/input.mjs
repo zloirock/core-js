@@ -1,7 +1,8 @@
-interface Processor<T = number> {
+// Interface default type parameter `<T = string>` narrows `x.process().at(0)` to `es.string.at` only.
+interface Processor<T = string> {
   process(): T;
 }
 
 function foo(x: Processor) {
-  x.process().toFixed(2);
+  x.process().at(0);
 }

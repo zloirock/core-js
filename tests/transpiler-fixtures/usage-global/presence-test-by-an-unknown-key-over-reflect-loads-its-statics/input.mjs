@@ -1,9 +1,8 @@
-// a presence test by a key no fold names - a parameter's - may ask after any static of `Reflect`, so the
-// namespace it tests carries every one, bare or off the realm. Native owners such as Math
-// load their static modules even though they have no replaceable constructor entry
+// A presence test by an unknown key loads every static of its namespace or constructor, bare (`Reflect`,
+// `Math`) or off the realm (`globalThis.Object`), with distinct owners so every row is observable.
 function supports(name) { return name in Reflect; }
-function realmSupports(name) { return name in globalThis.Reflect; }
+function realmSupports(name) { return name in globalThis.Object; }
 function mathSupports(name) { return name in Math; }
 export const ownKeys = supports('ownKeys');
-export const apply = realmSupports('apply');
+export const hasOwn = realmSupports('hasOwn');
 export const max = mathSupports('max');

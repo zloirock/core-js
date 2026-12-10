@@ -1,8 +1,8 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _Array$of from "@core-js/pure/actual/array/of";
 import _globalThis from "@core-js/pure/actual/global-this";
-// Rest-bearing parameters keep their native bindings and defaults in parameter scope.
-// Independent reads and key/default expressions still receive their own polyfills.
+// Self-referential IIFE bails out of body extraction (caller arguments are unknown), while
+// sibling non-self-referential rest patterns still extract their polyfilled binding to the body.
 export const viaSelfCall = function f({
   from,
   ...rest

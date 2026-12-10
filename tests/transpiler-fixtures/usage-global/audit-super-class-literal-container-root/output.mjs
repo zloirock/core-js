@@ -18,16 +18,26 @@ import "core-js/modules/es.promise.with-resolvers";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.map.constructor";
+import "core-js/modules/es.map.species";
+import "core-js/modules/es.map.group-by";
+import "core-js/modules/es.map.get-or-insert";
+import "core-js/modules/es.map.get-or-insert-computed";
+import "core-js/modules/es.set.constructor";
+import "core-js/modules/es.set.species";
+import "core-js/modules/es.set.difference";
+import "core-js/modules/es.set.intersection";
+import "core-js/modules/es.set.is-disjoint-from";
+import "core-js/modules/es.set.is-subset-of";
+import "core-js/modules/es.set.is-superset-of";
+import "core-js/modules/es.set.symmetric-difference";
+import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/esnext.promise.all-keyed";
 import "core-js/modules/esnext.promise.all-settled-keyed";
 import "core-js/modules/web.dom-collections.iterator";
-// a super-class reached through a global alias that a LITERAL container binds names the same proxy
-// global a bare alias does, so the base read alone owes the whole family - which is all usage-global
-// can observe here: the static super-call adds no module of its own. this is a different shape from
-// the key-path form (`{ Promise: P } = globalThis`), which reads a slot OFF the global - a container
-// carries the global as its slot VALUE. the method-level resolution and its negatives are the
-// usage-pure sibling's lock. distinct base per line.
+// Superclasses reached through array, object, and nested literal containers each resolve their
+// distinct built-in base (`Promise`, `Map`, `Set`) so losing any one container form drops its family.
 const [arrayWrap] = [globalThis];
 const {
   slot: objectWrap
@@ -40,13 +50,9 @@ export class ViaArray extends arrayWrap.Promise {
     return super.any([]);
   }
 }
-export class ViaObject extends objectWrap.Promise {
+export class ViaObject extends objectWrap.Map {
   static m() {
-    return super.allSettled([]);
+    return super.groupBy([], x => x);
   }
 }
-export class ViaNested extends nestedWrap.Promise {
-  static m() {
-    return super.race([]);
-  }
-}
+export class ViaNested extends nestedWrap.Set {}

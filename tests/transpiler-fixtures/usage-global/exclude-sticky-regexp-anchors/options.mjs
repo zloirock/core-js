@@ -1,6 +1,4 @@
-// a sticky RegExp keeps the anchor its flag carried: `/array/y` matches at the start of a module
-// name and nowhere else, so it excludes nothing here - stripped to a bare `/array/` it excluded
-// every array module
+// usage-global sticky-anchor lock: `/array/y` matches no module and fails unmatched-exclude validation.
 export default {
   plugins: [
     ['@core-js', {

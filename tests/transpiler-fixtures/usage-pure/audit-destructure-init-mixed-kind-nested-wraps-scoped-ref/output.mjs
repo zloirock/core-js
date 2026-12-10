@@ -8,10 +8,9 @@ import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
     return 'inner';
   })(), _atMaybeArray(_ref2 = [2]).call(_ref2, 0);
 })();
-// outer arrow EXPRESSION body (kind=arrow) wraps a SE whose left side contains an inner
-// bodyless `if (...) stmt` body-wrap (kind=stmt) with an instance polyfill registering a
-// nested scopedVar. drainage returns ONE outermost wrap (the arrow's body SE) absorbing
-// the inner stmt-wrap via recursive compose, which in turn absorbs the scopedVar at the
-// converted block. pins kind=arrow + kind=stmt cohabiting in a single composed text
+// Outer arrow expression body wraps a sequence expression whose left side contains an inner
+// arrow with a bodyless `if (...)` statement and an instance polyfill needing a scoped `_ref`.
+// The inner `var _ref` hoists into the inner arrow block while the `if` stays single-statement,
+// and the outer arrow converts to a block with `var _ref2`.
 const from = _Array$from;
 console.log(from);

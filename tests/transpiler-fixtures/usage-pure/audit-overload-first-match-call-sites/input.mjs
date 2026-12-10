@@ -1,17 +1,16 @@
-// every overload call-return site arg-discriminates instead of picking the first / last
-// arm: object-type call signatures, an aliased `typeof fn` call, an overloaded ambient
-// callee under a member chain, and an overloaded interface method under a member chain
+// Every overload call-return site selects the matching second arm by argument type rather than
+// defaulting to the first signature: call signature, `typeof fn` alias, ambient chain, and interface method.
 interface Make {
   (x: number): number[];
   (x: string): string;
 }
 declare const make: Make;
-export const viaCallSignature = make(5).at(0);
+export const viaCallSignature = make('x').at(0);
 
 declare function fn(x: number): number[];
 declare function fn(x: string): string;
 declare const aliased: typeof fn;
-export const viaTypeofCall = aliased(0).includes(1);
+export const viaTypeofCall = aliased('x').includes('x');
 
 declare function pick(x: string): { m: number[]; };
 declare function pick(x: number): { m: string; };

@@ -8,7 +8,8 @@ import "core-js/modules/es.array.find-last";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-function dfl(a = [1]) {
+// Inline spread `[2]` overrides the string default `'ab'`, narrowing to Array (`es.array.at`, no `es.string.at`).
+function dfl(a = 'ab') {
   return a;
 }
 const viaDefaultOverridden = dfl(...[[2]]);

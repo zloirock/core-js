@@ -1,4 +1,4 @@
-// Static reads inside instance-call arguments retain their constructor and effects.
+// Static `Array.of` inside a spread argument keeps `es.array.of` observable alongside spread's `es.array.from`.
 const effects = [];
 let r;
 const out = [];
@@ -8,6 +8,6 @@ const o = {
     return Array;
   }
 };
-out.push(...o.make().from([3]));
+out.push(...o.make().of(3));
 r = out;
 export { r, effects };

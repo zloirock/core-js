@@ -1,9 +1,9 @@
-// nested class with `super.method(...)` call: the static-method dispatch through the
-// superclass still resolves to the correct polyfill.
+// Nested classes resolve `super.<static>` against the nearest enclosing superclass: inner `B`
+// injects `es.object.from-entries` and outer `A` injects `es.map.group-by`.
 class A extends Map {
   static f() {
-    class B extends Set {
-      static g() { return super.from([1]); }
+    class B extends Object {
+      static g() { return super.fromEntries([]); }
     }
     return super.groupBy([], x => x);
   }

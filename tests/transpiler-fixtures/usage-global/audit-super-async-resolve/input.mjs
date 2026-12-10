@@ -1,3 +1,3 @@
-// async method using `super.resolve(...)` on an extended `Promise`: the super-call
-// rewrite emits the polyfilled static through the parent constructor.
-class C extends Promise { static async m() { return super.resolve(1); } }
+// Async static method reading `super.try(...)` on an extended `Promise` injects `es.promise.try`
+// beyond the async Promise constructor bundle.
+class C extends Promise { static async m() { return super.try(() => 1); } }

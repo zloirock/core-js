@@ -1,9 +1,7 @@
-// A guard's right-hand side may be folded from a binding instead of written as a literal.
-// Every fold path has to keep the value's runtime type, or a numeric tag stops matching its
-// numeric branch while a string one still matches. One method per row keeps each path
-// attributable: the literal-typed binding, the const alias, the enum member, the template.
+// Discriminant guards whose RHS is folded from a literal-typed binding, const alias, enum member,
+// or single-quasi template literal each narrow their own multi-family method without overlap.
 type Tagged = { kind: 1; a: number[]; } | { kind: 2; a: string; };
-type Named = { tag: "x"; items: number[]; } | { tag: "y"; items: string; };
+type Named = { tag: "x"; items: string; } | { tag: "y"; items: number[]; };
 declare const tagged: Tagged;
 declare const named: Named;
 declare const typedOnly: 1;
@@ -13,4 +11,4 @@ enum Kind { First = 1, Second = 2 }
 if (tagged.kind === typedOnly) { tagged.a.at(0); }
 if (tagged.kind === aliased) { tagged.a.includes("x"); }
 if (tagged.kind === Kind.First) { tagged.a.find(x => x); }
-if (named.tag === `y`) { named.items.padStart(2); }
+if (named.tag === `y`) { named.items.flatMap(x => [x]); }

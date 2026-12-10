@@ -1,10 +1,7 @@
+// Indirect require with an SE prefix under a target with zero polyfill modules (`chrome: 200`):
+// removing the entry sits before a string literal that would promote into the directive prologue,
+// so `spy();` itself breaks the prologue and wins over inserting a `0;` placeholder.
 "use strict";
-// SE prefix on indirect require sitting between an existing directive (`"use strict"`)
-// and a non-directive string-literal expression. babel's directive-promotion guard would
-// fire for this slot (next surviving sibling `"use foo"` would round-trip into the
-// prologue), but the SE prefix replacement `spy();` is a non-string statement that
-// already breaks the prologue. the prefix MUST win over the `0;` placeholder; otherwise
-// `spy()` is silently dropped. `function spy` hoists so the call resolves at top-level
 (spy(), require)('core-js/actual/array/from');
 "use foo";
 function spy() { return 'logged'; }

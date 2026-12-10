@@ -4,14 +4,14 @@ import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// nested array-wrapper destructure `const [{ from }] = w` where `w` is reassigned AFTER the
-// destructure - at the destructure w[0] is Array, so `from` is Array.from and usage-global must
-// inject es.array.from. the const-init-follow walk is now method-aware; usage-pure bails.
+// Nested array-wrapper destructure `const [{ of }] = w` injects `es.array.of` even when `w` is
+// reassigned afterward, observable independently of array-pattern's `es.array.from`.
 let w = [Array];
 const [{
-  from
+  of
 }] = w;
-from([1, 2, 3]);
+of(1, 2, 3);
 w = [];

@@ -1,5 +1,5 @@
-// an emptied SOLE host with a pure init leaves on both legs, the wrapper husk included; an effectful
-// neighbour stays in the shared array evaluation ahead of extraction, in source order
+// An emptied sole object-destructuring host over pure `rec` extracts both instance leaves and
+// drops the wrapper husk (array-neighbour side effects live in `-expression-statement-3`).
 let { w: { entries: viaEmptiedObject }, y: { at: viaEmptiedObjectAt } } = rec;
 [viaEmptiedObject, viaEmptiedObjectAt];
 export { viaEmptiedObject };

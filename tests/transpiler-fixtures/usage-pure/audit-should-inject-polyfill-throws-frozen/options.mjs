@@ -1,5 +1,5 @@
-// frozen Error with readonly `.message` - naive `error.message = ...` would throw a
-// secondary TypeError swallowing the real diagnostic. wrapper Error preserves it
+// Frozen Error (Object.freeze + non-writable `.message`): naive mutation throws a secondary
+// TypeError; the plugin must surface a clean wrapper Error without mutating the thrown object.
 export default {
   plugins: [
     ['@core-js', {
@@ -9,7 +9,7 @@ export default {
       shouldInjectPolyfill: () => {
         const error = new Error('user callback failed');
         Object.defineProperty(error, 'message', { writable: false });
-        throw error;
+        throw Object.freeze(error);
       },
     }],
   ],

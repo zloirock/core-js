@@ -1,7 +1,5 @@
-// a QUIET computed realm hop names the slot its dotted twin names, so it rides the landing with the
-// rest of the run - above the fold and below it alike
-// A computed-key effect runs once before the plain navigation lands. It does not
-// prevent the same middle-hop collapse that its quiet-key twin receives.
-let i, j, l, k = 0;
+// A quiet computed realm hop (`globalThis.window['window'].Number`) rides the landing onto
+// `_globalThis.Number` just like its dotted twin.
+let i;
 export const computedHopRidesTheFold = (i = globalThis.window['window'].Number)?.isInteger(1);
 export { i };

@@ -1,12 +1,12 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-var _ref;
-// mapped-type rename with conditional `K extends string` discriminates by literal kind:
-// numeric-literal keys (0, 1) yield false (TS spec: `0 extends string` = false), so they
-// take the false-branch. without literal-kind discrimination, plugin would mis-pick
-// the true-branch and over-narrow numeric-keyed members
+import _includes from "@core-js/pure/actual/instance/includes";
+var _ref, _ref2;
+// Mapped-type rename with `K extends string ? K : never` keeps string key `items` (`_atMaybeArray`)
+// and filters out numeric literal key `0` (so `r[0].includes('a')` falls back to generic `_includes`).
 type StringOnly<T> = { [K in keyof T as K extends string ? K : never]: T[K] };
 declare const r: StringOnly<{
   items: string[];
-  0: number;
+  0: string[];
 }>;
 _atMaybeArray(_ref = r.items).call(_ref, 0);
+_includes(_ref2 = r[0]).call(_ref2, 'a');

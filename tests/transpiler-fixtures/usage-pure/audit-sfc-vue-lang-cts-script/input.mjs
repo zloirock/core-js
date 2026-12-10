@@ -1,5 +1,6 @@
-// Vue SFC virtual id with `lang=cts` selects the CommonJS+TS dialect in unplugin emit (`require`).
-// babel-plugin sees no virtual id and falls back to ESM (`import`); both must accept the `as` cast and emit polyfills.
+// Vue SFC virtual id `Component.vue?vue&type=script&lang=cts`: unplugin lifts `lang=cts` to CJS
+// (`require`) while Babel receives the same filename but does not infer CJS from the query string
+// and keeps ESM (`import`, hence the `output-unplugin.mjs` sidecar).
 const x = 1 as number;
 arr.at(0);
 str.replaceAll('a', 'b');

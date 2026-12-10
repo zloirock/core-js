@@ -1,6 +1,4 @@
-// Parameter defaults and decorators see the outer scope, before body declarations apply.
-// The local identity call retains Map without exposing it; the external decorator exposes Promise.
-// An enclosing block still shadows a default's Symbol reference.
+// A parameter decorator evaluates outside the method body's `var Promise`, so `hand(Promise)` alone triggers `es.promise.*`.
 function hand(x) {
   return x;
 }

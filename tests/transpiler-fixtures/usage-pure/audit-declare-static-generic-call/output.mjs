@@ -1,9 +1,9 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// Static method on `declare class` with explicit method-level type-arg.
-// the class-member resolution TSDeclareMethod branch threads only classSubst, not call-site
-// method-level type args - Box.make<string>() return type stays raw T[] (generic Array).
+import _atMaybeString from "@core-js/pure/actual/string/instance/at";
+var _ref;
+// Static generic method on `declare class` threads its explicit call-site type argument `<string>`
+// into the return type `T[]`, narrowing `r[0].at(0)` to `_atMaybeString`.
 declare class Box {
   static make<T>(): T[];
 }
 const r = Box.make<string>();
-_atMaybeArray(r).call(r, 0);
+_atMaybeString(_ref = r[0]).call(_ref, 0);

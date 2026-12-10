@@ -1,12 +1,6 @@
-// a key a pattern repeats is ONE slot, and what the synthesized literal owes it decides whether the
-// path bails: repeated LEAVES read one value, so the literal carries a single property and both
-// readers bind it, while a repeated HOP would need the literal to MERGE two subtrees under one
-// property - a merge policy nothing here has - and a literal beside a pattern would hand the plain
-// reader the synthesized object where the source hands it the real value. So hop duplicates fall
-// back to leaf defaults on the pattern (patterns may legally repeat keys) and the declarator
-// flatten extracts per prop without building a literal at all. A for-x head is the shape that
-// makes the difference load-bearing: its fallback has no statement slot to extract into, so a bail
-// there leaves the pattern reading raw off the element.
+// Repeated pattern leaves (`{ from, from: dup }`) share one property in the synthesized literal,
+// while repeated outer hops (`{ JSON: { parse }, JSON: { stringify } }`) bail the synth and stay
+// native off `_globalThis`; declarators extract per-prop and `for-of` handles alias keys.
 function f({ Array: { from, from: dup } } = globalThis) {
   return [from, dup];
 }

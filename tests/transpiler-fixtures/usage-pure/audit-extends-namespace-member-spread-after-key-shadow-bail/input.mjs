@@ -1,19 +1,18 @@
-// a spread AFTER a matched namespace key can REDEFINE it at runtime with statically-unknown
-// contents, so super-static resolution through that key must BAIL and stay native. `A` spreads
-// after `Promise: Promise` -> super.try stays native; `B` spreads before the key (explicit key
-// wins) -> super.try resolves to the polyfill; `C` spreads both before AND after -> the trailing
-// spread still shadows, so it bails. only spreads at/after the matched key matter; earlier ones don't.
-const afterNS = { Promise: Promise, ...someLib };
-class A extends afterNS.Promise {
-  static foo() { return super.try(() => 1); }
+// A spread AFTER a matched namespace key can redefine it at runtime, so super-static
+// resolution through that key must bail and stay native: `A` (trailing spread) leaves
+// `super.of` native, `B` (leading spread only, explicit key wins) rewrites `super.from`
+// to `_Array$from`, and `C` (leading + trailing spread) still bails on `super.fromAsync`.
+const afterNS = { Array: Array, ...someLib };
+class A extends afterNS.Array {
+  static foo() { return super.of(1); }
 }
-const beforeNS = { ...someLib, Promise: Promise };
-class B extends beforeNS.Promise {
-  static bar() { return super.try(() => 2); }
+const beforeNS = { ...someLib, Array: Array };
+class B extends beforeNS.Array {
+  static bar() { return super.from([1]); }
 }
-const bothNS = { ...someLib, Promise: Promise, ...otherLib };
-class C extends bothNS.Promise {
-  static baz() { return super.try(() => 3); }
+const bothNS = { ...someLib, Array: Array, ...otherLib };
+class C extends bothNS.Array {
+  static baz() { return super.fromAsync([1]); }
 }
 A.foo();
 B.bar();

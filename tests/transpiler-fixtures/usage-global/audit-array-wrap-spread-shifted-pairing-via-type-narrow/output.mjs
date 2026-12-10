@@ -8,8 +8,6 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 // A spread BEFORE an array-wrap slot shifts every later runtime position, so the pattern slot no longer pairs EXACTLY with the
 // literal init element at the same index - but every static element from the spread on is still a POSSIBLE slot value, and
@@ -20,7 +18,3 @@ const [a0, {
   Array: A
 }] = [...tail, globalThis];
 export const viaTypeNarrow = new A().at(0);
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];

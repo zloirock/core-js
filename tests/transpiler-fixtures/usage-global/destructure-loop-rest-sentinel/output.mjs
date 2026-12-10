@@ -4,17 +4,19 @@ import "core-js/modules/es.object.assign";
 import "core-js/modules/es.object.get-own-property-symbols";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
-// Static rest exclusions in both loop slots declare their sentinels outside the header.
+// Static rest exclusions in both loop slots read distinct statics so neither slot masks the other.
 let from,
+  of,
   rest,
   index = 0;
 for ({
   from,
   ...rest
 } = Array; index < 2; index++, {
-  from,
+  of,
   ...rest
 } = Array) {
-  use(from([index]), rest);
+  use(from([index]), of(index), rest);
 }

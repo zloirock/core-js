@@ -1,3 +1,3 @@
-// partial optional chain `x.a?.b.c`: only the optional segment guards downstream
-// rewrites; the leading non-optional access stays unguarded.
-a?.b?.c?.at(-1);
+// Partial optional chain `a.b?.c.at(-1)`: the leading non-optional `a.b` stays unguarded while
+// `?.` guards the trailing `.c.at(-1)` rewrite.
+a.b?.c.at(-1);

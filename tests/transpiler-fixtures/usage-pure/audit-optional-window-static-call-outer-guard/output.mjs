@@ -6,15 +6,9 @@ import _globalThis from "@core-js/pure/actual/global-this";
 import _toFixedMaybeNumber from "@core-js/pure/actual/number/instance/to-fixed";
 import _Number$MAX_SAFE_INTEGER from "@core-js/pure/actual/number/max-safe-integer";
 var _ref, _ref2;
-// three window-optional forms where a receiver-independent static under a KEPT trailing-instance guard must
-// read BARE, and a bare-window ctor.static must collapse without crashing:
-//   - bareCtorStatic: `globalThis.window?.Number.MAX_SAFE_INTEGER.toFixed(1)` - the whole proxy-root.ctor.static
-//     subsumes into one pure static (the bare root skipped), guard erased. before: a transform crash.
-//   - aliasStaticCall: `(w = g)?.Array.from([1])...` (g = globalThis alias) - the store holds a defined
-//     realm value, so the guard erases and the assign folds ONCE into the collapsed receiver.
-//   - seqStaticCall: `(c++, v = globalThis.window)?.Array.of(5)...` - same, plus the seq guard root substitutes
-//     its buried `globalThis` (`(c++, v = _globalThis.window)`) and the `.of` reads bare `_Array$of(5)` (SE once).
-// an outer guard that memoizes+runs the root SE owns it; the static must not re-fold it. distinct method per line.
+// Three optional static-call shapes with trailing instance calls:
+// - `bareCtorStatic` and `seqStaticCall` keep the `null == ... ? void 0 : ...` guard on `window`;
+// - `aliasStaticCall` erases the guard for defined `g = globalThis` and folds `(w = g, _Array$from)`.
 let w;
 let v;
 let c = 0;

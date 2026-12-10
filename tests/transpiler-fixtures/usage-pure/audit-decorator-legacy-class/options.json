@@ -14,7 +14,7 @@
   "parserOpts": {
     "plugins": [
       "typescript",
-      ["decorators", { "version": "legacy" }]
+      "decorators-legacy"
     ]
   }
 }

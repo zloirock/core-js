@@ -1,11 +1,11 @@
-import _joinMaybeArray from "@core-js/pure/actual/array/instance/join";
-// the shadow holds in a type-ARGUMENT too, which resolves through a different lane than an
-// annotation written directly on the binding
+import _at from "@core-js/pure/actual/instance/at";
+// The shadow holds in a type argument too: an unconstrained `Array` type parameter
+// stays unknown, so `.at(0)` falls back to generic instead of narrowing to array.
 type Boxed<T> = {
   inner: T;
 };
 function inArgument<Array>(x: Boxed<Array>) {
   var _ref;
   // @ts-expect-error the member read is the probe, and the right answer is a type without it
-  return _joinMaybeArray(_ref = x.inner).call(_ref, "-");
+  return _at(_ref = x.inner).call(_ref, 0);
 }

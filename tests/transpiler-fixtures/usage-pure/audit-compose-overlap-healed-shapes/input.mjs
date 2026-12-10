@@ -1,10 +1,8 @@
-// historical compose-overlap crash shapes, locked at their healed emissions: a non-poly
-// call hop between a non-poly optional inner and a poly outer; a `?.` inside a computed-key
-// string literal (the needle deopt is position-aware); an optional MEMBER read over a
-// static through `super`
+// Historical compose-overlap shapes: a non-poly call hop between optional and polyfill (`r1`),
+// `?.` inside a computed string key (`r2`), and an optional read on a static `super.of?.name` in a static method.
 export const r1 = a?.b.c().at(0);
 export const r2 = obj?.['a?.b'].includes(z);
 class C extends Array {
-  m() { return super.of?.name; }
+  static m() { return super.of?.name; }
 }
-export const c = new C();
+export const c = C.m();

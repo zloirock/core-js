@@ -66,10 +66,9 @@ import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.url.can-parse";
 import "core-js/modules/web.url.parse";
 import "core-js/modules/web.url-search-params.constructor";
-// A rest parameter default over a constructor whose constructor entry the build excludes: each claimed static
-// loads its own module whatever spells the receiver - plain, realm member, alias - and a selection reading it off
-// the realm decides for that left, the data subset carrying the constructor, so its fallback loads nothing, in a
-// function handed out as well.
+// A rest parameter default over a constructor whose constructor entry the build excludes loads that
+// constructor's static family (keeping excluded constructor entries out) across plain, realm, alias,
+// and short-circuiting selection forms, while dead right fallbacks (`Set`, `WeakMap`, `WeakSet`) stay out.
 const N = Number;
 function plain({
   groupBy,

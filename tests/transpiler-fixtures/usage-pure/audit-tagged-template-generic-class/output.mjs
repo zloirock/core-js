@@ -1,10 +1,9 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// Tagged template against a class instance method whose return type uses generic subst.
-// resolving the class member's return type builds a type-param map with callPath = TTE.
-// callPath.get('arguments') has no .node on TTE - exercises that fallback path.
+import _atMaybeString from "@core-js/pure/actual/string/instance/at";
+// Tagged template against a generic class instance method `pull<U>(...): U`: explicit `<string>`
+// resolves `r` to `string` (`_atMaybeString`), proving the type argument survived TTE handling.
 declare class Box<T> {
-  pull<U>(strs: TemplateStringsArray): U[];
+  pull<U>(strs: TemplateStringsArray): U;
 }
 declare const b: Box<number>;
 const r = b.pull<string>`hello`;
-_atMaybeArray(r).call(r, 0);
+_atMaybeString(r).call(r, 0);

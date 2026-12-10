@@ -1,2 +1,3 @@
 import "core-js/modules/es.array.find-index";
-arr.findIndex(fn);
+// Known Array literal calls `Array.prototype.findIndex`.
+[].findIndex(fn);

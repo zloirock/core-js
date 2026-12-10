@@ -1,7 +1,6 @@
-// generic outer fn returning a function-type whose param references the outer type
-// param T. without TSFunctionType params walk in reference-detection, outer-fn subst
-// skips the inner signature even when T flows into a param-position type wrapper
-function wrap<T>(x: T): (m: Map<T, string>) => string[] { return null as any; }
-const fn = wrap('a');
-const result = fn(new Map());
-result.at(0);
+// Generic outer fn whose return type references outer `T` ONLY inside a `TSFunctionType`
+// parameter (`Parameters<(m: T) => void>[0]`): `hasAnyParamTypeRef` must walk function-type
+// parameters so call-site substitution runs and `r.at(0)` narrows to `_atMaybeString`.
+function wrap<T>(x: T): Parameters<(m: T) => void>[0] { return null as any; }
+const r = wrap<string>('a');
+r.at(0);

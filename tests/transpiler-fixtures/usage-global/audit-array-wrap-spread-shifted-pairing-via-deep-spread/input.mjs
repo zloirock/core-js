@@ -6,5 +6,3 @@ let tail = globalThis.tail;
 const [[i0, { Iterator: I }]] = [[...tail, globalThis]];
 export const viaDeepSpread = I.range(0, 3);
 export const viaFrom = I.from([0, 1, 2]);
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

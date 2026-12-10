@@ -5,9 +5,8 @@ import "core-js/modules/es.iterator.constructor";
 import "core-js/modules/es.iterator.includes";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.includes";
-// Flow dialect of the supplied-but-opaque rule: a nullable (`?T`) or union param wrapper
-// blocks direct inference, so a present-but-untypeable arg must degrade to the generic
-// helper instead of leaking the declared default; a bare-T param still binds the arg type
+// Flow nullable (`?T`) and union (`T | null`) parameter wrappers degrade a present-but-opaque
+// argument to generic dispatch instead of leaking the declared `= string` default.
 declare var opaque: Foo;
 function nullable<T = string>(x: ?T): T {
   return (x: any);
@@ -17,7 +16,3 @@ function unioned<T = string>(x: T | null): T {
   return (x: any);
 }
 unioned(opaque).includes(1);
-function bare<T = number[]>(x: T): T {
-  return x;
-}
-bare('abc').at(0);

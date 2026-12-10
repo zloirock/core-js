@@ -1,6 +1,6 @@
-// optional-chain `.flat?.().at` inside a nested block requires `_ref` for safe-call
-// caching. the queued `var _ref;` insertion at block start must pick up surrounding
-// sibling indent, not start at column 0 - matches the inline-baked path's indent
+// Optional-chain `.flat?.().at` inside a nested block places `var _ref;` at the start of the
+// inner `if` block (note: unplugin's structural AST comparator checks block placement, while
+// exact source indentation is covered by formatting/unit checks).
 function probe(arr) {
   if (arr) {
     const head = new (arr.flat?.().at)(0);

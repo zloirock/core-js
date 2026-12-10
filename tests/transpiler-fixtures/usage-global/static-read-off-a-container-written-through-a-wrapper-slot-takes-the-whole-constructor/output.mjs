@@ -33,11 +33,9 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a container held in a slot of another literal is that slot's value: a write through the wrapper's slot,
-// or through an alias of it, lands on the container, so a static read off the container holds no constructor
-// its literal spelled, stays as written, and the constructor takes its whole entry - an object wrapper, an
-// alias of its slot and an array wrapper alike, one constructor per row. a wrapper no write goes through
-// leaves the read served by name
+// Usage-global parity for a static read off a container written through a wrapper slot: each read
+// stays as written and injects its constructor bundle plus the named static (`Map.groupBy`,
+// `Promise.withResolvers`, `Iterator.from`, `Symbol.for`); the pure twin locks the whole-constructor fallback.
 const maps = {
   C: Map
 };

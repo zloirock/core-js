@@ -1,5 +1,5 @@
-// recursion boundary: a host buried in the prefix an ANCHORED RESIDUAL itself replays
-// stays verbatim (root substituted, effect once) - replayed slices are not re-folded
+// An assignment nested in an anchored sequence prefix collapses its `self` hop to `_globalThis`
+// while the outer loop declarator reads `customFR: fr` off `_Promise`.
 let customFR, outFR;
 for (const { Promise: { customFR: fr } } = (({ self: { onoffline: customFR } } = globalThis), globalThis); !outFR;) outFR = fr;
 

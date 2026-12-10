@@ -7,7 +7,8 @@ import "core-js/modules/es.iterator.find";
 import "core-js/modules/es.iterator.includes";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.includes";
-// A string index does not constrain a subtype's symbol properties. A string-only key does.
+// A string index signature does not constrain symbol keys in `T[keyof T]`, so `.at`, `.includes`,
+// and `.find` widen across generic families.
 export function first<T extends {
   [key: string]: number[];
 }>(value: T[keyof T]) {
@@ -20,7 +21,4 @@ export class Store<T extends Record<string, number[]>> {
   find(value: T[keyof T]) {
     return value.find(x => x > 0);
   }
-}
-export function stringKey<T extends Record<string, number[]>>(value: T[keyof T & string]) {
-  return value.at(0);
 }

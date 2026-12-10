@@ -33,10 +33,9 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a name aliasing a member path stands for the slot the path's root files its writes under: a slot written
-// through the root, or through another alias of the path, holds no constructor the literal spelled, so the
-// read through the alias stays as written and the constructor takes its whole entry - a member alias, a
-// pattern alias and a deep path alike, one constructor per row. an unwritten slot is served by name
+// Usage-global parity for a static read through an alias of a written member path: each read stays
+// as written and injects its constructor bundle plus the named static (`Map.groupBy`, `Promise.withResolvers`,
+// `Iterator.from`, `Symbol.for`); the pure twin locks the whole-constructor fallback.
 const maps = {
   inner: {
     C: Map

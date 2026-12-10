@@ -5,6 +5,7 @@ import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.with-resolvers";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.number.constructor";
+// A static method parameter pattern reads `Promise.withResolvers` through `= globalThis` and keeps `= Number` live.
 export class Pending {
   static make({
     Promise: {

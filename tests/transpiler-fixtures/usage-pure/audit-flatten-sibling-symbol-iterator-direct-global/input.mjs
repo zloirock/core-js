@@ -1,6 +1,5 @@
-// flatten with a `[Symbol.iterator]` sibling and a direct `globalThis` receiver (no
-// alias). the synthesized extraction reuses the source receiver slice `globalThis`, and
-// the `globalThis -> _globalThis` substitution must reach it so the emit becomes
-// `_getIteratorMethod(_globalThis)` - else it calls an unpolyfilled `globalThis` on old engines
+// Nested-proxy destructure with a `[Symbol.iterator]` sibling off direct `globalThis`:
+// replaces the RHS with a single mirrored literal whose `[_Symbol$iterator]` getter delegates
+// to `_getIteratorMethod(_globalThis)`.
 const { Array: { from }, [Symbol.iterator]: iter } = globalThis;
 console.log(from, iter);

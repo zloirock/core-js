@@ -1,8 +1,5 @@
-// combo: subclass `extends Promise` pulls in the Promise constructor polyfill + static method
-// destructures `super.constructor` (resolves to the polyfilled base) + optional call on the
-// destructured binding. only the extends-target is polyfilled here: the destructure producer is
-// an ObjectPattern, not a member expression, so the inherited-static remap that rewrites direct
-// `super.try` reads never fires and the `try` binding stays raw - a known under-injection gap
+// In a static method of `class D extends Promise`, `super.constructor` is `Function` (not `Promise`),
+// which has no `.try` static; leaving `{ try: t } = super.constructor` raw while polyfilling `extends _Promise` is required.
 class D extends Promise {
   static run() {
     const { try: t } = super.constructor;

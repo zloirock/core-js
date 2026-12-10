@@ -1,8 +1,7 @@
-// a kept assignment whose claim the target matrix declines spells its VALUE for every user
-// target - read, exported or unread alike: an alias read later classifies through the rendered
-// guard conditional (the defined branch names the surface), so its own claims and guards
-// survive the collapse and no raw proxy hop ever escapes into what the binding stores
+// A kept assignment whose claim is declined stores the collapsed `_self` value for exported,
+// subsequently read (`k1?.Array.from([1])`), and unread targets alike.
 let k1, k2;
 export const storedExported = (k1 = globalThis.window.self)?.Object.getPrototypeOf({});
+export const later = k1?.Array.from([1]);
 export { k1 };
 export const storedUnread = (k2 = globalThis.window.self)?.Object.getPrototypeOf({});

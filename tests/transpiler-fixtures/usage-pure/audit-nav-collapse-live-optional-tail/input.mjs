@@ -1,5 +1,5 @@
-// Quiet realm tails retain their computed spelling, landing and optional boundaries.
-// Effectful realm keys retain the source read and store.
+// Quiet realm hops (plain, string-literal key, and optional) collapse to `_self` or `_self.top`;
+// an effectful computed key (`[(k++, 'window')]`) retains its source bracket read and store.
 let plainTail, computedTail, nameableKeyTail, liveOptionalTail, vestigialOptionalTail, mixedTail;
 let k = 0;
 

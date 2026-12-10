@@ -1,10 +1,7 @@
-import "core-js/modules/es.string.repeat";
 import "core-js/modules/es.array.at";
-// `switch (box.kind) { case 'a': ...; case 'b': ... }` - canonical TS discriminated-union
-// pattern. a SwitchCase test must contribute a positive guard on the discriminant field so
-// the case body sees the narrowed member; without it the body operates on the unrefined
-// union and over-polyfills (`case 'a'` -> v: string MUST emit only `es.string.repeat`, not
-// also `es.array.at`; the if/else equivalent is already narrowed correctly).
+import "core-js/modules/es.string.includes";
+// `switch (box.kind)` narrows each case body: `case 'a'` narrows `box.v.includes('a')` strictly
+// to `es.string.includes` and `case 'b'` narrows `box.v.at(-1)` strictly to `es.array.at`.
 type Box = {
   kind: 'a';
   v: string;
@@ -15,7 +12,7 @@ type Box = {
 function probe(box: Box) {
   switch (box.kind) {
     case 'a':
-      box.v.repeat(2);
+      box.v.includes('a');
       break;
     case 'b':
       box.v.at(-1);

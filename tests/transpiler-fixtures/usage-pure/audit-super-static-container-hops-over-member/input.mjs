@@ -1,3 +1,5 @@
+// `super.groupBy` resolves through a nested container member alias (`viaMember = outer.inner`)
+// to `_Object$groupBy`.
 const outer = { inner: { Base: Object } };
 const viaMember = outer.inner;
 class OverMember extends viaMember.Base {

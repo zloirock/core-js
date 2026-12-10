@@ -1,4 +1,5 @@
+// A hoisted `var` constructor alias inside a block reaches a top-level static read after the block.
 {
-  var { WeakMap: HoistedTwin } = globalThis;
+  var { Reflect: HoistedTwin } = globalThis;
 }
-export const j = HoistedTwin.getOrInsert;
+export const j = HoistedTwin.ownKeys;

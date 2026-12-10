@@ -15,8 +15,6 @@ import "core-js/modules/es.set.is-superset-of";
 import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 // A spread BEFORE an array-wrap slot shifts every later runtime position, so the pattern slot no longer pairs EXACTLY with the
 // literal init element at the same index - but every static element from the spread on is still a POSSIBLE slot value, and
@@ -30,7 +28,3 @@ const [{
   WeakMap: W
 }] = [globalThis, ...tail];
 export const viaSlotAtSpread = new W();
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];

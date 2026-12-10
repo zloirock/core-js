@@ -1,7 +1,5 @@
-// decorator factory with a rest-param signature: `function dec(...args)`. the stage-3
-// decorator metadata scaffold attaches regardless of the decorator-factory function
-// shape (variadic config). an unrelated polyfill in the class body (Map) confirms
-// decorator detection passes through the rest-param signature
+// Decorator factory with a rest-param signature still allows polyfill detection inside the
+// decorated class body (`new Set()`, distinct from decorator syntax's `Map`).
 function withTags(first: string, ...rest: string[]) {
   return function (value: unknown, ctx: ClassDecoratorContext) {
     return value;
@@ -10,6 +8,6 @@ function withTags(first: string, ...rest: string[]) {
 // @ts-expect-error the decorator is an opaque read probe, not a callable tsc can check
 @withTags('a', 'b', 'c')
 class Tagged {
-  m = new Map();
+  s = new Set();
 }
 new Tagged();

@@ -1,6 +1,5 @@
-// a PURE `&&`-guarded declarator init must NOT flatten: the guard can select its falsy left,
-// and that path's native TypeError must survive - the mirror swaps only the right operand,
-// keeping the selection (and the throw) native
-let m = 1;
+// A pure `&&`-guarded declarator init with an unknown runtime condition (`globalThis.flag`)
+// preserves `m &&` ahead of the mirrored `{ Array: { from: _Array$from } }` literal.
+const m = globalThis.flag;
 const { Array: { from } } = m && globalThis;
 from([1]);

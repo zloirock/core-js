@@ -1,8 +1,8 @@
-// usage-global rewrites none of these statements: each loads the modules of what it reads, an `in` test the
-// modules of its receiver
+// Usage-global keeps statements verbatim and loads each distinct receiver/static module
+// (`from`, `groupBy`, `String.prototype.at`, `Set`, `Map`, `Promise`, `WeakMap`, `Reflect`, `WeakSet`, `Iterator`, `of`).
 'from' in Array;
 'groupBy' in Object;
-'finally' in Promise.prototype;
+'at' in String.prototype;
 globalThis.Set;
 Map;
 Promise.resolve;
@@ -20,5 +20,5 @@ export function strictFromHere() {
 }
 export function lastLeavesItsComment() {
   run();
-  /* kept */ 'from' in Array;
+  /* kept */ 'of' in Array;
 }

@@ -1,4 +1,3 @@
-// A JSX spread attribute is the object-spread shape written in another dialect: it lowers to the
-// same helper and owes the same modules, beside whatever the expressions inside it claim on their
-// own. The two sources are independent - the calls here would inject nothing for the spread.
-const el = <div {...Object.assign({}, props)} data-keys={Object.keys(props)} />;
+// JSX spread injects object-spread modules (`es.object.assign`, `es.object.get-own-property-symbols`)
+// independently of the calls inside it (`es.object.from-entries`, `es.object.keys`).
+const el = <div {...Object.fromEntries(pairs)} data-keys={Object.keys(props)} />;

@@ -1,29 +1,19 @@
-// A `this` a function binds is the user's object, so a capitalised key off it resolves through that
-// object's own type as its lowercase spelling does - read off `this`, off a member of it, from an
-// arrow inside the method or in a static method.
+// A `this` bound by a function is the user object, not the realm: a capitalised key off `this`
+// (or off a member, arrow, or static method) dispatches generically as a user property rather than
+// resolving as a built-in namespace (so `this.Array.from` does not rewrite to `_Array$from`).
 export const service = {
   Items: [1, 2],
   Kind: { prototype: [3] },
-  newest() {
-    const { Items: { findLast } } = this;
-    return findLast;
-  },
-  sample() {
-    const { prototype: { toReversed } } = this.Kind;
-    return toReversed;
-  },
+  Array: { from: 1 },
+  newest() { const { Items: { at } } = this; return at; },
+  sample() { const { prototype: { includes } } = this.Kind; return includes; },
   latest() {
-    const read = () => {
-      const { Items: { toSorted } } = this;
-      return toSorted;
-    };
+    const read = () => { const { Items: { entries } } = this; return entries; };
     return read();
   },
+  nonRealm() { const { Array: { from } } = this; return from; },
 };
 export class Store {
   static Entries = [4];
-  static first() {
-    const { Entries: { at } } = this;
-    return at;
-  }
+  static first() { const { Entries: { values } } = this; return values; }
 }

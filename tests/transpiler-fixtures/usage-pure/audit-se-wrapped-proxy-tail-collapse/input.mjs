@@ -1,8 +1,5 @@
-// A proxy-global receiver carried as the TAIL of a side-effecting SequenceExpression, on instance-method and
-// destructure sources: `(eff(), globalThis.self).Array.prototype.flat`. babel and unplugin BOTH collapse the
-// proxy hop to the pure root and harvest the prefix effect ahead of it (`(eff(), _globalThis).Array.prototype`)
-// - no raw `.self` that reads undefined off-engine (ie:11 / Node). covers the SE-wrapped TAIL, the SE-PREFIX
-// root (`(eff(), globalThis).self.X`), a destructure source, and a DOUBLE hop. distinct instance method per line.
+// SE-wrapped proxy-global chains ending in `.self` or `.self.window` collapse onto `_self` while
+// preserving the prefix effect ahead of it (`(eff('a'), _self).Array.prototype`).
 let log = [];
 function eff(tag) {
   log.push(tag);

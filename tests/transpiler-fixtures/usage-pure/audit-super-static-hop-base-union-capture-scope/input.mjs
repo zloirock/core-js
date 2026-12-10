@@ -10,9 +10,9 @@ class OverShadowedAlias extends shadowedAlias {
 }
 
 let shadowedNs;
-switch (c) { case 1: shadowedNs = { Base: Boolean }; break; default: shadowedNs = { Base: Reflect }; }
+switch (c) { case 1: shadowedNs = { Base: Boolean }; break; default: shadowedNs = { Base: URL }; }
 class OverShadowedContainer extends shadowedNs.Base {
-  static go() { const shadowedNs = { Base: WeakMap }; return [shadowedNs, super.ownKeys({})]; }
+  static go() { const shadowedNs = { Base: WeakMap }; return [shadowedNs, super.canParse('https://example.com')]; }
 }
 
 let writtenAfter = { Base: Boolean };
@@ -21,4 +21,5 @@ class OverWriteAfterCapture extends writtenAfter.Base {
   static go() { writtenAfter = { Base: Set }; return super.groupBy([1], x => x); }
 }
 
-export { OverShadowedAlias, OverShadowedContainer, OverWriteAfterCapture };
+export { OverShadowedAlias, OverWriteAfterCapture };
+export const rContainer = c === 1 ? undefined : OverShadowedContainer.go();

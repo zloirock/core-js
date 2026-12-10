@@ -9,17 +9,24 @@ import "<CWD>/packages/core-js/modules/es.map.get-or-insert.js";
 import "<CWD>/packages/core-js/modules/es.map.get-or-insert-computed.js";
 import "<CWD>/packages/core-js/modules/es.number.max-safe-integer.js";
 import "<CWD>/packages/core-js/modules/es.number.to-fixed.js";
+import "<CWD>/packages/core-js/modules/es.set.constructor.js";
+import "<CWD>/packages/core-js/modules/es.set.species.js";
+import "<CWD>/packages/core-js/modules/es.set.difference.js";
+import "<CWD>/packages/core-js/modules/es.set.intersection.js";
+import "<CWD>/packages/core-js/modules/es.set.is-disjoint-from.js";
+import "<CWD>/packages/core-js/modules/es.set.is-subset-of.js";
+import "<CWD>/packages/core-js/modules/es.set.is-superset-of.js";
+import "<CWD>/packages/core-js/modules/es.set.symmetric-difference.js";
+import "<CWD>/packages/core-js/modules/es.set.union.js";
 import "<CWD>/packages/core-js/modules/es.string.iterator.js";
 import "<CWD>/packages/core-js/modules/web.dom-collections.iterator.js";
 import "<CWD>/packages/core-js/modules/web.self.js";
-// a computed hop key under a collapsed leaf still resolves the global it spells, and the leaf's own
-// members resolve through it: the global method rewrites nothing here, so the lock is the import set
-// alone - the Number statics and instance, self and Map. the last row has no hop key, it pins the
-// plain shape
+// Computed hop keys under collapsed leaves resolve their target globals (`Number`, `Map`),
+// and the plain control uses a distinct global (`Set`) so neither masks the other.
 let u;
 let g = 0;
 let e = 0;
 let c = 0;
 export const belowLeaf = (u = globalThis.window)?.[g++, 'Number'].MAX_SAFE_INTEGER.toFixed(2);
 export const seTailHopKey = (e++, globalThis)[c++, 'self'].Map;
-export const seTailPlain = (e++, globalThis).Map;
+export const seTailPlain = (e++, globalThis).Set;

@@ -31,13 +31,11 @@ import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.iterator.windows";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
+import "core-js/modules/es.weak-set.constructor";
 import "core-js/modules/web.dom-collections.iterator";
-// One comma-sequence descent serves every consumer that reaches a value through a sequence tail, so
-// this locks that descent where it is observable: an extends target, a member chain root, a computed
-// key, a per-branch fallback, a parameter default and an IIFE callee - each on its own line with its
-// own method, so no site masks another. Every prefix call must survive in the output: the descent
-// classifies through the tail, it never discards what runs before it.
-export class Sub extends (a(), globalThis).Array {}
+// Comma-sequence descent serves every consumer (`extends`, member root, computed key, fallback,
+// parameter default, IIFE callee) with a disjoint global/method on every line.
+export class Sub extends (a(), globalThis).WeakSet {}
 export const chained = (b(), globalThis).Array.of(1, 2);
 const {
   [(c(), 'from')]: made

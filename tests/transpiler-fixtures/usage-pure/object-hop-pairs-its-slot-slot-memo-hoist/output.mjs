@@ -1,8 +1,6 @@
-import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
-const holder = {
-  0: _globalThis
-};
+// Effectful object-hop slots hoist a single memo temp ahead of extracted leaves and surviving
+// siblings (and leave a rest-bearing destructuring native).
 function slotMemoHoist(eff, holder) {
   const _ref = {
     w: eff(),

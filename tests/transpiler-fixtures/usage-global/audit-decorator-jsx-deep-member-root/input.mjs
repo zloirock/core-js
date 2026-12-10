@@ -1,8 +1,6 @@
-// 3-deep JSXMemberExpression chain inside decorator (`@(<Map.A.B />) class C {}`).
-// the root global must resolve to `Map` regardless of chain depth, walking `.object`
-// from the root Identifier through nested JSXMemberExpression hops up to the tag name.
-// Set chain on the second class confirms depth-2 also works (per-class distinct global).
-@(<Map.Foo.Bar />)
-class WithMapRoot {}
+// 3-deep JSXMemberExpression chain inside a decorator resolves its root `URL` (distinct from
+// decorator syntax's `Map`), and depth-2 `<Set.X />` resolves `Set`.
+@(<URL.Foo.Bar />)
+class WithURLRoot {}
 @(<Set.X />)
 class WithSetRoot {}

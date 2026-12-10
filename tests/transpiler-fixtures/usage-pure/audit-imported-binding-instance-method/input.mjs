@@ -1,4 +1,4 @@
-// imported binding called as instance method: `import { items }` then `items.flat()`.
-// without a known type, the call must fall back to generic instance dispatch
+// Imported binding called as an instance method: without a known receiver type, `items.at(0)`
+// must fall back to generic instance dispatch (`_at`).
 import { items } from './data';
-const result = items.flat();
+const result = items.at(0);
