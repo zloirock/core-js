@@ -193,7 +193,7 @@ deepStrictEqual((await readdir(kept)).toSorted(),
 const { ready, warmed } = service.start();
 
 await ready;
-ok(Buffer.isBuffer(await service.bundles.get(service.plan.baseline.bundleId, 'identity')), 'build-plan #12');
+ok(await service.bundles.get(service.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'build-plan #12');
 
 const { failed } = await warmed;
 
