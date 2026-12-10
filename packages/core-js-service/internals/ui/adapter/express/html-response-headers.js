@@ -1,5 +1,4 @@
 import { MIMEType } from 'node:util';
-import { scriptPolicy } from '../../script-tag.js';
 import varyBy from '../../vary.js';
 
 const UTF16_CHARSETS = new Set([
@@ -47,11 +46,6 @@ export function removeBodyHeaders(response) {
   response.removeHeader('repr-digest');
   response.removeHeader('last-modified');
   response.removeHeader('accept-ranges');
-}
-
-export function allowsDocumentScript(response) {
-  const csp = response.getHeader('content-security-policy');
-  return !csp || scriptPolicy(csp) !== null;
 }
 
 export function varyDocument(response, delivery) {

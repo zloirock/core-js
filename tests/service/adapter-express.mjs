@@ -764,12 +764,33 @@ try {
   }
 }
 
+const pagePolicies = ["script-src 'nonce-page' 'nonce-wrapper'", "script-src-elem 'nonce-page' 'nonce-wrapper'"];
+const wrappedPolicy = await serve((app, middleware) => {
+  const adapter = middleware({ ...EMPTY_BUNDLE_OPTIONS, delivery: 'fixed' });
+  const { scriptTag } = adapter.service;
+  adapter.service.scriptTag = (prefix, { src, csp }) => {
+    deepStrictEqual(csp, pagePolicies, 'script-tag-3 #31');
+    return scriptTag(prefix, { src, csp: "script-src 'nonce-wrapper'" });
+  };
+  app.use(adapter);
+  app.get('/', (request, response) => {
+    response.set('Content-Security-Policy', pagePolicies);
+    response.type('html').end('<head>');
+  });
+});
+try {
+  const page = await wrappedPolicy.get('/');
+  strictEqual(await page.text(), '<head><script src="/__core-js/polyfills.js" nonce="wrapper"></script>', 'script-tag-3 #32');
+} finally {
+  await wrappedPolicy.close();
+}
+
 for (const delivery of ['fixed', 'bundle']) {
   let pageHTML = '<head>';
   const localized = await serve((app, middleware) => {
     app.use('/app', middleware({ ...EMPTY_BUNDLE_OPTIONS, delivery, route: '/menu-\u00E9 files/%2Fassets/&copy;/' }));
     app.get('/app', (request, response) => {
-      response.set('Content-Security-Policy', "script-src 'nonce-kept'");
+      response.set('Content-Security-Policy', ["default-src 'nonce-other' 'nonce-kept'", "script-src 'nonce-kept'"]);
       response.type('html').send(pageHTML);
     });
   });

@@ -2,7 +2,7 @@ import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { mock } from 'node:test';
 import { Parser } from 'parse5';
 import createService from '@core-js/service';
-import createScriptTag from '../../packages/core-js-service/internals/ui/script-tag.js';
+import createScriptTag, { prepareDocumentScriptTag } from '../../packages/core-js-service/internals/ui/script-tag.js';
 
 const SRC = '/__core-js/abc.js';
 
@@ -177,6 +177,12 @@ const policies = ["script-src 'none'", "script-src-elem 'self'"];
 for (const csp of [policies, policies.toReversed(), policies.join(', ')]) {
   deepStrictEqual(withPolicy(csp), { markup: '<head>', warnings: [] }, 'script-tag-3 #21');
 }
+const currentPolicies = ["script-src 'nonce-first'"];
+const render = prepareDocumentScriptTag(insert, currentPolicies);
+currentPolicies[0] = "script-src 'nonce-final'";
+strictEqual(render('<head>', { src: SRC, csp: currentPolicies }), `<head><script src="${ SRC }" nonce="final"></script>`,
+  'script-tag-3 #33');
+
 const sharedNonce = withPolicy(["script-src 'nonce-first' 'nonce-shared'", "default-src 'nonce-shared'"]);
 strictEqual(sharedNonce.markup, `<head><script src="${ SRC }" nonce="shared"></script>`, 'script-tag-3 #22');
 deepStrictEqual(sharedNonce.warnings, [], 'script-tag-3 #23');
