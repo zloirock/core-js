@@ -275,6 +275,8 @@ jobs:
             suite:
               name: babel-plugin-unit
               scripts: test-babel-plugin-unit
+              # one process already keeps the four cores busy with its realm workers, a second one only competes for them
+              shards: 1
           - os: ubuntu
             node: 26
             suite:
@@ -283,7 +285,7 @@ jobs:
     runs-on: ${{ matrix.os }}-latest
     env:
       # the sharded runners take half of the cores, which is one process on the three cores of a macOS runner
-      FIXTURE_SHARDS: ${{ matrix.os == 'macos' && 3 || '' }}
+      FIXTURE_SHARDS: ${{ matrix.suite.shards || matrix.os == 'macos' && 3 || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

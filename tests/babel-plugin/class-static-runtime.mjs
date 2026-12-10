@@ -16,6 +16,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
 const { transformAsync } = requireBabel('@babel/core');
 const { check, finish } = createChecker('class-static-runtime', { tsc: 'Runtime class reassignment, TDZ and inherited static APIs are intentional JavaScript probes.' });
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+const CONCURRENT_CASES = 4;
 const TMP = path.join(import.meta.dirname, '../transpiler-differential/tmp');
 await fs.ensureDir(TMP);
 const DIR = await fs.mkdtemp(path.join(TMP, 'class-static-'));
@@ -3424,139 +3425,158 @@ try {
       check(`${ name }/${ host } third pass`, await transform(second), first);
     }
   }
-  for (const [name, body, expected, events, stripped = true, transformed = expected, setup] of cases) {
-    const source = scenarioSource(body.startsWith('export ') ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
-    // These targets already supply Promise and globalThis but still need the requested static.
-    const modernSuper = name === 'inherited-native-base-super' || name === 'inherited-native-base-super-receiver';
-    const chrome100 = name === 'promise' || name === 'borrowed-static-native-promise' || modernSuper;
-    const options = chrome100 ? { ...OPTIONS, targets: { chrome: 100 } } : OPTIONS;
-    const typed = name === 'wrapped-class' || name === 'borrowed-static-wrapped-this' || name === 'inherited-captured-check-as'
-      || name === 'spread-installer-wrapped-operand' || name === 'wrapped-static-function-typed' || name.startsWith('wrapped-static-store/');
-    const filename = typed ? 'input.ts' : 'input.mjs';
-    const babelOptions = {
-      filename,
-      configFile: false,
-      babelrc: false,
-      parserOpts: { plugins: typed ? ['typescript'] : [], createParenthesizedExpressions: typed },
-      plugins: [[babelPlugin, options]],
-    };
-    const babel = (await transformAsync(source, babelOptions)).code;
-    const single = createUnplugin(options).transform(source, filename)?.code ?? source;
-    const plugin = createUnplugin(options);
-    const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
-    const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
-    if (name === 'borrowed-static-visible-subclass-write') {
-      for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
-        check(`${ name }/${ host } preserves catch bindings for ES2015`, /\bcatch\s*\{/u.test(output), false);
+  // the cases are independent - each writes its own files and reports its own checks - so a few run
+  // at once: in sequence this one suite outlasts every other suite of the unit run
+  let next = 0;
+  async function takeCases() {
+    while (next < cases.length) {
+      const [name, body, expected, events, stripped = true, transformed = expected, setup] = cases[next++];
+      const source = scenarioSource(body.startsWith('export ') ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
+      // These targets already supply Promise and globalThis but still need the requested static.
+      const modernSuper = name === 'inherited-native-base-super' || name === 'inherited-native-base-super-receiver';
+      const chrome100 = name === 'promise' || name === 'borrowed-static-native-promise' || modernSuper;
+      const options = chrome100 ? { ...OPTIONS, targets: { chrome: 100 } } : OPTIONS;
+      const typed = name === 'wrapped-class' || name === 'borrowed-static-wrapped-this' || name === 'inherited-captured-check-as'
+        || name === 'spread-installer-wrapped-operand' || name === 'wrapped-static-function-typed' || name.startsWith('wrapped-static-store/');
+      const filename = typed ? 'input.ts' : 'input.mjs';
+      const babelOptions = {
+        filename,
+        configFile: false,
+        babelrc: false,
+        parserOpts: { plugins: typed ? ['typescript'] : [], createParenthesizedExpressions: typed },
+        plugins: [[babelPlugin, options]],
+      };
+      const babel = (await transformAsync(source, babelOptions)).code;
+      const single = createUnplugin(options).transform(source, filename)?.code ?? source;
+      const plugin = createUnplugin(options);
+      const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
+      const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
+      if (name === 'borrowed-static-visible-subclass-write') {
+        for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
+          check(`${ name }/${ host } preserves catch bindings for ES2015`, /\bcatch\s*\{/u.test(output), false);
+        }
+      } else if (name === 'loop-install-wrapped-first-owner') {
+        for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
+          check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
+        }
       }
-    } else if (name === 'loop-install-wrapped-first-owner') {
-      for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
-        check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
-      }
-    }
-    if (modernSuper || name.startsWith('inherited-conditional-') || name.startsWith('observed-static-write/')) {
-      check(`${ name }/Babel second pass`, (await transformAsync(babel, babelOptions)).code, babel);
-      check(`${ name }/unplugin second pass`, createUnplugin(options).transform(single, filename)?.code ?? single, single);
-      for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
-        if (modernSuper) check(`${ name }/${ host } uses its native base`, output.includes('@core-js/pure/actual/global-this'), false);
-        switch (name) {
-          case 'observed-static-write/dynamic-method-identity':
-            check(
-              `${ name }/${ host } compares method values directly`,
-              /get-own-property-descriptor|["']from["']\s+in\s+Array/u.test(output),
-              false,
-            );
-            break;
-          case 'inherited-conditional-overridden-static-other-write':
-          case 'inherited-conditional-local-receiver-alias':
-          case 'inherited-conditional-local-receiver-alias-computed':
-          case 'inherited-conditional-deleted-computed-override':
-          case 'inherited-conditional-mixed-computed-static':
-          case 'inherited-conditional-mixed-receiver-alias': {
-            const entries = output.match(/@core-js\/pure\/actual\/range-error[^"']*/gu) ?? [];
-            const narrow = name.startsWith('inherited-conditional-local-') || name.endsWith('-other-write');
-            const suffix = narrow ? '/is-error' : '';
-            check(`${ name }/${ host } inherited entry`, entries.join(','), `@core-js/pure/actual/range-error${ suffix }`);
-            break;
+      if (modernSuper || name.startsWith('inherited-conditional-') || name.startsWith('observed-static-write/')) {
+        check(`${ name }/Babel second pass`, (await transformAsync(babel, babelOptions)).code, babel);
+        check(`${ name }/unplugin second pass`, createUnplugin(options).transform(single, filename)?.code ?? single, single);
+        for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
+          if (modernSuper) check(`${ name }/${ host } uses its native base`, output.includes('@core-js/pure/actual/global-this'), false);
+          switch (name) {
+            case 'observed-static-write/dynamic-method-identity':
+              check(
+                `${ name }/${ host } compares method values directly`,
+                /get-own-property-descriptor|["']from["']\s+in\s+Array/u.test(output),
+                false,
+              );
+              break;
+            case 'inherited-conditional-overridden-static-other-write':
+            case 'inherited-conditional-local-receiver-alias':
+            case 'inherited-conditional-local-receiver-alias-computed':
+            case 'inherited-conditional-deleted-computed-override':
+            case 'inherited-conditional-mixed-computed-static':
+            case 'inherited-conditional-mixed-receiver-alias': {
+              const entries = output.match(/@core-js\/pure\/actual\/range-error[^"']*/gu) ?? [];
+              const narrow = name.startsWith('inherited-conditional-local-') || name.endsWith('-other-write');
+              const suffix = narrow ? '/is-error' : '';
+              check(`${ name }/${ host } inherited entry`, entries.join(','), `@core-js/pure/actual/range-error${ suffix }`);
+              break;
+            }
+            case 'inherited-conditional-selected-field-early-class':
+            case 'inherited-conditional-selected-field-early-method':
+            case 'inherited-conditional-selected-field-early-write':
+            case 'inherited-conditional-selected-field-late-write':
+            case 'inherited-conditional-selected-field-early-parent':
+            case 'inherited-conditional-selected-field-foreign-parent':
+            case 'inherited-conditional-selected-field-early-block-write':
+            case 'inherited-conditional-selected-field-late-block-write':
+            case 'inherited-conditional-selected-field-early-get':
+            case 'inherited-conditional-selected-field-early-super':
+            case 'inherited-conditional-selected-field-late-alias':
+            case 'inherited-conditional-selected-field-dormant':
+            case 'inherited-conditional-selected-field-early-this':
+            case 'inherited-conditional-selected-field-late-this':
+            case 'inherited-conditional-selected-field-getter':
+            case 'inherited-conditional-selected-field-dead':
+              check(
+                `${ name }/${ host } observes the inherited implementation`,
+                /["']@core-js\/pure\/actual\/range-error["']/u.test(output),
+                name.includes('-early-'),
+              );
+              break;
+            case 'inherited-conditional-selected-base':
+            case 'inherited-conditional-selected-base-overridden':
+            case 'inherited-conditional-selected-delete-before':
+            case 'inherited-conditional-selected-delete-after':
+              check(
+                `${ name }/${ host } carries the selected method`,
+                /["']@core-js\/pure\/actual\/range-error["']/u.test(output),
+                name.endsWith('-base') || name.endsWith('-before'),
+              );
+              break;
+            case 'inherited-conditional-private-name':
+              check(`${ name }/${ host } needs no public static`, output.includes('@core-js/pure/actual/range-error'), false);
+              break;
+            case 'inherited-conditional-exported-range-error':
+              check(`${ name }/${ host } namespace`, output.match(/@core-js\/pure\/actual\/range-error[^"']*/gu)?.join(','), '@core-js/pure/actual/range-error');
+              check(`${ name }/${ host } reads its receiver`, output.includes('return this.isError(x);'), true);
+              break;
+            case 'inherited-conditional-cross-frame-required':
+              check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/object/group-by'), false);
+              break;
+            case 'inherited-conditional-parameter-namespace':
+              check(`${ name }/${ host } selected Map entry`, output.match(/@core-js\/pure\/actual\/map[^"']*/gu)?.join(','), '@core-js/pure/actual/map');
+              break;
           }
-          case 'inherited-conditional-selected-field-early-class':
-          case 'inherited-conditional-selected-field-early-method':
-          case 'inherited-conditional-selected-field-early-write':
-          case 'inherited-conditional-selected-field-late-write':
-          case 'inherited-conditional-selected-field-early-parent':
-          case 'inherited-conditional-selected-field-foreign-parent':
-          case 'inherited-conditional-selected-field-early-block-write':
-          case 'inherited-conditional-selected-field-late-block-write':
-          case 'inherited-conditional-selected-field-early-get':
-          case 'inherited-conditional-selected-field-early-super':
-          case 'inherited-conditional-selected-field-late-alias':
-          case 'inherited-conditional-selected-field-dormant':
-          case 'inherited-conditional-selected-field-early-this':
-          case 'inherited-conditional-selected-field-late-this':
-          case 'inherited-conditional-selected-field-getter':
-          case 'inherited-conditional-selected-field-dead':
-            check(
-              `${ name }/${ host } observes the inherited implementation`,
-              /["']@core-js\/pure\/actual\/range-error["']/u.test(output),
-              name.includes('-early-'),
-            );
-            break;
-          case 'inherited-conditional-selected-base':
-          case 'inherited-conditional-selected-base-overridden':
-          case 'inherited-conditional-selected-delete-before':
-          case 'inherited-conditional-selected-delete-after':
-            check(
-              `${ name }/${ host } carries the selected method`,
-              /["']@core-js\/pure\/actual\/range-error["']/u.test(output),
-              name.endsWith('-base') || name.endsWith('-before'),
-            );
-            break;
-          case 'inherited-conditional-private-name':
-            check(`${ name }/${ host } needs no public static`, output.includes('@core-js/pure/actual/range-error'), false);
-            break;
-          case 'inherited-conditional-exported-range-error':
-            check(`${ name }/${ host } namespace`, output.match(/@core-js\/pure\/actual\/range-error[^"']*/gu)?.join(','), '@core-js/pure/actual/range-error');
-            check(`${ name }/${ host } reads its receiver`, output.includes('return this.isError(x);'), true);
-            break;
-          case 'inherited-conditional-cross-frame-required':
-            check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/object/group-by'), false);
-            break;
-          case 'inherited-conditional-parameter-namespace':
-            check(`${ name }/${ host } selected Map entry`, output.match(/@core-js\/pure\/actual\/map[^"']*/gu)?.join(','), '@core-js/pure/actual/map');
-            break;
         }
       }
-    }
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
-      if (repeatsDefaultPass(host)) continue;
-      // SWC's ES2015 lowering reads this before a derived constructor that never calls super.
-      // The adjacent early-return case covers lowering when the constructor contains a super call.
-      const stages = name === 'spread-installer-derived-return-skips-field' ? [false] : host === 'native' ? [true] : [false, true];
-      for (const lowered of stages) {
-        const code = lowered || typed ? (await lower(output, {
-          filename,
-          jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
-          module: { type: 'es6' },
-        })).code : output;
-        let file = path.join(DIR, `case-${ index++ }.mjs`);
-        const needsBrand = host === 'native' && body.includes('isError');
-        await fs.outputFile(file, needsBrand ? nativeErrorBrandImport + code : code);
-        if (setup) {
-          // The dispatcher captures the original native at import time in each fresh worker.
-          const moduleURL = JSON.stringify(pathToFileURL(file).href);
-          file = path.join(DIR, `setup-${ index }.mjs`);
-          await fs.outputFile(file, `${ setup }\nexport const { r, effects } = await import(${ moduleURL });`);
-        }
-        for (const strip of host === 'native' || !stripped ? [false] : [false, true]) {
-          check(
-            `${ name }/${ host }/${ lowered }/${ strip }`,
-            await runInWorker(file, { strip, nativeAlias: needsBrand || (name.startsWith('inherited-optional-self') ? false : undefined) }),
-            `OK|${ JSON.stringify(host === 'native' ? expected : transformed) }|${ JSON.stringify(events) }`,
-          );
+      for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
+        if (repeatsDefaultPass(host)) continue;
+        // SWC's ES2015 lowering reads this before a derived constructor that never calls super.
+        // The adjacent early-return case covers lowering when the constructor contains a super call.
+        const stages = name === 'spread-installer-derived-return-skips-field' ? [false] : host === 'native' ? [true] : [false, true];
+        for (const lowered of stages) {
+          const code = lowered || typed ? (await lower(output, {
+            filename,
+            jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
+            module: { type: 'es6' },
+          })).code : output;
+          const id = index++;
+          let file = path.join(DIR, `case-${ id }.mjs`);
+          const needsBrand = host === 'native' && body.includes('isError');
+          await fs.outputFile(file, needsBrand ? nativeErrorBrandImport + code : code);
+          if (setup) {
+            // The dispatcher captures the original native at import time in each fresh worker.
+            const moduleURL = JSON.stringify(pathToFileURL(file).href);
+            file = path.join(DIR, `setup-${ id }.mjs`);
+            await fs.outputFile(file, `${ setup }\nexport const { r, effects } = await import(${ moduleURL });`);
+          }
+          for (const strip of host === 'native' || !stripped ? [false] : [false, true]) {
+            check(
+              `${ name }/${ host }/${ lowered }/${ strip }`,
+              await runInWorker(file, { strip, nativeAlias: needsBrand || (name.startsWith('inherited-optional-self') ? false : undefined) }),
+              `OK|${ JSON.stringify(host === 'native' ? expected : transformed) }|${ JSON.stringify(events) }`,
+            );
+          }
         }
       }
     }
   }
+  // a throw stops the other lanes from taking new cases, as the plain loop stopped at it, and fails the
+  // suite once the cases already started have finished with the directory in place
+  const lanes = await Promise.allSettled(Array.from({ length: CONCURRENT_CASES }, async () => {
+    try {
+      await takeCases();
+    } catch (error) {
+      next = cases.length;
+      throw error;
+    }
+  }));
+  const failed = lanes.find(lane => lane.status === 'rejected');
+  if (failed) throw failed.reason;
 } finally {
   await fs.remove(DIR);
 }
