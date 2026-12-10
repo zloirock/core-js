@@ -47,11 +47,11 @@ function simpleInsertionPoint(prefix, src) {
 }
 
 // Source offsets preserve the original markup. Template contents are separate fragments.
-function insertionPoint(prefix, src) {
+function insertionPoint(prefix, src, parseHTML) {
   const simple = simpleInsertionPoint(prefix, src);
   if (simple !== undefined) return simple;
 
-  const document = parse(prefix, { sourceCodeLocationInfo: true });
+  const document = parseHTML(prefix, { sourceCodeLocationInfo: true });
   let headEnd, htmlEnd, doctypeEnd, firstScript, firstExecutable, charsetEnd, installed;
   const pending = [document];
   while (pending.length) {
@@ -151,9 +151,9 @@ export function prepareDocumentScriptTag(scriptTag, csp) {
     : scriptTag(prefix, options);
 }
 
-export default function createScriptTag({ warn }) {
+export default function createScriptTag({ warn, parseHTML = parse }) {
   function insert(prefix, src, { nonce, blocked }) {
-    const point = insertionPoint(prefix, src);
+    const point = insertionPoint(prefix, src, parseHTML);
     if (point === null) return prefix;
     const { at, installed } = point;
     if (installed) {
