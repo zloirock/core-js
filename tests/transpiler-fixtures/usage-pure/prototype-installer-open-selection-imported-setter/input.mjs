@@ -1,8 +1,9 @@
-// A guard over the installer owners preserves the prototype install for later receiver typing.
-// Selecting the owners or the setter functions themselves yields the same dispatch family.
+// Under Firefox 30 (`Object.setPrototypeOf` polyfilled), selecting setter functions directly
+// preserves the installed Array family (`_includesMaybeArray`), while the guard rendered over
+// selected owners currently falls back to generic `_at` (tracked separately).
 const owners = {};
 (c ? Object : Reflect).setPrototypeOf(owners, Array.prototype);
 export const a = owners.at(-1);
 const setters = {};
 (c ? Object.setPrototypeOf : Reflect.setPrototypeOf)(setters, Array.prototype);
-export const b = setters.findLast(f);
+export const b = setters.includes(1);

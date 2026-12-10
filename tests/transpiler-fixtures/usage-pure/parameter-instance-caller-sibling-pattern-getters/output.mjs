@@ -2,8 +2,8 @@ import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
 import _Object$getOwnPropertyDescriptor from "@core-js/pure/actual/object/get-own-property-descriptor";
-// Independent instance reads retain their method getter order after positional capture.
-// A foreign prototype handout leaves the yielded receiver families open.
+// Independent instance reads across sibling parameter patterns retain their method getter order
+// after positional capture while still narrowing the array literals to `_atMaybeArray` / `_flatMaybeArray`.
 import { restoreProperty } from '../../../helpers/restore-property.cjs';
 const priorAt = _Object$getOwnPropertyDescriptor(Array.prototype, 'at');
 const priorFlat = _Object$getOwnPropertyDescriptor(Array.prototype, 'flat');

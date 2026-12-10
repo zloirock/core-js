@@ -1,8 +1,7 @@
 import "core-js/modules/es.array.at";
-// merged interface inherits from a parent generic via `extends`. classSubst -> parentSubst
-// composition must thread the receiver type-arg through the parent's decl-param map so
-// `Base<T>`'s methods see concrete `string` element type in `extra(): U[]` when called via
-// the merged class
+import "core-js/modules/es.string.includes";
+// Merged generic class+interface extending `Base<T>` threads `string` through `Base<U>`,
+// so `x.extra().at(0).includes('a')` narrows strictly to `es.array.at` and `es.string.includes`.
 interface Base<U> {
   extra(): U[];
 }
@@ -11,4 +10,4 @@ class C<T> {
 }
 interface C<T> extends Base<T> {}
 declare const x: C<string>;
-x.extra().at(0);
+x.extra().at(0).includes('a');

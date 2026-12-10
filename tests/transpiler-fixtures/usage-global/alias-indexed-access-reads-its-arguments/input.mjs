@@ -1,9 +1,9 @@
-// an alias whose body indexes its parameter reads the argument it was instantiated with: the
-// `keyof` fold of `ValueOf<Config>` is the union of Config's values, a literal key reads that one
-// member, and an alias handing its parameter on to another one keeps the argument
+// An alias indexing its type parameter resolves the instantiated argument: `ValueOf<Config>`
+// yields `string[] | string`, `Get<Config, 'hosts'>` narrows strictly to `string[]`, and
+// `Values<Config>` forwards the parameter through another alias.
 interface Config {
   hosts: string[];
-  ports: string[];
+  ports: string;
 }
 type ValueOf<T> = T[keyof T];
 type Get<T, K extends keyof T> = T[K];
@@ -14,6 +14,10 @@ export function first(value: ValueOf<Config>) {
 export function hasHost(hosts: Get<Config, 'hosts'>) {
   return hosts.includes('a');
 }
-export function firstTruthy(value: Values<Config>) {
+interface Rows {
+  a: string[];
+  b: number[];
+}
+export function firstTruthy(value: Values<Rows>) {
   return value.find(Boolean);
 }

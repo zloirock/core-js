@@ -6,9 +6,9 @@ let M;
 Math.random() > 2 ? ({ Map: M } = globalThis) : 0;
 export const viaTernary = M.groupBy([1, 2], x => x);
 
-let S;
-Math.random() > 2 && ({ Set: S } = globalThis);
-export const viaLogical = S.difference(new Set());
+let I;
+Math.random() > 2 && ({ Iterator: I } = globalThis);
+export const viaLogical = I.from([1, 2]);
 
 let P;
 const assign = () => ({ Promise: P } = globalThis);

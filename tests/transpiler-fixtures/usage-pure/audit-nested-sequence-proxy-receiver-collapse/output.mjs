@@ -1,21 +1,14 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
+import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _self from "@core-js/pure/actual/self";
-// A proxy-global receiver wrapped in NESTED sequences (`(c++, (d++, globalThis.self))`) must collapse to the
-// root the SAME way as a single sequence - the unplugin SE-tail substitution peeled only ONE level, grabbed
-// the inner sequence (not the proxy leaf) and bailed, leaving a raw `globalThis.self` (undefined off-engine)
-// while babel flattened via the shared recursive peel. lines vary by CONSUMING form (instance call, instance
-// call via another method, symbol-iterator access) and by nesting DEPTH (double, triple); a single-sequence
-// line is the depth control. each binds a DISTINCT method so the rewritten helper identifies the line, and the
-// trailing counters prove every dropped-prefix side effect runs in source order.
-let a = 0,
-  b = 0,
-  c = 0,
-  d = 0;
-const memberDirect = _flatMaybeArray((c++, d++, _self).Array.prototype).call([1, [2]]);
-const instanceAt = _atMaybeArray((c++, d++, _self).Array.prototype).call([1], 0);
-const symbolIter = _getIteratorMethod((a++, b++, c++, _self).Array.prototype);
-const single = _includesMaybeArray((d++, _self).Array.prototype).call([1], 1);
-export { memberDirect, instanceAt, symbolIter, single, a, b, c, d };
+// Nested sequence proxy receivers collapse recursively to `_self` across instance calls and
+// `[Symbol.iterator]` while pushing tags into a shared `log` array in source evaluation order.
+const log = [];
+const memberDirect = _flatMaybeArray((_pushMaybeArray(log).call(log, 'c'), _pushMaybeArray(log).call(log, 'd'), _self).Array.prototype).call([1, [2]]);
+const instanceAt = _atMaybeArray((_pushMaybeArray(log).call(log, 'e'), _pushMaybeArray(log).call(log, 'f'), _self).Array.prototype).call([1], 0);
+const symbolIter = _getIteratorMethod((_pushMaybeArray(log).call(log, 'a'), _pushMaybeArray(log).call(log, 'b'), _pushMaybeArray(log).call(log, 'g'), _self).Array.prototype);
+const single = _includesMaybeArray((_pushMaybeArray(log).call(log, 'h'), _self).Array.prototype).call([1], 1);
+export { memberDirect, instanceAt, symbolIter, single, log };

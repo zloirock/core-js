@@ -1,8 +1,7 @@
-// Omit<T, K> - STRUCTURE_PRESERVING_WRAPPERS includes Omit. But Omit is supposed to REMOVE keys.
-// The current pass-through ignores K. per "Pick/Omit pass-through without key-filtering" - accepted precision limit.
-// This fixture documents that behaviour: Omit<{a: number[], b: string[]}, 'a'>.a still resolves to number[]
-// (even though TS would say `.a` doesn't exist on Omit<..., 'a'>).
-type T = { a: number[], b: string[] };
+// `Omit<T, K>` is treated as a structure-preserving wrapper (accepted precision limit: key removal
+// is ignored). Reading omitted key `w.a.at(0)` still resolves to `number[]` (`_atMaybeArray`).
+type T = { a: number[]; b: string[] };
 type Without = Omit<T, 'a'>;
 declare const w: Without;
-w.b.at(0);
+// @ts-expect-error the member read is the probe, and the right answer is a type without it
+w.a.at(0);

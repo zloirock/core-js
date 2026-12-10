@@ -1,17 +1,18 @@
+import "core-js/modules/es.object.entries";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.from";
-import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.self";
-// Unserved slots keep their native read; a null receiver rejects before the pattern key.
+// Unserved slots keep their native read; `optional` uses `Object.entries` so `optedOut`'s disabled
+// `Array.of` stays absent from the import set and proves `core-js-disable-next-line` took effect.
 export function optional({
-  [(effect(), 'of')]: of,
+  [(effect(), 'entries')]: entries,
   length
-} = globalThis.window?.self.Array) {
-  return [of, length];
+} = globalThis.window?.self.Object) {
+  return [entries, length];
 }
 export function optedOut({
   from,

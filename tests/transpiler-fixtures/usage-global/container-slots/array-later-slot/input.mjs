@@ -1,6 +1,7 @@
-// A later numeric key selects its own element rather than the first array element.
+// A later numeric key (`1`) selects the array element instead of slot 0 (`'ab'`),
+// injecting only `es.array.at` (not `es.string.at`).
 const laterSlot = (function () {
-  const { 1: { findLast } } = [[5], [6, 7]];
-  return findLast;
+  const { 1: { at } } = ['ab', [6, 7]];
+  return at;
 })();
 export { laterSlot };

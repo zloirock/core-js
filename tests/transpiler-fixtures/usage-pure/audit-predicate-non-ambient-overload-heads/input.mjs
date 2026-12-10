@@ -1,7 +1,6 @@
-// non-ambient overload heads carry the predicate; impl signature does not. babel registers
-// only the impl as the binding, and predicateCandidates walks findAmbientFunctionPaths
-// which matches TSDeclareFunction / DeclareFunction only - non-ambient overload heads
-// (FunctionDeclaration with body=null) are missed. expected: TS-flow narrows x to string
+// Non-ambient overload heads carrying a type predicate (`TSDeclareFunction` ahead of the
+// implementation `FunctionDeclaration` across Babel 7, Babel 8, and oxc) are collected by
+// predicate lookup, narrowing `x.at(0)` to `_atMaybeString`.
 function isStr(x: unknown): x is string;
 function isStr(x: unknown): boolean;
 function isStr(x: unknown) { return typeof x === "string"; }

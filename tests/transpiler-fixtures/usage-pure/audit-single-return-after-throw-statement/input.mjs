@@ -1,6 +1,4 @@
-// IIFE body conditionally throws before the tail return. ThrowStatement may unwind the
-// call before the tail. receiver resolution must bail on ThrowStatement: inlining the
-// tail return at the caller would silently drop the throw, changing observable runtime
-// behavior (ReferenceError vs silent value)
-const out = (() => { if (cond) throw new Error('fail'); return Set; })().of(1);
+// IIFE body conditionally throws before `return Array`: single-return inlining bails so the
+// throw is preserved, guarding `Array.of` via a runtime identity check.
+const out = (() => { if (cond) throw new Error('fail'); return Array; })().of(1);
 export { out };

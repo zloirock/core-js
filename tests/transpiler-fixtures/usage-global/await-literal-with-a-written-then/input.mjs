@@ -1,8 +1,6 @@
-// an await hands a value on only where it is no thenable, and a `then` the FILE writes onto
-// `Object.prototype` makes every literal one - an array too: each container below is resolved
-// through that `then` rather than handed on, so neither flavor names the value it reads a static
-// off - pure keeps the read native, usage-global injects nothing for it (the array pattern's own
-// lowering still takes `es.array.from`)
+// Writing `Object.prototype.then` turns awaited literals into thenables: `viaRecord` injects no
+// `es.array.of`, while `viaList` still conservatively brings in `es.promise.with-resolvers`
+// alongside array-pattern `es.array.from` (the pure twin keeps both reads native).
 Object.prototype.then = function (done) {
   delete Object.prototype.then;
   done({ a: Set });

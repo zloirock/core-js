@@ -1,6 +1,5 @@
-// A DISCRIMINANT field write (`s.kind = "b"`) inside a loop body flips the variant the OUTER guard tested before the use re-reads
-// it on the next iteration, so the narrow must drop to generic - a stale `_atMaybeArray` would throw on variant "b"'s string at
-// runtime (ie:11).
+// An IIFE runs synchronously before the following `s.kind = "b"` write, so the outer `s.kind === "a"`
+// discriminant narrow holds inside the IIFE (`_atMaybeArray`).
 interface VariantA {
   kind: "a";
   arr: number[];
@@ -10,8 +9,6 @@ interface VariantB {
   arr: string;
 }
 type V = VariantA | VariantB;
-// an IIFE runs synchronously, so the write AFTER it cannot reach the already-run use - the narrow HOLDS (a
-// name-bound function called later could be re-invoked past the write, hence the loop / unbounded handling)
 function iifeHolds(s: V) {
   if (s.kind === "a") {
     (() => {

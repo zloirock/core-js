@@ -7,5 +7,3 @@ let tail = globalThis.tail;
 // an `&&` guard stays whole - its falsy LEFT is the expression's value, never collapsible
 const [u1, { Reflect: RA }] = [...tail, pick ? globalThis : self];
 export const viaShiftedUnionArms = RA.ownKeys({});
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

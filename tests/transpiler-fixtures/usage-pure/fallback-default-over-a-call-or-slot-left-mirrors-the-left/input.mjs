@@ -1,6 +1,6 @@
-// a `||` / `??` parameter default whose left always yields a constructor through a call, an IIFE, a static container's
-// slot or a class static becomes the literal that left mirrors, its other keys read off the left re-spelled -
-// in an exported function, whose callers nothing sees, as in a local one; a dead prefix of the left drops
+// A `||` / `??` parameter default whose left always yields a constructor through a call, an IIFE,
+// a static container slot, a class static, or a sequence expression mirrors that left into a
+// literal whose non-polyfilled keys read off the preserved left argument.
 const mkM = () => Map;
 const box = { U: Map };
 class K { static U = Map; }

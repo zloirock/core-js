@@ -1,9 +1,7 @@
-import "core-js/modules/es.string.repeat";
 import "core-js/modules/es.array.at";
-import "core-js/modules/es.number.to-fixed";
-import "core-js/modules/es.string.bold";
-declare const tuple: [number, ...Array<string>];
-// @ts-expect-error the member read is the probe, and the right answer is a type without it
-tuple.at(0).toFixed(2);
-// @ts-expect-error the member read is the probe, and the right answer is a type without it
-tuple.at(1).bold();
+import "core-js/modules/es.string.includes";
+// Generic tuple rest `...Array<string>` keeps homogeneous `string` inner on `.at()`:
+// `tuple.at(0).slice(0)` suppresses `es.array.slice` and `tuple.at(1).includes('a')` narrows to String.
+declare const tuple: [string, ...Array<string>];
+tuple.at(0).slice(0);
+tuple.at(1).includes('a');

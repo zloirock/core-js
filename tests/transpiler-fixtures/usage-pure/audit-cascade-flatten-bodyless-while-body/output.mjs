@@ -1,7 +1,6 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// `WhileStatement.body` is also a single-statement slot. extends the bodyless wrap
-// coverage to loop body shapes - any control statement with a single-stmt body slot
-// shares the same `listKey === undefined` path issue.
+// Nested proxy destructuring assignment in an unbraced `while` loop body stays a single assignment
+// expression over a synthetic mirror object.
 let from;
 while (cond) ({
   Array: {

@@ -1,8 +1,9 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// destructuring with optional-chain init `const { x } = obj?.prop`: the receiver
-// binding is reused for instance-method polyfill rewrites in the body.
+// Destructuring with an optional-chain nullish fallback (`obj?.constructor ?? Array`): mirrors
+// `{ from: _Array$from }` on the fallback branch while keeping the optional chain intact.
 const {
   from
 } = obj?.constructor ?? {
   from: _Array$from
 };
+export { from };

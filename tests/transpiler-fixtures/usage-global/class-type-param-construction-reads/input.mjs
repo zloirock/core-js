@@ -1,10 +1,11 @@
-// a construction instantiates its class as a call instantiates a function: with the type arguments
-// it spells, else with what its arguments infer, and only then with the defaults
+// Explicit `<string | string[]>` on `new Box<string | string[]>('xy')` takes precedence over
+// inferring `string` from `'xy'` (`es.array.at` + `es.string.at`), while `new Box('xy')` infers
+// `string` (`es.string.includes` only).
 class Box<T extends string | string[] = string[]> {
   v: T;
   constructor(v: T) {
     this.v = v;
   }
 }
-new Box<string>('xy').v.at(-1);
+new Box<string | string[]>('xy').v.at(-1);
 new Box('xy').v.includes('a');

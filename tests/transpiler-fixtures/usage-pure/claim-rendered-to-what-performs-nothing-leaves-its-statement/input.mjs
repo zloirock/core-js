@@ -1,10 +1,10 @@
-// a statement the source wrote dead that a claim renders into what performs nothing - an `in` test of a static or
-// of a prototype method folded to `true`, a read respelled to an import this build minted, which leaves with it -
-// leaves, as does such an element ahead of a sequence's value, its comment staying behind the statement before it
-// where none follows; a render still reading, an unserved key, the user's own literal, a lone arm's statement, a
-// sequence's value and one whose leaving would make a directive of the string after it stay
+// A dead statement a claim renders into a no-op - a folded static or array-instance `in` test,
+// or a read respelled to a minted import - leaves, as does such an element ahead of a sequence
+// value (its comment staying behind); `finally in Promise.prototype` stays because `Promise.prototype`
+// does not fold, along with unserved keys, plain literals, lone arms, sequence values and directives.
 'from' in Array;
 'groupBy' in Object;
+'flat' in [];
 'finally' in Promise.prototype;
 globalThis.Set;
 Map;

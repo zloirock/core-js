@@ -12,6 +12,7 @@ import "core-js/modules/web.dom-exception.constructor";
 import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.self";
+// A nested `self.Promise` parameter pattern reads through `= globalThis` and keeps `= DOMException` live.
 export function nested({
   self: {
     Promise: {

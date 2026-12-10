@@ -1,48 +1,52 @@
+import "core-js/modules/es.object.assign";
+import "core-js/modules/es.object.entries";
+import "core-js/modules/es.object.has-own";
+import "core-js/modules/es.object.is";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.object.values";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 // Every host keeps the RHS value and runs its effects before the target writes.
-let of, from;
-function make() {
-  consume(of);
+// Each assignment reads a distinct static so dropping any host changes the import set.
+let from, of, assign, is, entries, values, hasOwn;
+function makeArray() {
+  consume(from);
   return Array;
 }
+function makeEntries() {
+  return Object;
+}
+function makeValues() {
+  return Object;
+}
 const held = {
-  of,
   from
-} = make();
-consume(held === Array, of(1), from([2]));
+} = makeArray();
+consume(held === Array, from([2]));
 const tail = (consume(), {
-  of,
-  from
+  of
 } = globalThis.Array);
-consume(tail === Array);
+consume(tail === Array, of(1));
 const branch = ({
-  of,
-  from
-} = consume() ? Array : Array, 7);
+  assign
+} = consume() ? Object : Object, 7);
 if ({
-  of,
-  from
-} = Array) consume(of, from);
+  is
+} = Object) consume(is);
 const read = () => ({
-  of,
-  from
-} = make());
-consume(read() === Array);
+  entries
+} = makeEntries());
+consume(read() === Object);
 label: ({
-  of,
-  from
-} = make());
+  values
+} = makeValues());
 // A foreign branch retains its own values.
 const foreign = {
-  of: undefined,
-  from: undefined
+  hasOwn: undefined
 };
 const custom = {
-  of,
-  from
-} = consume() ? foreign : Array;
-consume(custom, of, from, branch);
+  hasOwn
+} = consume() ? foreign : Object;
+consume(custom, assign, values, hasOwn, branch);

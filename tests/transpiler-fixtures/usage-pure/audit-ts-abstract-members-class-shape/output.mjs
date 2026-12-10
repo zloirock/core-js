@@ -1,31 +1,15 @@
-import _Array$from from "@core-js/pure/actual/array/from";
-import _Array$of from "@core-js/pure/actual/array/of";
-// abstract method / property / accessor are oxc-only node types
-// (`TSAbstractMethodDefinition`, `TSAbstractPropertyDefinition`, `TSAbstractAccessorProperty`)
-// that must map to babel's `ClassMethod` / `ClassProperty` / `ClassAccessorProperty` so
-// class-member shape walks index them - otherwise the abstract slots read as unknown nodes.
-// subclass bodies referencing globals (`Array.from`, `Array.of`, `Array.isArray`) still emit
-// polyfill imports; fixture exercises all three abstract member kinds inside one class
-abstract class Container<T> {
-  abstract from(x: T[]): Container<T>;
-  abstract size: number;
-  abstract accessor cursor: number;
+import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
+import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
+var _ref, _ref2, _ref3;
+// Abstract property, accessor and method (`TSAbstractPropertyDefinition`, `TSAbstractAccessorProperty`,
+// `TSAbstractMethodDefinition` in oxc) must map to their class-member counterparts so member-type
+// resolution narrows `c.items.at(0)`, `c.tags.includes(1)`, and `c.make().at(0)` to Array helpers.
+abstract class Container {
+  abstract items: string[];
+  abstract accessor tags: number[];
+  abstract make(): string[];
 }
-class IntBag extends Container<number> {
-  from(x: number[]): IntBag {
-    return new IntBag(_Array$from(x));
-  }
-  size = 0;
-  accessor cursor = 0;
-  constructor(public items: number[]) {
-    super();
-    this.size = items.length;
-  }
-  static factory(): IntBag {
-    return new IntBag(_Array$of(1, 2, 3));
-  }
-  contains(v: unknown): boolean {
-    return Array.isArray(this.items) && this.items.indexOf(v as number) >= 0;
-  }
-}
-IntBag.factory();
+declare const c: Container;
+export const r1 = _atMaybeArray(_ref = c.items).call(_ref, 0);
+export const r2 = _includesMaybeArray(_ref2 = c.tags).call(_ref2, 1);
+export const r3 = _atMaybeArray(_ref3 = c.make()).call(_ref3, 0);

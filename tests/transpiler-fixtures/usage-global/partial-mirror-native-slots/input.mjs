@@ -1,6 +1,7 @@
-// Unserved slots keep their native read; a null receiver rejects before the pattern key.
-export function optional({ [(effect(), 'of')]: of, length } = globalThis.window?.self.Array) {
-  return [of, length];
+// Unserved slots keep their native read; `optional` uses `Object.entries` so `optedOut`'s disabled
+// `Array.of` stays absent from the import set and proves `core-js-disable-next-line` took effect.
+export function optional({ [(effect(), 'entries')]: entries, length } = globalThis.window?.self.Object) {
+  return [entries, length];
 }
 export function optedOut({
   from,

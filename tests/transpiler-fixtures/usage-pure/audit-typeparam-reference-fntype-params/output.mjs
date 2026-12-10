@@ -1,11 +1,9 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-import _Map from "@core-js/pure/actual/map/constructor";
-// generic outer fn returning a function-type whose param references the outer type
-// param T. without TSFunctionType params walk in reference-detection, outer-fn subst
-// skips the inner signature even when T flows into a param-position type wrapper
-function wrap<T>(x: T): (m: Map<T, string>) => string[] {
+import _atMaybeString from "@core-js/pure/actual/string/instance/at";
+// Generic outer fn whose return type references outer `T` ONLY inside a `TSFunctionType`
+// parameter (`Parameters<(m: T) => void>[0]`): `hasAnyParamTypeRef` must walk function-type
+// parameters so call-site substitution runs and `r.at(0)` narrows to `_atMaybeString`.
+function wrap<T>(x: T): Parameters<(m: T) => void>[0] {
   return null as any;
 }
-const fn = wrap('a');
-const result = fn(new _Map());
-_atMaybeArray(result).call(result, 0);
+const r = wrap<string>('a');
+_atMaybeString(r).call(r, 0);

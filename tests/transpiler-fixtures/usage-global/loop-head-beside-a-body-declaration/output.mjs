@@ -8,6 +8,7 @@ import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
 import "core-js/modules/es.map.get-or-insert";
@@ -27,14 +28,8 @@ import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/web.dom-collections.iterator";
-// a loop HEAD is its own lexical region - the body's `let` does not cover it, so every head here
-// reads the OUTER binding and must be injected. one global per position so a dropped position is
-// visible in the import set rather than hidden behind a sibling's. the last two loops are the
-// controls, each on a global no head above uses so its absence is visible. first: a use IN the body
-// is really shadowed by the body's `let`. second: a body `var` hoists its BINDING (not its
-// assignment) to the enclosing scope, so the head reads that local while it still holds `undefined`
-// and throws - there is no global read to serve in EITHER method, which is why the import set stays
-// clean for a reason stronger than usage-global's over-inject bias
+// Each loop head sits outside the body's `let` scope (`Map`, `Set`, `Array.of`, `Object.values`,
+// `Promise`, `Number.isFinite`, `WeakMap`), while body `let WeakSet` and hoisted `var Reflect` shadow cleanly.
 const src = {
   a: 1
 };
@@ -47,7 +42,7 @@ for (let i = 0; i < new Set().size;) {
   let Set = 1;
   use(Set, i);
 }
-for (let i = 0; false; Array.from([1])) {
+for (let i = 0; false; Array.of(1)) {
   let Array = 1;
   use(Array, i);
 }

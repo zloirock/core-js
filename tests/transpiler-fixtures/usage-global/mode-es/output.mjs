@@ -1,4 +1,7 @@
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.promise.constructor";
+import "core-js/modules/es.promise.catch";
+import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.iterator.constructor";
 import "core-js/modules/es.iterator.chunks";
@@ -18,5 +21,6 @@ import "core-js/modules/es.iterator.take";
 import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.iterator.windows";
 import "core-js/modules/es.iterator.zip";
-Iterator;
+// Covers es (`Iterator.zip`), stable (`web.dom-collections.iterator`), actual (`Promise.allKeyed`), and full (`Iterator#toAsync`).
 Iterator.zip;
+Promise.allKeyed;

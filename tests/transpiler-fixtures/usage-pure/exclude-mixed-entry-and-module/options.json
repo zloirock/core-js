@@ -10,7 +10,7 @@
         },
         "exclude": [
           "array/at",
-          "array/includes"
+          "es.array.includes"
         ]
       }
     ]

@@ -1,9 +1,9 @@
-// A local catch alias writes the held constructor slot before it is read.
-// The catch itself hands no constructor out; the written slot still contributes its own family.
+// Reassigning a container slot via a `catch` alias (`caught.k = Map`) injects both
+// `es.object.group-by` and `es.map.group-by`.
 const escapedByThrow = (function () {
   const thrownBox = { k: Object };
   try { throw thrownBox; } catch (caught) { caught.k = Map; }
-  const { k: { create: viaThrow } } = thrownBox;
+  const { k: { groupBy: viaThrow } } = thrownBox;
   return viaThrow;
 })();
 export { escapedByThrow };

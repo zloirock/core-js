@@ -8,10 +8,9 @@ import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// spread element inside an object literal - no iterator polyfill needed.
-// Everywhere else (array, call args) - iterator polyfill needed
+// Array spread (`[...x]`) requires iterator polyfills while object spread (`{ ...y }`) requires
+// `Object.assign` and `Object.getOwnPropertySymbols`.
 const arr = [...x];
 const obj = {
   ...y
 };
-foo(...z);

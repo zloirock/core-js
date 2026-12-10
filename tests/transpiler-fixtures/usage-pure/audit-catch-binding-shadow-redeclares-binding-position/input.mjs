@@ -1,8 +1,8 @@
-// catch-binding `{ from }` whose body declares a NAMED FUNCTION EXPRESSION `function from()`:
-// the NFE id slot is a BINDING POSITION, not a reference to the catch-bound `from`. both plugins
-// skip it as a non-reference binding position, so the catch param has no real references and no
-// extraction fires - catch left as-is, no `_ref`, even though `from` is lexically Array.from's name
-try { someCall(); } catch ({ from }) {
-  const fn = function from() { return [1]; };
+// Catch binding `{ at }` whose body declares a named function expression `function at()`:
+// the NFE identifier is a binding position, not a reference to the catch-bound `at`. Both
+// plugins skip it, so the catch binding has no references and stays untouched (if misclassified
+// as a reference, `at` would extract `_at(_ref)`).
+try { someCall(); } catch ({ at }) {
+  const fn = function at() { return [1]; };
   fn();
 }

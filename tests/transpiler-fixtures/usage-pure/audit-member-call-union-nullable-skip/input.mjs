@@ -1,4 +1,4 @@
-// member-call dispatch on `Foo | null`  -  null branch has no method, but should NOT bail
-// the whole union. dispatch narrows to Foo's method polyfill
-declare const x: string[] | null;
-x!.at(0);
+// Member-call return resolution on a nullable union `{ m(): string[] } | null`: the `null`
+// arm is skipped rather than bailing the union, so `x?.m().at(0)` narrows to `_atMaybeArray`.
+declare const x: { m(): string[] } | null;
+x?.m().at(0);

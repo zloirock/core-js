@@ -1,15 +1,13 @@
 import _at from "@core-js/pure/actual/instance/at";
 import _Promise from "@core-js/pure/actual/promise";
-// surfaces of a DEOPTED name (the file writes its slot): every usage form stays verbatim -
-// class heritage and the inherited static, a template tag, a destructured static and its
-// call, bare ctor + static reads. a value DERIVED from a deopted ctor is an ordinary
-// unknown receiver: the untyped instance canon still applies its runtime-dispatch helper
-// (bias-safe degrade, not a pristine-type narrow). the identity self-copy coexists with a
-// later real write - the write deopts the name, while the self-copy reads the slot ahead of
-// every write, so it installs the pure import like any detect
+// Surfaces of a deopted global name (the file writes its slot): every usage stays verbatim -
+// class heritage + inherited static (`Iterator.from`), template tag (`String.raw`), destructured
+// static (`Reflect.ownKeys`), bare static (`Array.from`), and constructor + static (`Map.groupBy`).
+// A value derived from a deopted constructor falls back to generic `_at`, while an earlier
+// identity self-copy (`({ Promise } = globalThis)`) still installs `_Promise`.
 Iterator = shim;
 class K extends Iterator {}
-use(K.range(0, 2));
+use(K.from([0, 2]));
 String = fake;
 use(String.raw`a${b}c`);
 Reflect = shim;

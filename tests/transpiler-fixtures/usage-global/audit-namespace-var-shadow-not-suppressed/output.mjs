@@ -11,8 +11,8 @@ import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// an ambient `var` inside a named `namespace` block is namespace-scoped and tsc-elided,
-// so it must not suppress the polyfill for the real global constructor used outside the block
+// A `var Set` inside a TypeScript `namespace` block is scoped to the namespace's IIFE,
+// so it does not shadow the global `new Set()` outside the namespace.
 namespace N {
   var Set: any;
 }

@@ -3,20 +3,9 @@ import _globalThis from "@core-js/pure/actual/global-this";
 import _self from "@core-js/pure/actual/self";
 import _includesMaybeString from "@core-js/pure/actual/string/instance/includes";
 var _ref, _ref2;
-// two surfaces the probe-nav corpus had never covered: CONSTRUCT positions (the parenthesized
-// callee of `new`, a class heritage clause, a `super` static call) and PATTERN defaults (object /
-// array / nested / parameter). the nav's value survives into each of them, so the guard render
-// has to reach them exactly as it reaches an ordinary receiver
+// Probed nav inside an `.at(...)` index argument does not break literal-array narrowing:
+// `['ab', 'cd'].at(...)` narrows to `_atMaybeArray` and its element narrows `?.includes('a')` to `_includesMaybeString`.
 _globalThis.ctorBox = {
-  Ctor: class {
-    constructor(v) {
-      this.k = v ?? 'c';
-    }
-  },
-  list: ['ab', 'cd'],
-  n: 4
+  list: ['ab', 'cd']
 };
-// the dispatches above take a nav receiver, which carries no type, so they record the GENERIC
-// entry. this row narrows: a literal receiver resolves to `array`, and the element type `at`
-// yields carries the second call to `string`. a single-family dispatch shows neither verdict
 export const typedNarrowing = null == (_ref = (_atMaybeArray(_ref2 = ['ab', 'cd']) || 0).call(_ref2, (null == _globalThis.window ? void 0 : _self.ctorBox.list) ? 0 : 1)) ? void 0 : _includesMaybeString(_ref).call(_ref, 'a');

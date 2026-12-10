@@ -1,4 +1,4 @@
-// A parameter with an open caller set keeps its own method values in pure.
-// An unknown argument does not justify body extraction or a leaf ponyfill default.
+// An open caller set (`export`) refuses caller-side mirrors even for a known array argument when
+// body extraction is declined by a non-literal leaf default (`at = fallback`).
 export function read({ at = fallback, flat }) { return [at, flat]; }
-read(custom);
+read([1, 2]);

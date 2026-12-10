@@ -17,7 +17,8 @@ import "core-js/modules/es.string.iterator";
 import "core-js/modules/esnext.promise.all-keyed";
 import "core-js/modules/esnext.promise.all-settled-keyed";
 import "core-js/modules/web.dom-collections.iterator";
-// A returned assignment keeps the chosen object while the binding receives its static.
+// Returning `{ resolve } = shim || Promise` exposes `Promise`, so usage-global loads the full
+// Promise namespace (the pure twin locks preserving the chosen receiver alongside `{ resolve }`).
 export function read(shim) {
   let resolve;
   function capture() {

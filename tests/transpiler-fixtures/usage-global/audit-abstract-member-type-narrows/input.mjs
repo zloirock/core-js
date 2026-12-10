@@ -1,16 +1,14 @@
-// indexed-access into abstract class members (`Repo['cache']` / `Repo['load']`) resolves to each
-// member's annotated type on BOTH parsers, so `.union` narrows to Set and `.getOrInsert` to Map -
-// a cross-parser parity guard for abstract-member type resolution
+// Indexed access into abstract class members narrows both `Repo` (`Set`/`Map` iterators without
+// array/DOM keys/entries) and `Rows` (`number[]` `.at` and `string` `.includes`).
 abstract class Repo {
   abstract cache: Set<number>;
   abstract load(): Map<string, number>;
 }
 function use(x: Repo['cache'], f: Repo['load']) {
-  x.union(new Set());
-  f().getOrInsert('k', 0);
+  x.keys().toArray();
+  f().entries().find(Boolean);
 }
 
-// Both indexed members select their own instance method.
 abstract class Rows {
   abstract cache: number[];
   abstract load(): string;

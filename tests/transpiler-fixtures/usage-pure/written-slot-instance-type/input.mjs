@@ -1,7 +1,6 @@
-// a container slot the file wrote no longer holds the literal's type: an instance method read through
-// a pattern write, a slot of a pattern alias or the literal a call yields dispatches generically in pure
-// and injects every family in usage-global - the member spelling's answer - so a string written over an
-// array literal, and an array written over a string literal, each reach their own polyfill
+// A container slot the file wrote no longer holds the literal type: an instance method read through
+// a pattern write, a slot of a pattern alias, or the literal a call yields dispatches generically in pure
+// (`_at`, `_includes`, `_entries`).
 const box = { a: [1, 2] };
 box.a = 'ab';
 let viaWrite = [];
@@ -15,4 +14,4 @@ export const has = viaAlias.includes('d');
 const make = () => ({ f: 'ef' });
 const made = make();
 made.f = [[1], [2]];
-export const flat = made.f.flat();
+export const entries = made.f.entries();

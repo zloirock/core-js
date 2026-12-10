@@ -1,15 +1,10 @@
+// Both declarator-bound `a = new C()` and assignment-bound `b = new C()` are tracked cleanly in the
+// class closure, so with no writes to `items`, `this.items.at(0)` narrows to `_atMaybeArray`.
 class C {
   items = [1, 2, 3];
   getFirst() { return this.items.at(0); }
 }
-
-// declarator-bound instance - tracked in closure  
 const a = new C();
-
-// assignment-bound instance - currently isLeakPosition=true,
-// bails ENTIRE closure (including a's narrow)
 let b;
 b = new C();
-
-// no writes to b.items - if closure tracked correctly, a.getFirst() should narrow
 a.getFirst();

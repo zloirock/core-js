@@ -1,6 +1,5 @@
-// receiver alias instantiated without explicit type-arg falls back to the declared default.
-// the callback param slot must pick up the substituted default (`T = number`), not the
-// raw param symbol
-type Holder<T = number> = { use(cb: (items: T[]) => void): void };
+// receiver alias instantiated without explicit type-arg falls back to the declared default (`T = string`).
+// reading `items[0].at(0)` observes the substituted default element type (`_atMaybeString`).
+type Holder<T = string> = { use(cb: (items: T[]) => void): void };
 declare const h: Holder;
-h.use(items => { items.at(0); });
+h.use(items => { items[0].at(0); });

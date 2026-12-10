@@ -1,4 +1,4 @@
 import _includes from "@core-js/pure/actual/instance/includes";
-// parenthesised optional chain `(x?.a)?.b`: parentheses must not break the chain
-// tracking for downstream pure-mode polyfill rewrites.
+// Parenthesized optional member access invoked by a non-optional call `(arr?.includes)(1)`:
+// parentheses seal the optional chain ahead of `.call(arr, 1)`.
 (arr == null ? void 0 : _includes(arr)).call(arr, 1);

@@ -2,7 +2,7 @@
 // Export, escape, reassignment, rest and spread prevent caller-only extraction.
 function observed([{ from } = Array]) { return [arguments[0], from]; }
 function referenced({ of } = Array) { const original = arguments; return [original, of]; }
-export function exported([{ isArray } = Array]) { return isArray; }
+export function exported([{ fromAsync } = Array]) { return fromAsync; }
 function escaped([{ from } = Array]) { return from; }
 const held = { escaped };
 let reassigned = ([{ of } = Array]) => of;

@@ -1,7 +1,7 @@
 import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
-// Iterator keys preserve source guards, effects and receiver identity.
+// Sequence prefix, computed-key, and argument side effects stay in source order around the stored `window` receiver.
 export function read(choice) {
   var _ref;
   const effects = [];

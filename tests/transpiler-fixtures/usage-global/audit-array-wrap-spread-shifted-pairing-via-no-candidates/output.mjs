@@ -6,18 +6,10 @@ import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
-// A spread BEFORE an array-wrap slot shifts every later runtime position, so the pattern slot no longer pairs EXACTLY with the
-// literal init element at the same index - but every static element from the spread on is still a POSSIBLE slot value, and
-// inject-if-might is sound here: a member read off the alias injects the union's method-aware set as a MAYBE.
+// A spread with no trailing static candidates enumerates nothing and injects no `es.weak-set.*`.
 let tail = globalThis.tail;
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];
 const [, {
-  Atomics: AT
+  WeakSet: WS
 }] = [...tail];
-export const viaNoCandidates = AT.pause;
+export const viaNoCandidates = new WS();

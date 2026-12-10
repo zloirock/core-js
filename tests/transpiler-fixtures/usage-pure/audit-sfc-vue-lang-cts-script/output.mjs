@@ -1,8 +1,9 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _at from "@core-js/pure/actual/instance/at";
 import _replaceAllMaybeString from "@core-js/pure/actual/string/instance/replace-all";
-// Vue SFC virtual id with `lang=cts` selects the CommonJS+TS dialect in unplugin emit (`require`).
-// babel-plugin sees no virtual id and falls back to ESM (`import`); both must accept the `as` cast and emit polyfills.
+// Vue SFC virtual id `Component.vue?vue&type=script&lang=cts`: unplugin lifts `lang=cts` to CJS
+// (`require`) while Babel receives the same filename but does not infer CJS from the query string
+// and keeps ESM (`import`, hence the `output-unplugin.mjs` sidecar).
 const x = 1 as number;
 _at(arr).call(arr, 0);
 _replaceAllMaybeString(str).call(str, 'a', 'b');

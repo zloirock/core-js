@@ -1,8 +1,8 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// Tagged template via static method that has type-args at call site (which TaggedTemplateExpression
-// supports). Verifies callPath handling when callPath has typeParameters but no `arguments` key.
+import _atMaybeString from "@core-js/pure/actual/string/instance/at";
+// Tagged template against a generic static method `make<T>(...): T`: explicit `<string>`
+// resolves `r` to `string` (`_atMaybeString`), proving the type argument survived TTE handling.
 declare class Box {
-  static make<T>(strs: TemplateStringsArray): T[];
+  static make<T>(strs: TemplateStringsArray): T;
 }
 const r = Box.make<string>`hello`;
-_atMaybeArray(r).call(r, 0);
+_atMaybeString(r).call(r, 0);

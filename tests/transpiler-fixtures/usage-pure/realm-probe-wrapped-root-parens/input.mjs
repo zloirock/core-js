@@ -1,8 +1,8 @@
-// A retained realm read keeps its receiver, short circuit and source effects.
-// Local names and computed keys must not change the polyfill or exception.
+// A parenthesized realm root `(globalThis).window?.self.Object` retains its short-circuit guard
+// and mirrors `entries` while keeping `other` lazy on the captured receiver.
 export function read() {
   return (({
     entries,
     other
-  }) => [typeof entries, typeof other])(globalThis.window?.self.Object);
+  }) => [typeof entries, typeof other])((globalThis).window?.self.Object);
 }

@@ -1,7 +1,7 @@
 import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
-// Iterator keys preserve source guards, effects and receiver identity.
+// Storing into a setter-backed `box.w = globalThis.window` runs the setter once without invoking the throwing getter.
 export function read(choice) {
   var _ref;
   const effects = [];

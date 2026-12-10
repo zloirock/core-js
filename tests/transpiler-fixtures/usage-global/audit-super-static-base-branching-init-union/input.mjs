@@ -1,28 +1,27 @@
-// a bare `extends` alias is ambiguous through more than a reassignment: a branching INIT, a
-// short-circuit default and a switch that writes every arm each leave the capture undecided, and
-// the union owes each reachable constructor's statics there too. an IIFE around such an alias
-// forwards the same set. the arm the alias starts on owns no static of the read key
-
+// Branching init, short-circuit default, switch, and IIFE `extends` unions each resolve their
+// static `super.<method>` independently (`es.array.from`, `es.string.from-code-point`,
+// `web.url.can-parse`, `es.error.is-error`).
 let viaTernary = c ? Boolean : Array;
 class OverTernary extends viaTernary {
   static go() { return super.from('ab'); }
 }
 
-let viaDefault = (c && Boolean) || Promise;
+let viaDefault = (c && Boolean) || String;
 class OverDefault extends viaDefault {
-  static go() { return super.allSettled([]); }
+  static go() { return super.fromCodePoint(65); }
 }
 
 let viaSwitch;
-switch (c) { case 1: viaSwitch = Boolean; break; default: viaSwitch = Reflect; }
+switch (c) { case 1: viaSwitch = Boolean; break; default: viaSwitch = URL; }
 class OverSwitch extends viaSwitch {
-  static go() { return super.ownKeys({}); }
+  static go() { return super.canParse('https://example.com'); }
 }
 
 let viaIife = Boolean;
-if (c) viaIife = Map;
+if (c) viaIife = Error;
 class OverIife extends (() => viaIife)() {
-  static go() { return super.groupBy([1], x => x); }
+  static go() { return super.isError({}); }
 }
 
-export { OverTernary, OverDefault, OverSwitch, OverIife };
+export { OverTernary, OverDefault, OverIife };
+export const rSwitch = c === 1 ? undefined : OverSwitch.go();

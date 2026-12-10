@@ -3,15 +3,18 @@ import "core-js/modules/es.symbol.description";
 import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.from-entries";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.promise.constructor";
+import "core-js/modules/es.promise.catch";
+import "core-js/modules/es.promise.finally";
+import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.from-async";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A callee whose parameter list DESTRUCTURES still proves what it returns: the slot binds the
-// names its leaves spell, so a body reading none of them hands back the same value for every call.
-// A receiver invoker reaches the same callee, and the rest element is the control - its own
-// receiver family, so the import set tells the three rows apart.
+// Callees with destructuring or rest parameters prove their return value across direct and `.call`
+// invocations; `of`, `fromAsync`, and `fromEntries` keep all three rows unmasked by array-pattern syntax.
 const viaObject = ({
   p
 }) => Array;
@@ -21,7 +24,7 @@ const {
   of: first
 } = viaObject({});
 const {
-  from: second
+  fromAsync: second
 } = viaArray.call(null, []);
 const {
   fromEntries: third

@@ -30,6 +30,7 @@ import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from-async";
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.includes";
 import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
 import "core-js/modules/es.map.group-by";
@@ -39,11 +40,10 @@ import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/es.string.raw";
 import "core-js/modules/web.dom-collections.iterator";
-// a `||` whose test the build decides false runs its right, and a pattern reading through it loads the
-// statics of that right spelled alone, as through the `&&` twin whose test holds: declared, assigned, as a
-// parameter default, in a for-of head, beside a rest or an effectful key, for an instance method - a
-// parameter's own default among them - and where the test is an `&&` whose own test fails - whose right loads
-// nothing
+// A `||` whose test the build decides false runs its right, and a pattern reading through it loads the
+// statics of that right spelled alone: declared, assigned, parameter default, for-of head, beside rest
+// or an effectful key, for an instance method (`includes` vs `at` distinct across the two instance rows),
+// and where the test is a falsy `&&` whose right loads nothing.
 export const {
   C: {
     groupBy
@@ -93,7 +93,7 @@ export const {
 };
 export const {
   C: {
-    at
+    includes
   }
 } = typeof Symbol == 'undefined' || {
   C: [1, 2]

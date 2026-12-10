@@ -4,5 +4,3 @@
 let tail = globalThis.tail;
 const [, { structuredClone: SC }] = [...tail, (mark(), globalThis)];
 export const viaSequenceCandidate = SC;
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

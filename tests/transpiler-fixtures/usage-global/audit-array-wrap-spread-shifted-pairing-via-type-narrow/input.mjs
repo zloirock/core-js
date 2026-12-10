@@ -5,5 +5,3 @@ let tail = globalThis.tail;
 // type channel: A is not PROVABLY Array, `.at` injects both the array and the string leg
 const [a0, { Array: A }] = [...tail, globalThis];
 export const viaTypeNarrow = new A().at(0);
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

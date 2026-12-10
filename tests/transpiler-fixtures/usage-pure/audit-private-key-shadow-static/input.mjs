@@ -1,6 +1,5 @@
-// PrivateIdentifier (modern) for private keys. Both parsers emit `PrivateIdentifier` -
-// legacy `PrivateName` is dead at parse-time. Shadow checks on `#Set` private member
-// must NOT confuse the bare global Set in `new Set(...)` initializer
+// Private class field `#Set` is parsed as `PrivateName` in Babel 7/8 and `PrivateIdentifier`
+// in oxc/ESTree: neither shadows the global `Set` constructor in `new Set(...)`.
 class C {
   #Set = new Set([1, 2, 3]);
   upper() {

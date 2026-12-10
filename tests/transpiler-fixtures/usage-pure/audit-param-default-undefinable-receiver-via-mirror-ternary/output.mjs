@@ -1,12 +1,17 @@
+import _Array$of from "@core-js/pure/actual/array/of";
 import _globalThis from "@core-js/pure/actual/global-this";
-import _self from "@core-js/pure/actual/self";
-// nested mirror in a runtime ternary
-let cond1 = false;
+// Nested mirror in a runtime ternary (`const cond1 = globalThis.flag`): both branches are live,
+// so the global branch synthesizes `{ Array: { of: _Array$of } }` while the fallback stays intact.
+const cond1 = _globalThis.flag;
 export function viaMirrorTernary({
   Array: {
     of
   }
-} = cond1 ? null == _globalThis.window ? void 0 : _self : {
+} = cond1 ? {
+  Array: {
+    of: _Array$of
+  }
+} : {
   Array: {
     of: () => 1
   }

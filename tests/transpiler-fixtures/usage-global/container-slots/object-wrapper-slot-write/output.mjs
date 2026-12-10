@@ -2,11 +2,13 @@ import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
+import "core-js/modules/es.map.group-by";
 import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A write through an object wrapper reaches the original container's constructor slot.
+// Reassigning a container slot through a wrapper object (`wrapAround.ref.k = Map`) injects both
+// `es.object.group-by` and `es.map.group-by`.
 const escapedByWrapperLiteral = function () {
   const wrappedBox = {
     k: Object
@@ -17,9 +19,9 @@ const escapedByWrapperLiteral = function () {
   wrapAround.ref.k = Map;
   const {
     k: {
-      create
+      groupBy
     }
   } = wrappedBox;
-  return create;
+  return groupBy;
 }();
 export { escapedByWrapperLiteral };

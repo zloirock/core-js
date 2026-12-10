@@ -1,8 +1,8 @@
-import _Promise from "@core-js/pure/actual/promise";
-// `super[(fn(), 'try')]()` in static context: computed key carries a comma expression
-// with a side-effect head. when the key resolves to a known static name and routes through
-// the inherited-static remap, the prefix must NOT be dropped - it has to fire at the
-// original evaluation point, before the polyfill call
+import _Promise from "@core-js/pure/actual/promise/constructor";
+import _Promise$try from "@core-js/pure/actual/promise/try";
+// `super[(fn(), 'try')]()` on a local `class C extends Promise`: without exporting `C`, `Promise`
+// stays constructor-only and `super[(fn(), 'try')]` rewrites through the inherited-static remap
+// to `fn(), _Promise$try.call(this, () => 1)`, preserving the key's side-effect prefix ahead of the call.
 let counter = 0;
 function fn() {
   counter++;
@@ -10,7 +10,8 @@ function fn() {
 }
 class C extends _Promise {
   static run() {
-    return super[fn(), 'try'](() => 1);
+    return fn(), _Promise$try.call(this, () => 1);
   }
 }
-export { C, counter };
+export const r = C.run() instanceof C;
+export { counter };

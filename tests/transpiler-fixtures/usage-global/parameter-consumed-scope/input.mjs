@@ -1,10 +1,10 @@
-// Defaults resolve where parameters are declared, even when Array is shadowed at a caller.
-// An earlier parameter named Array supplies a local default instead of a global static.
-function read([{ from } = Array]) { return from; }
+// Defaults resolve where parameters are declared (`of` avoids ArrayPattern's `from` mask),
+// while an earlier parameter named Array shadows the global default (`fromAsync` stays absent).
+function read([{ of } = Array]) { return of; }
 function caller(Array) { return [read([]), read([Array])]; }
-function parameter(Array, [{ of } = Array]) { return of; }
-function ownFrom(value) { return value; }
+function parameter(Array, [{ fromAsync } = Array]) { return fromAsync; }
 function ownOf(value) { return value; }
-caller({ from: ownFrom });
-parameter({ of: ownOf }, []);
-parameter({ of: ownOf }, [undefined]);
+function ownFromAsync(value) { return value; }
+caller({ of: ownOf });
+parameter({ fromAsync: ownFromAsync }, []);
+parameter({ fromAsync: ownFromAsync }, [undefined]);

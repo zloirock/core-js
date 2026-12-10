@@ -1,4 +1,5 @@
-// TS instantiation expression `f<T>` followed by a runtime call: the type-arg block is
-// stripped and the call is rewritten like any other call site.
-const map = new Map<string, number>();
+// TS instantiation expression `Map<string, number>` keeps global `Map` detection intact
+// so constructing `new M()` injects the `Map` constructor family.
+const M = Map<string, number>;
+const map = new M();
 map.entries();

@@ -1,7 +1,6 @@
 import "core-js/modules/es.array.includes";
-// a `declare class` instance method (TSMethodSignature shape) must expose its return slot
-// to `ReturnType<typeof x.method>`; folding the member to an empty function type lost it.
-// `includes` distinguishes this array-narrowing from the property-signature twin's `.at(0)`.
+// A `declare class` instance method (`TSDeclareMethod` / `MethodDefinition` shape) exposes its
+// return type to `ReturnType<typeof x.method>`, narrowing `r.includes(0)` strictly to `es.array.includes`.
 declare class X {
   method(): number[];
 }

@@ -2,6 +2,8 @@ import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.entries";
 import "core-js/modules/es.array.keys";
+import "core-js/modules/es.iterator.constructor";
+import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.typed-array.uint8-array";
 import "core-js/modules/es.typed-array.iterator";
 import "core-js/modules/es.typed-array.at";
@@ -41,6 +43,9 @@ import "core-js/modules/es.uint8-array.set-from-base64";
 import "core-js/modules/es.uint8-array.set-from-hex";
 import "core-js/modules/es.uint8-array.to-base64";
 import "core-js/modules/es.uint8-array.to-hex";
+// `Uint8Array` annotation narrows `x.at(-1)` (no `es.array.at`/`es.string.at`) and `x.values().toArray()`
+// adds `es.iterator.to-array` without `es.array.values` or `web.dom-collections.values`.
 function foo(x: Uint8Array) {
   x.at(-1);
+  x.values().toArray();
 }

@@ -1,7 +1,6 @@
-// nested array-wrapper destructure `const [{ from }] = w` where `w` is reassigned AFTER the
-// destructure - at the destructure w[0] is Array, so `from` is Array.from and usage-global must
-// inject es.array.from. the const-init-follow walk is now method-aware; usage-pure bails.
+// Nested array-wrapper destructure `const [{ of }] = w` injects `es.array.of` even when `w` is
+// reassigned afterward, observable independently of array-pattern's `es.array.from`.
 let w = [Array];
-const [{ from }] = w;
-from([1, 2, 3]);
+const [{ of }] = w;
+of(1, 2, 3);
 w = [];

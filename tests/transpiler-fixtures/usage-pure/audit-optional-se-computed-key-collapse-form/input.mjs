@@ -1,6 +1,6 @@
-// an optional call through a NON-polyfillable member with a side-effecting computed key:
-// the key effect runs exactly once in every emission shape, and the callee's `this` binding
-// is preserved. the emitters legitimately differ in how they respell the member read
+// Optional call through a non-polyfillable member with a side-effecting computed key: the key
+// effect runs once, `this` binding is preserved via `_ref.call(recv)`, and a static callee
+// composes `(eff(), _Promise$resolve)(1)` identically across Babel and unplugin.
 let eff = () => {};
 const arr = { foo: () => [[1], [2]] };
 export const viaIdentKey = arr[(eff(), 'foo')]?.().flat().at(0);

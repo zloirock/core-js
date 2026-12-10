@@ -1,9 +1,8 @@
-// usage-global keeps the destructure text verbatim (the IIFE setup runs as written), so the
-// resolved leaf still must INJECT es.array.from - an SE gate on the shared classification would
-// under-inject and `from` would be undefined on targets without the static
+// Usage-global keeps the destructure text verbatim and still injects `es.array.of` through an
+// effectful IIFE inside an array wrapper (not masked by array-pattern's `es.array.from`).
 let calls = 0;
 const [{
-  from
+  of
 }] = [(() => {
   calls++;
   return Array;

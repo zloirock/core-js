@@ -1,7 +1,5 @@
-// Optional symbol keys retain their nullish result.
-export function read(choice) {
-  const effects = [];
-  const list = { undefined: 23, [Symbol.iterator]() { return 31;
-  } };
+// Optional symbol key `globalThis.window?.Symbol.iterator` in member read position is the sole source of `es.symbol.iterator`.
+export function read() {
+  const list = { undefined: 23 };
   return typeof list[globalThis.window?.Symbol.iterator];
 }

@@ -1,10 +1,8 @@
-// A key read off the realm whose global core-js implements nothing of (`Float16Array`, whose definition
-// lists methods alone; `BigInt`) names a slot a target may leave empty: an engine lacking it runs the level's
-// default, which keeps its own module, through a realm hop too. A global core-js implements fills its slot
-// everywhere, so its default is dead (`Map`) - unless this file writes the slot, which may then hold anything,
-// the default live again (`WeakSet`).
+// A key read off the realm whose global core-js does not ship a constructor for (`Float16Array`, `BigInt`)
+// keeps its default live (observable via `Array.from`, `queueMicrotask`, `Array.of`); a shipped global's
+// default is dead (`Map`) unless this file writes the slot (`WeakSet`).
 const { Float16Array: { from } = Array } = globalThis;
-const { BigInt: { asUintN } = shimBigInt } = globalThis;
+const { BigInt: { asUintN } = (queueMicrotask(run), shimBigInt) } = globalThis;
 const { self: { Float16Array: { of } = Array } } = globalThis;
 const { Map: { groupBy } = Object } = globalThis;
 globalThis.WeakSet = maybeWeakSet;

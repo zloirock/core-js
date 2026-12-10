@@ -1,7 +1,6 @@
-// An unknown runtime key keeps the constructor read native in pure.
-// Its static may be absent on an old engine; no whole-surface dispatch is generated.
+// An opaque runtime key `externalKey()` on an `Array | Object` constructor union conservatively
+// loads both constructors' static modules in usage-global.
 let C = Array;
 if ([1].length) C = Object;
-let key = 'x';
-if ([1].length) key = 'groupBy';
+const key = externalKey();
 export const result = typeof C[key];

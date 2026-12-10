@@ -1,8 +1,8 @@
 import _Map from "@core-js/pure/actual/map/constructor";
-// instance-method access via `super.method` (no call): the lookup is rewritten through
-// the superclass binding, with the pure-mode polyfill emitted accordingly.
+// Instance-method access via `super.get` (no call): `extends Map` rewrites to `extends _Map`
+// while `super.get` remains verbatim.
 class C extends _Map {
   m() {
-    return super.get(1);
+    return super.get;
   }
 }

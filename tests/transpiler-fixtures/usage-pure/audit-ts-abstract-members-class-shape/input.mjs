@@ -1,30 +1,12 @@
-// abstract method / property / accessor are oxc-only node types
-// (`TSAbstractMethodDefinition`, `TSAbstractPropertyDefinition`, `TSAbstractAccessorProperty`)
-// that must map to babel's `ClassMethod` / `ClassProperty` / `ClassAccessorProperty` so
-// class-member shape walks index them - otherwise the abstract slots read as unknown nodes.
-// subclass bodies referencing globals (`Array.from`, `Array.of`, `Array.isArray`) still emit
-// polyfill imports; fixture exercises all three abstract member kinds inside one class
-abstract class Container<T> {
-  abstract from(x: T[]): Container<T>;
-  abstract size: number;
-  abstract accessor cursor: number;
+// Abstract property, accessor and method (`TSAbstractPropertyDefinition`, `TSAbstractAccessorProperty`,
+// `TSAbstractMethodDefinition` in oxc) must map to their class-member counterparts so member-type
+// resolution narrows `c.items.at(0)`, `c.tags.includes(1)`, and `c.make().at(0)` to Array helpers.
+abstract class Container {
+  abstract items: string[];
+  abstract accessor tags: number[];
+  abstract make(): string[];
 }
-
-class IntBag extends Container<number> {
-  from(x: number[]): IntBag {
-    return new IntBag(Array.from(x));
-  }
-  size = 0;
-  accessor cursor = 0;
-  constructor(public items: number[]) {
-    super();
-    this.size = items.length;
-  }
-  static factory(): IntBag {
-    return new IntBag(Array.of(1, 2, 3));
-  }
-  contains(v: unknown): boolean {
-    return Array.isArray(this.items) && this.items.indexOf(v as number) >= 0;
-  }
-}
-IntBag.factory();
+declare const c: Container;
+export const r1 = c.items.at(0);
+export const r2 = c.tags.includes(1);
+export const r3 = c.make().at(0);

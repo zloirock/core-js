@@ -1,6 +1,9 @@
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.at";
+import "core-js/modules/es.iterator.constructor";
+import "core-js/modules/es.iterator.find";
+import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
 import "core-js/modules/es.map.get-or-insert";
@@ -17,19 +20,16 @@ import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.includes";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// indexed-access into abstract class members (`Repo['cache']` / `Repo['load']`) resolves to each
-// member's annotated type on BOTH parsers, so `.union` narrows to Set and `.getOrInsert` to Map -
-// a cross-parser parity guard for abstract-member type resolution
+// Indexed access into abstract class members narrows both `Repo` (`Set`/`Map` iterators without
+// array/DOM keys/entries) and `Rows` (`number[]` `.at` and `string` `.includes`).
 abstract class Repo {
   abstract cache: Set<number>;
   abstract load(): Map<string, number>;
 }
 function use(x: Repo['cache'], f: Repo['load']) {
-  x.union(new Set());
-  f().getOrInsert('k', 0);
+  x.keys().toArray();
+  f().entries().find(Boolean);
 }
-
-// Both indexed members select their own instance method.
 abstract class Rows {
   abstract cache: number[];
   abstract load(): string;

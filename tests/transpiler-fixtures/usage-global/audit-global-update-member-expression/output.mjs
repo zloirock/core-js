@@ -6,7 +6,6 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Map.counter++ - the member is the target of an increment/decrement operator. Should NOT
-// mark as usage of Map.counter (read-only polyfill semantics), but the Map constructor itself
-// is still a live reference - need its constructor polyfill.
+// Updating a non-polyfilled property on `Map` (`Map.counter++`) still references the `Map`
+// constructor and injects its constructor family without over-injecting unrelated statics.
 Map.counter++;

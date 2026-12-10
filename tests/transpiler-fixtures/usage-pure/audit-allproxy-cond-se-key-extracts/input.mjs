@@ -1,5 +1,5 @@
-// Both arms select supported pure realm bindings.
-// The receiver is captured before the key effect and the method binding follows it.
+// Constant `cond = false` folds the pure realm selection and replaces the initializer with the
+// synthetic `{ Array: { from: _Array$from } }` literal while preserving `eff()` in the computed key.
 const cond = false;
 const { Array: { [(eff(), "from")]: from } } = cond ? globalThis : self;
 typeof from;

@@ -1,5 +1,9 @@
-// inferred X declared in extendsType referenced backwards within same extendsType:
-// outer X (if present in subst) must NOT capture the locally-bound X
+// In `U extends [infer X, X]`, the second `X` resolves to the outer `type X = string`, not `infer X`:
+// `Wrap<[number, string]>` matches (`number[]` -> `_atMaybeArray`), while `Wrap<[number, number]>` is `never` (unrewritten).
+type X = string;
 type Wrap<U> = U extends [infer X, X] ? X[] : never;
-declare const v: Wrap<[number, number]>;
-v.at(0);
+declare const v1: Wrap<[number, string]>;
+declare const v2: Wrap<[number, number]>;
+v1.at(0);
+// @ts-expect-error v2 has type never; leaving it raw proves [number, number] failed to match [infer X, outer X]
+v2.at(0);

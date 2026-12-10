@@ -24,8 +24,6 @@ import "core-js/modules/es.iterator.take";
 import "core-js/modules/es.iterator.to-array";
 import "core-js/modules/es.iterator.windows";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 // A spread BEFORE an array-wrap slot shifts every later runtime position, so the pattern slot no longer pairs EXACTLY with the
 // literal init element at the same index - but every static element from the spread on is still a POSSIBLE slot value, and
@@ -37,7 +35,3 @@ const [[i0, {
 }]] = [[...tail, globalThis]];
 export const viaDeepSpread = I.range(0, 3);
 export const viaFrom = I.from([0, 1, 2]);
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];

@@ -1,5 +1,5 @@
-// TS constructor type with type parameters as a type-only reference: must not trigger
-// runtime polyfill emission.
+// Generic alias wrapping a TS constructor type `{ create: new () => T }` instantiates `T = string[]`,
+// narrowing `new (getWrapper().create)().at(0)` strictly to `es.array.at`.
 type Wrapper<T> = { create: new () => T };
 function getWrapper(): Wrapper<string[]> {
   return { create: Array };

@@ -10,8 +10,9 @@ let v;
 export const guardOverChainStore = null == (w = _globalThis.window?.self) ? void 0 : _Map;
 export const guardOverChainStoreDeep = null == (v = _globalThis.window?.self?.window) ? void 0 : _Set;
 
-// The pure self entry is still carried: web.self names a global module, not the pure entry.
-// Without a live optional in the stored navigation, the ordinary realm assumption erases the guard.
+// With `exclude: ['web.self']`, the pure `self` entry is excluded so `globalThis.window.self`
+// stays `_globalThis.window.self` instead of folding to `_self`. Without a live optional in the
+// stored navigation, the ordinary realm assumption erases the guard.
 let plain;
 export const guardOverPlainStore = (plain = _globalThis.window.self, _Map);
 // A guard judged redundant by that same realm assumption also folds mid-run,

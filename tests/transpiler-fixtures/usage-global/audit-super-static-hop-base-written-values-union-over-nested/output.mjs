@@ -1,28 +1,12 @@
-import "core-js/modules/es.object.to-string";
-import "core-js/modules/es.reflect.own-keys";
-import "core-js/modules/es.aggregate-error.constructor";
-import "core-js/modules/es.promise.constructor";
-import "core-js/modules/es.promise.catch";
-import "core-js/modules/es.promise.finally";
-import "core-js/modules/es.promise.reject";
-import "core-js/modules/es.promise.resolve";
-import "core-js/modules/es.promise.all";
-import "core-js/modules/es.promise.all-settled";
-import "core-js/modules/es.promise.any";
-import "core-js/modules/es.promise.race";
-import "core-js/modules/es.promise.try";
-import "core-js/modules/es.promise.with-resolvers";
-import "core-js/modules/es.array.iterator";
-import "core-js/modules/es.string.iterator";
-import "core-js/modules/esnext.promise.all-keyed";
-import "core-js/modules/esnext.promise.all-settled-keyed";
-import "core-js/modules/web.dom-collections.iterator";
+import "core-js/modules/es.string.from-code-point";
+// A nested container holding a closure-written base union resolves `super.fromCodePoint` to
+// `es.string.from-code-point`.
 let closureNs = {
   Base: Boolean
 };
 const set = () => {
   closureNs = {
-    Base: Promise
+    Base: String
   };
 };
 set();
@@ -31,7 +15,7 @@ const nested = {
 };
 class OverNested extends nested.inner.Base {
   static go() {
-    return super.allSettled([]);
+    return super.fromCodePoint(65);
   }
 }
 export { OverNested };

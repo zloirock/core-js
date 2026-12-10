@@ -1,6 +1,6 @@
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
-// `T[keyof T] | null` union: keyof-self folds to value-union (Array), then optional
-// chain narrows null branch. resolved Array hint propagates after the typeof guard
+// `T[keyof T] | null` union: keyof-self folds to Array and the truthiness guard `if (v)` strips
+// `null`, narrowing `v.includes(1)` to `_includesMaybeArray`.
 declare const v: {
   a: number[];
   b: number[];

@@ -1,10 +1,11 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
+import _Iterator from "@core-js/pure/actual/iterator/constructor";
+import _Iterator$from from "@core-js/pure/actual/iterator/from";
 import _Map from "@core-js/pure/actual/map/constructor";
 import _Map$groupBy from "@core-js/pure/actual/map/group-by";
 import _Promise from "@core-js/pure/actual/promise/constructor";
 import _Promise$try from "@core-js/pure/actual/promise/try";
-import _Set from "@core-js/pure/actual/set/constructor";
 // a ctor-alias write nested in an EXPRESSION CONTAINER (a conditional branch, a logical
 // short-circuit, an expression-body arrow) runs on one path / an unknown call, so the
 // static narrow is refused and the member read gets the RUNTIME ctor guard - the value swap
@@ -12,9 +13,9 @@ import _Set from "@core-js/pure/actual/set/constructor";
 let M;
 Math.random() > 2 ? (M = _Map, _globalThis) : 0;
 export const viaTernary = (M === _Map ? _Map$groupBy : M.groupBy.bind(M))([1, 2], x => x);
-let S;
-Math.random() > 2 && (S = _Set, _globalThis);
-export const viaLogical = S.difference(new _Set());
+let I;
+Math.random() > 2 && (I = _Iterator, _globalThis);
+export const viaLogical = (I === _Iterator ? _Iterator$from : I.from.bind(I))([1, 2]);
 let P;
 const assign = () => (P = _Promise, _globalThis);
 assign();

@@ -1,5 +1,5 @@
 // An unknown own key, spread or installed prototype prevents inherited-member narrowing.
-// Every multi-family read keeps its conservative fallback.
+// Every multi-family read (`at`, `includes`, `entries`) keeps its conservative generic fallback.
 use(({
   [key]: other
 }).toString.at);
@@ -8,4 +8,4 @@ use(({
 }).valueOf.includes);
 const box = {};
 Object.setPrototypeOf(box, other);
-use(box.hasOwnProperty.some);
+use(box.hasOwnProperty.entries);

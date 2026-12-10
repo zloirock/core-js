@@ -1,5 +1,7 @@
-function foo(x: string | number | number[]) {
-  if (Number.isFinite(x)) return;
-  if (typeof x !== 'object') return;
-  x.at(-1);
+// Cumulative exit guards (`Array.isArray` and `typeof === 'string'`) each eliminate one `.includes`
+// family, leaving only `es.iterator.includes`.
+function foo(x: any) {
+  if (Array.isArray(x)) return;
+  if (typeof x === 'string') return;
+  x.includes(1);
 }

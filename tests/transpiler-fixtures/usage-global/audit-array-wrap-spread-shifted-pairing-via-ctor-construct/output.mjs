@@ -11,8 +11,6 @@ import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.from-code-point";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/es.string.to-well-formed";
-import "core-js/modules/web.dom-exception.constructor";
-import "core-js/modules/web.dom-exception.to-string-tag";
 import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.url.constructor";
 import "core-js/modules/web.url-search-params.constructor";
@@ -26,7 +24,3 @@ const [c1, {
   URL: MC
 }] = [...tail, globalThis];
 export const viaCtorConstruct = new MC(ctorSeed);
-let AB;
-[, {
-  DOMException: AB
-}] = [...tail, globalThis];

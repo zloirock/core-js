@@ -1,4 +1,6 @@
 import _Array$fromAsync from "@core-js/pure/actual/array/from-async";
+// `super.fromAsync` resolves through a sequence-wrapped container base `(effects++, arrayNs.Base)`
+// to `_Array$fromAsync`.
 const arrayNs = {
   Base: Array
 };
@@ -8,5 +10,4 @@ class OverEffectfulBase extends (effects++, arrayNs.Base) {
     return _Array$fromAsync.call(this, [3]);
   }
 }
-export { OverEffectfulBase };
-export { effects };
+export { OverEffectfulBase, effects };

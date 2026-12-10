@@ -5,7 +5,8 @@ import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.array.push";
 import "core-js/modules/es.global-this";
-// The key observes the binding before initialization; the next sibling observes its new value.
+// The computed hop key `key()` runs before `resolve` is initialized; `next` reads `globalThis.next`
+// directly alongside the `Promise.resolve` extraction.
 export function read(log) {
   function key() {
     log.push(typeof resolve);

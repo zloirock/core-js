@@ -1,7 +1,9 @@
 import "core-js/modules/es.symbol.constructor";
 import "core-js/modules/es.symbol.description";
 import "core-js/modules/es.symbol.iterator";
+import "core-js/modules/es.object.assign";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.reflect.own-keys";
 import "core-js/modules/es.aggregate-error.constructor";
 import "core-js/modules/es.aggregate-error.cause";
 import "core-js/modules/es.promise.constructor";
@@ -10,6 +12,7 @@ import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.slice";
+import "core-js/modules/es.array.sort";
 import "core-js/modules/es.array.species";
 import "core-js/modules/es.iterator.constructor";
 import "core-js/modules/es.iterator.chunks";
@@ -41,21 +44,19 @@ import "core-js/modules/es.set.is-subset-of";
 import "core-js/modules/es.set.is-superset-of";
 import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
+import "core-js/modules/es.string.from-code-point";
 import "core-js/modules/es.string.iterator";
+import "core-js/modules/es.string.to-well-formed";
 import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/es.weak-set.constructor";
 import "core-js/modules/web.dom-collections.iterator";
-// usage-global equivalents of the bare slot-write forms: the WRITE itself is a usage - the
-// polyfill must load so the slot exists (a strict-mode write to a missing global
-// ReferenceErrors; RMW forms read it first). every form injects the written name's modules
-// and the statement stays verbatim. one distinct global per form: flat, array-pattern
-// element (plain and nested), object shorthand / renamed value, rest element, pattern
-// default, for-of assignment-pattern head. flat compound / logical / update / for-x heads
-// are locked by the neighboring fixtures. BINDING patterns (declaration, param, catch,
-// for-x declaration) bind locals instead of writing globals - nothing injects for them
-// beyond the destructuring protocol
+import "core-js/modules/web.url.constructor";
+import "core-js/modules/web.url-search-params.constructor";
+// Bare global writes across assignment forms each inject their own constructor family (`URL` in
+// the `for-of` pattern head avoids `for-of`'s own `Symbol` syntax imports), while binding patterns
+// declare locals and inject nothing for their names.
 Promise = shim;
 [Map] = pair;
 ({
@@ -67,7 +68,7 @@ Promise = shim;
 [...WeakSet] = pool;
 [Iterator = fallback] = pair;
 [[AggregateError]] = deep;
-for ([Symbol] of streams);
+for ([URL] of streams);
 const [DisposableStack] = locals;
 use(DisposableStack);
 function boundParam([SuppressedError]) {

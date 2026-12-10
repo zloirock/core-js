@@ -1,10 +1,10 @@
-import _at from "@core-js/pure/actual/instance/at";
-// esbuild / swc / terser emit the inverse default-ternary `X !== void 0 ? X : D` instead of
-// the babel `X === void 0 ? D : X` shape; inference of the bound variable must accept both forms.
-// `_ref` is untyped, so the result is `default | _ref` and a Maybe-array narrow would be unsound;
-// dispatch must reach the generic instance helper.
-function fn(_ref) {
+import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
+// Inverse default-ternary `X !== void 0 ? X : D` (emitted by esbuild / swc / terser).
+// With `_ref: undefined`, the self-default recognizer yields non-nullish `number[]`, so
+// `(arr || 'x').at(0)` narrows to `_atMaybeArray` instead of generic `_at`.
+function fn(_ref: undefined) {
+  var _ref2;
   var arr = _ref !== void 0 ? _ref : [1, 2, 3];
-  return _at(arr).call(arr, 0);
+  return _atMaybeArray(_ref2 = arr || 'x').call(_ref2, 0);
 }
 export { fn };

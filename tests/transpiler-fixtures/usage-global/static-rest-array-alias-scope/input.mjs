@@ -1,9 +1,9 @@
-// The element was captured before the alias changed and outside the parameter shadow.
+// The element was captured before the alias changed and outside the parameter shadow (`of` avoids ArrayPattern's `from` mask).
 let A = Array;
 const source = [A];
-A = { from: () => 9 };
+A = { of: () => 9 };
 function read(A) {
-  const [{ from, ...rest }] = source;
-  return from([1]);
+  const [{ of, ...rest }] = source;
+  return of(1);
 }
 export const result = read(A);

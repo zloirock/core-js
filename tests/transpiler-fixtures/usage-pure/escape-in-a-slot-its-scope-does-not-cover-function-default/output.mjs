@@ -1,6 +1,6 @@
-// Parameter defaults and decorators see the outer scope, before body declarations apply.
-// The local identity call retains Map; its pure binding carries the namespace.
-// The external decorator exposes Promise. An enclosing block still shadows the default's Symbol.
+import _Symbol from "@core-js/pure/actual/symbol/constructor";
+// An enclosing block `let Symbol` shadows the parameter default inside the block,
+// while the outer `sink(Symbol('x'))` still sees the global `Symbol`.
 function hand(x) {
   return x;
 }
@@ -11,3 +11,4 @@ function hand(x) {
   }
   covered();
 }
+sink(_Symbol('x'));

@@ -1,18 +1,17 @@
-// a pattern WRITE reads a container slot the way a declarator does: a slot the file wrote holds the
-// literal's value or the written one, so pure guards the read on both and usage-global injects for
-// both - an object key, an array index and a nested key alike
-const box = { a: Math };
-box.a = Array;
-let A = Math;
-({ a: A } = box);
-export const fromBox = A.of(1);
-const list = [Math];
-list[0] = String;
-let S = Math;
-[S] = list;
-export const fromList = S.raw`x`;
-const deep = { k: { m: Math } };
-deep.k.m = Object;
-let O = Math;
-({ k: { m: O } } = deep);
-export const fromDeep = O.groupBy([1], x => x);
+// A pattern write reads both the container slot's initial constructor and the written constructor:
+// each pair shares the queried static so both initial and written constructors contribute unique modules.
+const box = { a: Object };
+box.a = Map;
+let M = {};
+({ a: M } = box);
+export const fromBox = M.groupBy([1], x => x);
+const list = [Object];
+list[0] = Reflect;
+let R = {};
+[R] = list;
+export const fromList = R.getOwnPropertyDescriptor(val, 'a');
+const deep = { k: { m: Object } };
+deep.k.m = Reflect;
+let D = {};
+({ k: { m: D } } = deep);
+export const fromDeep = D.preventExtensions(val);

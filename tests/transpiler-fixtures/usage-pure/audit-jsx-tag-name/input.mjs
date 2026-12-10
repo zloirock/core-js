@@ -1,4 +1,3 @@
-// JSX identifier visitor checks parent is the JSX opening tag && parentKey === 'name'.
-// `<Map />` passes (runtime ref), `<div map={x}>` has the JSX identifier 'map' as attribute
-// name (not runtime), closing tag repeats `Map` but parentKey !== 'name' - guard skips repeats.
+// Self-closing JSX component tag `<Map data={x} />` is left untouched (no `Map` constructor
+// polyfill is injected for a JSX tag name in pure mode).
 const el = <Map data={x} />;

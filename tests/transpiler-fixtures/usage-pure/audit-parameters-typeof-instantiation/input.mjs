@@ -1,9 +1,8 @@
-// `Parameters<typeof pluck<string>>[0]` - TS 4.7+ instantiation expression inside a type
-// query. The type argument propagates to the parameter list, so the first parameter type is
-// string[] and `.at` / `.findLastIndex` narrow to the Array variants.
+// `Parameters<typeof pluck<string>>[0]` resolves to `string[]`: `arr.at(0)` narrows to
+// `_atMaybeArray` and `arr[0].includes('a')` proves `<string>` propagated to the element type.
 declare function pluck<T>(items: T[], key: T): T[];
 type FirstArg = Parameters<typeof pluck<string>>[0];
 declare const arr: FirstArg;
 const head = arr.at(0);
-const idx = arr.findLastIndex(s => s.length > 0);
-export { head, idx };
+const has = arr[0].includes('a');
+export { head, has };

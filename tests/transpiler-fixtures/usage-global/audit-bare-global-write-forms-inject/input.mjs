@@ -1,12 +1,6 @@
-// usage-global equivalents of the bare slot-write forms: the WRITE itself is a usage - the
-// polyfill must load so the slot exists (a strict-mode write to a missing global
-// ReferenceErrors; RMW forms read it first). every form injects the written name's modules
-// and the statement stays verbatim. one distinct global per form: flat, array-pattern
-// element (plain and nested), object shorthand / renamed value, rest element, pattern
-// default, for-of assignment-pattern head. flat compound / logical / update / for-x heads
-// are locked by the neighboring fixtures. BINDING patterns (declaration, param, catch,
-// for-x declaration) bind locals instead of writing globals - nothing injects for them
-// beyond the destructuring protocol
+// Bare global writes across assignment forms each inject their own constructor family (`URL` in
+// the `for-of` pattern head avoids `for-of`'s own `Symbol` syntax imports), while binding patterns
+// declare locals and inject nothing for their names.
 Promise = shim;
 [Map] = pair;
 ({ Set } = box);
@@ -14,7 +8,7 @@ Promise = shim;
 [...WeakSet] = pool;
 [Iterator = fallback] = pair;
 [[AggregateError]] = deep;
-for ([Symbol] of streams);
+for ([URL] of streams);
 const [DisposableStack] = locals;
 use(DisposableStack);
 function boundParam([SuppressedError]) { return SuppressedError; }

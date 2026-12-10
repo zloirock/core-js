@@ -1,6 +1,7 @@
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.map.constructor";
 import "core-js/modules/es.map.species";
@@ -21,10 +22,8 @@ import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/web.dom-collections.iterator";
-// usage-global twin of the surviving-residual prefix lift: the global method rewrites none of these
-// destructures, so the lock is the import set alone. the receiver's sequence prefix stands where the
-// source wrote it, and each row reads a family of its own - the nav tail, the export host and a prop
-// whose OWN computed key carries an effect - so no row masks another's regression.
+// Usage-global twin of surviving-residual prefix lift: each row reads a disjoint family/static
+// (`Map`, `Set`, `Array.from`, `WeakMap`, `Array.of`) so no row masks another.
 function eff() {}
 let mm, oo;
 ({
@@ -45,6 +44,6 @@ export const {
 } = (eff(), globalThis);
 let k = 0;
 const {
-  [(k++, 'fr') + 'om']: kf
+  [(k++, 'o') + 'f']: kf
 } = (eff(), Array);
 export const r = [mm, oo, vs, alsoOther, nf, isArray, xw, stillOther, kf, k];

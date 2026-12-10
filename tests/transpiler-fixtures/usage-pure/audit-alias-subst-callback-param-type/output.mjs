@@ -1,11 +1,11 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// receiver's type alias substitution must reach the callback parameter's annotation when
-// the callback is passed as a call argument. without subst, `items` would resolve to T[]
-// (the raw method-signature param) and `.at(0)` fell through to the generic polyfill
+import _atMaybeString from "@core-js/pure/actual/string/instance/at";
+// receiver's type alias substitution (`T = string`) reaches the callback parameter's annotation.
+// reading `items[0].at(0)` directly observes `string` (`_atMaybeString`) rather than raw `T`.
 type Holder<T> = {
   use(callback: (item: T[]) => void): void;
 };
-declare const h: Holder<number>;
+declare const h: Holder<string>;
 h.use(items => {
-  _atMaybeArray(items).call(items, 0);
+  var _ref;
+  _atMaybeString(_ref = items[0]).call(_ref, 0);
 });

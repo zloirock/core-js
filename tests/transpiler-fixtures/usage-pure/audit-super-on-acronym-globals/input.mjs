@@ -1,10 +1,10 @@
-// `class C extends URL { method() { super.X() } }` on an acronym global.
-// the entry-hint index maps the kebab head `url` back to the canonical `URL`
-// (with the acronym preserved) so super-method resolution finds the polyfill entry.
-import URL from "@core-js/pure/actual/url";
+// `import URL from "@core-js/pure/actual/url/constructor"` (constructor-only entry): the
+// entry-hint index maps kebab head `url` back to acronym `URL`, so `super.canParse` resolves
+// to `_URL$canParse`.
+import URL from "@core-js/pure/actual/url/constructor";
 class MyURL extends URL {
-  method() {
-    return super.toJSON();
+  static check(input) {
+    return super.canParse(input);
   }
 }
-new MyURL("https://example.com/").method();
+export const ok = MyURL.check("https://example.com/");

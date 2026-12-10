@@ -4,26 +4,27 @@ import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.array.push";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Each literal element supplies its own static; the custom element and head names survive.
+// Each `for-of` over a mixed literal injects `es.array.of` independently of `for-of`'s `es.array.from`.
 export function read() {
   const seen = [];
   for (var {
-    from
+    of
   } of [Array, {
-    from: 'mine'
-  }]) seen.push(typeof from);
+    of: 'mine'
+  }]) seen.push(typeof of);
   for (let {
-    from
+    of
   } of [{
-    from: 'first'
-  }, Array]) seen.push(typeof from);
+    of: 'first'
+  }, Array]) seen.push(typeof of);
   for (const {
-    from
+    of
   } of [Array, {
-    from: undefined
-  }]) seen.push(typeof from);
+    of: undefined
+  }]) seen.push(typeof of);
   return seen;
 }

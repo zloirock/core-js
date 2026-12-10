@@ -1,9 +1,9 @@
-// RestElement annotations live on `rest.typeAnnotation` in both parsers. annotation walker
-// reads both `p.typeAnnotation` and `p.argument.typeAnnotation` for forward-compat with
-// TS-ESTree dialects. test that polyfill picks up Set type via rest annotation in both
-// pipelines
+// RestElement annotations (`...rest: Array<Set<number>>` and `...rest: Array<string>`):
+// `rest[0]` resolves to `Set` (leaving `rest[0].at(0)` raw instead of generic `_at`), and
+// `first`'s `rest[0].at(0)` narrows to `_atMaybeString`.
 function process(...rest: Array<Set<number>>) {
-  return rest.flatMap(s => Array.from(s));
+  // @ts-expect-error probing that Set suppresses generic `.at` polyfill
+  return rest[0].at(0);
 }
 process(new Set([1]));
 export function first(...rest: Array<string>) {

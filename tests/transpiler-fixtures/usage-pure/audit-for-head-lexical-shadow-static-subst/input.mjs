@@ -1,13 +1,10 @@
-// a for-head `let`/`const` binding shadows the outer constructor alias for the whole loop, so a
-// reassignment inside the loop body retargets the inner binding, never the outer one. the outer
-// alias stays pinned to the constructor and the static read must still substitute the receiver-less
-// helper. the reassignment walk used to descend into the loop and treat the inner write as a clobber.
+// A for-head `let`/`const` binding shadows the outer constructor alias for the loop, so an
+// inner reassignment does not clobber outer `A` and `A.from([1])` still substitutes `_Array$from`.
 const A = Array;
 for (let A of []) { A = 0; }
 A.from([1]);
-// a bare-identifier for-head assigns the EXISTING outer binding (a `var` head hoists to it too),
-// so it genuinely reassigns the alias - NOT a shadow. the alias is no longer provably the
-// constructor and the static read must stay native (no substitution).
+// A bare-identifier for-head genuinely reassigns the outer `B`, so `B.of(1, 2)` cannot fold
+// unconditionally and emits a runtime identity check `(B === Array ? _Array$of : B.of.bind(B))`.
 let B = Array;
 for (B of [Array]) {}
 B.of(1, 2);

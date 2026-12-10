@@ -1,8 +1,6 @@
-// generic outer fn returning a TSConstructorType (`new (m: Map<T, string>) => string[]`)
-// whose constructor-param references the outer type param T. reference-detection must walk
-// TSConstructorType params the same way it walks TSFunctionType params, otherwise outer-fn
-// subst skips the inner signature when T flows into a constructor param-position wrapper
-function wrap<T>(x: T): new (m: Map<T, string>) => string[] { return null as any; }
-const Ctor = wrap('a');
-const result = new Ctor(new Map());
-result.at(0);
+// Generic outer fn whose return type references outer `T` ONLY inside a `TSConstructorType`
+// parameter (`ConstructorParameters<new (m: T) => {}>[0]`): `hasAnyParamTypeRef` must walk
+// constructor-type parameters so call-site substitution runs and `r.at(0)` narrows to `_atMaybeString`.
+function wrap<T>(x: T): ConstructorParameters<new (m: T) => {}>[0] { return null as any; }
+const r = wrap<string>('a');
+r.at(0);

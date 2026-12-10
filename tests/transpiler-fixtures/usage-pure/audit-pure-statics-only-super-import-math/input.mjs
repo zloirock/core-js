@@ -1,6 +1,6 @@
-// math head reuses the same pass-2 statics-only registration path as Object/Array. two
-// distinct numeric polyfills (`cbrt`, `hypot`) verify each super-call routes to its own
-// import without cross-talk
+// Static-entry reverse-mapping lock for statics-only owner `math` -> `Math`: although
+// `@core-js/pure/actual/math` exports a non-constructible namespace object at runtime, static
+// analysis still maps `super.cbrt` and `super.hypot` to `_Math$cbrt` / `_Math$hypot`.
 import MyMath from '@core-js/pure/actual/math';
 class Geom extends MyMath {
   static cubeRoot(n) {

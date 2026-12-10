@@ -1,4 +1,5 @@
-const holder = { 0: globalThis };
+// Effectful object-hop slots hoist a single memo temp ahead of extracted leaves and surviving
+// siblings (and leave a rest-bearing destructuring native).
 function slotMemoHoist(eff, holder) {
   const { w: { at: slotHoist }, z } = { w: eff(), z: 1 };
   const { a, w: { at: slotInSlot } } = { a: eff(), w: eff() };

@@ -1,7 +1,5 @@
-// User class declares `then` as a property-form field with a function-type annotation
-// (`then!: (cb: (v: T) => any) => ...`) instead of method-form (`then(cb) { ... }`).
-// the class is still structurally Thenable, so `await x` narrows to the resolved generic:
-// `(await x).at(-1)` polyfills es.array.at, `(await y).repeat(2)` polyfills es.string.repeat.
+// User class with property-form `then!: (cb: (v: T) => any) => ...` narrows `await` to the
+// resolved generic: `(await x).at(-1)` emits only `es.array.at` and `(await y).includes('a')` only `es.string.includes`.
 class ArrayThenable<T> {
   then!: (cb: (v: T) => any) => ArrayThenable<T>;
 }
@@ -12,7 +10,7 @@ async function arrayProbe(x: ArrayThenable<number[]>) {
   (await x).at(-1);
 }
 async function stringProbe(y: StringThenable<string>) {
-  (await y).repeat(2);
+  (await y).includes('a');
 }
 arrayProbe(undefined as any);
 stringProbe(undefined as any);

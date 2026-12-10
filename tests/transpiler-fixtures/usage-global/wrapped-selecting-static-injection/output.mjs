@@ -7,14 +7,14 @@ import "core-js/modules/es.object.has-own";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.math.trunc";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a SELECTING receiver under a WRAPPER injects the static the constructor arm may hand over, the
-// way the bare init does - the level's slot pairs with the host's literal by position or by plain
-// key, and the arm's static is a claim. one module per row, attributable to its own host shape
+// A selecting receiver under a wrapper injects the static the constructor arm may hand over (`of` avoids
+// ArrayPattern's `from` mask). One distinct module per row, attributable to its own host shape.
 const [{
-  from
+  of
 }] = [c ? Array : userObj];
 const [{
   fromEntries
@@ -34,4 +34,4 @@ function viaParamDefault([{
 const [[{
   trunc
 }]] = [[c ? Math : userObj]];
-export { from, fromEntries, groupBy, viaParamDefault, trunc };
+export { of, fromEntries, groupBy, viaParamDefault, trunc };

@@ -1,7 +1,6 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// member access across a TSUnionType: recurse into each branch and fold. when any branch
-// carries the property, use its annotation (lenient is the right call for polyfill hint
-// inference). narrowing `x.kind === 'a'` selects the array leg. expect `_atMaybeArray`.
+// Without narrowing, accessing `x.val` on a union where one branch lacks `val` falls back to generic `_at`.
+// The `x.kind === 'a'` discriminant guard selects the `'a'` branch and narrows `x.val.at(0)` to `_atMaybeArray`.
 type X = {
   kind: 'a';
   val: string[];

@@ -1,9 +1,11 @@
+import "core-js/modules/es.symbol.has-instance";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.promise.constructor";
 import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.try";
 import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.function.has-instance";
 import "core-js/modules/es.function.name";
 import "core-js/modules/es.iterator.constructor";
 import "core-js/modules/es.iterator.chunks";
@@ -30,9 +32,9 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a pattern reading a static and an instance member off a value it must evaluate once - a call, a
-// getter, a sequence ending in either - memoizes that value AHEAD of both reads: the static binds its
-// polyfill, the instance member dispatches on the memo, and no read precedes the memo's declaration
+// A pattern reading a static and an instance member off a value it must evaluate once - a call, a
+// getter, a sequence ending in either - memoizes that value ahead of both reads. Distinct statics
+// and distinct Function.prototype properties (`name`, `Symbol.hasInstance`) keep each row observable.
 function make() {
   return Map;
 }
@@ -47,14 +49,14 @@ class Holder {
 }
 const {
   try: fromGetter,
-  name: getterName
+  [Symbol.hasInstance]: getterHasInstance
 } = Holder.made;
 let n = 0;
 const {
   from: fromSequence,
-  name: sequenceName
+  length: sequenceLength
 } = (n++, make2());
 function make2() {
   return Iterator;
 }
-use(fromCall, callName, fromGetter, getterName, fromSequence, sequenceName, n);
+use(fromCall, callName, fromGetter, getterHasInstance, fromSequence, sequenceLength, n);

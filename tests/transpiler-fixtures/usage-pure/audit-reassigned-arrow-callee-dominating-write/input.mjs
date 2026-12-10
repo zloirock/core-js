@@ -1,15 +1,14 @@
-// reassigned `let` / `var` arrow callees: `f = () => Map; f = () => Set; f()` - the ONE
-// unconditional write before the call is the only callee the call can observe, so the receiver
-// resolves to what it yields (Set / Map) and its statics polyfill off that; a write the read may
-// not observe (conditional, after the call) keeps the receiver undecidable and native
-let f = () => Map;
-f = () => Set;
-const a = f().has(1);
-var g = () => Promise;
+// Reassigned `let` / `var` arrow callees with a single dominating unconditional write before the
+// call resolve to the overwritten constructor and substitute its static (`_Array$from`, `_Map$groupBy`);
+// a conditional write leaves the callee ambiguous and native (`h().from([2])`).
+let f = () => Object;
+f = () => Array;
+const a = f().from([1]);
+var g = () => Array;
 g = () => Map;
-const b = g().has(2);
+const b = g().groupBy([1], x => x);
 // NEGATIVE: a conditional write leaves the callee ambiguous - the receiver stays native
-let h = () => Map;
-if (c) h = () => Set;
-const d = h().has(3);
+let h = () => Array;
+if (c) h = () => Object;
+const d = h().from([2]);
 export { a, b, d };

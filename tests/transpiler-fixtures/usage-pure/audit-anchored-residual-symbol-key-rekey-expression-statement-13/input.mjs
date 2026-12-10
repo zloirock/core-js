@@ -1,5 +1,5 @@
-// the re-key must not depend on WHICH sibling dispatched the flatten (the key visitor may
-// or may not have fired on the original before the residual is cloned / sliced), nor on the
-// host kind - an assignment host re-keys the same way
+// Ordering the static property before the computed `Symbol.iterator` property keeps both
+// re-keyed extractions intact in the anchored residual.
 const { Object: { fromEntries: fe5 }, Map: { [Symbol.iterator]: e } } = globalThis;
 fe5(w);
+e;

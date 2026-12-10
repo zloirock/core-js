@@ -1,6 +1,7 @@
-// An out-of-bounds key has no known element; the nested pattern remains a native read.
+// An out-of-bounds numeric key (`5`) on `[[12]]` resolves no array element, so `{ entries }`
+// degrades to generic `entries` (`es.array.entries` + `web.dom-collections.entries`) instead of array-only.
 const outOfBounds = (function () {
-  const { 5: { fromEntries } } = [[12]];
-  return fromEntries;
+  const { 5: { entries } } = [[12]];
+  return entries;
 })();
 export { outOfBounds };

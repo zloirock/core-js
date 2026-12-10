@@ -1,7 +1,5 @@
-// the IIFE peel must bail when the IIFE callee is async (or generator); inlining
-// `await arr.at(0)` as if it were synchronous would mis-resolve the receiver. Here
-// the inner expression is a Promise<Array>, the outer .at would polyfill against
-// the Promise (incorrect). With the async-bail in place the receiver stays opaque.
+// The IIFE peel must bail when the callee is `async`: `(async () => arr)()` returns a Promise,
+// not `arr`, so `p.at(0)` must stay untouched rather than narrowing to `_atMaybeArray`.
 const arr = [1, 2, 3];
 const p = (async () => arr)();
-p.then(a => a.at(0));
+p.at(0);

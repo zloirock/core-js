@@ -2,11 +2,8 @@ import _Array$from from "@core-js/pure/actual/array/from";
 import _Array$of from "@core-js/pure/actual/array/of";
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _Symbol$iterator from "@core-js/pure/actual/symbol/iterator";
-// computed-key sibling forces body-extract instead of pattern reshape. all four binding
-// shapes (shorthand / aliased, with and without default) extract uniformly. user-written
-// defaults are intentionally dropped: the polyfill binding is always defined
-// (immediately invoked: caller-lossy param emissions stay sound only when every call site is
-// visible - a declared function's params now stay verbatim instead)
+// Computed-key sibling with `Symbol.iterator` synthesizes a parameter default object for the
+// IIFE while preserving user-written binding defaults in parameter scope.
 (function f({
   from = [],
   [_Symbol$iterator]: it

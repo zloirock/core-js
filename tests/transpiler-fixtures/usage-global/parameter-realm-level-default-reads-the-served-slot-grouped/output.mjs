@@ -9,6 +9,7 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
+// A parameter pattern reads `Map.groupBy` through `= globalThis` and keeps its inner `= Object` default live.
 export function grouped({
   Map: {
     groupBy

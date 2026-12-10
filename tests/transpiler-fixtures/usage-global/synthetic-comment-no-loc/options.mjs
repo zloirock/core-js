@@ -1,13 +1,11 @@
-// sibling plugins occasionally inject comments without `loc`. The plugin must tolerate
-// that when scanning for disable directives.
+// Sibling plugins occasionally inject comments without `loc` before `@core-js` runs `pre(file)`.
+// Running in `pre(file)` ahead of `@core-js` ensures the directive scanner actually sees it.
 const injectSyntheticComment = () => ({
-  visitor: {
-    Program(path) {
-      path.hub.file.ast.comments.push({
-        type: 'CommentLine',
-        value: ' synthetic, no loc',
-      });
-    },
+  pre(file) {
+    file.ast.comments.push({
+      type: 'CommentLine',
+      value: ' core-js-disable-next-line',
+    });
   },
 });
 

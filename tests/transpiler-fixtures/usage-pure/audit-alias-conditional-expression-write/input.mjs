@@ -1,7 +1,6 @@
-// a write under a conditional EXPRESSION container runs on one path even though its statement
-// placement is unconditional: a ternary branch, a logical operand and an expression-body arrow
-// all refuse flow-trust - member reads stay raw. a TEST-position or sequence write evaluates
-// whenever the statement runs, so those keep the static narrow
+// A write under a conditional expression container (ternary branch, logical operand, or arrow body)
+// refuses unconditional static folding and emits runtime constructor identity guards, while
+// test-position and sequence writes keep unconditional static folding.
 function viaTernary(c) {
   let M;
   c ? ({ Map: M } = globalThis) : 0;
@@ -12,9 +11,9 @@ function viaLogical(c) {
   c && ({ Promise: P } = globalThis);
   return typeof P.try;
 }
-let S;
-const w = () => ({ Set: S } = globalThis);
-export const lazy = [w, observe(() => typeof S.union)];
+let O;
+const w = () => ({ Object: O } = globalThis);
+export const lazy = [w, observe(() => typeof O.fromEntries)];
 let T;
 (({ Map: T } = globalThis) ? 1 : 2);
 export const test = typeof T.groupBy;

@@ -1,25 +1,24 @@
 // Nested and member static targets retain their original assignment syntax.
-// Global injection covers the static reads and the calls inside computed keys.
+// Distinct statics and distinct computed-key methods keep every read and key call observable.
 const events = [];
-const pureFrom = Array.from;
 const box = {};
-let from, bind;
+let from, of, assign, bind;
 let defaults = 0;
 ({ Array: { [(events.push('first'), 'from')]: from },
   Object: { keys: { [(events.push('x'.at(0)), 'bind')]: bind } } } = globalThis);
-({ Array: { [(events.push('second'), 'from')]: from },
-  Object: { keys: box[(events.push('y'.at(0)), 'value')] } } = globalThis);
-({ Array: { [(events.push('third'), 'from')]: from },
-  Object: { keys: box[(events.push('z'.at(0)), 'value')] = (defaults++, null) } } = globalThis);
-export const result = [from([7])[0], from === pureFrom, typeof bind, typeof box.value, defaults, events];
+({ Array: { [(events.push('second'), 'of')]: of },
+  Object: { values: box[(events.push('y'.startsWith('y')), 'value')] } } = globalThis);
+({ Object: { [(events.push('third'), 'assign')]: assign },
+  Object: { entries: box[(events.push('z'.endsWith('z')), 'value')] = (defaults++, null) } } = globalThis);
+export const result = [from([7])[0], of(7)[0], assign({}, {}), typeof bind, typeof box.value, defaults, events];
 
 function observe() {
-  try { events.push(typeof boundFrom); } catch (error) { events.push(error.name); }
+  try { events.push(typeof boundHasOwn); } catch (error) { events.push(error.name); }
 }
-const { Array: { [(events.push('binding'), observe(), 'from')]: boundFrom },
-  Object: { keys: { [(events.push('a'.at(0)), 'bind')]: boundBind } } } = globalThis;
-function read({ Array: { [(events.push('parameter'), 'from')]: method },
-  Object: { keys: { [(events.push('b'.at(0)), 'bind')]: bound } } } = globalThis) {
-  return [method([8])[0], typeof bound];
+const { Object: { [(events.push('binding'), observe(), 'hasOwn')]: boundHasOwn },
+  Object: { fromEntries: { [(events.push('a'.padStart(2)), 'bind')]: boundBind } } } = globalThis;
+function read({ Object: { [(events.push('parameter'), 'is')]: method },
+  Object: { groupBy: { [(events.push('b'.padEnd(2)), 'bind')]: bound } } } = globalThis) {
+  return [method(1, 1), typeof bound];
 }
-export const bindings = [boundFrom([7])[0], typeof boundBind, read()];
+export const bindings = [boundHasOwn({}, 'a'), typeof boundBind, read()];

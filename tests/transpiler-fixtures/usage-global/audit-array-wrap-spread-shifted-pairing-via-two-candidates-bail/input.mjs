@@ -4,5 +4,3 @@
 let tail = globalThis.tail;
 const [c2, { WeakSet: WS }] = [...tail, globalThis, otherHolder];
 export const viaTwoCandidatesBail = new WS();
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

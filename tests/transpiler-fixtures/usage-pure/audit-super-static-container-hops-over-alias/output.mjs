@@ -1,14 +1,12 @@
-import _Map from "@core-js/pure/actual/map";
-// The container a `super.<static>` base is read from resolves through the same hops the value canon walks: an alias to the
-// container, a member read of it, an effect-wrapped base, and a dominating reassignment whose reaching value is the live
-// container.
-const mapNs = {
-  Base: _Map
+import _Array$from from "@core-js/pure/actual/array/from";
+// `super.from` resolves through a const container alias (`viaAlias = arrayNs`) to `_Array$from`.
+const arrayNs = {
+  Base: Array
 };
-const viaAlias = mapNs;
+const viaAlias = arrayNs;
 class OverAlias extends viaAlias.Base {
-  static grouped() {
-    return super.groupBy([1], x => x);
+  static make() {
+    return _Array$from.call(this, [1]);
   }
 }
 export { OverAlias };

@@ -8,6 +8,7 @@ import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.promise.all-settled";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.iterator.constructor";
 import "core-js/modules/es.iterator.chunks";
@@ -39,17 +40,18 @@ import "core-js/modules/es.set.is-subset-of";
 import "core-js/modules/es.set.is-superset-of";
 import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
+import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/es.weak-map.constructor";
 import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/es.weak-set.constructor";
 import "core-js/modules/web.dom-collections.iterator";
-// usage-global rewrites none of these statements: each loads the modules of what it reads, an `in` test the
-// modules of its receiver
+// Usage-global keeps statements verbatim and loads each distinct receiver/static module
+// (`from`, `groupBy`, `String.prototype.at`, `Set`, `Map`, `Promise`, `WeakMap`, `Reflect`, `WeakSet`, `Iterator`, `of`).
 'from' in Array;
 'groupBy' in Object;
-'finally' in Promise.prototype;
+'at' in String.prototype;
 globalThis.Set;
 Map;
 Promise.resolve;
@@ -68,5 +70,5 @@ export function strictFromHere() {
 export function lastLeavesItsComment() {
   run();
   /* kept */
-  'from' in Array;
+  'of' in Array;
 }

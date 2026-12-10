@@ -1,11 +1,9 @@
-// `switch (box.kind) { case 'a': ...; default: ... }` - default-branch narrow. when no
-// preceding case falls through, default body sees the union minus every explicit case
-// value. emit negative guards for each explicit case test - filter excludes branches
-// where `kind === <explicit value>`, leaving only the unmatched variants.
+// `switch (box.kind)` with `default:` narrows `case 'a'` (`es.string.includes` only) and excludes
+// explicit cases in `default:` (`es.array.at` only).
 type Box = { kind: 'a'; v: string } | { kind: 'b'; v: number[] };
 function probe(box: Box) {
   switch (box.kind) {
-    case 'a': box.v.repeat(2); break;
+    case 'a': box.v.includes('a'); break;
     default: box.v.at(-1); break;
   }
 }

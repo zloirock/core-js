@@ -1,14 +1,10 @@
-// Discriminant-narrowed consumer of the chained-alias default collider: narrowing `o` to its
-// `kind === 'k'` branch resolves the member through the same chain-keyed subst as a plain member
-// access. Inner's default Q = A is the outer `type A = number[]` (Inner has no param A); the outer
-// alias Outer<A> reuses the name A as its param, but that binding (string) must not leak into the
-// inner alias's default scope. o.data narrows to number[], so the array at variant applies.
+// Discriminant-narrowed consumer of the chained-alias default collider: `Inner` is a real union
+// so `if (o.kind === 'k')` selects the `Q = A` (`number[]`) branch rather than outer `Outer<A>` (`string`).
 type A = number[];
 type Outer<A> = Inner<A>;
-type Inner<X, Q = A> = {
-  kind: 'k';
-  data: Q;
-};
+type Inner<X, Q = A> =
+  | { kind: 'k'; data: Q }
+  | { kind: 'other'; data: string };
 declare const o: Outer<string>;
 if (o.kind === 'k') {
   o.data.at(0);

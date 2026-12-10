@@ -1,3 +1,2 @@
-// parenthesised optional chain `(x?.a)?.b`: parentheses must not break the chain
-// tracking for downstream instance polyfill rewrites.
+// Parenthesized optional member call `(arr?.includes)(1)` still injects the `.includes` polyfills.
 (arr?.includes)(1);

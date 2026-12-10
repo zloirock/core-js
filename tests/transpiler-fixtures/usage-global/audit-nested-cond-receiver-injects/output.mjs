@@ -1,8 +1,10 @@
+import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
-// usage-global only prepends side-effect imports (never rewrites the destructure), so a nested
-// proxy leaf is flagged when EITHER ternary branch is a global proxy: a diverging
-// `globalThis : userObj` receiver still injects the statics it MIGHT need (over-inject is safe).
-// distinct keys (`from` / `stringify`) prove each drives its own import; bailing breaks ie:11.
+import "core-js/modules/es.json.stringify";
+import "core-js/modules/es.string.iterator";
+// Usage-global flags nested proxy leaves when either ternary branch is a global proxy:
+// `globalThis.flag ? globalThis : userObj` injects both `es.array.from` and `es.json.stringify`.
 const userObj = {
   Array: {
     from: () => []
@@ -11,7 +13,7 @@ const userObj = {
     stringify: () => ""
   }
 };
-const useGlobal = false;
+const useGlobal = globalThis.flag;
 const {
   Array: {
     from

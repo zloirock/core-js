@@ -1,6 +1,5 @@
-// alternate slot of an if (the else branch with no braces). symmetric to consequent-
-// slot wrap: the bodyless detector covers both consequent and alternate, the second
-// polyfill must stay inside the gate when else has no block
+// Nested proxy destructuring assignment with multiple polyfilled statics in an unbraced `else` branch
+// stays a single assignment expression over a synthetic mirror object inside the branch.
 let from, fromEntries;
 if (cond) noop();
 else ({ Array: { from }, Object: { fromEntries } } = globalThis);

@@ -1,9 +1,9 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _at from "@core-js/pure/actual/instance/at";
 var _ref, _ref2, _ref3, _ref4;
-// a callable slot that is observably REASSIGNED loses its declared call-return narrowing:
-// the replacement may return a foreign family, and a type-specific helper would throw on it.
-// an untouched slot keeps the narrow - the guard is per-slot, not blanket
+// A callable slot that is observably reassigned loses its declared call-return narrowing
+// (degrading to generic `_at`), while an untouched slot keeps `_atMaybeArray`. Reading the slot
+// itself still yields a `Function` (suppressing generic `_at` on `reassignedMethod.pick.at(0)`).
 const reassignedMethod = {
   pick(): string[] {
     return ['a'];
@@ -17,7 +17,7 @@ const keptMethod = {
   }
 };
 export const methodNarrowed = _atMaybeArray(_ref2 = keptMethod.pick()).call(_ref2, 0);
-// the same rule on a class FIELD holding a function
+// The same rule on a class field holding a function
 class Swapped {
   pick: () => string[] = () => ['a'];
   swap() {
@@ -31,5 +31,5 @@ class Stable {
 }
 declare const stable: Stable;
 export const fieldNarrowed = _atMaybeArray(_ref4 = stable.pick()).call(_ref4, 0);
-// reading the slot itself still yields a Function whoever wrote it - only the RETURN narrows
-export const slotValue = typeof reassignedMethod.pick;
+// @ts-expect-error probing that Function suppresses generic .at polyfill
+export const slotValue = reassignedMethod.pick.at(0);

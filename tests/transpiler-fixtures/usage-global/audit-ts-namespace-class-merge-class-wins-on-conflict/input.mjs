@@ -1,8 +1,5 @@
-// Conflict between a real `static make()` on the class and an exported `make()` in
-// the merged namespace: the class member must win, matching TS semantics. The two
-// return types are deliberately distinct - class's `make` returns `string`,
-// namespace's returns `number[]` - so the emitted polyfill (only `es.string.at`)
-// pins which declaration was used to resolve `Container.make()`.
+// When a class static and a merged namespace export declare the same name (rejected by tsc),
+// the type resolver deterministically prefers the class static (`string` -> `es.string.at` only).
 class Container {
   // @ts-expect-error merged declarations tsc refuses are the shape under test
   static make(): string {

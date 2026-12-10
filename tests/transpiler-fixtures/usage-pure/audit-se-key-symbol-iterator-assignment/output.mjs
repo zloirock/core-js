@@ -1,11 +1,10 @@
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
-// A computed iterator-key assignment coerces a receiver that may be nullish before the key effect;
-// a literal binding is never nullish and needs no check. The iterator method is read once after
-// that effect, and the expression yields the receiver.
+// Computed iterator-key assignment in value position: coerces a possibly-nullish receiver
+// (`source`) before the key effect, omits the check for literal `arr`, and yields the receiver.
 let eff = 0;
 const arr = [3];
 let it;
-eff++, it = _getIteratorMethod(arr);
+const r1 = (eff++, it = _getIteratorMethod(arr), arr);
 let viaOpaque;
-({} = source), eff++, viaOpaque = _getIteratorMethod(source);
-export const r = [it, viaOpaque, eff];
+const r2 = ({} = source, eff++, viaOpaque = _getIteratorMethod(source), source);
+export const r = [r1, r2, it, viaOpaque, eff];

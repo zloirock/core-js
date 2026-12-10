@@ -7,8 +7,8 @@ import "core-js/modules/es.promise.all-settled";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A private method destructures a constructor out of a literal wrapper.
-// The native pattern keeps the supplied constructor's whole namespace.
+// A private method destructuring a constructor out of a literal wrapper injects `Promise.allSettled`
+// and its constructor dependencies in usage-global (the pure twin loads the full Promise namespace).
 class Factory {
   static #read({
     C

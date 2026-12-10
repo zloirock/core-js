@@ -1,11 +1,6 @@
-// a binding written through BOTH a conditional hoisted `var` destructure and an assignment-form
-// destructure: the registrations merge across every declarator key of the slot (no positional
-// name-view ambiguity), and the guard hint is deterministically the LAST source write's ctor -
-// the earlier branch falls to the guard's raw read (value-exact under any flow). a
-// SIDE-EFFECTING computed key stays raw entirely: the guard's consequent replaces the whole
-// member and would skip the key effect the native evaluation always runs. read raw off the
-// swapped binding, the static has to be ON it: the alias takes the whole constructor's entry
-// (`map`) - the narrow one carries no `groupBy`, and that read answered `undefined`
+// Conditional `var` and assignment destructures merge registrations and guard using the last
+// written constructor; earlier branches fall back raw. Side-effecting computed keys stay raw,
+// and swapped bindings take the wide namespace entry (`map`) so raw static reads find `groupBy`.
 function fwd(c, d) {
   if (c) { var { Map: M } = globalThis; }
   if (d) ({ Promise: M } = globalThis);
@@ -15,7 +10,7 @@ export const r1 = [fwd(false, true), fwd(false, false)];
 function rev(c, d) {
   if (c) ({ Promise: P } = globalThis);
   if (d) { var { Iterator: P } = globalThis; }
-  try { return typeof P.range; } catch (e) { return 'T'; }
+  try { return typeof P.from; } catch (e) { return 'T'; }
 }
 export const r2 = [rev(false, true), rev(true, false)];
 let K;

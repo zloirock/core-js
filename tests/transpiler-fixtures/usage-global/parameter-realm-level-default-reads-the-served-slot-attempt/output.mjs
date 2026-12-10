@@ -9,6 +9,7 @@ import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.self";
+// An arrow parameter default `= self` serves `Promise.try` while keeping its inner `= WeakMap` default live.
 export const attempt = ({
   Promise: {
     try: run

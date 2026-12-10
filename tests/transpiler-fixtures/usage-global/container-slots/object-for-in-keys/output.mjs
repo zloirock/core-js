@@ -1,4 +1,5 @@
-// For-in exposes property names without handing out or replacing the constructor slot.
+import "core-js/modules/es.object.entries";
+// `for-in` enumerates property names without escaping the container slot, preserving `es.object.entries`.
 const forInKeysLeakNothing = function () {
   const inBox = {
     k: Object
@@ -8,9 +9,9 @@ const forInKeysLeakNothing = function () {
   void last;
   const {
     k: {
-      defineProperty
+      entries
     }
   } = inBox;
-  return defineProperty;
+  return entries;
 }();
 export { forInKeysLeakNothing };

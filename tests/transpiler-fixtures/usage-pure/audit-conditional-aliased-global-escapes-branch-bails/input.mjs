@@ -1,8 +1,6 @@
-// distinct resolution path from the globalThis-proxy alias: a `var O = Object` aliases the
-// constructor DIRECTLY (via direct-alias resolution, not the proxy-global root walk). assigned only in
-// `if (c)` and used OUTSIDE the branch, so usage-pure BAILS - rewriting `O.fromEntries` to a
-// receiver-less `_Object$fromEntries` would drop O and mask the native TypeError when c is falsy.
-// proves the dominance gate covers the aliased-global path too, not just globalThis-proxy
+// Direct constructor alias `var O = Object` assigned only inside `if (c)` and used outside emits a
+// runtime identity guard `(O === Object ? _Object$fromEntries : O.fromEntries.bind(O))`, preserving
+// the native TypeError when `c` is falsy.
 function f() {
   if (c) { var O = Object; }
   O.fromEntries([['a', 1]]);

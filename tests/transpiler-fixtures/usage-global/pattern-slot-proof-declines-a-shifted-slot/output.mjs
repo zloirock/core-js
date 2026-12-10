@@ -66,9 +66,8 @@ import "core-js/modules/es.string.iterator";
 import "core-js/modules/esnext.promise.all-keyed";
 import "core-js/modules/esnext.promise.all-settled-keyed";
 import "core-js/modules/web.dom-collections.iterator";
-// a pattern slot read as PROVEN - a destructured parameter's leaf, a pattern-bound callee, a key or a
-// container a call-site pattern write reaches - holds nothing certain where a spread before it may
-// shift the slot: each such read stays native, while its unshifted twin resolves
+// A pattern slot read as proven holds nothing certain where a spread before it may shift the slot:
+// each shifted read stays native (no `groupBy`, `of`, `fromEntries`, `sumPrecise`), while its unshifted twin resolves.
 const tail = [];
 function leaf([, h]) {
   return h;
@@ -80,7 +79,7 @@ leaf([0, {
   K: Promise
 }]).K.try(fn);
 const [, make] = [...tail, () => Array];
-make().from(src);
+make().of(src);
 const [, make2] = [0, () => Iterator];
 make2().from(src);
 function keys() {
@@ -100,9 +99,7 @@ function hops() {
     K: Math
   }];
 }
-let hop = {
-  K: Math
-};
+let hop;
 [, hop] = hops();
 hop.K.sumPrecise(src);
 function hops2() {
@@ -110,8 +107,6 @@ function hops2() {
     K: Error
   }];
 }
-let hop2 = {
-  K: Error
-};
+let hop2;
 [, hop2] = hops2();
 hop2.K.isError(src);

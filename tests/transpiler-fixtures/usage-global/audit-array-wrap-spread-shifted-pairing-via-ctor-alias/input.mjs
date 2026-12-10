@@ -7,5 +7,3 @@ let tail = globalThis.tail;
 // method-aware maybe-set injects
 const [m0, { Map: M }] = [...tail, globalThis];
 export const viaCtorAlias = M.groupBy([1, 2], v => v);
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

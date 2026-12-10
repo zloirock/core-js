@@ -1,7 +1,9 @@
-// Named tuple element with indexed access: `[a: T, b: U][1]` should peel
-// TSNamedTupleMember and resolve to the second element type.
-type Pair = [items: number[], tags: string[]];
+// Named tuple indexed access `[items: number[], label: string][0 | 1]` peels TSNamedTupleMember
+// and selects the requested position: index `0` -> `_includesMaybeArray`, index `1` ->
+// `_atMaybeString` / `_includesMaybeString`.
+type Pair = [items: number[], label: string];
 declare const t: Pair;
-t[1].includes('x');
+t[0].includes(1);
+t[1].at(0);
 declare const second: Pair[1];
-second.flat();
+second.includes('x');

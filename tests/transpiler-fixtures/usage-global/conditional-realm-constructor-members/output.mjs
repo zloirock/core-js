@@ -8,11 +8,11 @@ import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A constructor read through a conditionally initialized realm alias keeps an identity guard.
-// Members read from that result require the constructor's complete pure namespace.
-function read() {
-  try {
+// A constructor read through a conditionally initialized realm alias injects `globalThis` and
+// `Promise.allSettled` in usage-global (the pure twin locks the identity guard and full namespace).
+function read(flag) {
+  if (flag) {
     var realm = globalThis;
-  } finally {}
+  }
   return realm.Promise.allSettled([]);
 }

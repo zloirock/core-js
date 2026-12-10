@@ -1,8 +1,8 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// Nested leaves share a captured receiver with their remaining properties. A loop head uses
-// declarators; an unbraced slot is braced. A shared declaration preserves both neighbours around a
-// middle capture. An export whose only nested level keeps siblings still follows its existing
-// native boundary.
+// Nested instance leaves share a captured receiver `_ref` with their remaining properties across
+// statement hosts: an export splits into local declarators plus `export { ... }`, a bodyless
+// `if` and a `for` head stay single `var` declarations with comma declarators (no block wrap),
+// and shared declarations preserve leading and trailing neighbor declarators.
 const box = {
   y: [1, [2]]
 };

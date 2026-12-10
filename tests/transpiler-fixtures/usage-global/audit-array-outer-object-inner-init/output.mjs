@@ -3,25 +3,22 @@ import "core-js/modules/es.symbol.description";
 import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
-import "core-js/modules/es.string.repeat";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.includes";
 import "core-js/modules/es.function.name";
-import "core-js/modules/es.number.to-fixed";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// `const [{ x }] = items` where `items: { x: T }[]` - the same nested-pattern descent
-// applies to annotation-on-init path (not just for-of). Element index 0 against the array
-// element type yields `{ x: T }`, then property lookup for `x`. Distinct .at / .toFixed
-// per typed slot keeps the init-path narrowing observable independent of the for-of path.
+// Nested destructuring `const [{ name, tags }] = rows` narrows both string and array slots on
+// the init path; distinct multi-family `.at` and `.includes` keep each slot observable.
 declare const rows: {
   name: string;
-  age: number;
+  tags: number[];
 }[];
 const [{
   name,
-  age
+  tags
 }] = rows;
 name.at(0);
-age.toFixed(2);
+tags.includes(1);
 export {};

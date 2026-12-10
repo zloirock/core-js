@@ -1,7 +1,5 @@
-import _Array$of from "@core-js/pure/actual/array/of";
-// the call-site scan's NEGATIVE cases keep params VERBATIM: `over` is called with a real
-// argument (the caller value must win over any lossy emission), `leak` escapes through an
-// alias (external calls are unknown). distinct methods per function
+// Negative cases of the call-site scan keep parameters verbatim with zero imports:
+// `over` receives an explicit argument, and `leak` escapes via an exported alias `export { alias }`.
 function over({
   from,
   ...rest
@@ -12,11 +10,10 @@ over({
   from: 'custom'
 });
 function leak({
-  of: _unused,
+  of,
   ...rest
 } = Array) {
-  let of = _Array$of;
   return [of, rest];
 }
 const alias = leak;
-alias();
+export { alias };

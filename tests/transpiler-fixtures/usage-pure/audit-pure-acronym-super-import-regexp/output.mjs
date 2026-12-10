@@ -1,9 +1,7 @@
 import _RegExp$escape from "@core-js/pure/actual/regexp/escape";
-// `class extends MyRegExp` resolves super.escape via the RegExp static dispatch table.
-// reverse-mapping `regexp` (statics-only owner, no pure ctor) -> `RegExp` must preserve
-// the acronym (data-driven lookup picks owner name from compat-data); a kebab-only
-// fallback would yield `Regexp`, miss the global, and emit no polyfill - silent under-
-// injection on RegExp subclasses
+// Static-entry reverse-mapping lock for acronym owner `regexp` -> `RegExp`: although
+// `@core-js/pure/actual/regexp` exports a non-constructible namespace object at runtime, static
+// analysis still resolves `super.escape` through the compat-data acronym lookup to `_RegExp$escape`.
 import MyRegExp from '@core-js/pure/actual/regexp';
 class StringEscaper extends MyRegExp {
   static safe(input) {

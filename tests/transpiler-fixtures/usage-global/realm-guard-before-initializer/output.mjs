@@ -4,7 +4,8 @@ import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.global-this";
-// A closure declared before the realm initializer retains the constructor's static family.
+// Usage-global parity for a closure declared before the realm initializer: loads globalThis,
+// the Promise constructor bundle, and the named static `resolve` (pure distinguishes the whole constructor).
 function f() {
   return g.Promise.resolve(1);
 }

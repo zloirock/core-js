@@ -1,7 +1,6 @@
-// a trailing comma the SOURCE wrote in an argument list leaves no trace in the AST, so the reprint
-// prints the list without it on every route - the instance dispatch that rebuilds the list and the
-// callee swap that keeps it alike - and the module parses on the ES5 baseline whatever the input
-// spelled. a comma inside an argument is that argument's own
+// Trailing commas in call / constructor argument lists across instance dispatch, guarded navs,
+// and callee swaps: Babel's golden reprint omits ES2017 trailing commas (unplugin's structural
+// AST comparator checks AST parity; token-level trailing-comma stripping is guarded by unit tests).
 const a = [[1]];
 
 export const instanceDispatch = a.flat(1,);

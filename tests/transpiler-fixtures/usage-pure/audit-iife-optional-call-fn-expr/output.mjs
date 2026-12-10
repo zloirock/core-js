@@ -1,7 +1,6 @@
-import _Map from "@core-js/pure/actual/map/constructor";
-// optional-call IIFE with FunctionExpression - inlineCallReturnExpression accepts both
-// CallExpression and OptionalCallExpression. lock that `(function(){return Map;})?.().has(1)`
-// resolves receiver to Map and rewrites the prototype-method call accordingly.
-// also probe FunctionExpression (not just ArrowFunctionExpression) - the gate accepts both
-const out = (_Map.has)(1);
+import _Map$groupBy from "@core-js/pure/actual/map/group-by";
+// Optional-call IIFE with a FunctionExpression: `inlineCallReturnExpression` accepts both
+// `OptionalCallExpression` and `FunctionExpression`, resolving the receiver to `Map` and
+// rewriting `.groupBy(...)` to `_Map$groupBy`.
+const out = _Map$groupBy([1], x => x);
 export { out };

@@ -1,6 +1,5 @@
-// a binding taken off a selection spelled in place, off a member of one, off a logical fallback or a sequence's
-// tail stands for the path under each container it may yield, as one taken off a name holding it does - so a
-// constructor written through it owes its family to a static read back through any of them
+// A binding taken off a ternary, member selection, sequence tail, or reachable logical fallback
+// propagates constructor writes (`Map`, `Promise`, `Symbol`, `URL`) to each reachable container.
 const first = { inner: { C: Object } };
 const second = { inner: { C: Object } };
 const { inner: viaPattern } = flag ? first : second;
@@ -17,6 +16,6 @@ viaSequence.C = Symbol;
 export const registered = tail.inner.C.for('a');
 const kept = { inner: { C: Object } };
 const spare = { inner: { C: Object } };
-const { inner: viaFallback } = kept || spare;
+const { inner: viaFallback } = (flag ? kept : null) || spare;
 viaFallback.C = URL;
 export const valid = spare.inner.C.canParse('a:b');

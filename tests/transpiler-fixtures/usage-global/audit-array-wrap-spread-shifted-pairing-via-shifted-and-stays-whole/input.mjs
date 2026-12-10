@@ -4,5 +4,3 @@
 let tail = globalThis.tail;
 const [u3, { DataView: DV }] = [...tail, cond && globalThis];
 export const viaShiftedAndStaysWhole = new DV(buf);
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

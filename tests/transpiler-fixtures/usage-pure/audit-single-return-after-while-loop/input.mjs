@@ -1,5 +1,4 @@
-// IIFE body wraps the receiver decision in a WhileStatement. loop body may early-return
-// Map; tail returns Set. receiver resolution must bail on WhileStatement so the outer
-// IIFE call stays raw. inner Map / Set constructors still polyfill independently
-const out = (() => { while (cond) { return Map; } return Set; })().of(2);
+// IIFE body has a WhileStatement that may early-return `Object` before `return Array`:
+// single-return inlining bails and guards `Array.of` via a runtime identity check.
+const out = (() => { while (cond) { return Object; } return Array; })().of(2);
 export { out };

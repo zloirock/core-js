@@ -1,8 +1,8 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
-// destructure assignment with a side-effect-bearing receiver and two polyfill-eligible
-// outer props without rest spread. the side effect lifts as a standalone statement before
-// the polyfill assigns; the empty destructure is removed (no consumers left)
+// Nested proxy destructuring assignment with a side-effecting sequence receiver and two outer
+// props: keeps the assignment pattern and replaces the RHS with `(sideEffect(), { Array: ...,
+// Object: ... })` so `sideEffect()` still runs once before destructuring.
 let from, fromEntries;
 ({
   Array: {

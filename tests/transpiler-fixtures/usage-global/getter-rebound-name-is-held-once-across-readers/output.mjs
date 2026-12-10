@@ -15,44 +15,46 @@ import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.includes";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a name a GETTER of the same pattern may rebind (`arr = ...` inside the accessor) is not free to read
-// again across the pattern's readers: the value is held once, and every reader reads the one the
-// source destructured - a declaration, an assignment over a sequence, a nested slot, symbol keys
-let arr = [1, 2];
-Object.defineProperty(arr, 'at', {
+// A name a getter of the same pattern rebinds (`arr = ...` inside the accessor) is held once
+// across the pattern's readers: each scenario uses its own binding so every getter actually fires.
+let arr1 = [1, 2];
+Object.defineProperty(arr1, 'at', {
   get() {
-    arr = 'xy';
-    return () => 'own';
-  }
-});
-Object.defineProperty(arr, 'includes', {
-  get() {
-    arr = 'xy';
-    return () => 'own';
-  }
-});
-Object.defineProperty(arr, 'with', {
-  get() {
-    arr = 'xy';
+    arr1 = 'xy';
     return () => 'own';
   }
 });
 const {
   at: a1,
   flat: f1
-} = arr;
-let a2, f2;
+} = arr1;
+let arr2 = [1, 2],
+  a2,
+  f2;
+Object.defineProperty(arr2, 'includes', {
+  get() {
+    arr2 = 'xy';
+    return () => 'own';
+  }
+});
 ({
   includes: a2,
   flatMap: f2
-} = (eff(), arr));
+} = (eff(), arr2));
+let arr3 = [1, 2];
+Object.defineProperty(arr3, 'with', {
+  get() {
+    arr3 = 'xy';
+    return () => 'own';
+  }
+});
 const {
   w: {
     with: a3,
     findLast: f3
   }
 } = {
-  w: arr
+  w: arr3
 };
 let list = [1, 2];
 Object.defineProperty(list, Symbol.iterator, {

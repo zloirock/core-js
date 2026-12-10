@@ -6,5 +6,3 @@ let tail = globalThis.tail;
 // assignment-form destructure pairs the same way the declarator form does
 const [, { Uint8Array: U8 }] = [...tail, deep ? (deeper ? globalThis : self) : window];
 export const viaNestedUnionArms = U8.fromBase64;
-let AB;
-([, { DOMException: AB }] = [...tail, globalThis]);

@@ -1,11 +1,9 @@
-// TC39 stage-4 auto-accessor (`accessor field: T = ...`) parses as `AccessorProperty`
-// in ESTree/oxc and `ClassAccessorProperty` in babel; type-member lookup must handle both.
-// the oxc shape was missing, so typed accessors fell to a generic fallback emitting both
-// variants. distinct targets (.at on number[] vs .toFixed on number) pin es.array.at + number.toFixed only.
+// Instance `accessor` fields narrow `f.items.at(-1)` to `es.array.at` and
+// `f.label.includes('a')` to `es.string.includes`.
 class Foo {
   accessor items: number[] = [];
-  accessor value: number = 0;
+  accessor label: string = '';
 }
 declare const f: Foo;
 f.items.at(-1);
-f.value.toFixed(2);
+f.label.includes('a');

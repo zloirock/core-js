@@ -1,6 +1,5 @@
-// A DISCRIMINANT field write (`s.kind = "b"`) inside a loop body flips the variant the OUTER guard tested before the use re-reads
-// it on the next iteration, so the narrow must drop to generic - a stale `_atMaybeArray` would throw on variant "b"'s string at
-// runtime (ie:11).
+// A discriminant field write (`s.kind = "b"`) inside a loop body invalidates the outer `s.kind === "a"`
+// guard for subsequent iterations, so `s.arr.at(-1)` drops to generic `_at`.
 interface VariantA {
   kind: "a";
   arr: number[];

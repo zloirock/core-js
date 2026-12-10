@@ -5,10 +5,10 @@ import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A Symbol.X alias (`const { iterator } = Symbol`) and a nested shadow of it that reads its own
-// binding: the shadow holds nothing yet, so it is no alias, and the source stays as written with the
-// alias's modules. The call spelling is the one this method's walks follow into the shadow; the plain
-// read, the held `?.` read and the symbol-keyed extraction mirror the pure twin.
+// Usage-global termination parity for self-referential `Symbol.iterator` shadows: walks stop at each
+// self-binding (`iterator`, `iterator()`, `iterator?.x`, `{ [Symbol.iterator]: method } = method`)
+// without infinite recursion while preserving the outer alias's `Symbol.iterator` modules.
+// Because `const { iterator } = Symbol` already loads that bundle, the pure twin locks native non-rewriting.
 const {
   iterator
 } = Symbol;

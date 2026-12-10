@@ -1,6 +1,3 @@
-// `export type * as NS from 'mod'` - declaration-level `exportKind: 'type'` on a
-// barrel re-export. plugin's TS-type-only detection currently does not mark this as
-// type-only because the inner has no specifier (re-exports all under namespace); plugin
-// also doesn't inject runtime polyfill for the namespace identifier. fixture documents
-// that no over-injection happens via the export-all-as-type path
-export type * as Types from './types';
+// `export type * as Set from './types'` uses a polyfillable global name (`Set`) as the
+// namespace export identifier; no runtime polyfill import should be injected for it.
+export type * as Set from './types';

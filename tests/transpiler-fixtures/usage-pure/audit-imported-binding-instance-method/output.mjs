@@ -1,6 +1,6 @@
-import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
-// imported binding called as instance method: `import { items }` then `items.flat()`.
-// without a known type, the call must fall back to generic instance dispatch
+import _at from "@core-js/pure/actual/instance/at";
+// Imported binding called as an instance method: without a known receiver type, `items.at(0)`
+// must fall back to generic instance dispatch (`_at`).
 import { items } from './data';
 var _ref;
-const result = _flatMaybeArray(_ref = items).call(_ref);
+const result = _at(_ref = items).call(_ref, 0);

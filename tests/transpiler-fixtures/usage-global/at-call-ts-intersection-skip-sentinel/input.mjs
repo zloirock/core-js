@@ -1,3 +1,4 @@
+// Intersection `string & {}` narrows `x.at(0)` strictly to `es.string.at` without a string initializer.
 type Str = string & {};
-const x: Str = "hello";
+declare const x: Str;
 x.at(0);

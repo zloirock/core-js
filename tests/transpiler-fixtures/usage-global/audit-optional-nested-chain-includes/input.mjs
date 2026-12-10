@@ -1,3 +1,2 @@
-// nested optional chains with `.includes(...)`: each chain has its own guard, but the
-// instance-method rewrite still fires symmetrically inside both.
+// Chained optional member access `a?.b?.includes(1)` injects the `.includes` polyfills.
 a?.b?.includes(1);

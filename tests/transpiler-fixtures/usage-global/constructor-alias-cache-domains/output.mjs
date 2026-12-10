@@ -1,3 +1,4 @@
+import "core-js/modules/es.object.from-entries";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.global-this";
@@ -8,17 +9,19 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Ordinary and guarded reads share a synthesized source, but not their cache domain.
+// Ordinary (`box.x`) and guarded (`C`) alias reads use disjoint constructors/statics
+// (`Map.groupBy`, `Object.fromEntries`) so both `in` checks are independently observable.
 function read(flag) {
   const {
-    Map: M
+    Map: M,
+    Object: O
   } = globalThis;
   const box = {
     x: flag ? M : Math
   };
   const first = 'groupBy' in box.x;
-  let C = M;
+  let C = O;
   if (flag) C = Math;
-  return [first, 'groupBy' in C];
+  return [first, 'fromEntries' in C];
 }
 export const result = [read(true), read(false)];

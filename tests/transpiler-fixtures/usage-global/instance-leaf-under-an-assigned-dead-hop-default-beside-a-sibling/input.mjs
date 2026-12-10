@@ -1,5 +1,5 @@
-// An assigned literal supplies the live nested instance receiver beside an outer sibling.
-// The live Array slot supplies the imports; the dead hop default never runs.
-let fl, zw;
+// An assigned literal supplies the live nested Array receiver (`es.array.at` only);
+// the dead string hop default never runs and must not inject `es.string.at`.
+let at, zw;
 const holder = { list: [1, 2] };
-({ w: { y: { flat: fl } } = { y: [1] }, zw } = { w: { y: holder.list }, zw: 1 });
+({ w: { y: { at } } = { y: 'ab' }, zw } = { w: { y: holder.list }, zw: 1 });

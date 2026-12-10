@@ -1,6 +1,6 @@
 import _globalThis from "@core-js/pure/actual/global-this";
-// An unresolvable nested key declines the mirror in both body forms.
-// The default-only block extracts its flat constructor; the expression body stays native.
+// An unresolvable computed key `[getKey()]` inside a mixed pattern default declines the mirror
+// and leaves the pattern native (importing only `_globalThis`), even in a statement-body arrow.
 export const statementBodyBail = (([{
   Set: S7,
   [getKey()]: y7,

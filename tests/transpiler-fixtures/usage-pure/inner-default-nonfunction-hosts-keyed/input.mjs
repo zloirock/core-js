@@ -1,6 +1,5 @@
-// Inner defaults replace their receiver whole where a mirror can carry its keys.
-// Quoted keys retain native reads; declined rest and unknown supplied receivers stay native.
-// Member targets and repeated flat keys retain the same mirror as ordinary bindings.
+// Inner `= globalThis` default with a call-folded computed key (`[getKey()]`), `Set`, and nested
+// `Array.of` replaces its receiver whole with a mirrored object literal.
 const getKey = () => 'Map';
 export const keyed = (() => {
   const { k: { Set: KS, [getKey()]: y, Array: { of: kof } } = globalThis } = {};

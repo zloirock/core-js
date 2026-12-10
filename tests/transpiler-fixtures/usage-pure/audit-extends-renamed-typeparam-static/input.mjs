@@ -1,8 +1,9 @@
-// Static inheritance with renamed type param across class chain.
-// `class B<U> extends A<U>` should propagate U through the parent-class substitution.
+// Inherited generic static method across a class chain with a renamed class type param
+// (`class B<U> extends A<U>`): calling `B.head<string>()` resolves the method-level type arg
+// `<string>` through the inherited signature, so `r[0].at(0)` narrows to `_atMaybeString`.
 declare class A<T> {
   static head<X>(): X[];
 }
 declare class B<U> extends A<U> {}
 const r = B.head<string>();
-r.at(0);
+r[0].at(0);

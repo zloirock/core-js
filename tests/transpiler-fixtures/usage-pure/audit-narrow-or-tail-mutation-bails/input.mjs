@@ -1,10 +1,10 @@
-// `||` form of the same test-tail mutation: guard via LogicalExpression at the test slot.
-// `typeof x !== "string" || (x = [...], false)` - when LHS is false (x is string), RHS
-// evaluates and reassigns; then consequent runs with x re-bound to Array
+// `||` test-tail mutation: when `typeof x !== "string"` is false (`x` is string), the RHS
+// `(x = [1, 2, 3], false)` mutates `x` to an array and evaluates false, so execution enters the
+// `else` branch (the `if` consequent is empty). The RHS mutation invalidates the string narrow
+// and keeps `x.includes(1)` on generic `_includes`.
 let x: string | number[] = "hi";
 if (typeof x !== "string" || (x = [1, 2, 3], false)) {
-  // alternate is empty - fall-through path: x narrowed to string by typeof-or coverage,
-  // but RHS mutation invalidates narrow
+  // empty consequent
 } else {
   x.includes(1);
 }

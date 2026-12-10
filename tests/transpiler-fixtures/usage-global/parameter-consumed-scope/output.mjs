@@ -4,35 +4,36 @@ import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Defaults resolve where parameters are declared, even when Array is shadowed at a caller.
-// An earlier parameter named Array supplies a local default instead of a global static.
+// Defaults resolve where parameters are declared (`of` avoids ArrayPattern's `from` mask),
+// while an earlier parameter named Array shadows the global default (`fromAsync` stays absent).
 function read([{
-  from
+  of
 } = Array]) {
-  return from;
+  return of;
 }
 function caller(Array) {
   return [read([]), read([Array])];
 }
 function parameter(Array, [{
-  of
+  fromAsync
 } = Array]) {
-  return of;
-}
-function ownFrom(value) {
-  return value;
+  return fromAsync;
 }
 function ownOf(value) {
   return value;
 }
+function ownFromAsync(value) {
+  return value;
+}
 caller({
-  from: ownFrom
+  of: ownOf
 });
 parameter({
-  of: ownOf
+  fromAsync: ownFromAsync
 }, []);
 parameter({
-  of: ownOf
+  fromAsync: ownFromAsync
 }, [undefined]);

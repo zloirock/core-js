@@ -1,24 +1,22 @@
-// TS-only value shapes on the write side of a deferred read's union. they matter because the type
-// wrappers are exactly where the two parsers differ: one keeps the wrapper node the other strips,
-// and the resolver reaches the value through a path that carries no scope of its own. a row that
-// narrows here is also the two emitters agreeing on the wrapped shape. distinct method per line
+// TS value wrappers on deferred-read writes (`as`, `satisfies`, `!`, string enum) each narrow
+// their own multi-family method without overlap (`at`, `flatMap`, `find`, `includes`).
 declare const source: number[];
 let castWrite = null;
 const readCast = () => castWrite.at(0);
 castWrite = [1] as number[];
 export const a = readCast();
 let satisfiesWrite = null;
-const readSatisfies = () => satisfiesWrite.includes(1);
+const readSatisfies = () => satisfiesWrite.flatMap(f);
 satisfiesWrite = [1] satisfies number[];
 export const b = readSatisfies();
 let assertedWrite = null;
-const readAsserted = () => assertedWrite.flatMap(f);
+const readAsserted = () => assertedWrite.find(Boolean);
 assertedWrite = source!;
 export const c = readAsserted();
 enum Names {
   First = "ab",
 }
 let enumWrite = null;
-const readEnum = () => enumWrite.padStart(2);
+const readEnum = () => enumWrite.includes("a");
 enumWrite = Names.First;
 export const d = readEnum();

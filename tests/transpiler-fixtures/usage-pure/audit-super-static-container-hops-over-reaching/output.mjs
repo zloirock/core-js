@@ -1,14 +1,15 @@
-import _Promise from "@core-js/pure/actual/promise";
-import _WeakMap from "@core-js/pure/actual/weak-map";
+import _Object$groupBy from "@core-js/pure/actual/object/group-by";
+// `super.groupBy` resolves through a dominating reassignment (`reassigned = { Base: Object }`)
+// to `_Object$groupBy`.
 let reassigned = {
-  Base: _WeakMap
+  Base: Array
 };
 reassigned = {
-  Base: _Promise
+  Base: Object
 };
 class OverReaching extends reassigned.Base {
-  static attempted() {
-    return super.try(() => 4);
+  static grouped() {
+    return _Object$groupBy([1], x => x);
   }
 }
 export { OverReaching };

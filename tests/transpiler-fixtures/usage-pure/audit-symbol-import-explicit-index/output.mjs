@@ -1,7 +1,7 @@
 import _isIterable from "@core-js/pure/actual/is-iterable";
-// `core-js/pure/actual/symbol/iterator/index.js` - explicit `/index.js` suffix follows the
-// resolved module path; the regex must accept it so the binding is recognized as a symbol-key
-// alias and the `in` rewrite produces `_isIterable(obj)`
+// Synthetic `/index.js` suffix specifier (`@core-js/pure/actual/symbol/iterator/index.js`):
+// exercises the pure-import regex's optional `/index.js` matcher so `_Iter in obj` rewrites to
+// `_isIterable(obj)` (the on-disk `.js` file path is covered by `-iterator-import-js-extension`).
 import _Iter from "@core-js/pure/actual/symbol/iterator/index.js";
 const a = _isIterable(obj);
 export { a };

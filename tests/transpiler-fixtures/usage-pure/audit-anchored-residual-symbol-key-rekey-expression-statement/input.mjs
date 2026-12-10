@@ -1,6 +1,5 @@
-// a computed `Symbol.X` key kept inside an ANCHORED residual re-keys to the polyfilled
-// symbol binding (the whole-prop render must not leak raw `Symbol` text - a ReferenceError
-// on symbol-less engines): a well-known name uses its dedicated entry, an unknown name
-// polyfills the constructor read, and a scope-shadowed `Symbol` stays the user's own object
+// A computed well-known `Symbol.iterator` key in an anchored residual re-keys to its ponyfill entry
+// alongside the sibling static extraction.
 const { Map: { [Symbol.iterator]: a }, Object: { fromEntries: fe } } = globalThis;
 a;
+fe(x);

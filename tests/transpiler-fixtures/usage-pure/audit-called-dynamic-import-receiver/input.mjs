@@ -1,8 +1,7 @@
-// a dynamic import that is itself CALLED: `import(...)` names the promise, so calling it yields
-// an unmodelled value and its member falls back to the generic receiver fold. Typing the call
-// as a promise instead would silently drop every polyfill the member needs. The second pair is
-// the control - an uncalled `import(...)` still resolves to a promise and takes `finally`.
+// Calling `import('./mod')(1)` yields an unknown value (`_at(called)`), while uncalled `import('./mod')`
+// resolves to a Promise so `awaited.at(0)` stays unpolyfilled (proving Promise narrowing).
 const called = import('./mod')(1);
 called.at(0);
 const awaited = import('./mod');
 awaited.finally(() => {});
+awaited.at(0);

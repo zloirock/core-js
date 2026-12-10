@@ -1,14 +1,10 @@
-// The object-literal receiver `w` is reassigned to `{}` BEFORE the nested destructure read, so the read
-// no longer sees the original `{ a: Array }` snapshot. The receiver walk detects the dominating
-// reassignment and bails; no `Array.from` polyfill is injected. The `&&` guard keeps the bail path
-// runtime-safe (`from` is undefined once the snapshot is gone).
+// Object-literal wrapper `w = { a: Array }` is reassigned to `{ a: {} }` before `w.a.from`:
+// without the reassignment `w.a.from([1])` resolves to `_Array$from([1])`, while the dominating
+// reassignment bails and leaves `w.a.from` native without throwing on `w.a`.
 let w = {
   a: Array
 };
-w = {};
-const {
-  a: {
-    from
-  }
-} = w;
-from && from([1]);
+w = {
+  a: {}
+};
+w.a.from && w.a.from([1]);

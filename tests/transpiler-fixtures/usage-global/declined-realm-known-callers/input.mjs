@@ -1,8 +1,12 @@
-// The known argument and the receiver default are served independently.
+// The known argument and the receiver default are served independently via distinct statics.
 // A caller's custom value still reaches the native pattern unchanged.
-function read({ globalThis: { Array: { from } } } = globalThis) {
+function readDefault({ globalThis: { Array: { from } } } = globalThis) {
   return from([7]);
 }
-read();
-read(globalThis);
-read({ globalThis: { Array: { from: () => [17] } } });
+function readSupplied({ globalThis: { Array: { of } } } = { globalThis: { Array: { of: () => [17] } } }) {
+  return of(7);
+}
+readDefault();
+readDefault({ globalThis: { Array: { from: () => [17] } } });
+readSupplied(globalThis);
+readSupplied();

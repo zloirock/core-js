@@ -3,6 +3,5 @@ import "core-js/modules/es.array.includes";
 import "core-js/modules/es.iterator.constructor";
 import "core-js/modules/es.iterator.includes";
 import "core-js/modules/es.string.includes";
-// parenthesised optional chain `(x?.a)?.b`: parentheses must not break the chain
-// tracking for downstream instance polyfill rewrites.
+// Parenthesized optional member call `(arr?.includes)(1)` still injects the `.includes` polyfills.
 (arr?.includes)(1);

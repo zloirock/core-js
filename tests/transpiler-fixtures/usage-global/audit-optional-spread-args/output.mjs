@@ -10,6 +10,6 @@ import "core-js/modules/es.iterator.includes";
 import "core-js/modules/es.string.includes";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// optional call with spread args `fn?.(...iter)`: the spread iteration protocol must
-// still be polyfilled even through the optional call form.
+// Optional member call with spread arguments (`arr?.includes(...args)`) injects both the
+// `.includes` polyfills and the spread iteration protocol.
 arr?.includes(...args);

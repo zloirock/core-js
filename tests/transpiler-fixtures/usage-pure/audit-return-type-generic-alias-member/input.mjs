@@ -1,7 +1,6 @@
-// `ReturnType<Fn<X>>.x` where `Fn<T>` is a generic function-type alias. resolution
-// follows the alias chain in the ReturnType case and substitutes the type-arg `X`
-// deep into the resolved return type; without the generic-alias path the inner
-// member access falls to generic dispatch.
+// `ReturnType<Fn<string>>` where `Fn<T> = () => T[]`: resolves both the outer array (`xs.at(0)`
+// -> `_atMaybeArray`) and the substituted element type (`xs[0].includes('a')` -> `_includesMaybeString`).
 type Fn<T> = () => T[];
 declare const xs: ReturnType<Fn<string>>;
 xs.at(0);
+xs[0].includes('a');

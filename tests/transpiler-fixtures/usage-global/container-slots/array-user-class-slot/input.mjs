@@ -1,6 +1,6 @@
-// A user class held in an array slot retains its own static method.
+// A user class defining `static from()` in an array slot stays native and injects no `es.array.from`.
 const classInSlotStaysNative = (function () {
-  const { 0: { make } } = [class Holder { static make() { return 1; } }];
-  return make;
+  const { 0: { from } } = [class Holder { static from() { return 1; } }];
+  return from;
 })();
 export { classInSlotStaysNative };

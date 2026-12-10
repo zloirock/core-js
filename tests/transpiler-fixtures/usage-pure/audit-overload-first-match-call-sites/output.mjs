@@ -1,21 +1,18 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
 import _atMaybeString from "@core-js/pure/actual/string/instance/at";
 import _includesMaybeString from "@core-js/pure/actual/string/instance/includes";
 var _ref, _ref2, _ref3, _ref4;
-// every overload call-return site arg-discriminates instead of picking the first / last
-// arm: object-type call signatures, an aliased `typeof fn` call, an overloaded ambient
-// callee under a member chain, and an overloaded interface method under a member chain
+// Every overload call-return site selects the matching second arm by argument type rather than
+// defaulting to the first signature: call signature, `typeof fn` alias, ambient chain, and interface method.
 interface Make {
   (x: number): number[];
   (x: string): string;
 }
 declare const make: Make;
-export const viaCallSignature = _atMaybeArray(_ref = make(5)).call(_ref, 0);
+export const viaCallSignature = _atMaybeString(_ref = make('x')).call(_ref, 0);
 declare function fn(x: number): number[];
 declare function fn(x: string): string;
 declare const aliased: typeof fn;
-export const viaTypeofCall = _includesMaybeArray(_ref2 = aliased(0)).call(_ref2, 1);
+export const viaTypeofCall = _includesMaybeString(_ref2 = aliased('x')).call(_ref2, 'x');
 declare function pick(x: string): {
   m: number[];
 };

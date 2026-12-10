@@ -1,29 +1,12 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-import _Map$groupBy from "@core-js/pure/actual/map/group-by";
-// Sequence effects beginning with a regexp or unary operator keep their statement boundary.
-// Neither a declaration nor an assignment rewrite may fuse with the preceding expression.
-
-// flatten host (declaration): a `/`-leading lifted SE after a `;`-less `i++`
+import _Array$of from "@core-js/pure/actual/array/of";
+// Lifted sequence effects beginning with a regexp literal (`/x/`) or unary `+` keep a statement
+// boundary after semicolon-less `i++` / `i--` so neither declaration nor assignment rewrites fuse.
 i++;
-const {
-  Array: {
-    from
-  }
-} = (/x/.test(s), {
-  Array: {
-    from: _Array$from
-  }
-});
-
-// cascade host (assignment): a `+`-leading lifted SE after a `;`-less `i--`, distinct static
+/x/.test(s);
+const of = _Array$of;
 let m;
 i--;
-({
-  Map: {
-    groupBy: m
-  }
-} = (+log(), {
-  Map: {
-    groupBy: _Map$groupBy
-  }
-}));
++log();
+m = _Array$from;
+export { of, m };

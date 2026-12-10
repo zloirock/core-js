@@ -1,6 +1,6 @@
-// Constructor defaults with rest use the full index; supplied objects keep their properties.
-// Other static extractions require closed callers; key/default effects remain independent.
-
+// Uppercase JSX tag names (`<From />`, `<Of.Sub />`) read the parameter binding in the default
+// scope and block body extraction; lowercase intrinsic tags (`<keys />`), attribute names, and
+// class member keys are not binding reads and still extract into the function body.
 const tagRead = (function ({ from: From, ...rest } = Array, x = <From />) {
   return [From, x, rest];
 })();
@@ -9,8 +9,8 @@ const memberRootRead = (function ({ of: Of, ...rest } = Array, x = <Of.Sub />) {
   return [Of, x, rest];
 })();
 
-const intrinsicTag = (function ({ race, ...rest } = Promise, x = <race />) {
-  return [race, x, rest];
+const intrinsicTag = (function ({ keys, ...rest } = Object, x = <keys />) {
+  return [keys, x, rest];
 })();
 
 const attributeName = (function ({ hasOwn: H, ...rest } = Object, x = <div H={1} />) {

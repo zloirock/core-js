@@ -1,3 +1,3 @@
-// nested optional chains with `.includes(...)`: each chain has its own guard, but the
-// instance-method rewrite still fires symmetrically inside both.
+// Single optional chain with two optional hops (`a?.b?.includes(1)`): guards `a?.b` in `_ref`
+// and dispatches `_includes(_ref).call(_ref, 1)`.
 a?.b?.includes(1);

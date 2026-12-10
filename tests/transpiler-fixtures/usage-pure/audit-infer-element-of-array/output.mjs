@@ -1,10 +1,12 @@
 import _toFixedMaybeNumber from "@core-js/pure/actual/number/instance/to-fixed";
-// `type ElementOf<T> = T extends (infer U)[] ? U : never` - narrow infer-pattern support
-// recognizes the common "element-type extraction" shape and short-circuits to the checkType's
-// inner type. `ElementOf<number[]>` should resolve to `number`, making `.toFixed()` pick the
-// number-specific polyfill variant instead of the generic fallback
+// `type ElementOf<T> = T extends (infer U)[] ? U : never` extracts the element type.
+// `declare const first: ElementOf<typeof items>` resolves solely through the annotation to
+// `number`, so `first.toFixed(2)` picks `_toFixedMaybeNumber` and `first.at(0)` stays raw
+// (an unresolved type would rewrite `first.at(0)` to generic `_at`).
 type ElementOf<T> = T extends (infer U)[] ? U : never;
 declare const items: number[];
-const first: ElementOf<typeof items> = items[0];
+declare const first: ElementOf<typeof items>;
 const repr = _toFixedMaybeNumber(first).call(first, 2);
-export { repr };
+// @ts-expect-error probing that `number` suppresses generic `.at` polyfill
+const probe = first.at(0);
+export { repr, probe };

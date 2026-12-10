@@ -1,10 +1,8 @@
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _Map from "@core-js/pure/actual/map/constructor";
 import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
-// a computed `Symbol.X` key kept inside an ANCHORED residual re-keys to the polyfilled
-// symbol binding (the whole-prop render must not leak raw `Symbol` text - a ReferenceError
-// on symbol-less engines): a well-known name uses its dedicated entry, an unknown name
-// polyfills the constructor read, and a scope-shadowed `Symbol` stays the user's own object
+// A computed well-known `Symbol.iterator` key in an anchored residual re-keys to its ponyfill entry
+// alongside the sibling static extraction.
 const _ref = {
   Map: _Map,
   Object: {
@@ -18,3 +16,4 @@ const {
   }
 } = _ref;
 a;
+fe(x);

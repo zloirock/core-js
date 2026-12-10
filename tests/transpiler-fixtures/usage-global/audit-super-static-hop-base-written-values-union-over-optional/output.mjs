@@ -1,21 +1,14 @@
-import "core-js/modules/es.object.to-string";
-import "core-js/modules/es.array.iterator";
-import "core-js/modules/es.map.constructor";
-import "core-js/modules/es.map.species";
-import "core-js/modules/es.map.group-by";
-import "core-js/modules/es.map.get-or-insert";
-import "core-js/modules/es.map.get-or-insert-computed";
-import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-collections.iterator";
+import "core-js/modules/es.array.of";
+// An optional member hop over a branching container base union resolves `super.of` to `es.array.of`.
 let optionalNs = {
   Base: Boolean
 };
 if (c) optionalNs = {
-  Base: Map
+  Base: Array
 };
 class OverOptional extends optionalNs?.Base {
   static go() {
-    return super.groupBy([1], x => x);
+    return super.of(1);
   }
 }
 export { OverOptional };

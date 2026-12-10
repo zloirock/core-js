@@ -8,6 +8,7 @@ import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.promise.all-settled";
 import "core-js/modules/es.promise.try";
+import "core-js/modules/es.promise.with-resolvers";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.entries";
 import "core-js/modules/es.array.from";
@@ -87,18 +88,16 @@ import "core-js/modules/es.weak-map.get-or-insert";
 import "core-js/modules/es.weak-map.get-or-insert-computed";
 import "core-js/modules/web.dom-collections.iterator";
 import "core-js/modules/web.queue-microtask";
-// In usage-global a presence test this build always answers (a `typeof` in either operand order,
-// parenthesized or not, an `in` test of a static key) stays as written and its dead branch injects nothing -
-// an `if` statement's included; a probe (`window`), a function global the root resolver does not name
-// (`queueMicrotask`) and a prototype method's presence, which only pure decides (`'finally' in
-// Promise.prototype`), keep both branches live.
-export const resolved = typeof Promise != 'undefined' && Promise.resolve(1);
-export const viaStatic = Array.from ? Array.from(list) : legacyFrom(list);
+// In usage-global a presence test this build always answers stays as written and its dead branch
+// injects nothing (each dead branch holds a distinct polyfilled API so any leak is visible);
+// probes (`window`), unrooted functions (`queueMicrotask`), and prototype checks keep both branches live.
+export const resolved = typeof Promise != 'undefined' && Promise.withResolvers();
+export const viaStatic = Array.from ? Array.from(list) : Object.groupBy(list, fn);
 export const keyed = 'allSettled' in Promise ? Promise.allSettled(list) : Array.fromAsync(list);
 export const prototyped = 'finally' in Promise.prototype ? task.finally(done) : Iterator.concat(list);
-export const fallbackOf = Array.of || legacyOf;
-export const symbolic = typeof Symbol === 'function' ? Symbol('x') : '@@x';
-export const legacy = typeof Map === 'undefined' ? legacyMap() : new Map();
+export const fallbackOf = Array.of || Object.fromEntries;
+export const symbolic = typeof Symbol === 'function' ? Symbol('x') : Object.hasOwn(list, 'a');
+export const legacy = typeof Map === 'undefined' ? Math.sumPrecise(list) : new Map();
 export const grouped = typeof Set === 'undefined' ? new AggregateError(list) : new Set(list);
 export const reversed = 'function' === typeof Promise ? Promise.try(task) : structuredClone(done);
 export const probed = typeof window !== 'undefined' ? window.WeakMap : DisposableStack;

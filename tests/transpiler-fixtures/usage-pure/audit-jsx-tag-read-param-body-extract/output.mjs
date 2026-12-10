@@ -1,10 +1,10 @@
 import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
 import _Object$groupBy from "@core-js/pure/actual/object/group-by";
 import _Object$hasOwn from "@core-js/pure/actual/object/has-own";
-import _Promise from "@core-js/pure/actual/promise";
-// Constructor defaults with rest use the full index; supplied objects keep their properties.
-// Other static extractions require closed callers; key/default effects remain independent.
-
+import _Object$keys from "@core-js/pure/actual/object/keys";
+// Uppercase JSX tag names (`<From />`, `<Of.Sub />`) read the parameter binding in the default
+// scope and block body extraction; lowercase intrinsic tags (`<keys />`), attribute names, and
+// class member keys are not binding reads and still extract into the function body.
 const tagRead = function ({
   from: From,
   ...rest
@@ -18,20 +18,21 @@ const memberRootRead = function ({
   return [Of, x, rest];
 }();
 const intrinsicTag = function ({
-  race,
+  keys: _unused,
   ...rest
-} = _Promise, x = <race />) {
-  return [race, x, rest];
+} = Object, x = <keys />) {
+  let keys = _Object$keys;
+  return [keys, x, rest];
 }();
 const attributeName = function ({
-  hasOwn: _unused,
+  hasOwn: _unused2,
   ...rest
 } = Object, x = <div H={1} />) {
   let H = _Object$hasOwn;
   return [H, x, rest];
 }();
 const classMethodKey = function ({
-  fromEntries: _unused2,
+  fromEntries: _unused3,
   ...rest
 } = Object, x = class {
   fromEntries() {}
@@ -40,7 +41,7 @@ const classMethodKey = function ({
   return [fromEntries, x, rest];
 }();
 const classFieldKey = function ({
-  groupBy: _unused3,
+  groupBy: _unused4,
   ...rest
 } = Object, x = class {
   groupBy = 1;

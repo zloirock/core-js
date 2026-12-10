@@ -1,8 +1,8 @@
-import "core-js/modules/es.string.repeat";
-import "core-js/modules/es.number.to-fixed";
-interface Processor<T = number> {
+import "core-js/modules/es.string.at";
+// Interface default type parameter `<T = string>` narrows `x.process().at(0)` to `es.string.at` only.
+interface Processor<T = string> {
   process(): T;
 }
 function foo(x: Processor) {
-  x.process().toFixed(2);
+  x.process().at(0);
 }

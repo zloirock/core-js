@@ -1,12 +1,10 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-import _findLastMaybeArray from "@core-js/pure/actual/array/instance/find-last";
+import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
+import _sliceMaybeArray from "@core-js/pure/actual/array/instance/slice";
 var _ref;
-// alias-chain narrowing must combine with inner-chain detection. `const from = Array.from`
-// narrows `arr` to Array, so the outer optional chain `arr?.at?.(0)?.findLast(x => x)`
-// sees both `at` and `findLast` as polyfillable Array instance methods and emits them in a
-// single combined call. lock the alias-chain narrow AND the inner-poly chain together
+// Alias-chain narrowing (`const from = Array.from` -> Array) combines with inner-chain detection:
+// `arr?.slice?.(0)?.includes('x')` narrows both hops to Array (`_sliceMaybeArray` and `_includesMaybeArray`).
 const from = _Array$from;
 const arr = from('xy');
-const out = null == arr || null == (_ref = _atMaybeArray(arr)?.call(arr, 0)) ? void 0 : _findLastMaybeArray(_ref).call(_ref, x => x);
+const out = null == arr || null == (_ref = _sliceMaybeArray(arr)?.call(arr, 0)) ? void 0 : _includesMaybeArray(_ref).call(_ref, 'x');
 export { out };

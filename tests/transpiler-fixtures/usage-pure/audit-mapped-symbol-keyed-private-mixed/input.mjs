@@ -1,12 +1,12 @@
-// keyof-source mapped expansion with mix of computed (Symbol-keyed), private, and string
-// keys; all non-string-keyed members must skip continue while string-keyed survive
+// Keyof-source mapped enumeration (`as K`, bypassing passthrough) over a class with a private
+// field `#priv`: private fields are skipped while public string-keyed properties keep their
+// narrow types (`items` -> `_atMaybeArray`, `label` -> `_includesMaybeString`).
 class Mixed {
-  ['#priv'] = 1;
-  [Symbol.iterator] = () => null;
+  #priv = 1;
   declare items: number[];
-  declare flags: boolean[];
+  declare label: string;
 }
-type Mapped = { [K in keyof Mixed]: Mixed[K] };
+type Mapped = { [K in keyof Mixed as K]: Mixed[K] };
 declare const m: Mapped;
 m.items.at(0);
-m.flags.includes(true);
+m.label.includes('a');

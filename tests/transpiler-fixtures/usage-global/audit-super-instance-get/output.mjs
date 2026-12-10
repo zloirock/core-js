@@ -1,15 +1,8 @@
-import "core-js/modules/es.object.to-string";
-import "core-js/modules/es.array.iterator";
-import "core-js/modules/es.map.constructor";
-import "core-js/modules/es.map.species";
-import "core-js/modules/es.map.get-or-insert";
-import "core-js/modules/es.map.get-or-insert-computed";
-import "core-js/modules/es.string.iterator";
-import "core-js/modules/web.dom-collections.iterator";
-// instance-method access via `super.method` (no call): the lookup is rewritten through
-// the superclass binding, with the polyfill emitted accordingly.
-class C extends Map {
+import "core-js/modules/es.array.at";
+import "core-js/modules/es.string.at";
+// Instance-method property access via `super.at` (without calling it) injects `.at` polyfills.
+class C extends Array {
   m() {
-    return super.get(1);
+    return super.at;
   }
 }

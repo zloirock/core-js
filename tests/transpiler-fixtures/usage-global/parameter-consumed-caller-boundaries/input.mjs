@@ -1,19 +1,19 @@
-// Observable arguments and unknown callees keep their original receivers.
-// Export, escape, reassignment, rest and spread prevent caller-only extraction.
-function observed([{ from } = Array]) { return [arguments[0], from]; }
-function referenced({ of } = Array) { const original = arguments; return [original, of]; }
-export function exported([{ isArray } = Array]) { return isArray; }
-function escaped([{ from } = Array]) { return from; }
+// Usage-global parity for caller-census boundary shapes (`arguments`, export, escape, reassignment,
+// rest, spread): one distinct constructor per boundary form keeps every shape independently observable.
+function observed([{ of } = Array]) { return [arguments[0], of]; }
+function referenced({ assign } = Object) { const original = arguments; return [original, assign]; }
+export function exported([{ trunc } = Math]) { return trunc; }
+function escaped([{ raw } = String]) { return raw; }
 const held = { escaped };
-let reassigned = ([{ of } = Array]) => of;
-function rest(...[{ from } = Array]) { return from; }
-function spread([{ of } = Array]) { return of; }
+let reassigned = ([{ isInteger } = Number]) => isInteger;
+function rest(...[{ ownKeys } = Reflect]) { return ownKeys; }
+function spread([{ groupBy } = Map]) { return groupBy; }
 function invoke(args) { return spread(...args); }
 observed([Array]);
-referenced(Array);
-exported([Array]);
-held.escaped([Array]);
+referenced(Object);
+exported([Math]);
+held.escaped([String]);
 reassigned = value => value;
-reassigned([Array]);
-rest(Array);
-invoke([[Array]]);
+reassigned([Number]);
+rest(Reflect);
+invoke([[Map]]);

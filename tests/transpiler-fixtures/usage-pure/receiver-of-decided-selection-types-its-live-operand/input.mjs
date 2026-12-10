@@ -1,6 +1,6 @@
 // A selection this build decides is the operand it yields, held or read in place: a presence test
 // the build always answers picks its arm or leaves `||` to its right, and a served static left of
-// `||` is the callee. An undecided selection keeps both arms.
+// `||` is the callee. An undecided selection keeps both arms (`.at(0)` uses generic `_at`).
 function toArray(value) {
   return value;
 }
@@ -20,5 +20,5 @@ export function callee(source) {
 }
 
 export function undecided() {
-  return (globalThis.flag ? 'abc' : [1]).concat('d');
+  return (globalThis.flag ? 'abc' : [1]).at(0);
 }

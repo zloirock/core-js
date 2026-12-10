@@ -1,8 +1,6 @@
-// Optional symbol keys retain their nullish result.
-export function read(choice) {
-  const effects = [];
-  const list = { undefined: 23, [Symbol.iterator]() { return 31;
-  } };
+// Optional symbol key `globalThis.window?.Symbol.iterator` in declaration destructuring is the sole source of `es.symbol.iterator`.
+export function read() {
+  const list = { undefined: 23 };
   const { [globalThis.window?.Symbol.iterator]: it } = list;
   return typeof it;
 }

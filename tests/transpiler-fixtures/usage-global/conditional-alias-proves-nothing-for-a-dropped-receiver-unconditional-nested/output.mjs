@@ -1,6 +1,7 @@
 import "core-js/modules/es.object.entries";
 import "core-js/modules/es.global-this";
-// ... and the same four off an alias whose assignment DOMINATES every read
+// Control: a dominating unconditional `var G = globalThis` assignment resolves the nested
+// `Object.entries` destructuring directly.
 export function unconditionalNested() {
   var G = globalThis;
   const {

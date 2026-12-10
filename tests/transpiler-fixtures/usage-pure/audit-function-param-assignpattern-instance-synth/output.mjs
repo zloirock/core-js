@@ -1,9 +1,7 @@
 import _includes from "@core-js/pure/actual/instance/includes";
-// instance-method destructure in a function param default (`{ includes } = X`) synths the DEFAULT
-// itself: `{ includes: _includes(X) }` - the receiver is read inside the synth literal, so it only
-// evaluates when the caller omits the arg (a passed value destructures natively, caller args win).
-// an unknown receiver keeps the generic receiver-dispatching helper; a typed one (`= Array.prototype`)
-// refines to the receiver-narrowed variant
+// Instance-method destructure in a function parameter with a default (`function fn({ includes }
+// = X)`): rewrites to `function fn(_ref = X) { let includes = _includes(_ref); }` so both the
+// default and any passed argument route through the generic `_includes` helper.
 function fn(_ref = X) {
   let includes = _includes(_ref);
   return includes;

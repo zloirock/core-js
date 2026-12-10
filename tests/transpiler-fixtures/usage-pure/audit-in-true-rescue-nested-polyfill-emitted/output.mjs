@@ -1,7 +1,6 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// extension of the in-true rescue: nested static-method polyfill INSIDE the rescued
-// AssignmentExpression value (`(y = Array.from([1, 2]))`). the rescued RHS must stay
-// exempt from the skip sweep so the inner `Array.from` static-rewrite still emits; without
-// that the rescue would strand raw `Array.from` in the replacement
+// Extension of the `in`-true rescue: `"at" in (y = Array.from([1, 2]))` folds to
+// `(y = _Array$from([1, 2]), true)` while keeping the rescued AssignmentExpression RHS exempt
+// from the skip sweep so `Array.from` still rewrites to `_Array$from`.
 let y;
-const x = "groupBy" in (y = _Array$from([1, 2]));
+const x = (y = _Array$from([1, 2]), true);

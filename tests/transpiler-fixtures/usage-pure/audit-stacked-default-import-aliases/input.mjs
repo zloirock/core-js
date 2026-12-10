@@ -1,7 +1,7 @@
-// `import Def, { default as Alt } from '@core-js/pure/actual/promise'` binds the same
-// module default under two names. both must be recognised as Promise so `class extends Def`
-// and `class extends Alt` route their static `super.try` through the polyfilled binding
-import Def, { default as Alt } from '@core-js/pure/actual/promise';
+// `import Def, { default as Alt } from '@core-js/pure/actual/promise/constructor'` binds the
+// constructor under two local names. Both classes must resolve `super.try` to `_Promise$try`
+// (with a constructor-only import, losing recognition on either alias leaves `super.try` native).
+import Def, { default as Alt } from '@core-js/pure/actual/promise/constructor';
 class C1 extends Def {
   static any() { return super.try(() => 1); }
 }

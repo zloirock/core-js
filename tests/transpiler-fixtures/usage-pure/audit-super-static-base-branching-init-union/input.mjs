@@ -14,9 +14,9 @@ class OverDefault extends viaDefault {
 }
 
 let viaSwitch;
-switch (c) { case 1: viaSwitch = Boolean; break; default: viaSwitch = Reflect; }
+switch (c) { case 1: viaSwitch = Boolean; break; default: viaSwitch = URL; }
 class OverSwitch extends viaSwitch {
-  static go() { return super.ownKeys({}); }
+  static go() { return super.canParse('https://example.com'); }
 }
 
 let viaIife = Boolean;
@@ -25,4 +25,5 @@ class OverIife extends (() => viaIife)() {
   static go() { return super.groupBy([1], x => x); }
 }
 
-export { OverTernary, OverDefault, OverSwitch, OverIife };
+export { OverTernary, OverDefault, OverIife };
+export const rSwitch = c === 1 ? undefined : OverSwitch.go();

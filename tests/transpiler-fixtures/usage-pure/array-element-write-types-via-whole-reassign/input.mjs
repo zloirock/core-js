@@ -1,4 +1,4 @@
-// a dominating whole-binding reassign IS the value source - precision comes from the new init
+// A dominating whole-binding reassign supplies the new element type (`string`), overriding the initial array element.
 let replaced = [[1], [2]];
-replaced = [[9]];
-export const viaWholeReassign = replaced[0].at(8);
+replaced = ['09'];
+export const viaWholeReassign = replaced[0].at(0);

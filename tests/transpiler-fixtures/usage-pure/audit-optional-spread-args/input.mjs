@@ -1,3 +1,3 @@
-// optional call with spread args `fn?.(...iter)`: the spread iteration protocol must
-// still be polyfilled even through the optional call form.
+// Optional call with spread arguments `arr?.includes(...args)`: pure mode guards `arr` and
+// forwards `...args` to `(_includes(arr) || 0).call(arr, ...args)`.
 arr?.includes(...args);

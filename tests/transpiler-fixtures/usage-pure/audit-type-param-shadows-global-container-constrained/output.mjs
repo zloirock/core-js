@@ -1,6 +1,6 @@
-import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
-// what the parameter shadows is the GLOBAL, not itself: a constraint on a container-named
-// parameter still resolves, so the array module below has to survive
+import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
+// What the parameter shadows is the global, not itself: a constraint on a container-named
+// parameter still resolves, so `.at(0)` narrows to the array entry rather than generic.
 function constrained<Array extends number[]>(x: Array) {
-  return _flatMaybeArray(x).call(x);
+  return _atMaybeArray(x).call(x, 0);
 }

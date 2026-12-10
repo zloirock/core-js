@@ -1,11 +1,9 @@
-import _Map from "@core-js/pure/actual/map/constructor";
-import _Set from "@core-js/pure/actual/set/constructor";
-// IIFE body has a ForStatement (loop body may early-return Map) before the tail return.
-// receiver resolution must bail on ForStatement: a scan that only sees the tail return
-// would emit the wrong polyfill. outer call stays raw; inner Map / Set constructors still
-// polyfill per-identifier
-const out = (() => {
-  for (let i = 0; i < 1; i++) return _Map;
-  return _Set;
-})().of(1);
+import _Array$from from "@core-js/pure/actual/array/from";
+var _ref;
+// IIFE body has a ForStatement that may early-return `Object` before the tail `return Array`:
+// single-return inlining bails and guards the static call with a runtime identity check.
+const out = (_ref = (() => {
+  for (let i = 0; i < 1; i++) return Object;
+  return Array;
+})(), _ref === Array ? _Array$from([1]) : _ref.from([1]));
 export { out };

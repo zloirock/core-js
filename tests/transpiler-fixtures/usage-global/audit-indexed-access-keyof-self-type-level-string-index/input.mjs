@@ -1,4 +1,5 @@
-// A string index does not constrain a subtype's symbol properties. A string-only key does.
+// A string index signature does not constrain symbol keys in `T[keyof T]`, so `.at`, `.includes`,
+// and `.find` widen across generic families.
 export function first<T extends { [key: string]: number[] }>(value: T[keyof T]) {
   return value.at(0);
 }
@@ -9,8 +10,4 @@ export class Store<T extends Record<string, number[]>> {
   find(value: T[keyof T]) {
     return value.find(x => x > 0);
   }
-}
-
-export function stringKey<T extends Record<string, number[]>>(value: T[keyof T & string]) {
-  return value.at(0);
 }

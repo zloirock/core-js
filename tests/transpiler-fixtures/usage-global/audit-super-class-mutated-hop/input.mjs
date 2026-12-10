@@ -1,5 +1,5 @@
-// a mutated hop slot no longer re-enters the global surface - the super-class key declines.
-// isolated file: the slot write records file-wide and would poison every hop-leaf row
+// Usage-global keeps over-inject-safe imports (`es.array.from`, `es.global-this`, `web.self`)
+// even when `globalThis.self` is mutated; declining the rewrite is locked by the pure twin.
 globalThis.self = fake;
 const { Array: AM } = globalThis.self;
 class QM extends AM { static m(iter) { return super.from(iter); } }

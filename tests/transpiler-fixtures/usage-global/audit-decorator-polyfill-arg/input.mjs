@@ -1,3 +1,3 @@
-// decorator argument is a polyfilled built-in call: the expression inside the
-// decorator parens is scanned and rewritten like any other call site.
-@inject(new Map()) class C {}
+// Decorator argument `new Set()` is scanned and injects `es.set.*` independently of the
+// decorator lowering's own `Map`/`WeakMap` scaffold.
+@inject(new Set()) class C {}

@@ -1,14 +1,14 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
 // pure substitutes what it resolves, so the boundary of the inline-call container peel is observable
-// here: a container bound by a zero-arg call reads like a literal container, while a callee whose
-// body does not run at the call and one no proof reaches leave the read native.
+// here: a container bound by a zero-arg call reads like a literal container, while async / generator
+// calls and `new` construction are not peeled by the inline-call pass and leave the read native.
 const wrap = (() => ({
   realm: _globalThis
 }))();
 export const resolved = _Array$from([1]);
 
-// the body does not run at the call - the value is a promise, an iterator, an instance
+// async and generator bodies do not evaluate synchronously to the literal; `new` is also not peeled
 const asyncWrap = (async () => ({
   realm: _globalThis
 }))();

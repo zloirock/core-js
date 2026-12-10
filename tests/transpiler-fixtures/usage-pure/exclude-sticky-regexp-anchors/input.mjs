@@ -1,5 +1,4 @@
-// `exclude: [/array/y]` is anchored at the start of the module name, where no module spells
-// `array`: both reads rewrite to their ponyfills. the sticky flag was once stripped to a bare
-// `/array/`, which silently left the array read native
+// `exclude: [/array/y]` keeps its sticky anchor at offset 0 where no module starts with
+// `array`, so option validation rejects it as an unmatched exclude pattern.
 [1].at(0);
 'str'.at(-1);

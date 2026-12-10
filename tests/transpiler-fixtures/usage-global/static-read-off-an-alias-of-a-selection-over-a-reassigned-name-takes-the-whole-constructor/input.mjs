@@ -1,7 +1,6 @@
-// a name some write reassigns is read through the identity guard its writes register, and so is a plain
-// alias of it; an alias of a selection of it with another value holds what no such guard names, so the read
-// stays as written and the constructor takes its whole entry - a written for-of head and a written binding,
-// selected by `??`, `||` or a ternary, one constructor per row. a plain alias keeps the guard
+// Usage-global parity for an alias of a selection over a reassigned constructor binding: each read
+// stays as written and injects its constructor bundle plus the named static (`Iterator.from`,
+// `Map.groupBy`, `Promise.withResolvers`, `URL.canParse`); the pure twin locks the whole-constructor fallback.
 const iterated = [];
 for (let X of [Iterator, Array]) {
   if (iterated.length) X = null;

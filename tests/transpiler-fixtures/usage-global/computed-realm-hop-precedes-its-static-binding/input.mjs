@@ -1,4 +1,5 @@
-// The key observes the binding before initialization; the next sibling observes its new value.
+// The computed hop key `key()` runs before `resolve` is initialized; `next` reads `globalThis.next`
+// directly alongside the `Promise.resolve` extraction.
 export function read(log) {
   function key() {
     log.push(typeof resolve);
