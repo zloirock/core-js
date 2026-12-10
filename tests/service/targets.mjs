@@ -18,9 +18,9 @@ const all = collect({});
 // no declaration: the lower bound is the floor of core-js itself, so every threshold is an entry
 deepStrictEqual(all.list.map(it => `${ it.engine } ${ it.version }`), [
   'chrome 80', 'chrome 95', 'chrome 110', 'safari 14.1', 'safari 15.4',
-], 'targets #1');
+], 'targets-1 #16');
 // node is in the fixture data and must not be in the plan: it never asks us for a page
-strictEqual(all.range, null, 'targets #2');
+strictEqual(all.range, null, 'targets-1 #17');
 
 // an engine of the declaration does not disappear without a word. one key dropped out of several
 // sends its visitors to the baseline; every key dropped leaves an empty declaration, which compat
@@ -59,4 +59,4 @@ const shares = collect({
 });
 
 deepStrictEqual(shares.list.filter(it => it.engine === 'chrome').map(it => [it.version, it.share]),
-  [['80', 3], ['95', 4], ['110', 8]], 'targets #3');
+  [['80', 3], ['95', 4], ['110', 8]], 'target-3 #9');

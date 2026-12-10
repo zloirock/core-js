@@ -207,8 +207,8 @@ try {
 
   // the tag over a real response: after the charset declaration, and before anything of the
   // application
-  ok(src !== null, 'adapter #1');
-  match(markup, /<meta charset="utf-8"><script src="\/__core-js\/[\da-f]+\.js"><\/script><title>/, 'adapter #2');
+  ok(src !== null, 'script-tag-1 #26');
+  match(markup, /<meta charset="utf-8"><script src="\/__core-js\/[\da-f]+\.js"><\/script><title>/, 'script-tag-2 #8');
 
   // the headers the insertion made wrong are gone. `Content-Length` no longer matches the body,
   // and Express computed the `ETag` from the body BEFORE the edit
@@ -314,23 +314,23 @@ try {
   // a visitor at the other end of the floor is sent to another bundle
   const old = await site.get('/', { 'user-agent': IE });
 
-  notStrictEqual(srcOf(await old.text()), src, 'adapter #3');
+  notStrictEqual(srcOf(await old.text()), src, 'Chrome and IE receive distinct script URLs');
 
   // the bundle itself
   const bundle = await site.get(src, { 'user-agent': CHROME, 'accept-encoding': 'gzip' });
   const bytes = Buffer.from(await bundle.arrayBuffer());
 
-  strictEqual(bundle.status, 200, 'adapter #4');
-  strictEqual(bundle.headers.get('content-type'), 'text/javascript; charset=utf-8', 'adapter #5');
-  strictEqual(bundle.headers.get('cache-control'), 'public, max-age=31536000, immutable, no-transform', 'adapter #6');
-  strictEqual(bundle.headers.get('vary'), 'accept-encoding', 'adapter #7');
-  ok(bundle.headers.get('etag').includes('gzip'), 'adapter #8');
+  strictEqual(bundle.status, 200, 'the injected script URL returns HTTP 200');
+  strictEqual(bundle.headers.get('content-type'), 'text/javascript; charset=utf-8', 'the bundle has a JavaScript content type');
+  strictEqual(bundle.headers.get('cache-control'), 'public, max-age=31536000, immutable, no-transform', 'serve-1 #18');
+  strictEqual(bundle.headers.get('vary'), 'accept-encoding', 'serve-1 #19');
+  ok(bundle.headers.get('etag').includes('gzip'), 'serve-1 #20');
   // fetch decompresses on its own, so what arrives is the script
-  ok(bytes.toString('utf8').includes('core-js'), 'adapter #9');
+  ok(bytes.toString('utf8').includes('core-js'), 'the decoded response contains the core-js bundle');
 
   const revalidated = await site.get(src, { 'if-none-match': bundle.headers.get('etag'), 'accept-encoding': 'gzip' });
 
-  strictEqual(revalidated.status, 304, 'adapter #10');
+  strictEqual(revalidated.status, 304, 'serve-1 #21');
 
   // an identifier nobody planned is a 404 and nothing else
   strictEqual((await site.get('/__core-js/0123456789abcdef.js')).status, 404, 'serve-2 #3');
@@ -338,16 +338,16 @@ try {
   // a response that is not HTML is not touched, and neither is its `Content-Length`
   const data = await site.get('/data');
 
-  strictEqual(await data.text(), '{"ok":true}', 'adapter #11');
-  strictEqual(data.headers.get('etag') === null, false, 'adapter #12');
+  strictEqual(await data.text(), '{"ok":true}', 'adapter-1 #14');
+  strictEqual(data.headers.get('etag') === null, false, 'adapter-1 #15');
 
   // a response written in pieces: the prefix is buffered, the tag goes in, the rest streams
   const streamed = await site.get('/chunked', { 'user-agent': CHROME });
   const streamedMarkup = await streamed.text();
 
   match(streamedMarkup, /<meta charset="utf-8"><script src="\/__core-js\/[\da-f]+\.js"><\/script><title>/,
-    'adapter #13');
-  ok(streamedMarkup.endsWith('</body></html>'), 'adapter #14');
+    'adapter-3 #47');
+  ok(streamedMarkup.endsWith('</body></html>'), 'adapter-3 #48');
 
   // a chunk that is a Uint8Array rather than a Buffer or a string: `String(view)` would turn it
   // into the comma-separated list of its byte VALUES, destroying the response rather than
@@ -356,15 +356,15 @@ try {
   const bytesMarkup = await encoded.text();
 
   match(bytesMarkup, /<meta charset="utf-8"><script src="\/__core-js\/[\da-f]+\.js"><\/script><title>/,
-    'adapter #15');
-  ok(bytesMarkup.includes('<title>\u0431\u0430\u0439\u0442\u044B</title>'), 'adapter #16');
+    'adapter-3 #49');
+  ok(bytesMarkup.includes('<title>\u0431\u0430\u0439\u0442\u044B</title>'), 'adapter-3 #50');
 
   // a response with no body is not given one: an empty page holding nothing but our tag is not a
   // page, and a 304 with a body is a protocol violation
   const empty = await site.get('/empty', { 'user-agent': CHROME });
 
-  strictEqual(await empty.text(), '', 'adapter #17');
-  strictEqual(empty.status, 200, 'adapter #18');
+  strictEqual(await empty.text(), '', 'an empty HTML page stays empty');
+  strictEqual(empty.status, 200, 'an empty page keeps its status');
 
   // the body past the scanned beginning comes through byte for byte, boundary character included
   const long = await site.get('/long', { 'user-agent': CHROME });
@@ -372,24 +372,24 @@ try {
 
   ok(srcOf(longMarkup), 'adapter-3 #18');
   strictEqual(longMarkup.replace(/<script src="\/__core-js\/[\da-f]+\.js"><\/script>/, ''), LONG_PAGE,
-    'adapter #19');
-  ok(longMarkup.includes('\u044F</head>'), 'adapter #20');
+    'adapter-3 #51');
+  ok(longMarkup.includes('\u044F</head>'), 'adapter-3 #52');
 
   // the route answers a HEAD as it answers a GET, minus the body
   const head = await site.get(src, { method: 'HEAD' }, 'HEAD');
 
-  strictEqual(head.status, 200, 'adapter #21');
-  strictEqual(await head.text(), '', 'adapter #22');
-  strictEqual(head.headers.get('etag'), bundle.headers.get('etag'), 'adapter #23');
+  strictEqual(head.status, 200, 'serve-1 #22');
+  strictEqual(await head.text(), '', 'serve-1 #23');
+  strictEqual(head.headers.get('etag'), bundle.headers.get('etag'), 'serve-1 #24');
 
   // the page Express generates for a route nobody wrote is HTML as well, and it carries
   // `default-src 'none'`. a browser asks for `/favicon.ico` on its own, so a tag there - and a
   // complaint about a policy the developer never wrote - would greet every first visit
   const missing = await site.get('/nothing-here', { 'user-agent': CHROME });
 
-  strictEqual(missing.status, 404, 'adapter #34');
-  strictEqual(srcOf(await missing.text()), null, 'adapter #35');
-  deepStrictEqual(site.reported, [], 'adapter #36');
+  strictEqual(missing.status, 404, 'the unmatched page keeps its 404 status');
+  strictEqual(srcOf(await missing.text()), null, 'script-tag-3 #34');
+  deepStrictEqual(site.reported, [], 'script-tag-3 #35');
 
   // headers already on the wire: the tag would leave `Content-Length` describing a shorter body,
   // and the client would be handed the page cut off at that length. So the page goes out whole and
@@ -981,11 +981,11 @@ let passed = false;
 
 await broken({ headers: {}, path: '/', url: '/' }, untouched, () => { passed = true; });
 
-strictEqual(passed, true, 'adapter #24');
-deepStrictEqual(reported, ['adapter:no-baseline'], 'adapter #25');
+strictEqual(passed, true, 'adapter-4 #1');
+deepStrictEqual(reported, ['adapter:no-baseline'], 'adapter-4 #2');
 // the response was left alone: nothing of ours is in the way of the application's own writes
-strictEqual(untouched.write, write, 'adapter #26');
-strictEqual(untouched.end, end, 'adapter #27');
+strictEqual(untouched.write, write, 'adapter-4 #3');
+strictEqual(untouched.end, end, 'adapter-4 #4');
 
 // a document that was never declared as HTML: `res.writeHead` carries the type past `getHeader`,
 // and a response sent with no type at all reads the same way from in here. Nothing is inserted -
@@ -1154,8 +1154,8 @@ streaming.write(whole);
 streaming.end();
 
 // the page came through whole, and untouched
-strictEqual(written.join(''), whole, 'adapter #29');
-deepStrictEqual(said, ['adapter:tag-failed'], 'adapter #30');
+strictEqual(written.join(''), whole, 'adapter-4 #5');
+deepStrictEqual(said, ['adapter:tag-failed'], 'adapter-4 #6');
 
 // nothing this middleware does leaves as a rejected promise. Express before 5 does not await what a
 // middleware returns, so a rejection is nobody's: Node calls it unhandled and ends the process, and
@@ -1176,7 +1176,7 @@ const quiet = { getHeader: () => 'text/html', removeHeader() { /* nothing was in
 // the page: served as it would be without this middleware, with nothing handed to the error chain
 await collapsing({ headers: {}, path: '/', url: '/' }, quiet, error => forwarded.push(error));
 
-deepStrictEqual(forwarded, [undefined], 'adapter #31');
+deepStrictEqual(forwarded, [undefined], 'adapter-4 #7');
 
 // the bundle route: somebody has to answer it, so the framework hears about the failure
 const serving = createAdapter({
@@ -1191,16 +1191,16 @@ const serving = createAdapter({
 await serving({ headers: {}, path: '/__core-js/abc0000000000001.js', url: '/__core-js/abc0000000000001.js' },
   quiet, error => forwarded.push(error));
 
-strictEqual(forwarded.at(-1).message, 'the disk went away', 'adapter #32');
-deepStrictEqual(failures, ['adapter:failed', 'adapter:failed'], 'adapter #33');
+strictEqual(forwarded.at(-1).message, 'the disk went away', 'adapter-4 #8');
+deepStrictEqual(failures, ['adapter:failed', 'adapter:failed'], 'adapter-4 #9');
 
 // the middleware carries the service it runs on: a status endpoint, a second router or a warm-up
 // started by hand would otherwise have to build a second service, with a plan and a warm-up of its own
 const carrier = polyfillService(BUNDLE_OPTIONS);
 
-strictEqual(typeof carrier.service.chooseBundle({ 'user-agent': CHROME }), 'string', 'adapter #28');
+strictEqual(typeof carrier.service.chooseBundle({ 'user-agent': CHROME }), 'string', 'middleware exposes the service bundle selector');
 strictEqual(carrier.service.urlOf(carrier.service.plan.baseline.bundleId),
-  `/__core-js/${ carrier.service.plan.baseline.bundleId }.js`, 'adapter #37');
+  `/__core-js/${ carrier.service.plan.baseline.bundleId }.js`, 'adapter-5 #14');
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-static-'));
 await writeFile(join(directory, 'index.html'), PAGE);

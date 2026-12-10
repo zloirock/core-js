@@ -51,18 +51,18 @@ throws(() => resolve({ scope: [Symbol('es.array.at')] }), /`scope` is required/,
 // an empty scope is a legitimate answer from a build that found nothing, and not the same thing
 strictEqual(resolve({ scope: [] }).config.scope.length, 0, 'configure-3 #4');
 
-throws(() => resolve({ scope: [], exclude: 'es.array.at' }), /`exclude`/, 'configure #1');
-throws(() => resolve({ scope: [], minify: 'yes' }), /`minify`/, 'configure #2');
+throws(() => resolve({ scope: [], exclude: 'es.array.at' }), /`exclude`/, 'exclude requires an array');
+throws(() => resolve({ scope: [], minify: 'yes' }), /`minify`/, 'minify requires a boolean');
 
 // `null` is "keep every generation", `0` is "keep only the one being served": both ends of the
 // range are reachable, because the difference is a directory that grows forever against a page that
 // loses its polyfills the moment it is deployed over
-strictEqual(resolve({ scope: [] }).config.retain, 1, 'configure #14');
-strictEqual(resolve({ scope: [], retain: null }).config.retain, null, 'configure #15');
-strictEqual(resolve({ scope: [], retain: 0 }).config.retain, 0, 'configure #16');
-throws(() => resolve({ scope: [], retain: -1 }), /`retain` has to be/, 'configure #17');
-throws(() => resolve({ scope: [], retain: '1' }), /`retain` has to be/, 'configure #18');
-throws(() => resolve({ scope: [], retain: 1.5 }), /`retain` has to be/, 'configure #19');
+strictEqual(resolve({ scope: [] }).config.retain, 1, 'bundles-4 #55');
+strictEqual(resolve({ scope: [], retain: null }).config.retain, null, 'bundles-4 #56');
+strictEqual(resolve({ scope: [], retain: 0 }).config.retain, 0, 'bundles-4 #57');
+throws(() => resolve({ scope: [], retain: -1 }), /`retain` has to be/, 'retain rejects negative numbers');
+throws(() => resolve({ scope: [], retain: '1' }), /`retain` has to be/, 'retain rejects strings');
+throws(() => resolve({ scope: [], retain: 1.5 }), /`retain` has to be/, 'retain rejects fractional numbers');
 
 const resolved = resolve({ scope: ['es.array.at'], version: 'package.json' });
 
@@ -76,9 +76,9 @@ strictEqual(resolved.config.targets, null, 'configure-2 #4');
 // a declaration in any shape comes out as one object the compat parser can read, carrying the
 // browserslist lookup with it - a query string loses `configPath` otherwise
 deepStrictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: '/app' }).config.targets,
-  { chrome: '110', configPath: '/app', ignoreBrowserslistConfig: false }, 'configure #3');
+  { chrome: '110', configPath: '/app', ignoreBrowserslistConfig: false }, 'configure-2 #19');
 deepStrictEqual(resolve({ scope: [], targets: 'last 2 versions', browserslistEnv: 'production' }).config.targets,
-  { browsers: 'last 2 versions', browserslistEnv: 'production', ignoreBrowserslistConfig: false }, 'configure #4');
+  { browsers: 'last 2 versions', browserslistEnv: 'production', ignoreBrowserslistConfig: false }, 'configure-2 #20');
 deepStrictEqual(resolve({ scope: [], targets: ['chrome 110', 'firefox 100'] }).config.targets,
   { browsers: ['chrome 110', 'firefox 100'], ignoreBrowserslistConfig: false }, 'configure-2 #13');
 
@@ -89,17 +89,17 @@ deepStrictEqual(resolve({ scope: [], targets: explicitTargets, browserslistEnv: 
 // the route is pasted in front of `/<id>.js`, so trailing slashes are stripped down to the empty
 // string: a route of `'/'` would otherwise produce `//<id>.js`, a protocol-relative URL that sends
 // the browser to a HOST named after the bundle instead of to us
-strictEqual(resolve({ scope: [], route: '/' }).config.route, '', 'configure #8');
-strictEqual(resolve({ scope: [], route: '//' }).config.route, '', 'configure #9');
-strictEqual(resolve({ scope: [], route: '/a/b/' }).config.route, '/a/b', 'configure #10');
-strictEqual(resolve({ scope: [] }).config.route, '/__core-js', 'configure #11');
+strictEqual(resolve({ scope: [], route: '/' }).config.route, '', 'adapter-5 #17');
+strictEqual(resolve({ scope: [], route: '//' }).config.route, '', 'adapter-5 #18');
+strictEqual(resolve({ scope: [], route: '/a/b/' }).config.route, '/a/b', 'adapter-5 #19');
+strictEqual(resolve({ scope: [] }).config.route, '/__core-js', 'configure-2 #21');
 strictEqual(resolve({ scope: [], route: '/assets/..//app/' }).config.route, '/app', 'adapter-5 #13');
-throws(() => resolve({ scope: [], route: 'core-js' }), /`route`/, 'configure #12');
+throws(() => resolve({ scope: [], route: 'core-js' }), /`route`/, 'adapter-5 #20');
 
-strictEqual(resolve({ scope: [] }).config.delivery, 'bundle', 'configure #20');
-strictEqual(resolve({ scope: [], delivery: 'fixed' }).config.delivery, 'fixed', 'configure #21');
-throws(() => resolve({ scope: [], delivery: 'single' }), /`delivery` has to be one of 'bundle', 'fixed'/, 'configure #22');
-throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'configure #23');
+strictEqual(resolve({ scope: [] }).config.delivery, 'bundle', 'configure-2 #22');
+strictEqual(resolve({ scope: [], delivery: 'fixed' }).config.delivery, 'fixed', 'delivery accepts fixed');
+throws(() => resolve({ scope: [], delivery: 'single' }), /`delivery` has to be one of 'bundle', 'fixed'/, 'delivery rejects an unknown mode');
+throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'delivery rejects null');
 
 // with no declaration the project browserslist config becomes one, and it is resolved HERE:
 // compat left to find it on its own would find it while building the baseline alone, leaving a
@@ -112,12 +112,12 @@ try {
   await writeFile(join(project, '.browserslistrc'), 'chrome 100\n[mobile]\nop_mini all\n');
 
   deepStrictEqual(resolve({ scope: [], configPath: project }).config.targets, { chrome: '100' },
-    'configure #5');
+    'configure-2 #23');
   strictEqual(resolve({ scope: [], configPath: project, ignoreBrowserslistConfig: true }).config.targets,
-    null, 'configure #6');
+    null, 'configure-2 #24');
   // an explicit declaration wins over the config, and says so by carrying the lookup along
   strictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: project }).config.targets.chrome,
-    '110', 'configure #7');
+    '110', 'configure-2 #25');
 
   // A planner can run later, with a different Browserslist environment.
   for (const [options, expected] of [
