@@ -1,8 +1,12 @@
-export default function parseAcceptEncoding(header) {
-  const quality = new Map();
-  let wildcard = null;
+import readListHeader from './read-list-header.js';
 
-  for (const part of header.split(',')) {
+export default function parseAcceptEncoding(header) {
+  const value = readListHeader(header);
+  if (typeof value != 'string') return value;
+
+  const quality = new Map();
+
+  for (const part of value.split(',')) {
     const [name, ...parameters] = part.split(';');
     const encoding = name.trim().toLowerCase();
 
@@ -17,9 +21,8 @@ export default function parseAcceptEncoding(header) {
 
     if (Number.isNaN(q)) q = 1;
 
-    if (encoding === '*') wildcard ??= q;
-    else if (!quality.has(encoding)) quality.set(encoding, q);
+    if (!quality.has(encoding)) quality.set(encoding, q);
   }
 
-  return { quality, wildcard };
+  return quality;
 }

@@ -4,22 +4,27 @@ import parseAcceptEncoding from '../domain/accept-encoding.js';
 import readListHeader from '../domain/read-list-header.js';
 import { CACHE_CONTROL, CONTENT_TYPE, ENCODING_PREFERENCE } from '../../config.js';
 
+// Rank implicit identity below explicitly accepted encodings.
+const IMPLICIT_IDENTITY = 0.0001;
+
 export function negotiate(header, stored) {
-  const value = readListHeader(header);
+  return selectEncoding(parseAcceptEncoding(header), stored);
+}
+
+function selectEncoding(quality, stored) {
   // Use a fallback encoding when the header exceeds the parsing limit.
-  if (value === null) {
-    return stored.includes('identity') ? 'identity' : ENCODING_PREFERENCE.find(it => stored.includes(it)) ?? null;
-  }
+  if (quality === null && stored.includes('identity')) return 'identity';
 
   // RFC 9110 permits any available coding when Accept-Encoding is absent.
-  const rank = value === undefined ? () => 1 : rankFrom(parseAcceptEncoding(value));
+  if (!quality) return ENCODING_PREFERENCE.find(it => stored.includes(it)) ?? null;
+
   let chosen = null;
   let best = 0;
 
   for (const encoding of ENCODING_PREFERENCE) {
     if (!stored.includes(encoding)) continue;
 
-    const q = rank(encoding);
+    const q = quality.get(encoding) ?? quality.get('*') ?? (encoding === 'identity' ? IMPLICIT_IDENTITY : 0);
 
     if (q > best) {
       best = q;
@@ -28,15 +33,6 @@ export function negotiate(header, stored) {
   }
 
   return chosen;
-}
-
-// Rank implicit identity below explicitly accepted encodings.
-const IMPLICIT_IDENTITY = 0.0001;
-
-function rankFrom({ quality, wildcard }) {
-  return function rank(encoding) {
-    return quality.get(encoding) ?? wildcard ?? (encoding === 'identity' ? IMPLICIT_IDENTITY : 0);
-  };
 }
 
 export default function createServe({ getBundle, encodings, baselineId, urlOf, warn }) {
@@ -76,11 +72,12 @@ export default function createServe({ getBundle, encodings, baselineId, urlOf, w
 export function createServeScript({ getBundle, encodings, baselineId, chooseBundle, generation, warn }) {
   return async function serveScript({ headers: requestHeaders, method }, response) {
     const headers = normalizeHeaders(requestHeaders);
-    const encoding = negotiate(headers['accept-encoding'], encodings);
+    const acceptedEncodings = parseAcceptEncoding(headers['accept-encoding']);
+    const encoding = selectEncoding(acceptedEncodings, encodings);
 
     if (encoding === null) return end(response, 406);
 
-    let bundleId = chooseBundle(headers);
+    let bundleId = chooseBundle(headers, acceptedEncodings ?? null);
     let bundle = await getBundle(bundleId);
 
     if (bundle.state !== 'ready' && bundleId !== baselineId) {
