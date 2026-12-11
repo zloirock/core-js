@@ -12,13 +12,11 @@ async function observe(promise) {
 export default function createLifecycle({ load, createService, log, retryManifestRead = false, signal }) {
   let prepared;
   let started;
-  let state = 'started';
   let serveScript;
   let fullyWarmed = false;
   let errorCode;
 
   function fail(code, detail) {
-    state = 'error';
     errorCode = code;
     report(() => log(code, detail), `service container ${ code }`, detail);
   }
@@ -37,10 +35,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
     }
 
     if (signal?.aborted) return;
-    if (errorCode === 'manifest_unavailable') {
-      state = 'started';
-      errorCode = undefined;
-    }
+    errorCode = undefined;
 
     let service;
     try {
@@ -52,24 +47,16 @@ export default function createLifecycle({ load, createService, log, retryManifes
 
     if (signal?.aborted) return;
 
-    let ready;
-    let warmed;
+    let warmOutcome;
     const buckets = Promise.withResolvers();
     try {
-      ({ ready, warmed } = service.start({
+      const { ready, warmed } = service.start({
         signal,
         // A withdrawn release may never reach its bucket phase. Keep the shutdown listener weak.
         beforeBuckets: () => signal ? Promise.race([buckets.promise, aborted(signal, buckets.resolve)]) : buckets.promise,
-      }));
-    } catch (error) {
-      fail('baseline_build_failed', error);
-      return;
-    }
-
-    // Observe both promises before waiting: warm-up can reject before the baseline settles.
-    const warmOutcome = observe(warmed);
-
-    try {
+      });
+      // Warm-up can reject before the baseline settles.
+      warmOutcome = observe(warmed);
       await ready;
     } catch (error) {
       fail('baseline_build_failed', error);
@@ -77,7 +64,6 @@ export default function createLifecycle({ load, createService, log, retryManifes
     }
 
     serveScript = (...args) => service.serveScript(...args);
-    state = 'ready';
     return { startBuckets: buckets.resolve, warmOutcome };
   }
 
@@ -110,9 +96,10 @@ export default function createLifecycle({ load, createService, log, retryManifes
 
   return {
     status() {
+      const baselineReady = serveScript !== undefined;
       return {
-        state,
-        baselineReady: serveScript !== undefined,
+        state: errorCode !== undefined ? 'error' : baselineReady ? 'ready' : 'started',
+        baselineReady,
         fullyWarmed,
         ...errorCode === undefined ? {} : { errorCode },
       };
