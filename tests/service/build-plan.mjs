@@ -89,7 +89,10 @@ const scope = ['es.array.at', 'es.object.group-by'];
 const service = createService({ scope, ignoreBrowserslistConfig: true, warn: noop });
 
 ok(service.plan.buckets.length > 1, 'the full browser range needs distinct bundles');
-ok(service.plan.baseline.modules.length >= service.plan.buckets[0].modules.length, 'the baseline covers the first bucket');
+const baselineModules = new Set(service.plan.baseline.modules);
+for (const { bundleId, modules } of service.plan.buckets) {
+  for (const name of modules) ok(baselineModules.has(name), `the baseline must include ${ name } from bucket ${ bundleId }`);
+}
 
 // what the matcher can name, the warm-up will have built. two passes over the data could drift,
 // and a name the warm-up never heard of means a build on the request path

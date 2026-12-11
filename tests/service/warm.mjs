@@ -83,12 +83,11 @@ deepStrictEqual(broken.reported.map(([condition]) => condition),
 ok(broken.reported.every(([, message]) => message.includes('rolldown said no')), 'bucket warnings include the builder error');
 
 // as many at a time as it was told, and no more
-const parallel = fake({ concurrency: 4 });
+const parallel = fake({ concurrency: 2 });
 
 await parallel.warm.baseline();
 await parallel.warm.buckets();
-ok(parallel.peak() > 1, 'warm-3 #8');
-ok(parallel.peak() <= 4, 'warm-3 #9');
+strictEqual(parallel.peak(), 2, 'warm-3 #9: use both workers and respect the configured limit');
 
 // and told nothing, it takes the machine's own number - half of what the process may use, never
 // zero, whatever machine that is. a zero would build nothing and report nothing: `Promise.all` over
