@@ -14,7 +14,7 @@ The container accepts a JSON object with only a `modules` array of exact names f
 }
 ```
 
-The example below assumes the ready manifest is available as `app-modules.json` in the monorepo root. The container runs as the unprivileged `node` user (UID `1000`), so that user must be able to read the mounted file. An unknown module name causes startup to fail. The container reads the file once at startup; to use a different manifest, start a replacement container. The image supplies the core-js version independently of the manifest.
+The example below assumes the ready manifest is available as `app-modules.json` in the monorepo root. The container runs as the unprivileged `node` user (UID `1000`), so that user must be able to read the mounted file. If the manifest names an unknown module, the HTTP listener stays up and `/status` reports `manifest_invalid`. The container reads the file once at startup; to use a different manifest, start a replacement container. The image supplies the core-js version independently of the manifest.
 
 ## Build and start the container
 
