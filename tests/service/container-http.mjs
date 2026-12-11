@@ -229,18 +229,12 @@ const directory = await mkdtemp(join(tmpdir(), 'core-js-container-http-'));
 const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Chrome/92.0.0.0 Safari/537.36';
 const headers = { 'user-agent': chrome, 'accept-encoding': 'gzip' };
-const releaseBuckets = Promise.withResolvers();
 let service;
 const real = createLifecycle({
   load: () => ['es.array.at', 'es.object.group-by'],
   createService(scope) {
     service = createService({ scope, delivery: 'fixed', route: '/', ignoreBrowserslistConfig: true,
       directory, targets: ['chrome 92', 'ie 11'], compression: { identity: true, gzip: true, br: false } });
-    const build = service.bundles.put;
-    service.bundles.put = async (...args) => {
-      if (args[0] !== service.plan.baseline.bundleId) await releaseBuckets.promise;
-      return build(...args);
-    };
     return service;
   },
   log(error, detail) { throw new Error(`${ error }: ${ detail }`); },
@@ -248,14 +242,11 @@ const real = createLifecycle({
 const live = await listen(real);
 try {
   strictEqual((await live.get('/polyfills.js')).status, 503, 'container-http-1 #11');
-  const preparation = real.start();
   const initial = await live.get('/status');
   strictEqual(JSON.parse(initial.body).state, 'started', 'container-http-1 #12');
+  await real.prepareBaseline();
   const chosen = service.chooseBundle(headers);
   notStrictEqual(chosen, service.plan.baseline.bundleId, 'container-http-2 #25');
-  // The real baseline build resolves before the first response is delegated.
-  await service.start().ready;
-  await new Promise(resolve => setImmediate(resolve));
   strictEqual(JSON.parse((await live.get('/status')).body).fullyWarmed, false, 'container-http-1 #13');
   const script = await live.get('/polyfills.js', headers);
   strictEqual(script.status, 200, 'container-http-2 #13');
@@ -264,7 +255,7 @@ try {
   strictEqual(script.headers['content-encoding'], 'gzip', 'container-http-2 #16');
   strictEqual(script.body[0], 0x1F, 'container-http-2 #17');
   ok(script.headers.etag, 'container-http-2 #18');
-  deepStrictEqual(script.body, await service.bundles.get(service.plan.baseline.bundleId, 'gzip'),
+  strictEqual(Buffer.compare(script.body, await service.bundles.get(service.plan.baseline.bundleId, 'gzip')), 0,
     'container-http-2 #31');
   const cached = await live.get('/polyfills.js', { ...headers, 'if-none-match': script.headers.etag });
   strictEqual(cached.status, 304, 'container-http-2 #19');
@@ -273,20 +264,24 @@ try {
   strictEqual(identity.status, 200, 'container-http-2 #21');
   notStrictEqual(identity.headers.etag, script.headers.etag, 'container-http-2 #22');
   ok(identity.body.includes(Buffer.from('core-js')), 'container-http-2 #23');
-  releaseBuckets.resolve();
-  await preparation;
+  await real.start();
   const warm = await live.get('/polyfills.js', { ...headers, 'if-none-match': script.headers.etag });
   strictEqual(warm.status, 200, 'container-http-2 #26');
   notStrictEqual(warm.headers.etag, script.headers.etag, 'container-http-2 #27');
-  deepStrictEqual(warm.body, await service.bundles.get(chosen, 'gzip'), 'container-http-2 #32');
+  strictEqual(Buffer.compare(warm.body, await service.bundles.get(chosen, 'gzip')), 0, 'container-http-2 #32');
   const warmIdentity = await live.get('/polyfills.js', { ...headers, 'accept-encoding': 'identity' });
   notStrictEqual(warmIdentity.body.length, identity.body.length, 'container-http-2 #28');
-  for (const [encoding, original] of [['identity', warmIdentity], ['gzip', warm]]) {
+  // Snapshot both bodies before a faulty public read can overwrite the HTTP client's buffer pool.
+  const representations = [
+    ['identity', Uint8Array.from(warmIdentity.body), warmIdentity.headers.etag],
+    ['gzip', Uint8Array.from(warm.body), warm.headers.etag],
+  ];
+  for (const [encoding, expectedBytes, expectedETag] of representations) {
     const publicBytes = await service.bundles.get(chosen, encoding);
     new Uint8Array(publicBytes.buffer).fill(0);
     const afterEdit = await live.get('/polyfills.js', { ...headers, 'accept-encoding': encoding });
-    deepStrictEqual(afterEdit.body, original.body, 'bundles-5 #3');
-    strictEqual(afterEdit.headers.etag, original.headers.etag, 'bundles-5 #4');
+    strictEqual(Buffer.compare(afterEdit.body, expectedBytes), 0, `bundles-5 #3: ${ encoding }`);
+    strictEqual(afterEdit.headers.etag, expectedETag, `bundles-5 #4: ${ encoding }`);
   }
   strictEqual(JSON.parse((await live.get('/status')).body).fullyWarmed, true, 'container-http-1 #14');
   const nextService = createService({ scope: ['es.array.at', 'es.object.group-by', 'es.promise.all'],
