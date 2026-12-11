@@ -5,7 +5,7 @@ var _nativeArray$from = (_globalThis.Array || {}).from;
 class Lists extends Array {
   static make() {
     var _ref;
-    return _Array$from.call.call(((_ref = this.from) === void 0 ? typeof this === "function" : _ref === _nativeArray$from) ? _Array$from : _ref, this, [4]);
+    return _Array$from.call.call((_ref = this.from) === _nativeArray$from && (_ref !== void 0 || typeof this === "function") ? _Array$from : _ref, this, [4]);
   }
 }
 const other = {

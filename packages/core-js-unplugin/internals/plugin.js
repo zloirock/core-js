@@ -1331,7 +1331,6 @@ export default function createPlugin(options) {
         adapter: estreeAdapter,
         resolveKey: sharedResolveKey,
         staticThisIsClosed: typeResolvers.staticThisIsClosed,
-        classDescendantNodes: typeResolvers.classDescendantNodes,
         descendantShadowsStatic: typeResolvers.descendantShadowsStatic,
         getInjector: () => injector,
         attachUnionExtras: attachMemberUnionExtras,

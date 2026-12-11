@@ -195,25 +195,29 @@ for (const [expression, end] of [
   check(label, last?.node ?? null, expected?.node ?? null);
 });
 
-for (const [expression, seal, deleted, called] of [
-  ['globalThis.window?.self.box', null, false, false],
-  ['globalThis.window?.self(1)', null, false, true],
-  ['(globalThis.window?.self)(1)', null, false, false],
-  ['(globalThis.window?.self.box)()', 'box', false, false],
-  ['(globalThis.window?.self.box)`tag`', 'box', false, false],
-  ['(globalThis.window?.self[key].fn)()', 'key', false, false],
-  ['(globalThis.window?.self.String!.raw)`tag`', 'String', false, false],
-  ['consume(globalThis.window?.self.box)', null, false, false],
-  ['delete globalThis.window?.self.box', null, true, false],
-  ['delete (globalThis.window?.self).box', null, true, false],
-  ['delete (0, globalThis.window?.self).box', null, true, false],
-  ['delete (effect(), globalThis.window?.self).box', null, true, false],
+for (const [expression, seal, bindMember, optionalCall, deleted, called] of [
+  ['globalThis.window?.self.box', null, null, false, false, false],
+  ['globalThis.window?.self(1)', null, null, false, false, true],
+  ['(globalThis.window?.self)(1)', null, null, false, false, false],
+  ['(globalThis.window?.self?.box)()', 'box', null, false, false, false],
+  ['(globalThis.window?.self.box)()', null, 'box', false, false, false],
+  ['(globalThis.window?.self.box)?.()', null, null, true, false, false],
+  ['(globalThis.window?.self.box)`tag`', null, 'box', false, false, false],
+  ['(globalThis.window?.self[key].fn)()', null, 'fn', false, false, false],
+  ['(globalThis.window?.self.String!.raw)`tag`', null, 'raw', false, false, false],
+  ['consume(globalThis.window?.self.box)', null, null, false, false, false],
+  ['delete globalThis.window?.self.box', null, null, false, true, false],
+  ['delete (globalThis.window?.self).box', null, null, false, true, false],
+  ['delete (0, globalThis.window?.self).box', null, null, false, true, false],
+  ['delete (effect(), globalThis.window?.self).box', null, null, false, true, false],
 ]) runBoth(`claim continuation/${ expression }`, `const result = ${ expression };`, (parser, program, label) => {
   const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
   const path = parser.pickPath(program, type, item => item.node.property.name === 'self');
   const before = JSON.stringify(program.node);
   const plan = planGuardedClaimTail(path);
   check(`${ label }/sealed reference`, plan.sealedTail?.property.name ?? null, seal);
+  check(`${ label }/sealed bind member`, plan.sealedBindMember?.property.name ?? null, bindMember);
+  check(`${ label }/sealed optional call`, !!plan.sealedOptionalCall, optionalCall);
   check(`${ label }/delete operand`, !!plan.deleteHost, deleted);
   check(`${ label }/plain invocation`, !!plan.call, called);
   check(`${ label }/absorption`, plan.absorb, !seal && !deleted);
@@ -241,8 +245,9 @@ for (const alwaysDefined of [false, true]) runBoth(
       alwaysDefined,
       resolvePure: ({ name }) => name === 'window' ? null : { entry: name },
     });
-    check(`${ label }/sealed tail`, plan.sealedTail?.property.name ?? null, alwaysDefined ? null : 'window');
-    check(`${ label }/absorption`, plan.absorb, alwaysDefined);
+    check(`${ label }/sealed tail`, plan.sealedTail?.property.name ?? null, null);
+    check(`${ label }/sealed bind member`, plan.sealedBindMember?.property.name ?? null, alwaysDefined ? null : 'window');
+    check(`${ label }/absorption`, plan.absorb, true);
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
   },
 );

@@ -5,7 +5,7 @@ var _nativeError$isError = (_globalThis.Error || {}).isError;
 class CustomError extends Error {
   static check(value) {
     var _ref;
-    return _Error$isError.call.call(((_ref = this.isError) === void 0 ? typeof this === "function" : _ref === _nativeError$isError) ? _Error$isError : _ref, this, value);
+    return _Error$isError.call.call((_ref = this.isError) === _nativeError$isError && (_ref !== void 0 || typeof this === "function") ? _Error$isError : _ref, this, value);
   }
 }
 const check = CustomError.check;

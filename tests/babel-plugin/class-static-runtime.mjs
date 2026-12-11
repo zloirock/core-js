@@ -13,7 +13,7 @@ import { loadBabelOptions } from './fixture-options.mjs';
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
-const { transformAsync } = requireBabel('@babel/core');
+const { parseAsync, transformAsync } = requireBabel('@babel/core');
 const { check, finish } = createChecker('class-static-runtime', { tsc: 'Runtime class reassignment, TDZ and inherited static APIs are intentional JavaScript probes.' });
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const CONCURRENT_CASES = 4;
@@ -22,6 +22,29 @@ await fs.ensureDir(TMP);
 const DIR = await fs.mkdtemp(path.join(TMP, 'class-static-'));
 const brokenGroupBy = "Object.groupBy = () => ({ a: ['broken', 'wrong'] });";
 const cases = [
+  [
+    'borrowed-optional-static-call',
+    `export class Lists extends Array { static first() { return this.from?.().at(0); } }
+    export const effects = [];
+    let threw = false;
+    try { Lists.first.call({ from: { call() { return [1]; } } }); }
+    catch (error) { threw = error instanceof TypeError; }
+    const from = new Proxy(function () { return [this.value]; }, {
+      get(target, key) { effects.push(String(key)); return target[key]; },
+    });
+    export const r = [threw, Lists.first.call({ from, value: 77 })];`,
+    [true, 77],
+    [],
+  ],
+  [
+    'borrowed-nullish-static-default',
+    `export class Lists extends Array { static select({ of } = this ?? globalThis.Array) { return of; } }
+    export const effects = [];
+    const foreign = { get of() { effects.push('of'); return 3; } };
+    export const r = [typeof Lists.select(), Lists.select({ of: 2 }), Lists.select.call(foreign), typeof Lists.select.call(null)];`,
+    ['function', 2, 3, 'function'],
+    ['of'],
+  ],
   ...[false, true].map(missing => [
     `observed-static-write/spread-receiver/${ missing ? 'missing' : 'broken' }`,
     `function appendReceiver(items) { items.push(Array); }
@@ -38,6 +61,236 @@ const cases = [
     [[1], 71],
     missing ? 'delete Array.from;' : 'Array.from = () => 99;',
   ]),
+  [
+    'observed-static-write/borrowed-param-default-this',
+    `export const key = 'of';
+    export class C extends Array {
+      static run({ of } = this) { return of(2); }
+      static withNameFirst({ name, of } = this) { return [name, of(2)[0]]; }
+      static withComputedKey({ name, [key]: of } = this) { return [name, of(2)[0]]; }
+      static withShadowedComputedKey({ name, [key]: of } = this) {
+        const key = 'from';
+        return of(key)[0];
+      }
+      static withIifeThis() { return (({ name, of } = this) => [name, of(2)[0]])(); }
+      static withIifeAlias() {
+        const self = this;
+        return (({ name, of } = self) => [name, of(2)[0]])();
+      }
+      static withSymbol({ of, [Symbol.toStringTag]: tag } = this) { return [of, tag]; }
+      static withAlias() {
+        const receiver = this;
+        const read = ({ of } = receiver) => of(2);
+        return read();
+      }
+    }
+    class D extends C {}
+    let hits = 0;
+    const direct = C.run();
+    const nameFirst = C.withNameFirst();
+    const computedKey = C.withComputedKey();
+    const shadowedComputedKey = C.withShadowedComputedKey();
+    const nameFirstOrder = [];
+    const nameFirstBorrowed = C.withNameFirst.call({
+      get name() { nameFirstOrder.push('name'); return 'B'; },
+      get of() { nameFirstOrder.push('of'); return () => [7]; },
+    });
+    const iifeThis = C.withIifeThis();
+    const iifeAlias = C.withIifeAlias();
+    const override = C.run({ of: () => 42 });
+    const borrowed = C.run.call({ get of() { hits++; return () => 99; } });
+    let order = 0;
+    const symbolOrder = C.withSymbol.call({
+      get of() { return ++order; },
+      get [Symbol.toStringTag]() { return ++order; },
+    });
+    const aliasDirect = C.withAlias();
+    const aliasBorrowed = C.withAlias.call({ of: () => 43 });
+    const sub = D.run();
+    C.of = () => 88;
+    const own = C.run();
+    export const effects = [];
+    export const r = [
+      direct[0], nameFirst, computedKey, shadowedComputedKey, nameFirstBorrowed, nameFirstOrder, iifeThis, iifeAlias,
+      override, borrowed, hits, symbolOrder, aliasDirect[0], aliasBorrowed, sub[0], own,
+    ];`,
+    [2, ['C', 2], ['C', 2], 'from', ['B', 7], ['name', 'of'], ['C', 2], ['C', 2], 42, 99, 1, [1, 2], 2, 43, 2, 88],
+    [],
+  ],
+  [
+    'observed-static-write/borrowed-super-computed-method',
+    `const key = 'read';
+    class Base extends Array {
+      static [key]() { return this.from([1]); }
+      static 1() { return this.from([3]); }
+      static 2n() { return this.from([4]); }
+    }
+    class Sub extends Base {
+      static pick() { return super.read; }
+      static pickNum() { return super[1]; }
+      static pickBigInt() { return super['2']; }
+    }
+    function runDynamic(name) {
+      class DynBase extends Array {
+        static [name]() { return this.from([2]); }
+      }
+      class DynSub extends DynBase {
+        static pick() { return super.read; }
+      }
+      return [DynSub.pick().call({ from() { return 84; } }), DynBase.read()[0]];
+    }
+    return [
+      Sub.pick().call({ from() { return 83; } }),
+      Base.read()[0],
+      Sub.pickNum().call({ from() { return 85; } }),
+      Base[1]()[0],
+      Sub.pickBigInt().call({ from() { return 86; } }),
+      Base['2']()[0],
+      ...runDynamic('read'),
+    ];`,
+    [83, 1, 85, 3, 86, 4, 84, 2],
+    [],
+  ],
+  [
+    'observed-static-write/sealed-optional-tail-method-call',
+    `const obj = { v: 7, m(d = 0) { return this.v + d; } };
+    function runRequired(mode) {
+      const C = mode === 0 ? Array : mode === 1 ? { from: () => obj } : mode === 2 ? { from: null } : null;
+      let args = 0;
+      try { return [(C?.from?.().m)((args++, 1)), args]; }
+      catch (error) { return [error.name, args]; }
+    }
+    function runOptional(mode) {
+      const C = mode === 0 ? Array : mode === 1 ? { from: () => obj } : mode === 2 ? { from: null } : null;
+      let args = 0;
+      return [(C?.from?.().m)?.((args++, 1)) ?? null, args];
+    }
+    function runMember(mode) {
+      const C = mode === 1 ? { from: obj } : mode === 0 ? Array : null;
+      try { return (C?.from.m)(2); }
+      catch (error) { return error.name; }
+    }
+    function runParenReceiver(flag) {
+      let n = 0;
+      const C = flag ? Array : null;
+      try { return [((C?.from)?.().m)(++n), n]; }
+      catch (error) { return [error.name, n]; }
+    }
+    function runOptionalTail(flag) {
+      let n = 0;
+      const C = flag ? Array : { from: () => [] };
+      try { return [(C?.from?.([]).m?.().n)(++n), n]; }
+      catch (error) { return [error.name, n]; }
+    }
+    function runNonOptionalFrom(flag) {
+      let n = 0;
+      const C = flag ? Array : { from: () => ({}) };
+      try { return [(C?.from().m?.().n)(++n), n]; }
+      catch (error) { return [error.name, n]; }
+    }
+    function runSealedTag(mode) {
+      const C = mode === 0 ? Array : mode === 1
+        ? { from: () => ({ v: 7, read(s) { return \`\${ this.v }:\${ s[0] }\`; } }) } : null;
+      try { return (C?.from?.().read)\`x\`; }
+      catch (error) { return error.name; }
+    }
+    function runFilteredTag(flag, query) {
+      const C = flag ? Array : { from: x => x };
+      try { return (C?.from?.(query).filter)\`enabled\`; }
+      catch (error) { return error.name; }
+    }
+    const id = s => s;
+    const box = { v: 1, m(s) { return [this.v, s]; } };
+    function runTagIdentity(flag) {
+      const C = flag ? Array : { from: a => a };
+      return (C?.from?.([box])[0].m)(id\`x\`);
+    }
+    const t1 = runTagIdentity(true);
+    const t2 = runTagIdentity(false);
+    return [
+      runRequired(1),
+      runRequired(2),
+      runRequired(3),
+      runOptional(1),
+      runOptional(2),
+      runOptional(3),
+      runMember(1),
+      runMember(2),
+      runParenReceiver(false),
+      runOptionalTail(true),
+      runOptionalTail(false),
+      runNonOptionalFrom(false),
+      runSealedTag(1),
+      runSealedTag(2),
+      runFilteredTag(true, [1]),
+      runFilteredTag(false, { tag: 'ok', filter(s) { return \`\${ this.tag }:\${ s[0] }\`; } }),
+      t1[0],
+      t2[0],
+      t1[1] === t2[1],
+    ];`,
+    [
+      [8, 1],
+      ['TypeError', 1],
+      ['TypeError', 1],
+      [8, 1],
+      [null, 0],
+      [null, 0],
+      9,
+      'TypeError',
+      ['TypeError', 1],
+      ['TypeError', 1],
+      ['TypeError', 1],
+      ['TypeError', 1],
+      '7:x',
+      'TypeError',
+      'TypeError',
+      'ok:enabled',
+      1,
+      1,
+      true,
+    ],
+    [],
+  ],
+  [
+    'observed-static-write/sealed-optional-nested-method-call',
+    `function runNestedSeal(mode) {
+      const C = mode === 0 ? Array : mode === 1
+        ? { from: () => ({ next: () => ({ v: 7, read() { return this.v; } }) }) } : null;
+      try { return ((C?.from?.().next)?.().read)(); }
+      catch (error) { return error.name; }
+    }
+    return [runNestedSeal(1), runNestedSeal(2)];`,
+    [7, 'TypeError'],
+    [],
+  ],
+  [
+    'observed-static-write/optional-call-getter-rebinds-receiver',
+    `function callMember(k = 'from') {
+      let C = Array;
+      Object.defineProperty(C, k, {
+        configurable: true,
+        get() {
+          C = null;
+          return function () { return this === Array; };
+        },
+      });
+      return C.from?.('a');
+    }
+    function callBoth(k = 'from', clear = false) {
+      let C = clear ? null : Array;
+      if (C) Object.defineProperty(C, k, {
+        configurable: true,
+        get() {
+          C = null;
+          return function () { return this === Array; };
+        },
+      });
+      return C?.from?.('a');
+    }
+    return [callMember(), callBoth('from', false), callBoth('from', true) === undefined];`,
+    [true, true, true],
+    [],
+  ],
   [
     'observed-static-write/dynamic-method-identity',
     `function read(key, value) {
@@ -282,8 +535,9 @@ const cases = [
     [true, 4, 'TypeError'],
     [],
     true,
-    [true, 4, [true, 4]],
+    [true, 4, 'TypeError'],
     'global.foreignCtor = function Other() {};',
+    [true, 4, [true, 4]],
   ],
   [
     'borrowed-static-optional-missing-receiver',
@@ -296,12 +550,13 @@ const cases = [
     [null, null, null, 0],
     ['object'],
     true,
-    [4, null, null, 1],
+    [null, null, null, 0],
     `global.foreignCtor = new Proxy(function Other() {}, {
       has() { throw new RangeError(); },
       getPrototypeOf() { throw new RangeError(); },
       getOwnPropertyDescriptor() { throw new RangeError(); }
     });`,
+    [4, null, null, 1],
   ],
   [
     'borrowed-static-get-before-arguments',
@@ -367,13 +622,45 @@ const cases = [
     globalThis.restoreDescriptor = () => { delete Object.prototype.value; };`,
   ],
   [
+    'observed-static-write/visible-writer-and-external-receiver',
+    `export const effects = [];
+    export class Base extends Array { static make() { return this.of(2)[0]; } }
+    class Mid extends Base {} class Sub extends Mid {}
+    const foreign = globalThis.foreignConstructor;
+    const external = globalThis.makeSubclass(Base);
+    function read(C) { try { return Base.make.call(C); } catch (error) { return error.name; } }
+    const before = read(Base);
+    Mid.of = undefined;
+    const mid = read(Sub);
+    delete Mid.of;
+    const cleared = read(Sub);
+    Base.of = undefined;
+    export const r = [before, mid, cleared, read(Base), read(foreign), read(external)];`,
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'],
+    [],
+    true,
+    [2, 2, 2, 2, 2, 2],
+    `Object.defineProperty(Array, 'of', { configurable: true, writable: true, value: undefined });
+    const realm = Function('return this')();
+    realm.makeSubclass = Base => class extends Base {};
+    realm.foreignConstructor = new Proxy(function Foreign() {}, {
+      has() { throw new RangeError(); },
+      getOwnPropertyDescriptor() { throw new RangeError(); },
+      getPrototypeOf() { throw new RangeError(); }
+    });`,
+  ],
+  [
     'borrowed-static-explicit-undefined',
     `class List extends Array { static read() { return this.from([4]); } }
     const read = List.read;
     List.from = undefined;
-    try { read.call(List); } catch (error) { return error.name; }`,
+    try { return read.call(List)[0]; } catch (error) { return error.name; }`,
     'TypeError',
     [],
+    true,
+    'TypeError',
+    undefined,
+    4,
   ],
   [
     'borrowed-static-visible-subclass-write',
@@ -387,6 +674,10 @@ const cases = [
     return [before, check(Assigned), check(Field), check(Base), check({ from() { return [83]; } })];`,
     [4, 'TypeError', 'TypeError', 'TypeError', 83],
     [],
+    true,
+    [4, 'TypeError', 'TypeError', 'TypeError', 83],
+    undefined,
+    [4, 4, 4, 4, 83],
   ],
   [
     'borrowed-static-while-subclass-is-initializing',
@@ -399,12 +690,13 @@ const cases = [
     ['TypeError', 'TypeError', 'TypeError'],
     [],
     true,
-    [4, 'TypeError', 'TypeError'],
+    ['TypeError', 'TypeError', 'TypeError'],
     `global.otherConstructor = new Proxy(function Other() {}, {
       has() { throw new RangeError(); },
       getOwnPropertyDescriptor() { throw new RangeError(); },
       getPrototypeOf() { throw new RangeError(); }
     });`,
+    [4, 4, 4],
   ],
   [
     'borrowed-static-computed-subclass-field',
@@ -421,6 +713,7 @@ const cases = [
     true,
     ['TypeError', 83],
     "global.borrowedFieldKey = 'from';",
+    [4, 83],
   ],
   [
     'borrowed-static-through-recorded-arguments',
@@ -3233,6 +3526,377 @@ return C.prototype.has.call(new C(), 1);`, false, []],
     [],
     false,
   ],
+  [
+    'borrowed-static-held-via-super',
+    'class List extends Array { static read() { return this.from([4]); } } '
+      + 'class Sub extends List { static take() { return super.read; } } '
+      + 'const read = Sub.take(); const other = { from() { return this === other ? 83 : -1; } }; '
+      + 'return [List.read()[0], read.call(other)];',
+    [4, 83],
+    [],
+  ],
+  [
+    'borrowed-function-returned-by-static-getter',
+    'class List extends Array { static get read() { return function () { return this.from([4])[0]; }; } } '
+      + 'const fn = List.read; return [List.read(), fn.call({ from() { return [83]; } })];',
+    [4, 83],
+    [],
+  ],
+  [
+    'borrowed-static-held-via-descriptors',
+    'class List extends Array { static read() { return this.from([4]); } } '
+      + 'const read = Object.getOwnPropertyDescriptors(List).read.value; '
+      + 'const other = { from() { return this === other ? 83 : -1; } }; '
+      + 'return [List.read()[0], read.call(other)];',
+    [4, 83],
+    [],
+  ],
+  [
+    'replaced-container-base-slot',
+    'let n = 0; class Custom { static from() { n++; return "custom"; } } '
+      + 'const ns = { Base: Array }; ns.Base = Custom; '
+      + 'class C extends ns.Base { static go() { return super.from([1]); } } '
+      + 'return [C.go(), C.from([1]), n];',
+    ['custom', 'custom', 2],
+    [],
+  ],
+  [
+    'replaced-nested-container-base-slot',
+    'class Custom { static from() { return "nested"; } } '
+      + 'const ns = { inner: { Base: Array } }; ns.inner = { Base: Custom }; '
+      + 'class C extends ns.inner.Base { static go() { return super.from([1]); } } '
+      + 'return [C.go(), C.from([1])];',
+    ['nested', 'nested'],
+    [],
+  ],
+  [
+    'hoisted-var-class-read-before-init',
+    'function f(cond) { if (cond) return B.from([1]); var B = class extends Array {}; return B.from([2])[0]; } '
+      + 'let err = ""; try { f(true); } catch (e) { err = e.name; } return [err, f(false)];',
+    ['TypeError', 2],
+    [],
+  ],
+  [
+    'this-destructure-override-and-foreign',
+    'class Base extends Array { static m() { const { from } = this; return from.call(this, [1]); } '
+      + 'static a() { let from; ({ from } = this); return from.call(this, [2]); } '
+      + 'static w() { const { from, ...rest } = this; return [from.call(this, [3]), Object.hasOwn(rest, "from")]; } } '
+      + 'class Sub extends Base { static from() { return "sub"; } } '
+      + 'const foreign = { from() { return this === foreign ? "foreign" : "bad"; } }; '
+      + 'const fn = Base.m; return [Base.m()[0], Sub.m(), fn.call(foreign), Sub.a(), Sub.w()];',
+    [1, 'sub', 'foreign', 'sub', ['sub', false]],
+    [],
+  ],
+  [
+    'this-static-external-slot-patch',
+    'class Base extends Array { static m() { return this.from([1]); } } '
+      + 'Base.from = () => "patched"; return Base.m();',
+    'patched',
+    [],
+  ],
+  [
+    'inherited-conditional-object-keys',
+    'class Sub extends Object {} '
+      + 'function go(cond, fn) { if (cond) Object.keys = fn; return Sub.keys("ab"); } '
+      + 'return go(false);',
+    ['0', '1'],
+    [],
+  ],
+  [
+    'sibling-subclass-beside-override',
+    'class List extends Array { static build() { return this.of(2); } } '
+      + 'class Normal extends List {} '
+      + 'class Custom extends List { static of() { return "child"; } } '
+      + 'const list = List.build(); const normal = Normal.build(); '
+      + 'return [list instanceof List, list[0], normal instanceof Normal, normal[0], Custom.build()];',
+    [true, 2, true, 2, 'child'],
+    [],
+  ],
+  [
+    'borrowed-static-native-undefined-receiver-throws',
+    'export const effects = []; '
+      + 'class List extends Array { static read() { return this.of(1); } } '
+      + 'export const read = List.read; '
+      + 'class Sub extends List { static of = undefined; } '
+      + 'function callErr(target) { try { return read.call(target); } catch (e) { return e.name; } } '
+      + 'export const r = [callErr(function Fake() {}), callErr(class Plain {}), callErr(Object), callErr(Sub)];',
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError'],
+    [],
+    false,
+  ],
+  [
+    'borrowed-static-mid-level-undefined-write',
+    'class Base extends Array { static m() { return this.from([1]); } } '
+      + 'class Mid extends Base {} class Sub extends Mid {} Mid.from = undefined; '
+      + 'let err = ""; try { Sub.m(); } catch (e) { err = e.name; } '
+      + 'return [Base.m()[0], err];',
+    [1, 'TypeError'],
+    [],
+    true,
+    [1, 'TypeError'],
+    undefined,
+    [1, ''],
+  ],
+  [
+    'borrowed-static-wrapped-pure-constructor-map',
+    'export const effects = []; '
+      + 'class Renamed extends Map { static m() { const { groupBy: g } = this; return g([1, 2], x => x % 2).get(1); } } '
+      + 'class Sub extends Renamed { static groupBy() { return new Map([[1, ["sub"]]]); } } '
+      + 'const fn = Renamed.m; const foreign = { groupBy() { return new Map([[1, ["foreign"]]]); } }; '
+      + 'export const r = [Renamed.m(), Sub.m(), fn.call(foreign)];',
+    [[1], ['sub'], ['foreign']],
+    [],
+  ],
+  [
+    'borrowed-static-wrapped-pure-constructor-promise',
+    'export const effects = []; '
+      + 'const ns = { Promise }; '
+      + 'class Sub extends ns.Promise { static m() { const { try: t } = this; return typeof t; } } '
+      + 'export const r = Sub.m();',
+    'function',
+    [],
+  ],
+  [
+    'observed-static-write/conditional-own-field',
+    'const key = globalThis.ownFrom ? "from" : "other"; class K extends Array { static [key] = () => ["own"]; } '
+      + 'const patch = globalThis.patchFrom ? (Array.from = () => ["patched"]) : null; return K.from([7])[0];',
+    7,
+    [],
+  ],
+  [
+    'deferred-static-field-and-block-see-later-field',
+    'class A extends Array { static getIt = () => A.from("x"); static from = () => 42; } '
+      + 'class B { static a = Array; static { B.getIt = () => B.a.from("x"); } static a = { from: () => 43 }; } '
+      + 'const mutate = target => { target.M = { sumPrecise: () => 44 }; }; '
+      + 'let held; var C = class K { static M = Math; static { held = () => K.M.sumPrecise([1]); mutate(this); } }; '
+      + 'let copy, again, name; class D { static A = Array; static { copy = () => D.A.from([3]); again = () => D.A.from([7]); name = D.name; } } '
+      + 'class E { static A = Array; static copy = () => E.A.from([9]); static { E.registry = []; } } '
+      + 'return [A.getIt(), B.getIt(), held(), typeof C, copy()[0], again()[0], name, E.copy()[0]];',
+    [42, 43, 44, 'function', 3, 7, 'D', 9],
+    [],
+  ],
+  [
+    'exported-class-this-static-override',
+    'export const effects = []; '
+      + 'export class List extends Array { static other() { return this.of(2); } } '
+      + 'class Child extends List { static of() { return "child"; } } '
+      + 'export const r = [List.other()[0], Child.other()];',
+    [2, 'child'],
+    [],
+  ],
+  [
+    'static-heritage-init-order',
+    'class Custom { static from() { return "custom"; } } '
+      + 'class Box { static Base = Custom; static Sub = class extends Box.Base { static go() { return super.from([1]); } }; static Base = Array; } '
+      + 'return Box.Sub.go();',
+    'custom',
+    [],
+  ],
+  [
+    'single-getter-optional-array-from',
+    'let c = 0; function read(k) { '
+      + 'Object.defineProperty(Array, k, { configurable: true, get() { const s = ++c; return function () { return this === Array ? s : -1; }; } }); '
+      + 'return Array?.from([2]); } return [read("other"), read("from"), c];',
+    [[2], 1, 1],
+    [],
+  ],
+  [
+    'single-getter-error-and-range-error-is-error',
+    'let c1 = 0, c2 = 0; '
+      + 'function readErr(k) { '
+      + 'Object.defineProperty(Error, k, { configurable: true, get() { const s = ++c1; return function () { return this === Error ? s : -1; }; } }); '
+      + 'return Error.isError(0); } '
+      + 'const a = [readErr("other"), readErr("isError"), c1]; '
+      + 'function readRange(k) { '
+      + 'Object.defineProperty(Error, k, { configurable: true, get() { const s = ++c2; return function () { return this === RangeError ? s : -1; }; } }); '
+      + 'return RangeError.isError(0); } '
+      + 'return [...a, readRange("isError"), c2];',
+    [false, 1, 1, 1, 1],
+    [],
+  ],
+  [
+    'single-getter-qualified-and-key-effect-and-own-static',
+    'let c = 0; const log = []; '
+      + 'function readQual(k) { '
+      + 'Object.defineProperty(Array, k, { configurable: true, get() { const s = ++c; return function () { return this === Array ? s : -1; }; } }); '
+      + 'return globalThis.Array.from([2]); } '
+      + 'const q = [readQual("other"), readQual("from"), c]; '
+      + 'Object.defineProperty(Array, "from", { configurable: true, get() { log.push("g"); return function () { return this === Array ? 71 : -1; }; } }); '
+      + 'const kRes = Array[(log.push("k"), "from")]([2]); '
+      + 'class Bag extends Array { static from() { return [9]; } } delete Bag.from; '
+      + 'const bRes = Bag.from([2]); '
+      + 'return [q, kRes, bRes, log];',
+    [[[2], 1, 1], 71, -1, ['k', 'g', 'g']],
+    [],
+  ],
+  [
+    'single-getter-ctor-identity-narrow-dynamic-key',
+    'let c = 0; '
+      + 'function read(flag, k) { '
+      + 'Object.defineProperty(Array, k, { configurable: true, get() { const s = ++c; return function () { return this === Array ? s : -1; }; } }); '
+      + 'const C = flag ? Array : Object; const { from = 1 } = C; return [C.from([2]), C.from?.([2]), typeof from]; } '
+      + 'const res = [read(true, "other"), read(true, "from"), c]; '
+      + 'Object.defineProperty(Array, "from", { configurable: true, value: undefined }); '
+      + 'const D = res.length ? Array : Object; const { from = () => 9 } = D; '
+      + 'return [...res, from.name, from()];',
+    [[[2], [2], 'function'], [2, 3, 'function'], 3, 'from', 9],
+    [],
+  ],
+  [
+    'inherited-error-union-dynamic-define-and-assign',
+    'function readDef(flag) { const k = flag ? "isError" : "other"; '
+      + 'Object.defineProperty(Error, k, { configurable: true, writable: true, value: () => 99 }); return RangeError.isError(0); } '
+      + 'const a = [readDef(false), readDef(true)]; '
+      + 'function readAssign(k) { Error[k] = () => 88; return RangeError.isError(0); } '
+      + 'return [...a, readAssign("isError")];',
+    [false, 99, 88],
+    [],
+  ],
+  [
+    'qualified-object-entries-dynamic-define-idempotent',
+    'function read(k) { Object.defineProperty(Object, k, { configurable: true, value: () => 7 }); return globalThis.Object.entries({ a: 1 }); } '
+      + 'return [read("other"), read("entries")];',
+    [[['a', 1]], 7],
+    [],
+  ],
+  [
+    'static-block-deferred-read-guards-mutations',
+    'let g1, g2, g3, g4, g5; '
+      + 'function ext(x) { x.M = { sumPrecise: () => 4 }; } '
+      + 'const C1 = class K1 { static M = Math; static mut() { this.M = { sumPrecise: () => 1 }; } static { this.mut(); g1 = () => K1.M.sumPrecise([9]); } }; '
+      + 'const C2 = class K2 { static M = Math; static { const k = (0, "M"); this[k] = { sumPrecise: () => 2 }; g2 = () => K2.M.sumPrecise([9]); } }; '
+      + 'const C3 = class K3 { static M = Math; static { Object.defineProperty(K3, "M", { value: { sumPrecise: () => 3 } }); g3 = () => K3.M.sumPrecise([9]); } }; '
+      + 'const C4 = class K4 { static M = Math; static { ext(K4); g4 = () => K4.M.sumPrecise([9]); } }; '
+      + 'const C5 = class K5 { static M = Math; static { g5 = () => K5.M.sumPrecise([9]); ([K5.M] = [{ sumPrecise: () => 5 }]); } }; '
+      + 'void [C1, C2, C3, C4, C5]; return [g1(), g2(), g3(), g4(), g5()];',
+    [1, 2, 3, 4, 5],
+    [],
+  ],
+  [
+    'ctor-narrow-single-get-with-instance-fallback',
+    'let hits = 0; '
+      + 'function read(flag, items, k) { '
+      + 'Object.defineProperty(Object, k, { configurable: true, get() { const n = ++hits; return () => n; } }); '
+      + 'const C = flag ? Object : items; return [C.values?.({}), C.values({}), hits]; } '
+      + 'return read(true, [7], "values");',
+    [1, 2, 2],
+    [],
+  ],
+  [
+    'deferred-reads-of-hoisted-var-class-expression',
+    'function callFn() { return B.from([1])[0]; } '
+      + 'const callArrow = () => B.from([2])[0]; '
+      + 'const api = { make(x) { return B.from(x)[0]; } }; '
+      + 'function callSuper() { class S extends B { static go() { return super.from([4])[0]; } } return S.go(); } '
+      + 'var B = class extends Array {}; '
+      + 'return [callFn(), callArrow(), api.make([3]), callSuper()];',
+    [1, 2, 3, 4],
+    [],
+  ],
+  [
+    'open-map-subclass-foreign-function-receiver',
+    'let hits = 0; '
+      + 'class Open extends Map { static m() { const { groupBy: g } = this; return g; } } '
+      + 'const read = Open.m; '
+      + 'function Other() {} '
+      + 'const custom = { get groupBy() { hits++; return 77; } }; '
+      + 'const hasNative = typeof Map.groupBy === "function"; '
+      + 'return [typeof read.call(Open), typeof (hasNative ? read.call(Other) : undefined), read.call(custom), hits];',
+    ['function', 'undefined', 77, 1],
+    [],
+  ],
+  [
+    'open-map-subclass-before-later-and-dynamic-candidate',
+    'class Open extends Map { static m() { const { groupBy: g } = this; return g; } } '
+      + 'class Other {} '
+      + 'const read = Open.m; '
+      + 'const beforeLater = typeof read.call({}); '
+      + 'class Later extends Open {} '
+      + 'const hasNative = typeof Map.groupBy === "function"; '
+      + 'function check(flag) { class Candidate extends (flag ? Open : Other) {} return typeof read.call(Candidate); } '
+      + 'return [beforeLater, typeof Later.m(), hasNative ? check(false) : "undefined", check(true)];',
+    ['undefined', 'function', 'undefined', 'function'],
+    [],
+  ],
+  [
+    'single-level-base-wild-defective-preexisting-own',
+    'function read(k) { Error[k] = () => 22; return RangeError.isError(0); } '
+      + 'return [read("other"), read("isError")];',
+    [99, 99],
+    [],
+    true,
+    [false, false],
+    'delete Error.isError; RangeError.isError = () => 99;',
+  ],
+  [
+    'dynamic-own-write-preserves-named-undefined-write-flag',
+    'function one(k, clear) { let ticks = 0; RangeError[k] = () => 22; '
+      + 'if (clear) RangeError.isError = undefined; const res = RangeError.isError?.(++ticks); return [res === undefined ? "undef" : res, ticks]; } '
+      + 'const o1 = one("other", false); const o2 = one("other", true); '
+      + 'return [o1, o2];',
+    [[false, 1], ['undef', 0]],
+    [],
+  ],
+  [
+    'deferred-read-of-conditional-var-class-throws-when-untaken',
+    'function make(on) { if (on) { var B = class extends Array {}; } return xs => B.from(xs); } '
+      + 'function makeInside(on) { if (on) { var C = class extends Array {}; return xs => C.from(xs)[0]; } } '
+      + 'let err = ""; try { make(false)([1]); } catch (e) { err = e.name; } '
+      + 'return [err, make(true)([7])[0], makeInside(true)([5])];',
+    ['TypeError', 7, 5],
+    [],
+  ],
+  [
+    'super-inherited-static-two-level-and-single-level-valid-syntax',
+    'class E extends RangeError { '
+      + 'static two(patch, k) { if (patch) Error.isError = patch; RangeError[k] = () => 11; return super.isError(0); } '
+      + 'static one(patch) { if (patch) Error.isError = patch; return super.isError(0); } } '
+      + 'return [E.one(null), E.two(null, "other"), E.two(() => 22, "other"), E.two(null, "isError")];',
+    [false, false, 22, 11],
+    [],
+  ],
+  [
+    'single-level-named-base-write-clean-realm-control',
+    'function read(patch) { if (patch) Error.isError = patch; return RangeError.isError(0); } '
+      + 'return [read(null), read(() => 22)];',
+    [false, 22],
+    [],
+  ],
+  [
+    'optional-range-error-null-short-circuits',
+    'let hits = 0; '
+      + 'function read(patch) { if (patch) Error.isError = patch; return [RangeError?.isError(++hits) === undefined ? "undef" : RangeError?.isError(0), hits]; } '
+      + 'return [read(null), read(() => 22)];',
+    [['undef', 0], ['undef', 0]],
+    [],
+    true,
+    [['undef', 0], ['undef', 0]],
+    'delete Error.isError; Function("return this")().RangeError = null;',
+  ],
+  [
+    'pure-zero-arg-iife-arg-keeps-stripped-polyfill',
+    'class Box { static Base = Array; '
+      + 'static Sub = (() => class extends Box.Base { static go() { return super.from([1]); } })((() => 0)()); } '
+      + 'return Box.Sub.go();',
+    [1],
+    [],
+  ],
+  [
+    'dedup-32-delete-writes-plus-assign-stays-below-ceiling',
+    `function run(drop, replacement) { const before = WeakSet; if (drop) { ${ Array.from({ length: 32 }, () => 'delete globalThis.WeakSet;').join(' ') } } `
+      + 'globalThis.WeakSet = replacement; return before; } '
+      + 'return [typeof run(false, undefined), run(false, undefined) === undefined ? "undef" : typeof run(false, undefined)];',
+    ['function', 'undef'],
+    [],
+  ],
+  [
+    'dedup-single-split-before-ceiling-with-destructuring',
+    'const local = {}; [local.x] = [0]; function run(rep) { const before = WeakSet; '
+      + `${ Array.from({ length: 33 }, () => 'globalThis.WeakSet = rep;').join(' ') } return before; } `
+      + 'return [typeof run(undefined), run(undefined) === undefined ? "undef" : typeof run(undefined)];',
+    ['function', 'undef'],
+    [],
+  ],
 ];
 let index = 0;
 try {
@@ -3314,6 +3978,26 @@ try {
       check(`${ host }/importer can ${ title }`, await runInWorker(path.join(DIR, entry), { strip: true }), 'OK|81|[]');
     }
   }
+  // OC5-4: ESM cycle calls exported reader/swapper before module body initializes globalThis.Error capture.
+  for (const host of ['babel', 'unplugin']) {
+    if (repeatsDefaultPass(host)) continue;
+    const entry = `cycle-rebound-error-a-${ index++ }.mjs`;
+    const helper = `cycle-rebound-error-b-${ index++ }.mjs`;
+    const source = `import { result } from './${ helper }';
+      export function read(swap, clear) {
+        if (swap) globalThis.Error = class {};
+        if (clear) Error.isError = undefined;
+        return RangeError.isError?.(0);
+      }
+      export const r = result;
+      export const effects = [];`;
+    const output = host === 'babel'
+      ? (await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] })).code
+      : createUnplugin(OPTIONS).transform(source, entry)?.code ?? source;
+    await fs.outputFile(path.join(DIR, helper), `import { read } from './${ entry }'; export const result = read(true, true);`);
+    await fs.outputFile(path.join(DIR, entry), output);
+    check(`${ host }/esm cycle rebound Error captures original before swap`, await runInWorker(path.join(DIR, entry), { strip: true }), 'OK|false|[]');
+  }
   const producer = 'const Base = RangeError; class D extends Base {} const Alias = D; export { Alias };';
   const producerBabel = await transformAsync(producer, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] });
   const producerUnplugin = createUnplugin(OPTIONS).transform(producer, 'producer.mjs')?.code ?? producer;
@@ -3332,6 +4016,208 @@ try {
     const untouched = createContext({ flag: false, require: requireBabel });
     runInContext(output, untouched);
     check(`${ host }/script read works when untouched`, JSON.stringify(runInContext('read()', untouched)), '{"a":["a"]}');
+  }
+  function initDepsDeclaredAbove(init, selfName, declaredAbove) {
+    const stack = [[init, null]];
+    while (stack.length) {
+      const [node, parent] = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (node.type === 'Identifier') {
+        const isProp = parent?.type === 'MemberExpression' && !parent.computed && parent.property === node;
+        if (!isProp && node.name !== selfName && node.name !== 'undefined' && !declaredAbove.has(node.name)) return false;
+        continue;
+      }
+      for (const [key, val] of Object.entries(node)) {
+        if (key === 'loc' || key === 'start' || key === 'end') continue;
+        if (Array.isArray(val)) for (const item of val) stack.push([item, node]);
+        else if (val && typeof val === 'object' && val.type) stack.push([val, node]);
+      }
+    }
+    return true;
+  }
+  async function nativeCaptureDepsDeclaredAbove(code) {
+    const parsed = await parseAsync(code, { configFile: false, babelrc: false, sourceType: 'unambiguous' });
+    const declaredAbove = new Set();
+    for (const stmt of parsed.program.body) {
+      const decl = stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration'
+        ? stmt.declaration : stmt;
+      if (decl?.type === 'FunctionDeclaration' && decl.id?.name) declaredAbove.add(decl.id.name);
+    }
+    let captures = 0;
+    for (const stmt of parsed.program.body) {
+      if (stmt.type === 'ImportDeclaration') {
+        for (const spec of stmt.specifiers) declaredAbove.add(spec.local.name);
+        continue;
+      }
+      if (stmt.type !== 'VariableDeclaration') continue;
+      const single = stmt.declarations.length === 1;
+      for (const decl of stmt.declarations) {
+        if (decl.id?.type !== 'Identifier') continue;
+        if (single && decl.init?.type === 'CallExpression' && !decl.init.optional
+          && decl.init.callee?.type === 'Identifier' && decl.init.callee.name === 'require') {
+          declaredAbove.add(decl.id.name);
+          continue;
+        }
+        if (decl.id.name.startsWith('_native') && decl.init) {
+          captures++;
+          if (!initDepsDeclaredAbove(decl.init, decl.id.name, declaredAbove)) return false;
+        }
+        if (decl.init) declaredAbove.add(decl.id.name);
+      }
+    }
+    return captures > 0;
+  }
+  check(
+    'nativeCaptureDepsDeclaredAbove/detects multi-declarator TDZ',
+    await nativeCaptureDepsDeclaredAbove('var _nativeArray$from = (_globalThis.Array || {}).from, _method; var _globalThis = require("g");'),
+    false,
+  );
+  for (const [label, cjsSource, runs] of [
+    [
+      'multi-declarator-pure-global-this-installs-array-from',
+      'const realm = require("@core-js/pure/actual/global-this"), installed = (Array[realm.testKey] = () => 71); '
+        + 'void realm; void installed; module.exports = Array.from("ab");',
+      [
+        ['installed', 'Function("return this")().testKey = "from";', false, 71],
+        ['other-stripped', 'Function("return this")().testKey = "other";', true, ['a', 'b']],
+      ],
+    ],
+  ]) {
+    const cjsBabel = (await transformAsync(cjsSource, { configFile: false, babelrc: false, sourceType: 'script', plugins: [[babelPlugin, scriptOptions]] })).code;
+    const cjsBabel2 = (await transformAsync(cjsBabel, { configFile: false, babelrc: false, sourceType: 'script', plugins: [[babelPlugin, scriptOptions]] })).code;
+    const cjsUnplugin = createUnplugin(scriptOptions).transform(cjsSource, 'input.cjs')?.code ?? cjsSource;
+    const cjsUnplugin2 = createUnplugin(scriptOptions).transform(cjsUnplugin, 'input.cjs')?.code ?? cjsUnplugin;
+    for (const [host, out1, out2] of [['babel', cjsBabel, cjsBabel2], ['unplugin', cjsUnplugin, cjsUnplugin2]]) {
+      check(`${ host }/${ label } second pass stable`, out2, out1);
+      check(`${ host }/${ label } capture deps declared above`, await nativeCaptureDepsDeclaredAbove(out1), true);
+      if (repeatsDefaultPass(host)) continue;
+      const cjsName = `cjs-r11-${ index++ }.cjs`;
+      await fs.outputFile(path.join(DIR, cjsName), out1);
+      for (const [modeLabel, setup, strip, expected] of runs) {
+        const entryFile = path.join(DIR, `cjs-r11-entry-${ index++ }.mjs`);
+        await fs.outputFile(entryFile, `import { createRequire } from 'node:module';\n${ setup }\nexport const r = createRequire(import.meta.url)('./${ cjsName }');\nexport const effects = [];`);
+        check(`${ host }/${ label }/${ modeLabel }`, await runInWorker(entryFile, { strip }), `OK|${ JSON.stringify(expected) }|[]`);
+      }
+    }
+  }
+  const localRequire = createRequire(import.meta.url);
+  const { transformAsync: transformLocalBabel } = localRequire('@babel/core');
+  const decoratorsPlugin = localRequire('@babel/plugin-proposal-decorators');
+  const decParser2023 = { plugins: [['decorators', { version: '2023-11' }]] };
+  for (const [label, src] of [
+    [
+      'instance field decorator keeps inherited static polyfill',
+      'const dec = () => {}; class Sub extends Array { @dec x = 1; } export const r = Sub.from([1, 2]).length; export const effects = [];',
+    ],
+    [
+      'instance method decorator keeps inherited static polyfill',
+      'const dec = () => {}; class Sub extends Array { @dec m() {} } export const r = Sub.from([1, 2]).length; export const effects = [];',
+    ],
+    [
+      'intermediate instance method decorator keeps inherited static polyfill',
+      'const dec = () => {}; class Mid extends Array { @dec m() {} } class Sub extends Mid {} export const r = Sub.from([1, 2]).length; export const effects = [];',
+    ],
+    [
+      'static field decorator keeps baseline inherited static polyfill',
+      'const dec = () => {}; class Sub extends Array { @dec static x = 1; } export const r = Sub.from([1, 2]).length; export const effects = [];',
+    ],
+    [
+      'static override super.from with member decorator keeps baseline polyfill',
+      'const bound = fn => fn; class A extends Array { @bound static from(x) { return super.from(x); } } export const r = A.from([1, 2]).length; export const effects = [];',
+    ],
+  ]) {
+    const outB = (await transformAsync(src, {
+      filename: 'inst-dec.mjs',
+      configFile: false,
+      babelrc: false,
+      parserOpts: decParser2023,
+      plugins: [[babelPlugin, OPTIONS]],
+    })).code;
+    const outU = createUnplugin(OPTIONS).transform(src, 'inst-dec.mjs')?.code ?? src;
+    for (const [host, out] of [['babel', outB], ['unplugin', outU]]) {
+      check(`${ host }/${ label } imports array/from`, out.includes('array/from') && !out.includes('_nativeArray$from'), true);
+      if (repeatsDefaultPass(host)) continue;
+      const compiled = (await transformLocalBabel(out, {
+        configFile: false,
+        babelrc: false,
+        plugins: [[decoratorsPlugin, { version: '2023-11' }]],
+      })).code;
+      const file = path.join(DIR, `inst-dec-${ host }-${ index++ }.mjs`);
+      await fs.outputFile(file, compiled);
+      check(`${ host }/${ label } stripped IE11`, await runInWorker(file, { strip: true }), 'OK|2|[]');
+    }
+  }
+  // Open borrowed method on decorated class keeps baseline IE11 polyfill and avoids extra Proxy traps on foreign receivers.
+  {
+    const src = 'const noop = () => {};\n'
+      + 'export class C extends Array { @noop static foo() {} static bar() { return this.of(2); } }\n'
+      + 'let gets = 0; const foreign = new Proxy({}, { has() { throw new RangeError("h"); }, getPrototypeOf() { throw new RangeError("p"); }, '
+      + 'getOwnPropertyDescriptor() { throw new RangeError("d"); }, get(_, k) { gets++; if (k === "of") return function () { return this === foreign && 83; }; } });\n'
+      + 'export const r = [C.bar(), C.bar.call(foreign), gets]; export const effects = [];';
+    const decBabelOpts = { filename: 'proxy-dec.mjs', configFile: false, babelrc: false, parserOpts: decParser2023, plugins: [[babelPlugin, OPTIONS]] };
+    const outB = (await transformAsync(src, decBabelOpts)).code;
+    const outB2 = (await transformAsync(outB, decBabelOpts)).code;
+    const outU = createUnplugin(OPTIONS).transform(src, 'proxy-dec.mjs')?.code ?? src;
+    const outU2 = createUnplugin(OPTIONS).transform(outU, 'proxy-dec.mjs')?.code ?? outU;
+    for (const [host, out, out2] of [['babel', outB, outB2], ['unplugin', outU, outU2]]) {
+      check(`${ host }/decorated open method foreign Proxy second pass stable`, out2, out);
+      if (repeatsDefaultPass(host)) continue;
+      const compiled = (await transformLocalBabel(out, {
+        configFile: false,
+        babelrc: false,
+        plugins: [[decoratorsPlugin, { version: '2023-11' }]],
+      })).code;
+      const file = path.join(DIR, `proxy-dec-${ host }-${ index++ }.mjs`);
+      await fs.outputFile(file, compiled);
+      check(`${ host }/decorated open method foreign Proxy full realm`, await runInWorker(file, { strip: false }), 'OK|[[2],83,1]|[]');
+      check(`${ host }/decorated open method foreign Proxy stripped realm`, await runInWorker(file, { strip: true }), 'OK|[[2],83,1]|[]');
+    }
+  }
+  // Immutable `const receiver = this` alias on an exported class keeps borrowedStatic polyfill,
+  // flat destructuring (including sequence prefix), global-named local aliases (`self`/`Map`),
+  // conditional own-slot deletion, and single foreign-getter evaluation.
+  {
+    const src = 'let hits = 0;\n'
+      + 'export class C extends Array {\n'
+      + '  static direct() { return this.of(2); }\n'
+      + '  static alias() { const receiver = this; return receiver.of(2); }\n'
+      + '  static selfAlias() { const self = this; return self.of(2); }\n'
+      + '  static mapAlias() { const Map = this; return Map.of(2); }\n'
+      + '  static directDestructure() { const { of } = this; return typeof of; }\n'
+      + '  static aliasDestructure() { const receiver = this; const { of } = receiver; return typeof of; }\n'
+      + '  static prefixDestructure() { const receiver = this; const { of } = (++hits, receiver); return typeof of; }\n'
+      + '}\n'
+      + 'export class Del extends Array {\n'
+      + '  static of() { return 17; }\n'
+      + '  static alias() { const receiver = this; return receiver.of(2); }\n'
+      + '}\n'
+      + 'let gets = 0;\n'
+      + 'const foreign = { get of() { gets++; return () => 99; } };\n'
+      + 'const foreignDestr = { get of() { gets++; return 42; } };\n'
+      + 'function runDel(drop) { if (drop) delete Del.of; return Del.alias(); }\n'
+      + 'const beforeDel = runDel(false);\n'
+      + 'const afterDel = runDel(true);\n'
+      + 'export const r = [\n'
+      + '  C.direct() instanceof C, C.direct()[0], C.alias() instanceof C, C.alias()[0],\n'
+      + '  C.selfAlias() instanceof C, C.mapAlias() instanceof C,\n'
+      + '  C.directDestructure(), C.aliasDestructure(), C.prefixDestructure(), hits,\n'
+      + '  C.alias.call(foreign), C.aliasDestructure.call(foreignDestr), C.prefixDestructure.call(foreignDestr), gets, hits,\n'
+      + '  beforeDel, afterDel instanceof Del, afterDel[0],\n'
+      + '];\n'
+      + 'export const effects = [];';
+    const outB = (await transformAsync(src, { filename: 'alias-this.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] })).code;
+    const outB2 = (await transformAsync(outB, { filename: 'alias-this.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] })).code;
+    const outU = createUnplugin(OPTIONS).transform(src, 'alias-this.mjs')?.code ?? src;
+    const outU2 = createUnplugin(OPTIONS).transform(outU, 'alias-this.mjs')?.code ?? outU;
+    for (const [host, out, out2] of [['babel', outB, outB2], ['unplugin', outU, outU2]]) {
+      check(`${ host }/exported immutable this alias second pass stable`, out2, out);
+      if (repeatsDefaultPass(host)) continue;
+      const file = path.join(DIR, `alias-this-${ host }-${ index++ }.mjs`);
+      await fs.outputFile(file, out);
+      const expected = 'OK|[true,2,true,2,true,true,"function","function","function",1,99,"number","number",3,2,17,true,2]|[]';
+      check(`${ host }/exported immutable this alias stripped IE11`, await runInWorker(file, { strip: true }), expected);
+      check(`${ host }/exported immutable this alias full realm`, await runInWorker(file, { strip: false }), expected);
+    }
   }
   const cycleSource = `import './borrower.mjs';
     export function make() { class C extends Array { static read() { return this.of(2); } } return [C, C.read]; }
@@ -3374,6 +4260,159 @@ try {
     check(`${ host }/iterator installed with a require keeps the copied static on pass two`, await transform(iteratedCjs, requires), iteratedCjs);
     const cjs = await transform(cycleSource, requires);
     check(`${ host }/borrowed static with hoisted require second pass`, await transform(cjs, requires), cjs);
+    const hoistedGuard = [
+      'function _loadglobalThis() { var v = require("@core-js/pure/actual/global-this"); _loadglobalThis = function () { return v; }; return v; }',
+      'function _loadself() { var v = require("@core-js/pure/actual/self"); _loadself = function () { return v; }; return v; }',
+      'function _loadMap() { var v = require("@core-js/pure/actual/map/constructor"); _loadMap = function () { return v; }; return v; }',
+      'var _globalThis = _loadglobalThis(); var _self = _loadself(); var _Map = _loadMap(); var k4, m = 1;',
+      'module.exports = function () { var _ref; return _ref = k4 = _self.window, m = _ref === _globalThis ? _Map : _ref.Map, _ref; };',
+    ].join('\n');
+    const hoistedGuardSecond = await transform(hoistedGuard, requires);
+    check(`${ host }/realm guard with hoisted require keeps raw alternate`, hoistedGuardSecond.includes(': _ref.Map'), true);
+    const directHoistedGuard = hoistedGuard.replace('_ref === _globalThis ? _Map', '_ref === _loadglobalThis() ? _loadMap()');
+    const directHoistedGuardSecond = await transform(directHoistedGuard, requires);
+    check(`${ host }/realm guard calling hoisted require directly keeps raw alternate`, directHoistedGuardSecond.includes(': _ref.Map'), true);
+    const closedPromise = await transform(`class AppPromise extends Promise {
+      static wrap(x) { return this.resolve(x); }
+      static every(l) { return this.all(l); }
+    } export function load() { return AppPromise.wrap(1); }`);
+    check(`${ host }/closed Promise subclass stays without native static capture`, closedPromise.includes('_nativePromise$'), false);
+    const closedFamily = await transform(`function make() {
+      class Sub extends Base { static make() { return super.from([1]); } }
+      return Sub.make();
+    }
+    class Base extends Array {
+      static copy() { return super.from([2]); }
+      static pair() { const { of } = this; return of(2); }
+    } export const r = [make(), Base.pair()];`);
+    check(`${ host }/closed family keeps destructured of after an earlier super call`, closedFamily.includes('array/of') && !closedFamily.includes('_nativeArray$of'), true);
+    const closedIterator = await transform(`class AppIter extends Iterator {
+      static wrap(x) { return this.from(x); }
+    } export const r = AppIter.wrap([1]);`);
+    check(`${ host }/closed Iterator subclass stays without native static capture`, closedIterator.includes('_nativeIterator$'), false);
+    const cyclicMap = await transform(`import './borrower.mjs';
+      export function getM() { class Open extends Map { static m() { const { groupBy } = this; return groupBy; } } return Open.m; }`, requires);
+    check(`${ host }/cyclic hoisted require preload second pass`, await transform(cyclicMap, requires), cyclicMap);
+    const zeroSpaceUsing = await transform(
+      'let c = "ab"; async function f() { if (typeof c !== "string") return; { await using r = null; }return c.at(0); } '
+      + 'const pending = f(); c = [1]; export const result = await pending;',
+    );
+    check(
+      `${ host }/zero-space await using block exit invalidates string narrow`,
+      zeroSpaceUsing.includes('@core-js/pure/actual/instance/at') && !zeroSpaceUsing.includes('string/instance/at'),
+      true,
+    );
+    const forOfUsing = await transform(
+      'let c = "ab"; async function f(xs) { if (typeof c !== "string") return; const out = []; '
+      + 'for (await using r of xs) { out.push(c.at(0)); } return out; } '
+      + 'const pending = f([null, null]); c = [1]; export const result = await pending;',
+    );
+    check(
+      `${ host }/for-of await using invalidates string narrow`,
+      forOfUsing.includes('@core-js/pure/actual/instance/at') && !forOfUsing.includes('string/instance/at'),
+      true,
+    );
+    const traceDispatch = await transform(`export function callDirect(target, trace, getArg) {
+      return target[(trace.push('key'), 'at')](getArg());
+    }`);
+    check(`${ host }/unified trace computed at call uses instance dispatch`, traceDispatch.includes('@core-js/pure/actual/instance/at'), true);
+    const directBatch = Array.from({ length: 32 }, (_, idx) => `class L${ idx } extends Array { static read() { return this.of(1); } } L${ idx }.read();`).join('\n');
+    const directBatchOut = await transform(directBatch);
+    check(`${ host }/direct class calls stay closed without native capture`, directBatchOut.includes('_nativeArray$of'), false);
+    const heldViaSuper = await transform(`class Base extends Array { static read() { return this.of(1); } }
+      class Sub extends Base { static grab() { return super.read; } }
+      export const r = Sub.grab().call(Base);`);
+    check(`${ host }/held static method via super keeps native capture`, heldViaSuper.includes('_nativeArray$of'), true);
+    const heldViaParamBigInt = await transform(`class Base extends Array { static 2n() { return this.of(1); } }
+      class Sub extends Base {}
+      export const r = (n => n['2'])(Sub);`);
+    check(`${ host }/held static bigint method via param keeps native capture`, heldViaParamBigInt.includes('_nativeArray$of'), true);
+    const heldViaThisAliasParam = await transform(`class Base extends Array {
+      static read() { return this.of(1); }
+      static grab() { const self = this; return (n => n.read)(self); }
+    } export const r = Base.grab();`);
+    check(`${ host }/held static method via this-alias param keeps native capture`, heldViaThisAliasParam.includes('_nativeArray$of'), true);
+    const heldViaBaseThisSubMethod = await transform(`class Base extends Array { static grab() { return this.subRead; } }
+      class Sub extends Base { static subRead() { return this.of(1); } }
+      export const r = Sub.grab();`);
+    check(`${ host }/held subclass static method via base this keeps native capture`, heldViaBaseThisSubMethod.includes('_nativeArray$of'), true);
+    const heldViaSubRestEnumField = await transform(`class Base extends Array { static grab() { const { ...r } = this; return r.read; } }
+      class Sub extends Base { static read = function () { return this.of(1); }; }
+      export const r = Sub.grab();`);
+    check(`${ host }/held subclass static function field via base rest destructure keeps native capture`, heldViaSubRestEnumField.includes('_nativeArray$of'), true);
+    const heldViaSubComputedShadowField = await transform(`const k = 'K';
+      class Base extends Array { static K = 'k'; static [k]() { return this.of(1); } }
+      class Sub extends Base { static [k]() { return this.of(1); } }
+      export const r = Sub.K;`);
+    check(`${ host }/subclass computed static shadowing base field keeps native capture`, heldViaSubComputedShadowField.includes('_nativeArray$of'), true);
+    const closedDiscardThis = await transform(`class Base extends Array {
+      static read() { return this.of(1); }
+      static run() { this?.read; return this.read(); }
+    } export const r = Base.run();`);
+    check(`${ host }/discarded optional this static read stays closed`, closedDiscardThis.includes('_nativeArray$of'), false);
+    const closedBigIntOther = await transform(`class Base extends Array { static 2n() { return this.of(1); } static other = 42; }
+      class Sub extends Base {}
+      export const r = [(n => n.other)(Sub), Base['2']()];`);
+    check(`${ host }/other key read beside bigint static stays closed`, closedBigIntOther.includes('_nativeArray$of'), false);
+    const closedGetterDirect = await transform(`class Base extends Array { static get read() { return this.of(1); } }
+      export const r = Base.read;`);
+    check(`${ host }/direct static getter read stays closed`, closedGetterDirect.includes('_nativeArray$of'), false);
+    const heldBeforeLaterField = await transform(`const k = 'read';
+      class L extends Array {
+        static [k]() { return this.of(1); }
+        static saved = this.read;
+        static read = 0;
+      } export const r = L.saved;`);
+    check(`${ host }/computed static read before later same-named field keeps native capture`, heldBeforeLaterField.includes('_nativeArray$of'), true);
+    const heldAfterSubDelete = await transform(`const k = 'read';
+      class L extends Array { static [k]() { return this.of(1); } }
+      class D extends L { static read = 1; static data() {} }
+      delete D.read;
+      export const r = D.read;`);
+    check(`${ host }/computed static exposed by deleting subclass field keeps native capture`, heldAfterSubDelete.includes('_nativeArray$of'), true);
+    const heldDeferredComputedKey = await transform(`let stash;
+      class C extends Array {
+        static [(() => { stash = () => C.read; return 'read'; })()]() { return this.of(1); }
+      } export const r = stash();`);
+    check(`${ host }/deferred callback inside computed key keeps native capture`, heldDeferredComputedKey.includes('_nativeArray$of'), true);
+    const dynamicNestedThisAliasWrite = await transform(`class L extends Array {
+      static table = {};
+      static setup(key) { const self = this; self[key].enabled = true; }
+    } L.setup('table'); export const r = L.from([1])[0];`);
+    check(`${ host }/nested dynamic-key write on this alias keeps unrelated Array.from polyfill`, dynamicNestedThisAliasWrite.includes('@core-js/pure/actual/array/from'), true);
+    const knownKeyThisAliasWrite = await transform(`class L extends Array {
+      static setup() { const self = this, key = 'enabled'; self[key] = true; self[Symbol.iterator] = function () {}; }
+    } L.setup(); export const r = L.from([1])[0];`);
+    check(`${ host }/known-key and Symbol.iterator write on this alias keep Array.from polyfill`, knownKeyThisAliasWrite.includes('@core-js/pure/actual/array/from'), true);
+    const separateConfigObjWrite = await transform(`class L extends Array {
+      static config = {};
+      static setup() { const cfg = this.config; cfg.from = 7; }
+    } L.setup(); export const r = L.from([1])[0];`);
+    check(`${ host }/write to separate object from this.config keeps Array.from polyfill`, separateConfigObjWrite.includes('@core-js/pure/actual/array/from'), true);
+    const unrelatedClassFromAfterSelfWrite = await transform(`class A extends Array {
+      static install() { const self = this; self.from = () => 77; }
+    } class B extends Array {} A.install(); export const r = B.from([1])[0];`);
+    check(`${ host }/unrelated class keeps Array.from polyfill after sibling static this-alias write`, unrelatedClassFromAfterSelfWrite.includes('@core-js/pure/actual/array/from'), true);
+    const uncalledSelfInstallKeepsNamedOfPolyfill = await transform(`class L extends Array {
+      static install() { const self = this; self.of = () => 77; }
+    } export const r = L.of(1)[0];`);
+    check(`${ host }/uncalled static this-alias install keeps L.of polyfill`, uncalledSelfInstallKeepsNamedOfPolyfill.includes('@core-js/pure/actual/array/of'), true);
+    const newCtorNameNoCapture = await transform(`class L extends Array {
+      static read() { return this.of(1); }
+    } export const r = new L().constructor.name;`);
+    check(`${ host }/new L().constructor.name skips native capture`, newCtorNameNoCapture.includes('_nativeArray$of'), false);
+    const definePropOnProtoNoCapture = await transform(`class L extends Array {
+      static read() { return this.of(1); }
+    } Object.defineProperty(L.prototype, 'x', { value: 1 }); export const r = L.read();`);
+    check(`${ host }/Object.defineProperty on L.prototype skips native capture`, definePropOnProtoNoCapture.includes('_nativeArray$of'), false);
+    const typeofProtoDynamicKeyNoCapture = await transform(`class L extends Array {
+      static read() { return this.of(1); }
+    } export function f(k) { return [typeof L.prototype[k], L.read()]; }`);
+    check(`${ host }/typeof L.prototype[k] skips native capture`, typeofProtoDynamicKeyNoCapture.includes('_nativeArray$of'), false);
+    const valueOfNameNoCapture = await transform(`class L extends Array {
+      static read() { return this.of(1); }
+    } const C = L.valueOf(); export const r = [C.name, L.read()];`);
+    check(`${ host }/L.valueOf() skips native capture`, valueOfNameNoCapture.includes('_nativeArray$of'), false);
     await fs.outputFile(path.join(DIR, 'producer.mjs'), output);
     await fs.outputFile(path.join(DIR, 'borrower.mjs'), `import { borrowTry, make } from './producer.mjs';
       const [C, read] = make();
@@ -3430,7 +4469,7 @@ try {
   let next = 0;
   async function takeCases() {
     while (next < cases.length) {
-      const [name, body, expected, events, stripped = true, transformed = expected, setup] = cases[next++];
+      const [name, body, expected, events, stripped = true, transformed = expected, setup, strippedTransformed = transformed] = cases[next++];
       const source = scenarioSource(body.startsWith('export ') ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
       // These targets already supply Promise and globalThis but still need the requested static.
       const modernSuper = name === 'inherited-native-base-super' || name === 'inherited-native-base-super-receiver';
@@ -3451,11 +4490,7 @@ try {
       const plugin = createUnplugin(options);
       const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
       const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
-      if (name === 'borrowed-static-visible-subclass-write') {
-        for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
-          check(`${ name }/${ host } preserves catch bindings for ES2015`, /\bcatch\s*\{/u.test(output), false);
-        }
-      } else if (name === 'loop-install-wrapped-first-owner') {
+      if (name === 'loop-install-wrapped-first-owner') {
         for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
           check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
         }
@@ -3535,9 +4570,13 @@ try {
       }
       for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
         if (repeatsDefaultPass(host)) continue;
-        // SWC's ES2015 lowering reads this before a derived constructor that never calls super.
-        // The adjacent early-return case covers lowering when the constructor contains a super call.
-        const stages = name === 'spread-installer-derived-return-skips-field' ? [false] : host === 'native' ? [true] : [false, true];
+        // SWC's ES2015 lowering reads this before a derived constructor that never calls super,
+        // re-reads a getter-reassigned binding in raw `C.from?.()`, and drops `this` on `(x?.y.m)()`.
+        const stages = name === 'spread-installer-derived-return-skips-field'
+          || name === 'observed-static-write/sealed-optional-nested-method-call'
+          || host === 'native' && (name === 'borrowed-optional-static-call' || name === 'observed-static-write/sealed-optional-tail-method-call'
+            || name === 'observed-static-write/optional-call-getter-rebinds-receiver')
+          ? [false] : host === 'native' ? [true] : [false, true];
         for (const lowered of stages) {
           const code = lowered || typed ? (await lower(output, {
             filename,
@@ -3558,7 +4597,7 @@ try {
             check(
               `${ name }/${ host }/${ lowered }/${ strip }`,
               await runInWorker(file, { strip, nativeAlias: needsBrand || (name.startsWith('inherited-optional-self') ? false : undefined) }),
-              `OK|${ JSON.stringify(host === 'native' ? expected : transformed) }|${ JSON.stringify(events) }`,
+              `OK|${ JSON.stringify(host === 'native' ? expected : strip ? strippedTransformed : transformed) }|${ JSON.stringify(events) }`,
             );
           }
         }

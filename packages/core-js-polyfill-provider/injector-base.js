@@ -42,6 +42,7 @@ import {
   peelNestedSequenceExpressions,
   peelSequenceTail,
   performsNothing,
+  programPrologueEndIndex,
   programTopLevelIsRealm,
   pureImportSourceEntry,
   requireCallSource,
@@ -291,7 +292,6 @@ export default class ImportInjectorState {
   #importInfoByName = new Map();
   #nativeStaticCaptures;
   #staticWriteFlags;
-  #staticClassCaptures;
   #latePureImports;
   latePureNamespaces;
   #importUse;
@@ -319,20 +319,12 @@ export default class ImportInjectorState {
     if (pkg && pkg !== this.pkg && !this.emitsGlobalModules) this.globalImportPackages.set(moduleName, pkg);
   }
 
-  nativeStaticCapture({ owner, program, written = [], earlyWriters }, key, injectImport, needsRef = false) {
-    const writers = written.map(writer => {
-      if (!writer.capture) return writer;
-      const { element, host } = writer.capture;
-      const slots = this.#staticClassCaptures ??= new Map();
-      let slot = slots.get(element);
-      if (!slot) slots.set(element, slot = { name: this.uniqueName(`_${ writer.name }Class`), host });
-      return { name: slot.name, lexical: true };
-    });
+  nativeStaticCapture({ owner, program, earlyWriters }, key, injectImport, needsRef = false) {
     const captures = this.#nativeStaticCaptures ??= new Map();
     const slot = `${ owner }.${ key }`;
     if (!captures.has(slot)) {
       const id = identifier(this.#recordOwnPassName(this.uniqueName(`_native${ owner }$${ key }`)));
-      const load = renderNativeStaticMethod(owner, key, injectImport);
+      const load = this.dispatchPureUsage(null, null, () => renderNativeStaticMethod(owner, key, injectImport));
       // An ESM cycle can read or write before the module body. An initialized box can hold undefined.
       const early = mayCallBeforeModuleBody(program);
       const init = early ? logicalExpression('||', cloneNode(id), arrayExpression([load])) : load;
@@ -348,7 +340,7 @@ export default class ImportInjectorState {
       (capture.declaration ??= variableDeclaration('var', [])).declarations.push(variableDeclarator(identifier(capture.current)));
     }
     const beforeRead = capture.beforeRead && cloneNode(capture.beforeRead);
-    return { original: cloneNode(capture.original), beforeRead, current: needsRef ? capture.current : null, writers };
+    return { original: cloneNode(capture.original), beforeRead, current: needsRef ? capture.current : null };
   }
 
   // The program-scoped flag starts unset even when a cyclic importer calls a
@@ -483,17 +475,18 @@ export default class ImportInjectorState {
   flushNativeStatics(program, convert = node => node) {
     if (this.#staticWriteFlags) this.#flushStaticWriteFlags(program, convert);
     if (!this.#nativeStaticCaptures) return;
-    for (const [element, slot] of this.#staticClassCaptures ?? []) {
-      if (!slot.host) continue;
-      const host = slot.host.type === 'Program' ? program : slot.host;
-      const declaration = variableDeclaration(host === program ? 'var' : 'let', [variableDeclarator(identifier(slot.name))]);
-      host.body.splice(importHeaderEnd(host.body), 0, convert(declaration));
-      const assign = convert(assignmentExpression('=', identifier(slot.name), { type: 'ThisExpression' }));
-      if (element.type === 'StaticBlock') element.body.unshift(expressionStatement(assign));
-      else element.value = sequenceExpression([assign, element.value]);
-      slot.host = null;
-    }
+    // A user require may install the method. Capture after the imports we consume
+    // and before the first user initializer with observable effects.
     let index = importHeaderEnd(program.body);
+    if (this.importStyle === 'require') {
+      index = programPrologueEndIndex(program.body);
+      while (index < program.body.length) {
+        const statement = program.body[index];
+        const decl = statement.declarations?.length === 1 && statement.declarations[0];
+        if (statement.type !== 'ImportDeclaration' && !(decl && this.getPureImport(decl.id?.name) && requireCallSource(decl.init))) break;
+        index++;
+      }
+    }
     for (const capture of this.#nativeStaticCaptures.values()) {
       if (!capture.declaration) continue;
       // An ESM dependency can call a writer before this module captures the original method.

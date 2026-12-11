@@ -1,6 +1,7 @@
 import { subsume } from './subsumption.js';
 import {
   hasConstructorEntry,
+  hasFunctionInstanceDefinition,
   hasInheritedConstructorFamily,
   hasOwnStaticDefinition,
   hasStaticDefinitionKey,
@@ -16,6 +17,7 @@ import {
   callArgumentMayBeObserved,
   inheritedStaticOwner,
   isDeoptedStaticRead,
+  isNonEmittedDeclarationNode,
   privateNameSpelling,
   CLASS_FIELD_TYPES,
   FUNCTION_LIKE_NODE_TYPES,
@@ -23,6 +25,7 @@ import {
   LET_SCOPE_HOST_TYPES,
   patternSlotTarget,
   pathOfNode,
+  namedContainerOwner,
   memberChainKeys,
   followConstIdentifierInit,
   POSSIBLE_GLOBAL_OBJECTS,
@@ -37,7 +40,7 @@ import {
   containerSlotWritten,
   findVarOwnerDeclaring,
   findEnclosingFunctionLikePath,
-  classMethodReads,
+  isPropertyNode,
   cleanDestructureAliasWrites,
   definitionTimeSlotOf,
   conditionalEvaluationEdge,
@@ -51,7 +54,6 @@ import {
   isVarScopeBoundary,
   objectPropertiesForKey,
   objectLiteralPrototypeValue,
-  ownThisMemberKeyName,
   objectLevelPairedProperty,
   pairedArrayWrapInitElement,
   patternLiteralKeyPath,
@@ -63,12 +65,10 @@ import {
   invocationNode,
   isTaggedTemplateTagPosition,
   peelParenAndTSParentPath,
-  resolveCallArgument,
   reachingReassignmentValueNode,
   reassignmentBlocksGlobalResolve,
   unwrapRuntimeExpr,
   unwrapSafeSequenceTail,
-  valueIsDroppedAt,
   varInitDominatesUsage,
   pureReturnBodyValue,
   pureImportEntryOf,
@@ -1414,7 +1414,6 @@ export function createClassHelpers({
   resolvePure = null,
   descendantShadowsStatic = null,
   staticThisIsClosed = null,
-  classDescendantNodes = null,
 }) {
   function isClassMember(node) {
     return t.isClassMethod(node) || t.isClassPrivateMethod(node)
@@ -1480,7 +1479,7 @@ export function createClassHelpers({
               classNode: getter.parentPath.parentPath.node,
               isStatic: true,
               method: getter.node,
-              returned: true,
+              returned: unwrapRuntimeExpr(singleReturnBodyExpression(getter.node.body ?? getter.node.value?.body)) !== node,
             });
           }
         }
@@ -1668,6 +1667,19 @@ export function createClassHelpers({
     }
     const declScope = aliasDeclScope(binding, scope);
     if (declNode?.type === 'ClassDeclaration' || declNode?.type === 'ClassExpression') return declNode;
+    // A direct class read can keep its source lookup when the initializer might not have run.
+    if (adapter.method === 'usage-pure' && binding.kind === 'var' && declNode.type === 'VariableDeclarator' && classAnchor
+      && !(capture && read === classAnchor.node.object && declNode.init?.type === 'ClassExpression')) {
+      const readAt = (read && pathOfNode(classAnchor, read)) ?? classAnchor;
+      if (!varInitDominatesUsage({
+        declaratorNode: declNode,
+        usagePath: readAt,
+        usageNode: read ?? classAnchor.node,
+        kind: 'var',
+        adapter,
+        allowDeferred: true,
+      })) return null;
+    }
     // destructured container: `const { sub: NS } = lib` -> NS is `lib.sub`. resolve that member
     // access to its container so a later `NS.X` indexes the inner object. mirrors
     // resolveSuperClassName's ObjectPattern branch, which maps to a global name instead of a container
@@ -1697,10 +1709,53 @@ export function createClassHelpers({
   function resolveMemberAccess(memberNode, scope, seen, classAnchor = null) {
     const propName = resolveKey({ node: memberNode.property, computed: memberNode.computed, scope, adapter, path: classAnchor });
     if (!propName) return null;
+    const readNode = Number.isInteger(memberNode.start) ? memberNode : classAnchor?.node ?? null;
+    const readPath = Number.isInteger(memberNode.start) && pathOfNode(classAnchor, memberNode) || classAnchor;
+    if (adapter.method === 'usage-pure' && readPath) {
+      const spine = memberChainKeys(memberNode, member => resolveKey({
+        node: member.property,
+        computed: member.computed,
+        scope,
+        adapter,
+        path: readPath,
+      }));
+      const ctx = { scope, adapter, path: readPath };
+      if (spine.keys.length && containerSlotWritten(spine.root, spine.keys, ctx, readNode)) {
+        const binding = adapter.getBinding({ scope, name: spine.root.name, path: readPath, read: spine.root });
+        if (!binding || reassignmentBlocksGlobalResolve({ binding, adapter, path: readPath, usageNode: readNode })) return null;
+        const owner = namedContainerOwner(spine.root, ctx);
+        if (!owner?.ownerNode) return null;
+        const nested = spine.keys.length > 1;
+        const replacement = adapter.containerSlotWriteDominatesUsage?.(
+          nested ? spine.keys.slice(0, -1) : spine.keys,
+          owner.ownerNode,
+          readPath,
+          readNode,
+          unwrapRuntimeExpr,
+        );
+        if (!replacement) return null;
+        const site = pathOfNode(readPath, replacement);
+        const store = peelParenAndTSParentPath(site);
+        if (owner.ownerNode !== bindingDeclaratorNode(binding)) {
+          // A write through the original name must still target the object captured by the alias.
+          const at = pathOfNode(readPath, owner.ownerNode);
+          const source = at && adapter.getBinding({ scope: at.scope, name: owner.ownerName, path: at, read: owner.ownerNode.id });
+          const use = store?.node.type === 'AssignmentExpression' && store.node.operator === '=' ? store : readPath;
+          if (!source || reassignmentBlocksGlobalResolve({ binding: source, adapter, path: use })) return null;
+        }
+        if (!nested) return replacement;
+        if (!store || adapter.hasObservedSlotWrite?.(owner.ownerName, spine.keys, owner.ownerNode, readPath, readNode)
+          || containerSlotWritten(spine.root, spine.keys, ctx, readNode, null, true)) return null;
+        const captured = { ...ctx, scope: site.scope };
+        if (containerSlotWritten(replacement, [propName], captured, readNode, escape => escape.store === store.node)) return null;
+        const value = followConstIdentifierInit({ node: replacement, ctx: { ...captured, path: site } });
+        return objectLevelPairedProperty(value.node, propName)?.read ?? null;
+      }
+    }
     const outer = resolveToContainer(memberNode.object, scope, seen, classAnchor);
     if (!outer) return null;
     const at = pathOfNode(classAnchor, outer);
-    return findNamespaceMemberValue(outer, propName, at?.scope ?? scope, adapter, resolveKey);
+    return findNamespaceMemberValue(outer, propName, at?.scope ?? scope, adapter, resolveKey, { readNode });
   }
 
   // any expression -> namespace container that `findNamespaceMemberValue` can index by name.
@@ -1732,20 +1787,24 @@ export function createClassHelpers({
     const proxyKey = globalProxyMemberName({ node: peeled, scope, adapter, path });
     if (proxyKey !== null) return proxyKey;
     // namespace-member: feed leaf value back through self so deeper chains compose
-    const value = resolveMemberAccess(peeled, scope, seen, classAnchor);
+    if (seen.has(peeled)) return null;
+    const nextSeen = new Set(seen).add(peeled);
+    const value = resolveMemberAccess(peeled, scope, nextSeen, classAnchor);
     const at = value && pathOfNode(classAnchor ?? path, value);
-    return value ? resolveBindingToGlobalName(value, at?.scope ?? scope, seen, at ?? path, at ?? classAnchor) : null;
+    return value ? resolveBindingToGlobalName(value, at?.scope ?? scope, nextSeen, at ?? path, at ?? classAnchor) : null;
   }
 
   // A named class uses the same captured heritage as this/super. Only a stable
   // identifier is admitted here; arbitrary receiver expressions still own their reads.
   // Global only injects: writes can keep a possible base without proving a pure rewrite.
-  function classReceiver(path, key = null, object = path.node.object) {
+  function classReceiver(path, key = null, object = path.node.object, ignoreKey = false) {
     const receiver = unwrapRuntimeExpr(object);
     if (receiver?.type !== 'Identifier') return null;
-    key ??= resolveKey({ node: path.node.property, computed: path.node.computed, scope: path.scope, adapter, path });
-    if (!hasStaticDefinitionKey(key)) return null;
-    const value = resolveToContainer(receiver, path.scope, new Set(), path, adapter.method === 'usage-pure');
+    if (!ignoreKey) {
+      key ??= resolveKey({ node: path.node.property, computed: path.node.computed, scope: path.scope, adapter, path });
+      if (!hasStaticDefinitionKey(key)) return null;
+    }
+    const value = resolveToContainer(receiver, path.scope, new Set(), path, true);
     if (value?.type === 'ThisExpression') {
       const anchor = pathOfNode(path, value);
       const owner = anchor && findEnclosingClassMember(anchor);
@@ -1756,7 +1815,7 @@ export function createClassHelpers({
 
   // A user class between the read and a built-in can shadow the inherited key. Ask
   // the class-slot canon at the read position, including static initialization order.
-  function classStaticIsShadowed(classNode, key, path, callProof = false) {
+  function classStaticIsShadowed(classNode, key, path, callProof = false, guardedAlias = false) {
     const needsValue = callProof || adapter.method !== 'usage-global';
     if (classNode.decorators?.length && needsValue) return true;
     const anchor = pathOfNode(path, classNode);
@@ -1765,6 +1824,7 @@ export function createClassHelpers({
     const owner = holder?.type === 'VariableDeclarator' ? holder : classNode;
     const own = classOwnStatic(classNode, key, path, scope, anchor);
     const deletion = owner.id && adapter.classSlotDeletion?.(owner, key, path);
+    if (guardedAlias) return !!own && !deletion;
     if (deletion === 'certain' || (deletion && !needsValue)) return false;
     return (needsValue ? own !== null : !!own)
       || !!(needsValue && owner.id && adapter.isWrittenContainerSlot?.(
@@ -1905,53 +1965,6 @@ export function createClassHelpers({
     return owner.id && resolveToContainer(owner.id, path.scope, new Set(), path) === classNode ? owner.id : null;
   }
 
-  // The caller can already hold the class while its outer declaration is still uninitialized.
-  // Capture it inside an existing static initializer. Leave anonymous function/class name inference to the source.
-  function classInitializerCapture(cls, at, read) {
-    const element = cls.body.body.find(member => {
-      if (member.type === 'StaticBlock') return true;
-      if (!member.static || !CLASS_DATA_FIELD_TYPES.has(member.type) || !member.value || member.declare) return false;
-      const value = unwrapRuntimeExpr(member.value);
-      return !t.isFunction(value) && !t.isClass(value);
-    });
-    if (!element) return null;
-    for (let host = at.parentPath; host; host = host.parentPath) {
-      if ((host.node.type === 'Program' || host.node.type === 'BlockStatement' || host.node.type === 'StaticBlock')
-        && nodeRangeContains(host.node, read.node)) return { element, host: host.node };
-    }
-    return null;
-  }
-
-  const heldByClass = new WeakMap();
-  function classMethodHeld(anchor, method) {
-    let methods = heldByClass.get(anchor.node);
-    if (!methods) heldByClass.set(anchor.node, methods = new Map());
-    if (!methods.has(method)) {
-      let family;
-      function isFamily(value, at) {
-        const target = resolveToContainer(value, at.scope, new Set(), at, true);
-        const context = isThisReceiver(target) && findEnclosingClassMember(at);
-        const cls = context ? context.isStatic && context.classNode : target;
-        return cls === anchor.node || t.isClass(cls) && (family ??= classDescendantNodes?.(anchor))?.has(cls);
-      }
-      const held = classMethodReads(rootProgramOf(anchor), ownThisMemberKeyName(method)).some(({ node, receiver, called }) => {
-        if (called) return false;
-        const at = pathOfNode(anchor, node);
-        if (!at || isMemberAccessNode(node) && valueIsDroppedAt(at)) return false;
-        if (isFamily(receiver, at)) return true;
-        const binding = receiver.type === 'Identifier' && adapter.getBinding?.({ scope: at.scope, path: at, name: receiver.name });
-        const parameter = receiver.type === 'ObjectPattern' ? pathOfNode(anchor, receiver) : binding?.declarationPath ?? binding?.path;
-        if (!parameter?.parentPath?.node.params?.includes(parameter.node)) return false;
-        return adapter.parameterCallSites?.(parameter)?.some(({ pairing, callPath, argIndex }) => {
-          const arg = !pairing.argsUnknown && resolveCallArgument(pairing.args ?? [], argIndex, adapter.isMutatedStaticSlot);
-          return arg && isFamily(arg, pathOfNode(callPath, arg) ?? callPath);
-        });
-      });
-      methods.set(method, held);
-    }
-    return methods.get(method);
-  }
-
   // A super lookup starts at the lexical base even when the method is borrowed. Reuse the
   // heritage binding only if it still spells that same builtin at the actual read.
   function superFallbackBase(heritage, parent, name, path, owner, classAnchor, key) {
@@ -2024,6 +2037,26 @@ export function createClassHelpers({
     });
   }
 
+  function isFlatReceiverPattern(path, receiver, alias) {
+    if (!isThisReceiver(receiver) && !alias) return false;
+    const leaf = path.node.type === 'ThisExpression' && path.parentPath?.node.operator === '??'
+      && path.parentPath.node.left === path.node ? path.parentPath.parentPath : path;
+    const host = isPropertyNode(leaf.node) ? leaf.parentPath?.parentPath
+      : leaf.node.type === 'ObjectPattern' ? leaf.parentPath : leaf;
+    if (!((host?.node?.type === 'VariableDeclarator' || host?.node?.type === 'AssignmentExpression'
+      || host?.node?.type === 'AssignmentPattern')
+      && (host.node.id?.type === 'ObjectPattern' || host.node.left?.type === 'ObjectPattern'))) return false;
+    let init = unwrapRuntimeExpr(host.node.init ?? host.node.right);
+    while (init) {
+      if (isThisReceiver(receiver) ? init.type === 'ThisExpression' : init === receiver) return true;
+      if (init.type === 'LogicalExpression' && init.operator === '??') init = unwrapRuntimeExpr(init.left);
+      else if (init.type === 'SequenceExpression') init = unwrapRuntimeExpr(init.expressions.at(-1));
+      else if (init.type === 'AssignmentExpression' && init.operator === '=') init = unwrapRuntimeExpr(init.right);
+      else break;
+    }
+    return false;
+  }
+
   // `super.X`, static `this.X`, and a stable class name look up the captured base's static
   // surface. provider's `resolveKey` (not staticKeyName) so `super[CONST]` / aliased Symbol.X
   // still resolve
@@ -2045,27 +2078,50 @@ export function createClassHelpers({
     // method - cannot change super.X resolution. both modes anchor here: anchoring at the super
     // site instead would wrongly bail on an in-method pre-super reassign (missed polyfill)
     const classAnchor = info?.isStatic && pathOfNode(path, info.classNode);
+    const thisOrAlias = isThisReceiver(receiver) || Boolean(info?.alias);
+    const receiverReadSite = isMemberAccessNode(path.node) && path.node.object === receiver
+      || isFlatReceiverPattern(path, receiver, info?.alias);
+    const classScope = classAnchor?.scope ?? path.scope;
+    const owner = classAnchor?.parentPath?.node.type === 'VariableDeclarator' ? classAnchor.parentPath.node : info?.classNode;
     // A held method still reads its foreign receiver. An escaped heritage supplies the method itself.
-    if (!info?.isStatic || info.alias && (!classAnchor || !staticThisIsClosed?.(classAnchor)
-      || classStaticIsShadowed(info.classNode, key, path))) return null;
+    const guardedAlias = !callProof && adapter.method === 'usage-pure' && receiverReadSite;
+    if (!info?.isStatic || info.alias && (!classAnchor || classStaticIsShadowed(info.classNode, key, path, callProof, guardedAlias)
+      || !guardedAlias && (callProof || adapter.method !== 'usage-global') && !staticThisIsClosed?.(classAnchor))) return null;
     // resolve the `extends` superclass in the CLASS scope, not the method-body scope: the extends
     // clause is evaluated where the class is defined, so a method-local shadow (`static m() { const
     // Array = Object; super.from() }`) must not be seen - using the method scope follows the wrong
     // binding and drops the inherited-static polyfill (ie:11). classAnchor is the class node path
-    const classScope = classAnchor?.scope ?? path.scope;
-    const owner = classAnchor?.parentPath?.node.type === 'VariableDeclarator' ? classAnchor.parentPath.node : info.classNode;
-    let fallbackOwner;
+    let fallbackOwner = namedClass && classAnchor?.parentPath?.parentPath?.node.kind === 'var' && adapter.method === 'usage-pure'
+      && !varInitDominatesUsage({
+        declaratorNode: owner,
+        usagePath: path,
+        usageNode: receiver,
+        kind: 'var',
+        adapter,
+        allowDeferred: true,
+      }) ? receiver : null;
+    if (fallbackOwner && (callProof || !receiverReadSite)) return null;
+    let thisMayShadow = false;
     if (classAnchor && (callProof || adapter.method === 'usage-pure')) {
       if (owner.id && adapter.hasObservedSlotWrite?.(owner.id.name, ['__proto__'], owner, path, path.node)) return null;
       if (namedClass || info.alias || isThisReceiver(receiver)) {
         const ownSlotUncertain = classOwnStatic(info.classNode, key, path, classScope, classAnchor) === undefined
           || owner.id && adapter.classSlotDeletion?.(owner, key, path) === 'possible';
-        if (ownSlotUncertain || !namedClass && descendantShadowsStatic?.(classAnchor, key)) {
+        const ownerWritten = !namedClass && owner.id && adapter.isWrittenContainerSlot?.(
+          owner.id.name,
+          [key],
+          owner,
+          path,
+          path.node,
+          inheritedCallPreserves,
+        );
+        if (ownSlotUncertain || ownerWritten || !namedClass && descendantShadowsStatic?.(classAnchor, key)) {
           // A guarded read can supply a missing inherited method on this particular class.
           // A borrowed call must still read its actual receiver, including getters and proxies.
-          if (callProof || !isMemberAccessNode(path.node) || path.node.object !== receiver
-            || !owner.id || !namedClass && !classIdAtRead(owner, info.classNode, path)) return null;
-          fallbackOwner = namedClass ? receiver : owner.id;
+          if (callProof || !receiverReadSite) return null;
+          if (!thisOrAlias && (!owner.id || !namedClass && !classIdAtRead(owner, info.classNode, path))) return null;
+          thisMayShadow = thisOrAlias;
+          fallbackOwner = thisOrAlias || namedClass ? receiver : owner.id;
         }
       }
     }
@@ -2113,17 +2169,15 @@ export function createClassHelpers({
       const nativeBase = fallbackStatic && (inherited || NATIVE_STATIC_OWNERS.has(meta.object) || meta.object === repeatedBase);
       const classMayShadow = !!fallbackOwner;
       const missing = nativeBase && (namedClass || info.alias || isThisReceiver(receiver) || receiver?.type === 'Super')
-        && isMemberAccessNode(path.node) && path.node.object === receiver
+        && receiverReadSite
         && adapter.staticInstallMayBeMissing?.(meta.object, key, path, null, false, meta, meta.object === repeatedBase && captured);
       const rebindable = info.method?.kind || unwrapRuntimeExpr(info.method?.value)?.type === 'FunctionExpression';
-      const openMethod = fallbackStatic && isThisReceiver(receiver) && classAnchor && rebindable
+      const openMethod = fallbackStatic && thisOrAlias && classAnchor && rebindable
         && (info.returned || !staticThisIsClosed?.(classAnchor));
-      const held = openMethod && classMethodHeld(classAnchor, info.method);
-      const borrowed = openMethod && (held || inherited);
+      const borrowed = fallbackStatic && thisOrAlias && classAnchor && (openMethod || thisMayShadow);
       if (borrowed) {
-        if (carried) return null;
-        fallbackOwner = held ? receiver : classIdAtRead(owner, info.classNode, path);
-        if (!fallbackOwner) return null;
+        if (carried || !receiverReadSite) return null;
+        fallbackOwner = receiver;
       }
       if (missing) {
         if (meta.object === repeatedBase) {
@@ -2134,42 +2188,21 @@ export function createClassHelpers({
         if (receiver.type === 'Super') {
           fallbackOwner = superFallbackBase(heritage, parent, meta.object, path, owner, classAnchor, key);
           if (fallbackOwner && superReadProvenPresent(path, fallbackOwner, key, meta.object)) return null;
-        } else if (!held) fallbackOwner = !borrowed && (namedClass || classAnchor && staticThisIsClosed?.(classAnchor))
+        } else if (!borrowed) fallbackOwner = namedClass || classAnchor && staticThisIsClosed?.(classAnchor)
           ? receiver : classIdAtRead(owner, info.classNode, path);
       }
       if (fallbackOwner) {
-        if (!(nativeBase || held)
+        if (!(nativeBase || borrowed)
           || !missing && (!borrowed && path.node.computed || isDeoptedStaticRead({ meta, adapter, path }))) return null;
         meta.inheritedFallbackOwner = fallbackOwner;
         // The heritage walk already excludes a shadowing parent. An own property still wins on this class.
-        if (!held && (classMayShadow || !missing && !parent)) meta.ownStaticFallback = true;
-        if (held) {
-          const written = [];
-          // Only a source-visible write can make an explicit undefined different from a missing ponyfill.
-          for (const cls of classDescendantNodes?.(classAnchor) ?? [info.classNode]) {
-            const at = cls === info.classNode ? classAnchor : pathOfNode(classAnchor, cls);
-            if (!at) continue;
-            const decl = at.parentPath?.node.type === 'VariableDeclarator' ? at.parentPath.node : cls;
-            if (!decl.id) continue;
-            const member = classOwnStatic(cls, key, path, at.scope, at);
-            if ((member === null || member?.kind === 'method') && !adapter.isWrittenContainerSlot?.(
-              decl.id.name,
-              [key],
-              decl,
-              path,
-              path.node,
-              inheritedCallPreserves,
-            )) continue;
-            const id = classIdAtRead(decl, cls, path);
-            if (id) {
-              const lexical = cls === info.classNode && (cls.id?.name === id.name || !cls.decorators?.length
-                && cls.body.body.every(element => element.kind === 'method' && !element.decorators?.length));
-              written.push({ name: id.name, lexical, capture: !lexical && classInitializerCapture(cls, at, path) });
-            }
-          }
-          meta.borrowedStatic = { owner: inherited ?? meta.object, program: rootProgramOf(classAnchor), written };
+        if (!borrowed && (classMayShadow || !missing && !parent)) meta.ownStaticFallback = true;
+        if (borrowed) {
+          const spec = { owner: inherited ?? meta.object, program: rootProgramOf(classAnchor) };
+          if (getInjector) spec.capture = (injectImport, needsRef) => getInjector().nativeStaticCapture(spec, key, injectImport, needsRef);
+          meta.borrowedStatic = spec;
         }
-        meta.inheritedKeyEffect = path.node.computed && callArgumentMayBeObserved(path.node.property);
+        meta.inheritedKeyEffect = isMemberAccessNode(path.node) && path.node.computed && callArgumentMayBeObserved(path.node.property);
       }
       if (carried) meta.inheritedStaticCarried = true;
       if (namedClass || info.alias) meta.inheritedReceiver = receiver;
@@ -2240,7 +2273,7 @@ export function createClassHelpers({
     const names = new Set();
     const wantStatic = kind === 'static';
     for (const m of classBodyNode.body) {
-      if (isClassMember(m) && !!m.static === wantStatic) {
+      if (isClassMember(m) && !isNonEmittedDeclarationNode(m) && !!m.static === wantStatic) {
         // canonical resolveKey (not staticKeyName) so a computed own member `static [CONST]`
         // resolves to its name and correctly shadows `this.<name>`. a well-known-symbol member
         // (key "Symbol.x") is EXCLUDED: its polyfill is self-referential (getIterator dispatches to
@@ -2292,9 +2325,14 @@ export function createClassHelpers({
     const obj = unwrapRuntimeExpr(path.node.object);
     const objType = obj?.type;
     if (objType === 'Super') return true;
-    return objType === 'ThisExpression' ? !(meta && isSourcedSymbolIteratorMeta(meta)) && isInStaticContext(path)
-      : (!meta?.object || meta.inheritedStatic || !isKnownGlobalName(meta.object))
-        && !!classReceiver(path, meta?.key);
+    if (objType === 'ThisExpression') {
+      if (meta && isSourcedSymbolIteratorMeta(meta)) return false;
+      const key = meta?.key ?? resolveKey({ node: path.node.property, computed: path.node.computed, scope: path.scope, adapter, path });
+      if (key && !hasStaticDefinitionKey(key) && hasFunctionInstanceDefinition(key)) return false;
+      return isInStaticContext(path);
+    }
+    return (!meta?.object || meta.inheritedStatic || !isKnownGlobalName(meta.object))
+      && !!classReceiver(path, meta?.key);
   }
 
   // Patterns over static `this`, and global patterns/tests over named classes, read the same
@@ -2302,10 +2340,19 @@ export function createClassHelpers({
   // per plugin instance with `reset()` doing the per-file isolation - so the hook MUTATES the
   // shared per-instance adapter. unplugin saves/restores the hook with its other per-transform
   // slots: leaving this closure installed would retain the last transform's injector and AST
-  adapter.resolveClassStaticHost = function (path, key, receiver = null) {
-    if (receiver) return classReceiver(path, key, receiver)?.type ? resolveStaticInheritedMember(path, key, receiver) : null;
+  adapter.resolveClassStaticHost = function (path, key, receiver = null, aliasOnly = false) {
+    if (receiver) {
+      if (key === null) {
+        const target = classReceiver(path, null, receiver, true);
+        return Boolean(aliasOnly ? target?.alias : target?.type || target?.alias);
+      }
+      const target = classReceiver(path, key, receiver);
+      return (aliasOnly ? target?.alias : target?.type || target?.alias)
+        ? resolveStaticInheritedMember(path, key, receiver) : null;
+    }
+    if (key === null) return isInStaticContext(path);
     if (!isInStaticContext(path) || isShadowedByClassOwnMember(path, key)) return null;
-    return resolveStaticInheritedMember(path, key);
+    return resolveStaticInheritedMember(path, key, isThisReceiver(path.node.object) ? path.node.object : { type: 'ThisExpression' });
   };
 
   return {

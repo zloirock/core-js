@@ -1136,7 +1136,6 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         adapter,
         resolveKey: sharedResolveKey,
         staticThisIsClosed: typeResolvers.staticThisIsClosed,
-        classDescendantNodes: typeResolvers.classDescendantNodes,
         descendantShadowsStatic: typeResolvers.descendantShadowsStatic,
         getInjector: () => injector,
         attachUnionExtras: attachMemberUnionExtras,
@@ -1431,6 +1430,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           path,
           resolvePure,
           adapter,
+          injectorState: injector,
         });
         if (!plan) return false;
         if (plan.bail) return true;
@@ -1466,6 +1466,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // left live, the identifier visitor swapped it for the ponyfill wherever the binding NAME
         // is a global one (`var Map = Map`), and the test became `_Map === _Map` - constant true
         const callPath = plan.callInBranches ? peelParenAndTSSlotPath(path).parentPath : null;
+        function mintTailRef() {
+          return generateRef(path.scope, memberNode).name;
+        }
         const narrow = estreeToBabel(renderCtorIdentityNarrow(plan, hostSlot(plainRead), {
           call: callPath?.node,
           ctx: { scope: path.scope, path, adapter, injectorState: injector },
@@ -1479,6 +1482,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           }),
           injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
           captureReceiver: plan.captureReceiver && !plan.hoistInsideCapture ? hostSlot(captureSource) : null,
+          mintTailRef,
           spellRecv: () => {
             const testRecv = t.cloneNode(plan.recvIdent);
             skippedNodes.add(testRecv);
@@ -1501,6 +1505,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             cloneCall: (step, built) => callExpression(built, step.arguments.map(argument => hostSlot(t.cloneNode(argument))), {
               optional: step.optional === true,
             }),
+            bindTail: !!plan.bindTail,
+            mintRef: mintTailRef,
           }));
         }
         // the short-circuit tests the value the source's own `?.` guards: the hop's base where the
@@ -3076,7 +3082,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         let refreshed;
         let introducedOrigins;
         function refreshIntroducedScope(at) {
-          if (!refreshed?.has(at.scope.path.node)) invalidateScopeVarIndex(at, refreshed ??= new WeakSet());
+          if (!refreshed?.has(at.scope.path.node)) {
+            invalidateScopeVarIndex(at, refreshed ??= new WeakSet());
+          }
         }
         let lateSyntax = hasSiblingPlugins && syntaxVisitors;
         if (lateSyntax && disabledLines?.size) {
@@ -3207,6 +3215,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // user explicitly suppressed. exit clean so no polyfill leaks into a disabled file
         if (skipFile) return;
         lateEscapeProgram = { program: path.node };
+        resetClassHelpers();
         reTraverseHelperBodies(path);
         // helper-body re-traversal may have touched fresh multi-decl declarations
         destructureEmit.pruneEmptiedHostDeclarators();
@@ -3232,6 +3241,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       }
 
       function finishUsage(path) {
+        resetClassHelpers();
         postSweepIntroduced(path);
         // drain deferred synth-swap receivers via program walk - finds receivers via
         // node-identity WeakMap regardless of where sibling plugins (transform-parameters

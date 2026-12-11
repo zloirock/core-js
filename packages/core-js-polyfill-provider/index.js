@@ -392,6 +392,14 @@ export function hasMemberDefinitionKey(key) {
   return hasOwn(instance, key) || hasStaticDefinitionKey(key);
 }
 
+// Whether `Function.prototype` carries a polyfilled entry for `key` (such as `name`).
+// Static `this.X` reads fall back to ordinary instance dispatch for these keys instead
+// of bailing when no own or inherited static owns them.
+export function hasFunctionInstanceDefinition(key) {
+  const entry = hasOwn(instance, key) ? instance[key] : null;
+  return !!entry && (entry.pure?.function?.dependencies?.length > 0 || entry.global?.function?.dependencies?.length > 0);
+}
+
 const CONSTRUCTOR_TAIL = '/constructor';
 
 // Whether an object rest over this global may take its whole index - whether it does is the build's

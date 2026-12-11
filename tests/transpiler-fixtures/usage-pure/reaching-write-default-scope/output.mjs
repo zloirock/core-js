@@ -8,4 +8,4 @@ function install(value = C = {
   var C;
 }
 install();
-export const value = (C === Array ? _Array$from : C.from.bind(C))([8]);
+export const value = C === Array ? _Array$from([8]) : C.from([8]);

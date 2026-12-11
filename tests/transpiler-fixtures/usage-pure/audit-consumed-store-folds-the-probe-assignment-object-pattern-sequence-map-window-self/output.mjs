@@ -1,15 +1,12 @@
 import _Map from "@core-js/pure/actual/map";
 import _self from "@core-js/pure/actual/self";
-// Plain reads through a stored realm run retain the consuming collapse, including destructuring after its render.
-// An optional continuation preserves the absence of a terminal window probe instead of proving it defined.
-// Identifier and proven-call roots keep every sequence and computed-key effect exactly once.
+// Assignment destructuring off a stored realm run preserves the terminal environment probe and
+// throw check so the stored target records the actual environment value and rejects nullish hosts.
+// Sequence effects in the stored base run once before the probe read.
 let e = 0;
 let held;
-// ... and its assignment-PATTERN twin, whose slots come off the same folded value: the lift
-// re-emits the write verbatim, so the effect inside the run rides along with it
 let Assigned;
-held = (e++, _self);
-Assigned = _Map;
+Assigned = ((held = (e++, _self).window).Map, _Map);
 export { e };
 export { held };
 export { Assigned };

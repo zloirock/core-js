@@ -1477,7 +1477,10 @@ export function createPatternBindings({
   } = {}) {
     const fnPath = bindingPath.parentPath;
     if (!fnPath?.node || !t.isFunction(fnPath.node)) return null;
-    const paramIndex = fnPath.node.params.indexOf(bindingPath.node);
+    const { params } = fnPath.node;
+    const paramIndex = typeof bindingPath.key === 'number' && params[bindingPath.key] === bindingPath.node
+      ? bindingPath.key
+      : params.indexOf(bindingPath.node);
     if (paramIndex === -1) return null;
     // the call args are this-dropped at runtime, so a leading `this` pseudo-param shifts the override
     // check's arg position down by one (raw `paramIndex` indexes the AST params)

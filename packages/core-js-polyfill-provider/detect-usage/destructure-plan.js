@@ -2920,6 +2920,7 @@ export function residualAnchorSurface(initNode, { adapter, injectorState, path =
     tail,
     ({ name }) => resolveGlobalPolyfill(name),
     ctx,
+    { observableRead: true },
   )) return { init, tail: init, shape: 'guard' };
   // An alias probe reads the initializer, not the constructor below it. Keep that
   // receiver live until the anchor adds its member and chooses the pure constructor.

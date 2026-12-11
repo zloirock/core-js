@@ -617,6 +617,7 @@ export default function createAstUsagePureCallback({
         navAlternate: true,
         prefixSe: plan.prefix.map(cloneNode),
         fallbackTarget: plan.target,
+        mintRef: () => injector.generateDeclaredRef(metaPath),
       });
       return;
     } else if (plan) {

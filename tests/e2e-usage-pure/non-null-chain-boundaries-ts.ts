@@ -160,4 +160,23 @@ QUnit.test('non-null chain: an assertion inside the receiver keeps the live link
   assert.same(betweenHops(null), undefined);
   assert.same(outcome(() => betweenHops({ inner: {} })), 'TypeError', 'and so does one a hop past it');
   assert.deepEqual(betweenHops({ inner: { list: [3, 2] } }), [1, 3]);
+
+  function directOptionalNonNull(value: any) {
+    return value.at?.(0)!.p;
+  }
+  assert.same(directOptionalNonNull({}), undefined, 'missing optional method skips member read past !');
+  assert.same(directOptionalNonNull([{ p: 7 }]), 7, 'present optional method returns tail property past !');
+  assert.same(outcome(() => directOptionalNonNull([])), 'TypeError', 'undefined call result still throws past !');
+
+  const sealedItem = { v: 17, m() { return this === sealedItem ? this.v : -1; } };
+  const hasWindow = (globalThis as any).window !== undefined;
+  assert.same((((([sealedItem] as any)?.at(0).m) as any))(), 17, 'outer TS cast preserves sealed instance receiver');
+  assert.same((([sealedItem] as any)?.at(0).m as any)(), 17, 'inner TS cast preserves sealed instance receiver');
+  assert.same(outcome(() => ((((null as any)?.at(0).m) as any))()), 'TypeError', 'nullish sealed TS cast still throws on call');
+  const host = { x: sealedItem };
+  if (hasWindow) {
+    assert.same((((globalThis as any).window?.Reflect.get(host, 'x').m) as any)(), 17, 'sealed static TS cast preserves receiver');
+  } else {
+    assert.same(outcome(() => (((globalThis as any).window?.Reflect.get(host, 'x').m) as any)()), 'TypeError', 'sealed static TS cast throws off-window');
+  }
 });

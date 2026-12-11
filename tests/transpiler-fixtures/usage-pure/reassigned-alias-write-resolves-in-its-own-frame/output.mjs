@@ -26,7 +26,7 @@ function writesBlock() {
   viaBlock = realm.Array;
 }
 writesBlock();
-(viaBlock === Array ? _Array$of : viaBlock.of.bind(viaBlock))(1);
+viaBlock === Array ? _Array$of(1) : viaBlock.of(1);
 let viaHop = _Set;
 function writesHop() {
   if (on) {

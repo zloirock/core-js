@@ -11,5 +11,5 @@ export function discriminantClosureWrite(mk) {
       let W = 0;
       mk(W);
   }
-  return (W === _Map ? _Map$groupBy : W.groupBy.bind(W))([1, 2], x => x % 2);
+  return W === _Map ? _Map$groupBy([1, 2], x => x % 2) : W.groupBy([1, 2], x => x % 2);
 }

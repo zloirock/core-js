@@ -2022,6 +2022,71 @@ try {
       ['@core-js/pure/actual/object/group-by'],
       [],
     ],
+    [
+      'static this.name uses function/instance/name in pure',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'class C { static m() { return this.name; } } export const r = C.m();',
+      ['@core-js/pure/actual/function/instance/name'],
+      [],
+    ],
+    [
+      'static this.name uses es.function.name in global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'class C { static m() { return this.name; } } export const r = C.m();',
+      ['core-js/modules/es.function.name'],
+      [],
+    ],
+    [
+      'class union key with name uses es.function.name in global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'class C { static m(cond) { let k = "from"; if (cond) k = "name"; return C[k]; } } export const r = C.m(true);',
+      ['core-js/modules/es.function.name'],
+      [],
+    ],
+    [
+      'ts declare static field does not shadow inherited Array.from',
+      'a.ts',
+      'usage-pure',
+      {},
+      'class L extends Array { declare static from: typeof Array.from; static go() { return this.from([1]); } } export const r = [L.go(), L.from([1])];',
+      ['@core-js/pure/actual/array/from'],
+      [],
+    ],
+    [
+      'ts declare instance field does not shadow inherited Array.prototype.at',
+      'a.ts',
+      'usage-pure',
+      {},
+      'class L extends Array<number> { declare at: (n: number) => number | undefined; getLast() { return this.at(-1); } } export const r = L;',
+      ['@core-js/pure/actual/instance/at'],
+      [],
+    ],
+    [
+      'ts later static accessor is not folded during earlier static field init',
+      'a.ts',
+      'usage-pure',
+      {},
+      'class C { static a = C.x.from([1]); static accessor x = Array; } export const r = C;',
+      [],
+      ['@core-js/pure/actual/array/from'],
+    ],
+    [
+      'static heritage init order skips later Array field in global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'class Custom { static from() { return "custom"; } } '
+        + 'class Box { static Base = Custom; static Sub = class extends Box.Base { static go() { return super.from([1]); } }; static Base = Array; } '
+        + 'export const r = Box.Sub.go();',
+      [],
+      ['core-js/modules/es.array.from'],
+    ],
   ];
   for (const [name, filename, method, extra, source, mustHave, mustLack] of importChecks) {
     const options = { method, version: '4.0', targets: { ie: 11 }, ...extra };
@@ -2032,7 +2097,7 @@ try {
       sourceType: script ? 'script' : 'module',
       configFile: false,
       babelrc: false,
-      parserOpts: { plugins: typescript ? ['typescript', 'decorators-legacy'] : [] },
+      parserOpts: { plugins: typescript ? ['typescript', 'decorators-legacy', 'decoratorAutoAccessors'] : [] },
       plugins: [[babelPlugin, options]],
     })).code;
     const hosts = [['babel', babelCode]];
@@ -2085,6 +2150,71 @@ try {
       const file = path.join(DIR, `ts-case-${ count++ }.mjs`);
       await fs.outputFile(file, stripped);
       check(`ts runtime/${ name }/${ host }`, await runInWorker(file, { stripGlobals: [], missing }), `OK|${ JSON.stringify(expected) }|[]`);
+    }
+  }
+  const scriptRuntimeChecks = [
+    [
+      'sloppy mapped arguments mutation in computed destructure key',
+      'function f(source) { var { [(arguments[0] = { at: function () { return 2; } }, "at")]: fn } = source; return fn(); } '
+        + 'globalThis.__p05 = f({ at: function () { return 1; } });',
+      1,
+      true,
+    ],
+    [
+      'classic script top-level var tag receiver mutated by raw getter',
+      'var rep = { mark: "rep" }; '
+        + 'var custom = { mark: "custom", get raw() { globalThis.S = rep; return function () { return this.mark; }; } }; '
+        + 'var S = String; function go(flag) { if (flag) S = custom; return S.raw`x`; } '
+        + 'globalThis.__p05 = go(true);',
+      'custom',
+      true,
+    ],
+    [
+      'classic script top-level var without lexical writes mutated via globalThis',
+      'var a = [1, 2]; globalThis.__p05 = a[(globalThis.a = [9], "at")](0);',
+      1,
+      false,
+    ],
+    [
+      'reassigned setTimeout runs callback synchronously before method key read',
+      'function go(make) { var run; setTimeout = function (fn) { run = fn; }; var obj = make(); '
+        + 'setTimeout(function () { obj = { at: function () { return 2; } }; }); return obj[(run(), "at")](0); } '
+        + 'globalThis.__p05 = go(function () { return { at: function () { return 1; } }; });',
+      1,
+      true,
+    ],
+  ];
+  for (const [name, source, expected, checkUnplugin] of scriptRuntimeChecks) {
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    const babelCode = (await transformAsync(source, {
+      filename: 'script.js',
+      sourceType: 'script',
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, options]],
+    })).code;
+    const hosts = [['babel', babelCode]];
+    if (checkUnplugin && !repeatsDefaultPass('unplugin')) {
+      hosts.push(
+        ['unplugin', createUnplugin(options).transform(source, '/script.cjs')?.code ?? source],
+        ['pre+post', transformPrePost(createUnplugin(options), source, '/script.cjs')?.code ?? source],
+      );
+    }
+    for (const [host, code] of hosts) {
+      const scriptFile = path.join(DIR, `script-case-${ count++ }.cjs`);
+      await fs.outputFile(scriptFile, code);
+      const runnerFile = path.join(DIR, `script-runner-${ count++ }.mjs`);
+      await fs.outputFile(runnerFile, `
+        import vm from 'node:vm';
+        import fs from 'node:fs';
+        import { createRequire } from 'node:module';
+        globalThis.require = createRequire(${ JSON.stringify(scriptFile) });
+        delete globalThis.__p05;
+        vm.runInThisContext(fs.readFileSync(${ JSON.stringify(scriptFile) }, 'utf8'), { filename: ${ JSON.stringify(scriptFile) } });
+        export const r = globalThis.__p05;
+        export const effects = [];
+      `);
+      check(`script runtime/${ name }/${ host }`, await runInWorker(runnerFile, { stripGlobals: [], missing: [] }), `OK|${ JSON.stringify(expected) }|[]`);
     }
   }
 } finally {

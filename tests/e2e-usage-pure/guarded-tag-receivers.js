@@ -48,3 +48,63 @@ QUnit.test('an optional member used as a tag retains its receiver', assert => {
   list.at = function () { return this === list; };
   assert.true((list?.at)`hello`);
 });
+
+QUnit.test('guarded static calls capture receiver before getter rebinds the variable', assert => {
+  const replacement = { mark: 'rep', score: 40 };
+
+  function callValues(useBuiltin) {
+    let api = {
+      mark: 'orig',
+      get values() {
+        api = replacement;
+        return function () { return this.mark; };
+      },
+    };
+    if (useBuiltin) api = Object;
+    return api.values({ a: 1 });
+  }
+  assert.same(callValues(false), 'orig');
+  assert.deepEqual(callValues(true), [1]);
+
+  function callFrom(useBuiltin) {
+    let C = {
+      mark: 'orig',
+      get from() {
+        C = replacement;
+        return function () { return this.mark; };
+      },
+    };
+    if (useBuiltin) C = Array;
+    return C.from([1]);
+  }
+  assert.same(callFrom(false), 'orig');
+  assert.deepEqual(callFrom(true), [1]);
+
+  let P;
+  const assign = () => { ({ Promise: P } = globalThis); };
+  const original = {
+    get try() {
+      assign();
+      return function (callback) {
+        callback();
+        return this;
+      };
+    },
+  };
+  P = original;
+  assert.same(P.try(() => Math.abs(-1)), original);
+
+  function callGroupBy(useBuiltin) {
+    let C = {
+      score: 80,
+      get groupBy() {
+        C = replacement;
+        return function (x) { return this.score + x; };
+      },
+    };
+    if (useBuiltin) C = Map;
+    return useBuiltin ? C.groupBy([1], x => x).get(1) : C.groupBy(1);
+  }
+  assert.same(callGroupBy(false), 81);
+  assert.deepEqual(callGroupBy(true), [1]);
+});

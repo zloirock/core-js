@@ -10,5 +10,5 @@ export function guardBesideAConstruction(mk) {
       mk(W);
   }
   mk(W);
-  return [(W === _Map ? _Map$groupBy : W.groupBy.bind(W))([1], x => x), new _Map()];
+  return [W === _Map ? _Map$groupBy([1], x => x) : W.groupBy([1], x => x), new _Map()];
 }

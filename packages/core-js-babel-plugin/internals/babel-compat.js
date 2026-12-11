@@ -107,6 +107,7 @@ import {
   renderKeptSequenceTail,
   renderNavCollapseValue,
   renderNavGuardTest,
+  renderSealedMethodBind,
   renderShortCircuitGuard,
 } from '@core-js/polyfill-provider/render';
 import estreeToBabel from './estree-to-babel.js';
@@ -405,7 +406,7 @@ function deoptionalizeDanglingOptionalParent(replacePath) {
       child = p;
       ({ parentPath: p } = p);
     }
-    if (!p?.node || !chainValueCarrier(p.node, child.node)) break;
+    if (!p?.node || p.node.type === 'ConditionalExpression' || !chainValueCarrier(p.node, child.node)) break;
     child = p;
     ({ parentPath: p } = p);
   }
@@ -792,13 +793,19 @@ export default function (t, {
     // climbed node, while `createParenthesizedExpressions` makes the seal a NODE - sometimes
     // above the climbed one, sometimes the climbed one itself. reading only the flag hoisted
     // the guard out of the helper under real paren nodes
-    if (isWrappedInParens(basePath)) return null;
+    const sealedOptCall = tailState.sealedOptionalCall
+      && peelParenAndTSSlotPath(basePath).parentPath === tailState.sealedOptionalCall
+      ? tailState.sealedOptionalCall : null;
+    if (!sealedOptCall && isWrappedInParens(basePath)) return null;
     // a `!` between two links ends nothing: the climb steps over it, as the chain normalizer does, and
     // the rebuilt body wears it where the source did
-    const slot = peelParenAndTSSlotPath(basePath, TS_EXPR_WRAPPERS);
+    const slot = sealedOptCall ? peelParenAndTSSlotPath(basePath) : peelParenAndTSSlotPath(basePath, TS_EXPR_WRAPPERS);
     for (let layer = basePath.parentPath; layer !== slot.parentPath; layer = layer.parentPath) {
-      body = Object.assign(t.cloneNode(layer.node, false), { expression: body });
+      if (TS_EXPR_WRAPPERS.has(layer.node.type)) {
+        body = Object.assign(t.cloneNode(layer.node, false), { expression: body });
+      }
     }
+    if (sealedOptCall) tailState.sealedOptionalCall = null;
     const p = slot.parentPath;
     if (!p) return null;
     if (p.isCallExpression() && isHelperCall(p.node, slot.node)) {
@@ -854,7 +861,7 @@ export default function (t, {
     const member = isMemberAccessNode(p.node) && p.node.object === slot.node;
     const call = (p.isOptionalCallExpression() || p.isCallExpression()) && p.node.callee === slot.node;
     const continues = member ? !parenTerminated.has(basePath.node) && (p.isOptionalMemberExpression() || prevKind !== 'claim')
-      : call && prevKind === 'tail';
+      : call && (prevKind === 'tail' || !parenTerminated.has(basePath.node) && p.isOptionalCallExpression());
     if (continues) {
       tailState.plan ??= createGuardTailPlanner({
         alwaysDefined: tailState.claimValue,
@@ -1051,6 +1058,7 @@ export default function (t, {
     if (SKIPPABLE_WRAPPER_TYPES.has(rootNode.type)) rootNode = t.parenthesizedExpression(rootNode);
     const continuation = planGuardedClaimTail(replacePath, {
       alwaysDefined: true,
+      navCollapse: proxyRootClaim,
       resolvePure: m => resolvePureGlobalEntry(m.name, path),
     });
     retainSealedClaimTail(continuation.sealedTail, 'OptionalMemberExpression');
@@ -1069,6 +1077,7 @@ export default function (t, {
     const tailState = {
       claimValue: !isInvoke,
       realmValue: proxyRootClaim,
+      sealedOptionalCall: continuation.sealedOptionalCall,
       ctx: { adapter: getAdapter(), resolvePure: m => resolvePureGlobalEntry(m.name, path) },
     };
     // Babel rebuilds a deleted operand before landing its whole operator below;
@@ -1108,6 +1117,12 @@ export default function (t, {
         hostSlot(deleteHost.node.argument),
       )), leadingSe));
       return true;
+    }
+    if (continuation.sealedBindMember && isMemberAccessNode(claimBody)) {
+      claimBody = estreeToBabel(renderSealedMethodBind(claimBody, {
+        mintRef: () => generateRef(path.scope, path.node).name,
+        embed: hostSlot,
+      }));
     }
     const claimResult = estreeToBabel(renderShortCircuitGuard(
       nullFirstGuardTest(test, { embed: hostSlot }),
@@ -1252,6 +1267,10 @@ export default function (t, {
     const product = renderOptionalMethodCall(decision, {
       callee: calleePath.node,
       args: chainStart.node.arguments,
+      staticCallable({ object, key: name }) {
+        const pure = resolvePureStaticEntry?.(object, name, calleePath);
+        return pure && hostSlot(injectPureGlobal(pure.entry, pure.hintName));
+      },
       helper: lookupId && hostSlot(lookupId),
       checks: guardChecks(linkCheck).map(hostSlot),
       mintRef(role) {
@@ -2447,7 +2466,19 @@ export default function (t, {
       )));
       return;
     }
-    wrapPath.replaceWith(wrapConditional(check, wrapPath.node));
+    let wrappedBody = wrapPath.node;
+    if (wrapPath.node !== result && isMemberAccessNode(wrapPath.node) && isWrappedInParens(wrapPath)) {
+      const slot = peelParenAndTSSlotPath(wrapPath);
+      const outer = slot.parentPath?.node;
+      if (((t.isCallExpression(outer) || t.isOptionalCallExpression(outer)) && !outer.optional && outer.callee === slot.node)
+        || (t.isTaggedTemplateExpression(outer) && outer.tag === slot.node)) {
+        wrappedBody = estreeToBabel(renderSealedMethodBind(wrapPath.node, {
+          mintRef: () => generateRef(wrapPath.scope, wrapPath.node).name,
+          embed: hostSlot,
+        }));
+      }
+    }
+    wrapPath.replaceWith(wrapConditional(check, wrappedBody));
   }
 
   // detect `(path)` shape across both parser configs:
@@ -2661,7 +2692,11 @@ export default function (t, {
         leadingEffects: hoistedSE,
         anchorNode: parent,
         anchorPath: path,
-        ...ordinaryCall ? { sourceReceiver: receiverSource, sideEffects: effectiveSE, receiverEffectCount } : {},
+        ...ordinaryCall ? {
+          sourceReceiver: receiverSource,
+          sideEffects: effectiveSE,
+          receiverEffectCount: seMode === 'suppress' ? 0 : receiverEffectCount,
+        } : {},
       })
       : t.callExpression(id, [cloneReceiverForEmit({ t, collapse: collapseKeptNavValueNode, node: recvNode, path, types: resolvedType })]);
     replaceAndWrap({
@@ -2841,15 +2876,17 @@ export default function (t, {
     // AHEAD of the folded key SE and dispatch on the ref (the optional-outer path already
     // memoized into the test's vRef, so the hoist no-ops there on a pure identifier)
     const [outerRecv, foldedSE] = hoistReceiverSE(outerObject, sideEffects, null, scope, undefined, 0, outerPath);
-    const replacement = withSideEffects(outerCall ? buildMethodCall({
+    const replacement = outerCall ? buildMethodCall({
       id: outerId,
       object: outerRecv,
       scope,
       args: outerCall.arguments,
       optionalCall: outerCall.optional,
+      callPath: emitPath,
+      leadingEffects: foldedSE,
       anchorNode: outerPath.node,
       anchorPath: outerPath,
-    }) : t.callExpression(t.cloneNode(outerId), [outerRecv]), foldedSE);
+    }) : withSideEffects(t.callExpression(t.cloneNode(outerId), [outerRecv]), foldedSE);
     // the OUTER call's own return type, the twin of `chainStartType` above: this node is what a
     // member ABOVE the chain reads off, and the caller's annotation cannot reach it (the render
     // replaces a different path). untyped there, the next claim resolved generic - `.name` off an

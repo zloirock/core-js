@@ -543,16 +543,21 @@ QUnit.test('global-proxy: plain and optional reads retain their distinct store b
   // where the read is no longer part of the store's own syntax
   const { Map: Destructured } = (counter++, globalThis.self).window;
   assert.same(Destructured, globalThis.Map);
-  // ... and the assignment-PATTERN twin over the store itself: its slots must come from the
-  // polyfill, whatever the run carries - read raw off the realm object they are the native ones,
-  // absent in a stripped realm
-  let patterned;
-  ({ Map: patterned } = held = (counter++, globalThis.self).window);
-  assert.same(patterned, globalThis.Map);
-  // ... and the store beside it holds the realm object - or, on a leg reading the LOWERED spelling,
-  // what the environment holds: there the value reaches the pattern through a temp binding
-  const heldIsRealmOrEnvironment = held === globalThis || held === globalThis.window;
-  assert.true(heldIsRealmOrEnvironment);
+  // ... and the assignment-PATTERN twin over the store itself: destructuring observes the terminal
+  // environment probe, storing undefined and throwing off-window while reading the polyfill with window.
+  // Lowered post-only detection sees a temp-binding member read instead of the source destructuring pattern.
+  let patterned = 1;
+  if (hasWindow) {
+    ({ Map: patterned } = held = (counter++, globalThis.self).window);
+    assert.same(patterned, globalThis.Map);
+    assert.same(held, globalThis);
+  } else {
+    assert.throws(() => {
+      ({ Map: patterned } = held = (counter++, globalThis.self).window);
+    }, TypeError);
+    assert.same(held, undefined);
+    assert.same(patterned, 1);
+  }
   // NEGATIVE: a `typeof` observes the value without dereferencing it, so the store keeps what the
   // collapse spells and holds what the environment holds
   assert.same(typeof (held = (counter++, globalThis.self).window), hasWindow ? 'object' : 'undefined');
@@ -4281,20 +4286,88 @@ testUnlessDetectLowered('plain middle proxy hop keeps prefix effects without a p
   assert.same(calls, 1, 'the absent window does not invent a guard for a plain middle hop');
 });
 
-testUnlessDetectLowered('destructure consumers keep the stored realm value after their receiver is lifted', assert => {
+testUnlessDetectLowered('destructure consumers keep the stored environment probe after their receiver is lifted', assert => {
+  const hasWindow = globalThis.window !== undefined;
   let stored;
   let effects = 0;
-  const { Map: Declared } = stored = (effects++, globalThis.self).window;
-  assert.same(stored === globalThis, true, 'the declaration consumes the stored realm value');
-  assert.same(typeof Declared, 'function', 'the declared constructor remains polyfilled');
+  if (hasWindow) {
+    const { Map: Declared } = stored = (effects++, globalThis.self).window;
+    assert.same(stored === globalThis, true, 'the declaration stores the realm value when window exists');
+    assert.same(typeof Declared, 'function', 'the declared constructor remains polyfilled');
+  } else {
+    assert.throws(() => {
+      const { Map: Declared } = stored = (effects++, globalThis.self).window;
+      return Declared;
+    }, TypeError, 'the declaration rejects an absent terminal environment probe');
+    assert.same(stored, undefined, 'the declaration stores undefined when window is absent');
+  }
   let Assigned;
-  ({ Map: Assigned } = stored = (effects++, globalThis.self).window);
-  assert.same(stored === globalThis, true, 'the assignment consumes the same stored value');
-  assert.same(typeof Assigned, 'function', 'the assigned constructor remains polyfilled');
+  if (hasWindow) {
+    ({ Map: Assigned } = stored = (effects++, globalThis.self).window);
+    assert.same(stored === globalThis, true, 'the assignment stores the realm value when window exists');
+    assert.same(typeof Assigned, 'function', 'the assigned constructor remains polyfilled');
+  } else {
+    assert.throws(() => {
+      ({ Map: Assigned } = stored = (effects++, globalThis.self).window);
+    }, TypeError, 'the assignment rejects an absent terminal environment probe');
+    assert.same(stored, undefined, 'the assignment stores undefined when window is absent');
+  }
   const { Map: PrefixOnly } = (stored = (effects++, globalThis.self).window, globalThis);
   assert.same(stored === globalThis.window, true, 'a discarded source prefix does not consume its store');
   assert.same(typeof PrefixOnly, 'function', 'the later receiver supplies the constructor');
   assert.same(effects, 3, 'each lifted store runs its prefix once');
+});
+
+testUnlessDetectLowered('destructuring stores over multi-hop environment probes preserve undefined and throws', assert => {
+  const hasWindow = globalThis.window !== undefined;
+  let k1, k2, k3, k4, k5;
+  let m = 1;
+  let other = 2;
+  if (hasWindow) {
+    const { Map: C } = (k1 = globalThis.self.window);
+    assert.same(typeof C, 'function');
+    assert.same(k1, globalThis);
+    const { Map: D, noSuchSlot } = (k2 = globalThis.self.window);
+    assert.same(typeof D, 'function');
+    assert.same(noSuchSlot, undefined);
+    assert.same(k2, globalThis);
+    ({ Map: m, other } = (k3 = globalThis.self.window));
+    assert.same(typeof m, 'function');
+    assert.same(other, undefined);
+    assert.same(k3, globalThis);
+    const retained = ({ Map: m } = (k4 = globalThis.self.window));
+    assert.same(typeof m, 'function');
+    assert.same(retained, globalThis);
+    assert.same(k4, globalThis);
+    const { Map: { groupBy } } = (k5 = globalThis.self.window);
+    assert.same(typeof groupBy, 'function');
+    assert.same(k5, globalThis);
+  } else {
+    assert.throws(() => {
+      const { Map: C } = (k1 = globalThis.self.window);
+      return C;
+    }, TypeError);
+    assert.same(k1, undefined);
+    assert.throws(() => {
+      const { Map: D, noSuchSlot } = (k2 = globalThis.self.window);
+      return [D, noSuchSlot];
+    }, TypeError);
+    assert.same(k2, undefined);
+    assert.throws(() => {
+      ({ Map: m, other } = (k3 = globalThis.self.window));
+    }, TypeError);
+    assert.same(k3, undefined);
+    assert.same(m, 1);
+    assert.same(other, 2);
+    assert.throws(() => ({ Map: m } = (k4 = globalThis.self.window)), TypeError);
+    assert.same(k4, undefined);
+    assert.same(m, 1);
+    assert.throws(() => {
+      const { Map: { groupBy } } = (k5 = globalThis.self.window);
+      return groupBy;
+    }, TypeError);
+    assert.same(k5, undefined);
+  }
 });
 
 // A post-only detection pass sees lowered guards, which retain the native proxy reads.

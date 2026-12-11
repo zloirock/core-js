@@ -609,3 +609,110 @@ testUnlessDetectLowered('a claimed computed key rejects null before evaluating t
   assert.throws(() => nullable(JSON.parse('false')), TypeError);
   assert.same(keys, 0, 'null rejection precedes the key');
 });
+
+QUnit.test('receiver reuse across sibling destructuring writes, suspensions, and object keys', assert => {
+  let arr = [1];
+  let x, it;
+  ({ x = (arr = null), y: { [Symbol.iterator]: it } } = { y: arr });
+  assert.same(x, null);
+  assert.same(arr, null);
+  assert.same(typeof it, 'function');
+
+  const other = { [Symbol.iterator]() { return 'other'; } };
+  const orig = [1];
+  function fromParam({ z: target, y: { [Symbol.iterator]: iter } } = { y: orig, z: other }) {
+    return [target === other, iter === orig[Symbol.iterator]];
+  }
+  assert.deepEqual(fromParam(), [true, true]);
+
+  let genArr = [1, 2];
+  function * readAcrossYield() {
+    const { [yield]: first, at } = genArr;
+    return [first, typeof at];
+  }
+  const gen = readAcrossYield();
+  gen.next();
+  genArr = null;
+  assert.deepEqual(gen.next(0).value, [1, 'function']);
+
+  function readWithComputedSibling(source) {
+    const { w: { at } } = { [(source = { at: 2 }, 'b')]: 0, w: source };
+    return at;
+  }
+  assert.same(readWithComputedSibling({ at: 1 }), 2);
+
+  let box = { y: [1, 2] };
+  /* eslint-disable es/no-async-functions -- async receiver snapshot regressions */
+  async function readAcrossAwait() {
+    const { y: { at } } = (await Promise.resolve(), box);
+    return at;
+  }
+  const pending = readAcrossAwait();
+  let box2 = { y: [10, 20] };
+  async function readTupleAcrossAwait() {
+    const [{ y: { at } }, waited] = [box2, await Promise.resolve('ok')];
+    return [at.call([10, 20], 0), waited];
+  }
+  /* eslint-enable es/no-async-functions -- end async receiver snapshot regressions */
+  const pending2 = readTupleAcrossAwait();
+  box2 = { y: { at() { return 99; } } };
+  return Promise.all([pending, pending2]).then(([fn, tuple]) => {
+    assert.same(typeof fn, 'function');
+    assert.deepEqual(tuple, [10, 'ok']);
+    assert.same(box.y.length, 2);
+  });
+});
+
+QUnit.test('effectful IIFE keys, rest parameter defaults, and presence reads stay observable', assert => {
+  let iifeHits = 0;
+  const fromRef = Array[(() => {
+    // eslint-disable-next-line unicorn/prefer-block-statement-over-iife -- nested IIFE regression input
+    (() => { iifeHits++; })();
+    return 'from';
+  })()];
+  assert.same(typeof fromRef, 'function');
+  assert.same(iifeHits, 1);
+
+  assert.throws(() => Array[(() => {
+    // eslint-disable-next-line unicorn/prefer-block-statement-over-iife -- throwing nested IIFE regression input
+    (() => { throw new RangeError('boom'); })();
+    return 'from';
+  })()], RangeError);
+
+  let genParamHits = 0;
+  const fromAfterGen = Array[((function * (p = ++genParamHits) { yield p; })(), 'from')];
+  assert.same(typeof fromAfterGen, 'function');
+  assert.same(genParamHits, 1);
+  let asyncHits = 0;
+  // eslint-disable-next-line es/no-async-functions -- async IIFE key effect regression
+  const fromAfterAsync = Array[((async () => { asyncHits++; })(), 'from')];
+  assert.same(typeof fromAfterAsync, 'function');
+  assert.same(asyncHits, 1);
+
+  let restHits = 0;
+  // eslint-disable-next-line no-unused-vars -- rest pattern default is the regression input
+  const getArray = (...[value = ++restHits]) => Array;
+  assert.deepEqual(getArray().from([4]), [4]);
+  assert.same(restHits, 1);
+  // eslint-disable-next-line no-unused-vars -- rest pattern object destructure must throw
+  const throwingArray = (...[{ missing }]) => Array;
+  assert.throws(() => throwingArray().from([1]), TypeError);
+
+  let typeofHits = 0;
+  let andHits = 0;
+  const a = typeof Array[(typeofHits++, 'from')] === 'function' ? 1 : 2;
+  const b = typeof globalThis[(typeofHits++, 'Map')] === 'function' ? 1 : 2;
+  const c = Array[(andHits++, 'from')] && andHits;
+  assert.deepEqual([a, b, c, typeofHits, andHits], [1, 1, 1, 2, 1]);
+
+  let keyHits = 0;
+  const effect = () => (++keyHits, true);
+  function readTernaryKey(useMap) {
+    let M = { groupBy: () => 1, other: 2 };
+    if (useMap) M = Map;
+    const { [effect() ? 'groupBy' : 'groupBy']: groupBy, other } = M;
+    return [typeof groupBy, other];
+  }
+  assert.deepEqual(readTernaryKey(false), ['function', 2]);
+  assert.same(keyHits, 1);
+});

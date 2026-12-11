@@ -27,6 +27,8 @@ import {
   calleeParenWrapped,
   TS_EXPR_WRAPPERS,
   isReusableReceiver,
+  isThisReceiver,
+  pathOfNode,
   memberKeyName,
   peelNestedSequenceExpressions,
   unwrapRuntimeExpr,
@@ -174,6 +176,10 @@ export default function createOptionalDispatchChannel(ctx) {
     const product = renderOptionalMethodCall(decision, {
       callee,
       args: node.arguments,
+      staticCallable(meta) {
+        const { result } = resolvePureOrGlobalFallback(meta, metaPath);
+        return result && identifier(injectPureImport(result.entry, result.hintName));
+      },
       helper,
       guard,
       checks,
@@ -301,7 +307,7 @@ export default function createOptionalDispatchChannel(ctx) {
       callee,
       call: node,
       continuation: metaPath.node,
-      ctx: receiverCtx,
+      ctx: isThisReceiver(callee.object) ? { ...receiverCtx, path: pathOfNode(metaPath, callee) ?? metaPath } : receiverCtx,
     });
     // The next optional member guards the whole private call. Keeping that call
     // intact also preserves its receiver and brand check.
@@ -724,10 +730,16 @@ export default function createOptionalDispatchChannel(ctx) {
       // the `?.call` needs a chain wrapper of its own ONLY when the original chain does not
       // continue above: a continuing hop keeps riding the source ChainExpression, and sealing
       // the dispatch under a nested wrapper would cut the short-circuit off from the tail
-      const upNode = callerPath.parentPath?.node;
+      let upChild = parent;
+      let upPath = callerPath.parentPath;
+      while (upPath?.node && TS_EXPR_WRAPPERS.has(upPath.node.type) && upPath.node.expression === upChild) {
+        upChild = upPath.node;
+        upPath = upPath.parentPath;
+      }
+      const upNode = upPath?.node;
       const chainContinues = upNode
-        && ((upNode.type === 'MemberExpression' && upNode.object === parent)
-          || (upNode.type === 'CallExpression' && upNode.callee === parent));
+        && ((upNode.type === 'MemberExpression' && upNode.object === upChild)
+          || (upNode.type === 'CallExpression' && upNode.callee === upChild));
       built = renderMethodCall(callDecision ?? planMethodCall({
         receiver: callReceiver,
         prepared: true,
@@ -779,6 +791,7 @@ export default function createOptionalDispatchChannel(ctx) {
       skippedNodes,
       returnType,
       resolvedType,
+      mintRef: () => injector.generateDeclaredRef(metaPath),
     });
     return true;
   }

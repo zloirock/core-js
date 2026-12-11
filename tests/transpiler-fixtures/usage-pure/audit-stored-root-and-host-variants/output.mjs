@@ -14,7 +14,6 @@ export const viaAliasRootStored = (k11 = _self)?.Object.isExtensible({});
 // same canon instead of freezing raw hops into what the binding stores
 let k12;
 export const viaDestructureLift = (() => {
-  k12 = _self;
-  const M = _Map;
+  const M = ((k12 = _self.window).Map, _Map);
   return typeof M;
 })();

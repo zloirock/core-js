@@ -1,5 +1,5 @@
 import { memberWriteReceiverPath } from './resolve-node-type/class-member-shapes.js';
-import { inheritedMethodReadsStatic, inheritedThisCaptures } from './detect-usage/mutations.js';
+import { inheritedMethodReadsStatic, inheritedReceiverCensus } from './detect-usage/mutations.js';
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import { entryToGlobalHint, hasNarrowEntry, hasStaticDefinitionKey } from './index.js';
 import {
@@ -2400,6 +2400,11 @@ function createResolveNodeType(babelNodeType, t, {
     programCensus,
     memberUseIsDirectCall,
     methodReadLeaks,
+    pureConstructorGlobal(scope, name, path) {
+      const entry = getPolyfillBindingEntry(scope, name, path?.node?.start, useBindingThunk({ scope, name, path }));
+      const target = pureEntryTarget(entry);
+      return target && !target.member ? target.global : null;
+    },
   });
   const {
     computeObjectAliasClosure,
@@ -4487,7 +4492,7 @@ function createResolveNodeType(babelNodeType, t, {
     });
   }
   function staticReceiverCaptures(program) {
-    const seeds = inheritedThisCaptures(program.node);
+    const seeds = inheritedReceiverCensus(program.node)?.thisCaptures;
     if (!seeds) return null;
     if (inheritedCaptures?.seeds !== seeds) {
       const owners = new WeakMap();
@@ -4951,19 +4956,16 @@ function createResolveNodeType(babelNodeType, t, {
     inheritedFamilyEscapes,
     primeStaticReceiverClosures(program) {
       const captures = staticReceiverCaptures(program);
-      if (!captures) return;
-      const classes = new Set();
-      for (const [, method, owner] of captures.seeds) if (captures.keys.get(method).size) classes.add(owner);
+      const superOwners = inheritedReceiverCensus(program.node)?.staticSuperOwners;
+      if (!captures && !superOwners) return;
+      const classes = new Set(superOwners);
+      for (const [, method, owner] of captures?.seeds ?? []) if (captures.keys.get(method).size) classes.add(owner);
       // A transformed sibling can pass its receiver to a generated helper. Classify the family on its source tree.
       for (const owner of classes) {
         const cls = pathOfNode(program, owner);
         const descendants = cls && collectClassDescendantPaths(cls, program);
         if (descendants) for (const sub of descendants.paths) getClassBindingClosure(sub, program);
       }
-    },
-    classDescendantNodes(path) {
-      const cls = anchorPathScope(path);
-      return collectClassDescendantPaths(cls, findProgramPath(cls))?.nodes;
     },
     staticThisIsClosed(path) {
       const cls = anchorPathScope(path);

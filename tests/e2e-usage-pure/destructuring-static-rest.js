@@ -382,3 +382,49 @@ QUnit.test('an explicit pure index retains destructured static identity and sour
   assert.deepEqual(events, ['source', 'call']);
   return all.call(PurePromise, [1, 2]).then(values => assert.deepEqual(values, [1, 2]));
 });
+
+testUnlessDetectLowered('static rest over effectful realm hop binds static before trailing defaults', assert => {
+  /* eslint-disable es/no-nonstandard-math-properties -- intentional absent keys beside Math statics */
+  let declHits = 0;
+  const { clz32, missing: fromStatic = clz32, ...declRest } = (++declHits, globalThis).Math;
+  assert.same(typeof clz32, 'function');
+  assert.true(fromStatic === clz32);
+  assert.same(declHits, 1);
+  assert.false(Object.hasOwn(declRest, 'clz32'));
+
+  let assignHits = 0;
+  let imul, assignedDefault, assignRest;
+  ({ imul, missing: assignedDefault = imul, ...assignRest } = (++assignHits, globalThis).Math);
+  assert.same(typeof imul, 'function');
+  assert.true(assignedDefault === imul);
+  assert.same(assignHits, 1);
+  assert.false(Object.hasOwn(assignRest, 'imul'));
+
+  const order = [];
+  const {
+    first: lead = order.push('before'),
+    cbrt,
+    last: tail = (order.push(typeof cbrt), cbrt),
+    ...mixedRest
+  } = (order.push('recv'), globalThis).Math;
+  assert.same(lead, 2);
+  assert.true(tail === cbrt);
+  assert.deepEqual(order, ['recv', 'before', 'function']);
+  assert.false(Object.hasOwn(mixedRest, 'cbrt'));
+  /* eslint-enable es/no-nonstandard-math-properties -- re-enable after absent Math keys */
+});
+
+QUnit.test('synthesized destructuring receiver retains observable member-read sequence prefixes', assert => {
+  let markerHits = 0;
+  const holder = {
+    get marker() {
+      markerHits++;
+      return 1;
+    },
+  };
+  function withDefault({ of } = (holder.marker, globalThis.self).Array) {
+    return of(3);
+  }
+  assert.deepEqual(withDefault(), [3]);
+  assert.same(markerHits, 1);
+});

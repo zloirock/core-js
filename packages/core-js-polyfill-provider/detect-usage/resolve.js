@@ -1094,7 +1094,7 @@ function aliasHeldClaimProbe(member, resolvePure, aliasCtx, { allowStoreHolder =
   if (!store && !conditional && object?.type !== 'Identifier') return null;
   const key = realmHopKeyName(member, aliasCtx);
   if (key === null) return null;
-  if (store ? !proxyReceiverValueCanBeUndefined(peelChainRootValue(store.right), resolvePure, aliasCtx)
+  if (store ? !proxyReceiverValueCanBeUndefined(peelChainRootValue(store.right), resolvePure, aliasCtx, { observableRead: true })
     : !conditional && !aliasHeldValueCanBeUndefined(object, resolvePure, aliasCtx)) return null;
   // a read the source already guards against the nullish branch (an enclosing null-test or a
   // truthy `if` on the binding) cannot see the void - no probe is owed there, and the plain
@@ -1166,12 +1166,14 @@ function aliasHeldValueCanBeUndefined(object, resolvePure, aliasCtx) {
   if (!aliasCtx) return false;
   let cur = object;
   let ctx = aliasCtx;
+  let fromStore = false;
   while (cur?.type === 'Identifier') {
     const step = aliasHeldValueStep(cur, ctx);
     if (!step) return false;
     ({ value: cur, aliasCtx: ctx } = step);
+    fromStore ||= !!step.fromStore;
   }
-  return cur !== object && proxyReceiverValueCanBeUndefined(cur, resolvePure, ctx);
+  return cur !== object && proxyReceiverValueCanBeUndefined(cur, resolvePure, ctx, { observableRead: fromStore });
 }
 
 // one alias-follow step shared by the undefinability walks: the declarator init or the
@@ -1191,18 +1193,24 @@ function aliasHeldValueStep(node, aliasCtx) {
   }
   if (!held || cycleGuardHas(aliasCtx.enteredValues, held)) return null;
   let value = unwrapTransparentSeq(held);
-  // A store can forward another alias or the primary realm's environment probe.
-  // Follow its value without moving the write. A stored multi-hop navigation
-  // keeps the ordinary collapse rather than gaining a new environment probe.
+  // A store can forward another alias, the primary realm's environment probe, or a
+  // lowered proxy-global member read (which keeps its environment probe via fromStore).
+  let fromStore = false;
   const tail = peelReceiverSequenceTail(held);
   if (isChainAssignment(tail)) {
     const stored = peelChainRootValue(tail);
     const base = isMemberAccessNode(stored) && peelReceiverSequenceTail(stored.object);
     if (stored?.type === 'Identifier'
-      || base?.type === 'Identifier' && proxyGlobalRootName({ node: base, ...aliasCtx }) === 'globalThis') value = stored;
+      || base?.type === 'Identifier' && proxyGlobalRootName({ node: base, ...aliasCtx }) === 'globalThis') {
+      value = stored;
+    } else if (isMemberAccessNode(stored) && findProxyGlobal(stored, aliasCtx, true)) {
+      value = stored;
+      fromStore = true;
+    }
   }
   return {
     value,
+    fromStore,
     aliasCtx: { ...aliasCtx, scope: binding.scope ?? aliasCtx.scope, enteredValues: new Set(aliasCtx.enteredValues).add(held) },
   };
 }
@@ -2721,12 +2729,15 @@ function servedPrototypeMethod({ constructorNode, key, read, ctx }) {
 // a read a presence test can be dropped with: a name, or a plain member chain off one - no call, no
 // `?.` that may yield nothing, and no hop through an environment probe (`window`, `global`) a host may
 // lack, save one pure respells away with the read (`droppableServedRead`)
-function droppablePresenceRead(node) {
+function droppablePresenceRead(node, ctx = null) {
   let current = unwrapRuntimeExpr(node);
   let probes = false;
   while (isMemberAccessNode(current)) {
     const key = staticMemberKeyName(current);
-    if (current.optional || key === null) return false;
+    if (current.optional || key === null
+      || (current.computed && mayHaveSideEffects(current.property, ctx) && !zeroArgIifeSideEffectFree(current.property, ctx))) {
+      return false;
+    }
     probes ||= POSSIBLE_GLOBAL_OBJECTS.has(key) && !guaranteedRealmObjectName(key);
     current = unwrapRuntimeExpr(current.object);
   }
@@ -2738,7 +2749,7 @@ function droppablePresenceRead(node) {
 // only where pure respells the whole read to its import (`substituted`), which runs no probe either way. a
 // prototype method of a served constructor reads as one (`servedPrototypeRead`)
 function droppableServedRead(node, ctx) {
-  const droppable = droppablePresenceRead(node);
+  const droppable = droppablePresenceRead(node, ctx);
   const read = droppable ? presenceReadServed(node, ctx) ?? servedPrototypeRead(node, ctx) : null;
   return read && (droppable !== 'probe' || read.substituted) ? read : null;
 }
@@ -2943,6 +2954,11 @@ function decidedKeyOperand(node, { scope, adapter, path, seen, depth }) {
 // this answer directly instead of resolving the consequent again. A moved or effect-free key
 // applies the same proof options to each arm, and depth/guard context remains part of the answer.
 function agreeingKey(node, options) {
+  if (options.bailOnSideEffectKey && mayHaveSideEffects(node.test, {
+    scope: options.scope,
+    adapter: options.adapter,
+    path: options.path,
+  })) return null;
   const { seen, ...inputs } = options;
   return guardedCanonAnswer(agreeingKey, Object.entries(inputs).flat(), node, seen, () => {
     const ctx = { ...options, computed: true, depth: options.depth + 1 };
@@ -4786,17 +4802,19 @@ export function storedValueConsumedAbove(path) {
   // it on unchanged - the wrapper layers, a sequence whose tail it is, a further store
   for (let up = storePath.parentPath, child = storePath.node; up?.node; child = up.node, up = up.parentPath) {
     const { node: host } = up;
-    if (isMemberAccessNode(host) && host.object === child) return !host.optional;
-    if (host.type === 'VariableDeclarator' && host.init === child) return isDestructurePattern(host.id);
+    if (isMemberAccessNode(host) && host.object === child) return !host.optional && !isRenderedProbeRead(host);
+    if (host.type === 'VariableDeclarator' && host.init === child) return false;
     if (host.type === 'AssignmentExpression' && host.operator === '=' && host.right === child) {
-      if (isDestructurePattern(host.left)) return true;
+      if (isDestructurePattern(host.left)) return false;
       continue;
     }
     if (host.type === 'SequenceExpression' && host.expressions.at(-1) !== child) {
       // a sequence the SOURCE wrote holds the value beside its own expressions and reads nothing
       // through it; a MINTED one is a render's rebuilt read of exactly this value (`(q = nav).Map`
       // becomes `(q = nav, _Map)`), so the discard there IS the consumer
-      return !nodeCarriesSourceSpan(host);
+      const index = host.expressions.indexOf(child);
+      return !nodeCarriesSourceSpan(host)
+        && host.expressions.slice(index + 1).every(expr => expr.type !== 'AssignmentExpression' || nodeCarriesSourceSpan(expr));
     }
     if (!handsValueOn(host, child)) return false;
   }
@@ -5255,7 +5273,7 @@ export function planProvenNavGuardCollapse({
   // Only a source member surrounding the store supplies the anchor's dereference proof.
   const consumedStore = topAssign && !optionalStore && !runStandsInLoweredGuardTest(path, unwrapRuntimeExpr)
     && (storedValueConsumedAbove(path)
-      || (isMemberAccessNode(path?.node) && nodeRangeContains(path.node, topAssign)));
+      || (isMemberAccessNode(path?.node) && !isRenderedProbeRead(path.node) && nodeRangeContains(path.node, topAssign)));
   // A root guard already protects the backed claim. Its continuation folds the
   // same realm hops as the claim-tail planner; a kept mutation probe still wins.
   hops.splice(0, hops.length, ...foldReadThroughRealmHops(
@@ -6899,7 +6917,7 @@ export function discardedInitProbePlan(initNode, resolvePure, aliasCtx) {
   }
   if (!nav) return null;
   const stored = peelChainAssignment(nav);
-  if (stored.outer && proxyReceiverValueCanBeUndefined(stored.value, resolvePure, aliasCtx)) {
+  if (stored.outer && proxyReceiverValueCanBeUndefined(stored.value, resolvePure, aliasCtx, { observableRead: true })) {
     return retainedSourceProbe('stored', initNode, nav, resolvePure, aliasCtx);
   }
   const leafPlan = sealedClaimLeafGuardPlan(nav, resolvePure, aliasCtx, { probeLeaf: true });
@@ -7231,13 +7249,17 @@ export function proxyReceiverValueCanBeUndefined(
   }
   // a MINTED pure import at the root (`_self.window` after the in-place rewrite) names its
   // source global through the polyfillHint side-channel - the probe read is the same
-  if (rootObj?.type === 'Identifier' || rootObj?.type === 'ConditionalExpression') {
+  if (rootObj?.type === 'Identifier' || rootObj?.type === 'ConditionalExpression' || rootObj?.type === 'LogicalExpression') {
     if (isProxyGlobalIdentifierNode({ node: rootObj, ...aliasCtx })
       || (aliasCtx && bareProxyGlobalAliasName(rootObj, aliasCtx))) return true;
     const held = aliasCtx && rootObj.type === 'Identifier'
       && followConstIdentifierInit({ node: rootObj, ctx: aliasCtx });
+    const value = held?.node ?? rootObj;
+    const valueCtx = held?.ctx ?? aliasCtx;
     // This query keeps the whole source as its probe; it never discards the test.
-    return !!aliasCtx && !!realmSelectionCollapseOperand(held?.node ?? rootObj, held?.ctx ?? aliasCtx, { preserveTest: true });
+    return !!valueCtx && (!!realmSelectionCollapseOperand(value, valueCtx, { preserveTest: true })
+      || (value.type === 'ConditionalExpression' || value.type === 'LogicalExpression') && allProxySelectingInit(value, valueCtx)
+      || !definedBranchOfGuardConditional(value) && undefinableProxyRootValue(value, resolvePure, valueCtx));
   }
   // the probe read off a PROVEN inline call is the same environment probe (`f()?.window`,
   // `f = () => globalThis` - the opaque-root canon guards it)
@@ -7495,7 +7517,7 @@ export function unbackedTailRidesAbove(path, resolvePure, deadOptionalHop = null
       cur = up;
       continue;
     }
-    if (!isMemberAccessNode(up.node) || up.node.object !== cur.node) break;
+    if (!isMemberAccessNode(up.node) || up.node.object !== cur.node || isRenderedProbeRead(up.node)) break;
     if (up.node.optional && sawUnbacked && !deadOptionalHop?.(up.node)) return true;
     const key = memberProxyHopName(up.node);
     // a real member READ above NAVIGATES the run - the deep-nav collapse owns it
