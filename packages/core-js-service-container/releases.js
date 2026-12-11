@@ -5,7 +5,12 @@ import report from './report.js';
 const RELEASE_FILE = /^(?<release>[0-9a-z][-0-9a-z]{0,63})\.(?:json|retired\.(?<timestamp>0|[1-9]\d{0,11}))$/;
 const POLL_INTERVAL = 1000;
 
-export default function createReleases({ directory, retentionSeconds, createLifecycle, log, now = Date.now }) {
+function schedulePoll(poll) {
+  const timer = setTimeout(poll, POLL_INTERVAL).unref();
+  return () => clearTimeout(timer);
+}
+
+export default function createReleases({ directory, retentionSeconds, createLifecycle, log, now = Date.now, schedule = schedulePoll }) {
   const entries = new Map();
   const pending = { baseline: new Map(), buckets: new Map() };
   const deferredReads = new Set();
@@ -14,7 +19,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
   let unreadable = null;
   let state = 'started';
   let stopped = false;
-  let timer;
+  let cancelPoll;
   let warming = false;
 
   function expired(retiredAt) {
@@ -39,7 +44,6 @@ export default function createReleases({ directory, retentionSeconds, createLife
   }
 
   async function warm() {
-    if (warming) return;
     warming = true;
     const buckets = pending.buckets.entries();
     try {
@@ -96,9 +100,11 @@ export default function createReleases({ directory, retentionSeconds, createLife
         queue?.delete(release);
       } else if (queue && !unreadable.has(release)) queue.set(release, entry);
     }
-    for (const [release, path] of manifests) {
+    for (const release of manifests) {
+      if (entries.has(release) || unreadable.has(release)) continue;
       const retiredAt = retired.get(release) ?? Infinity;
-      if (!unreadable.has(release) && !entries.has(release) && withinRetention(release, retiredAt)) {
+      if (withinRetention(release, retiredAt)) {
+        const path = join(directory, `${ release }.json`);
         const entry = { retiredAt, phase: 'baseline', lifecycle: createLifecycle(path, release) };
         entries.set(release, entry);
         pending.baseline.set(release, entry);
@@ -118,7 +124,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
     if (stopped) return;
     const retired = new Map();
     const nextUnconfirmedRetirements = new Map();
-    const manifests = new Map();
+    const manifests = new Set();
     const seenFiles = new Set();
     const nextUnreadable = new Set();
     let failure;
@@ -126,13 +132,12 @@ export default function createReleases({ directory, retentionSeconds, createLife
       const match = RELEASE_FILE.exec(file.name);
       if (!match) continue;
       const { release, timestamp } = match.groups;
-      const path = join(directory, file.name);
       const retiredAt = timestamp === undefined ? Infinity : Number(timestamp);
       let retirements = retired;
       if (!file.isFile()) {
         if (!file.isSymbolicLink()) continue;
         try {
-          if (!(await stat(path)).isFile()) continue;
+          if (!(await stat(join(directory, file.name))).isFile()) continue;
         } catch (error) {
           // A published filename can outlive its target during a projected volume update.
           const known = knownFiles.has(file.name);
@@ -141,7 +146,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
           const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR';
           if (known || !missing || expired(retiredAt)) {
             nextUnreadable.add(release);
-            if (timestamp === undefined) manifests.set(release, path);
+            if (timestamp === undefined) manifests.add(release);
             failure ??= error;
           }
           if (timestamp === undefined) continue;
@@ -149,7 +154,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
         }
       }
       if (retirements === retired) seenFiles.add(file.name);
-      if (timestamp === undefined) manifests.set(release, path);
+      if (timestamp === undefined) manifests.add(release);
       else retirements.set(release, Math.min(retirements.get(release) ?? Infinity, retiredAt));
     }
     if (stopped) return;
@@ -160,12 +165,13 @@ export default function createReleases({ directory, retentionSeconds, createLife
     updateEntries(manifests, retired);
     if (failure) failScan(failure);
     else state = 'ready';
-    warm();
+    if (!warming && (pending.baseline.size || pending.buckets.size)) warm();
   }
 
   async function poll() {
+    cancelPoll = undefined;
     await refresh();
-    if (!stopped) timer = setTimeout(poll, POLL_INTERVAL).unref();
+    if (!stopped) cancelPoll = schedule(poll);
   }
 
   return {
@@ -179,7 +185,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
     start: poll,
     stop() {
       stopped = true;
-      clearTimeout(timer);
+      cancelPoll?.();
+      cancelPoll = undefined;
     },
   };
 }
