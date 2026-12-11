@@ -58,7 +58,8 @@ try {
   await direct.start().warmed;
   const script = await direct.bundles.get(id, 'identity');
   const gzipBytes = promisify(compress);
-  deepStrictEqual(await direct.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 0 }), 'configure-4 #12');
+  strictEqual(Buffer.compare(await direct.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 0 })), 0,
+    'configure-4 #12');
 
   const gzipPrototype = {
     get level() { return settings.level; },
@@ -72,7 +73,8 @@ try {
   strictEqual(delegated.plan.generation, plain.plan.generation, 'buckets-4 #16: hash inherited compressor options');
   notStrictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #17: changing the level starts a generation');
   await delegated.start().warmed;
-  deepStrictEqual(await delegated.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 9 }), 'configure-4 #13');
+  strictEqual(Buffer.compare(await delegated.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 9 })), 0,
+    'configure-4 #13');
 } finally {
   await planner.close();
   await rm(directory, { recursive: true, force: true });
