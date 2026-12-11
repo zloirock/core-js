@@ -1822,6 +1822,9 @@ export default function createPlugin(options) {
     name: 'core-js-unplugin',
     transform: runTransform,
     beginSnapshot,
+    // the same refusal as `runTransformInner`'s, over the configured packages, for the hosts'
+    // admission: a bundler then never hands core-js's own modules to a stage
+    isCoreJSFile: id => isCoreJSFile(id, packages),
     // released by the unplugin wrapper in `buildEnd` to bound snapshot retention in
     // long-running dev servers where a pre pass ran but the matching post was skipped
     // (tree-shake, sibling bail, module invalidation)

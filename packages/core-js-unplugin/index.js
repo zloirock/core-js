@@ -78,9 +78,15 @@ const unplugin = createUnplugin((options, meta) => {
 
   function stage(enforce, pass, compiledOnly = false) {
     const admissionPhase = PRE_POST_UNSAFE_BUNDLERS.has(bundler) ? 'pre' : enforce;
+    // core-js's own modules are refused here rather than in the transform: webpack then attaches no
+    // loader to them, esbuild and Bun read no file. Checked last, after the cheaper refusals. webpack
+    // asks before a `NormalModuleReplacementPlugin` matching the resolved path swaps the file, so a user
+    // file put in place of a core-js module that way stays untransformed - by the owner's decision, that
+    // setup is the user's to fix
     function include(id, filePhase = admissionPhase) {
       return (!viteCacheRoot || !stripQueryHash(id).replaceAll('\\', '/').startsWith(viteCacheRoot))
-        && shouldTransform(id, filePhase) && (!compiledOnly || !shouldTransform(id, 'pre'));
+        && shouldTransform(id, filePhase) && (!compiledOnly || !shouldTransform(id, 'pre'))
+        && !plugin.isCoreJSFile(id);
     }
     // Vite 6+ names the environment; earlier versions distinguish SSR via hook options.
     function environmentOf(context, hookOptions) {

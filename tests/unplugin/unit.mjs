@@ -4,6 +4,7 @@ import { inspect, isDeepStrictEqual, promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { parseSync } from 'oxc-parser';
 import { parseChecked } from '../polyfill-provider/harness.mjs';
+import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import './per-file-teardown.mjs';
 import './import-handoff.mjs';
 import './probe-planning.mjs';
@@ -4625,6 +4626,75 @@ function checkEnforceReachesAdmission() {
   check('enforce/pre+post gives each stage its own answer', flat('pre+post'), `pre: ${ scriptOnly } | post: ${ compiledOnly }`);
 }
 checkEnforceReachesAdmission();
+
+// core-js's own modules are refused at admission, so a bundler never hands them to a stage: webpack
+// attaches no loader, esbuild and Bun read no file. The refusal follows the configured packages - an
+// alias counts once `package` or `additionalPackages` names it - while a user file that only looks
+// like one is admitted wherever ordinary JS is, and a direct transform call keeps its own refusal
+async function checkCoreJSFilesSkipAdmission() {
+  const OWN = [
+    '/app/node_modules/@core-js/pure/actual/array/at.js',
+    '/app/node_modules/@core-js/pure/internals/export.js?v=1',
+    '/app/node_modules/core-js/modules/es.array.at.js',
+    'C:\\app\\node_modules\\core-js-pure\\internals\\export.js',
+    '/app/node_modules/@core-js/bundle/index.js',
+  ];
+  const LOOKALIKES = ['/src/internals/export.js', '/app/node_modules/core-js-user/internals/export.js'];
+  const ALIAS = '/app/node_modules/my-polyfills/internals/export.js';
+  const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+  const CASES = [
+    ...['rollup', 'webpack', 'esbuild'].flatMap(host => [undefined, 'post', ...host === 'esbuild' ? [] : ['pre+post']]
+      .map(phase => ({ host, phase, aliased: false }))),
+    { host: 'rollup', options: { additionalPackages: ['my-polyfills'] }, aliased: true },
+    { host: 'webpack', phase: 'pre+post', options: { package: 'my-polyfills' }, aliased: true },
+  ];
+  for (const { host, phase, options, aliased } of CASES) {
+    const label = `own files/${ host }/${ phase ?? 'default' }${ aliased ? '/alias' : '' }`;
+    const stages = unplugin.raw({ ...OPTIONS, ...phase ? { phase } : {}, ...options }, { framework: host });
+    check(`${ label }/some stage admits user JS`, stages.some(stage => stage.transformInclude('/src/app.js')), true);
+    for (const [index, stage] of stages.entries()) {
+      const admitsJS = stage.transformInclude('/src/app.js');
+      checkDeep(`${ label }/${ index }/core-js ids`, OWN.filter(id => stage.transformInclude(id)), []);
+      checkDeep(`${ label }/${ index }/look-alikes`, LOOKALIKES.filter(id => stage.transformInclude(id)), admitsJS ? LOOKALIKES : []);
+      check(`${ label }/${ index }/alias`, stage.transformInclude(ALIAS), admitsJS && !aliased);
+    }
+  }
+  check('own files/shouldTransform keeps its language-only answer', shouldTransform(OWN[0]), true);
+  const plugin = createPlugin({ ...OPTIONS, additionalPackages: ['my-polyfills'] });
+  check('own files/a direct call refuses an alias file', plugin.transform('[1].at(0);', ALIAS), null);
+  check('own files/a direct call transforms a user file', plugin.transform('[1].at(0);', '/src/app.js')?.code.includes('@core-js/pure/'), true);
+  // esbuild's onLoad and Vite's pre transform ask the admission themselves, not `transformInclude`:
+  // a refused id is never read - its path does not exist, so a read would reject - nor transformed,
+  // while a user file is read and transformed
+  const [esbuildStage] = unplugin.raw(OPTIONS, { framework: 'esbuild' });
+  let onLoad;
+  esbuildStage.esbuild.setup({
+    initialOptions: {},
+    onStart() { /* no state to reset */ },
+    onEnd() { /* no warnings to report */ },
+    onLoad(_, load) { onLoad = load; },
+  });
+  const directory = await createTestDirectory('own-files-');
+  try {
+    const userFile = path.join(directory, 'app.js');
+    await fs.writeFile(userFile, '[1].at(0);\n');
+    const missingOwn = path.join(directory, 'node_modules/@core-js/pure/actual/array/at.js');
+    check('own files/esbuild reads no core-js file', await onLoad({ path: missingOwn, namespace: 'file' }), undefined);
+    const loaded = await onLoad({ path: userFile, namespace: 'file' });
+    check('own files/esbuild transforms a user file', loaded?.contents.includes('@core-js/pure/'), true);
+  } finally {
+    try {
+      await fs.rm(directory, { recursive: true, force: true });
+    } catch (error) {
+      console.error(error);
+    }
+  }
+  const [vitePre] = unplugin.raw({ ...OPTIONS, phase: 'pre+post' }, { framework: 'vite' });
+  vitePre.vite.configResolved({ cacheDir: '/app/node_modules/.vite', command: 'serve' });
+  check('own files/vite pre transform skips a core-js file', vitePre.vite.transform.call({}, '[1].at(0);', OWN[0]), undefined);
+  check('own files/vite pre transform runs on a user file', vitePre.vite.transform.call({}, '[1].at(0);', '/src/app.js')?.code.includes('@core-js/pure/'), true);
+}
+await checkCoreJSFilesSkipAdmission();
 
 // Admitting a framework SFC id at `post` rests on an inference about what that framework's own
 // plugin hands back there, and this workspace carries no framework plugin to settle it. What makes
