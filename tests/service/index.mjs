@@ -5,7 +5,7 @@ const suites = [
   'container-manifest.mjs',
   'container-plan-worker.mjs',
   'container-releases.mjs',
-  'container-settings.mjs',
+  'container-config.mjs',
   'target.mjs',
   'user-agents.mjs',
   'targets.mjs',

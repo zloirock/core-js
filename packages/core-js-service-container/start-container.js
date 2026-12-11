@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import { loadManifest } from './manifest.js';
-import { settingsFrom } from './settings.js';
+import { configFromEnv } from './config.js';
 import createLifecycle from './lifecycle.js';
 import createReleasePlanner, { PLANNER_CLOSED } from './release-planner.js';
 import createReleases from './releases.js';
@@ -45,7 +45,7 @@ function createHttpServer(signal) {
 export default async function startContainer({ createService: serviceFactory = createService } = {}) {
   const { env } = process;
   const cacheKey = env.CORE_JS_CACHE_DIR && env.CORE_JS_IMAGE_DIGEST === undefined ? await loadCacheKey() : undefined;
-  const { manifestPath, releases, cacheDirectory, host, port } = settingsFrom(env, cacheKey);
+  const { manifestPath, releases, cacheDirectory, host, port } = configFromEnv(env, cacheKey);
   const shutdownController = new AbortController();
   const { signal } = shutdownController;
   const app = createHttpServer(signal);

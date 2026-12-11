@@ -381,10 +381,10 @@ try {
     `container-process-2 #19: ${ starting.errors() }`);
   ok(!starting.errors().includes('plan_failed'), 'container-process-2 #20: shutdown skips manifest preparation');
 
-  const badSettings = launch(validPath, await freePort(), { PORT: 'invalid' });
-  const outcome = await within(badSettings.exit, 'invalid settings exit');
+  const badConfig = launch(validPath, await freePort(), { PORT: 'invalid' });
+  const outcome = await within(badConfig.exit, 'invalid configuration exit');
   notStrictEqual(outcome.code, 0, 'container-process-2 #5');
-  ok(badSettings.errors().includes('PORT'), 'container-process-2 #6');
+  ok(badConfig.errors().includes('PORT'), 'container-process-2 #6');
 
   const occupied = createServer();
   await new Promise((resolve, reject) => occupied.once('error', reject).listen(0, '127.0.0.1', resolve));

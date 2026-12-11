@@ -96,11 +96,11 @@ The **baseline** covers the application scope across all declared targets. A **b
   - Discover bundles by their sidecar, including compressed-only bundles. Require a module array. Verify recorded digests when present. Rebuild incomplete planned bundles. For unplanned IDs, use each valid encoding independently. Sidecars containing only the module list remain readable.
 - Obtain module lists from `@core-js/compat` through the injected module-list function. Fold `caniuse-lite` traffic shares onto the nearest lower or equal threshold, using the lower end of version ranges. Shares affect warm-up order only.
 
-## Standalone container settings
+## Standalone container configuration
 
-- **container-settings-1** - Default to `0.0.0.0:3000`. Preserve valid overrides and return the port as a number.
-- **container-settings-2** - Before listening, require a nonempty string for the selected manifest path or releases directory and for the host. The port must be a positive decimal integer from 1 through 65535.
-- **container-settings-3** - Disk caching is optional. Scope its directory to the image's runtime-file digest. Require `sha256:` followed by 64 lowercase hex digits for either the built-in key or an explicit override.
+- **container-config-1** - Default to `0.0.0.0:3000`. Preserve valid overrides and return the port as a number.
+- **container-config-2** - Before listening, require a nonempty string for the selected manifest path or releases directory and for the host. The port must be a positive decimal integer from 1 through 65535.
+- **container-config-3** - Disk caching is optional. Scope its directory to the image's runtime-file digest. Require `sha256:` followed by 64 lowercase hex digits for either the built-in key or an explicit override.
 
 ## Standalone container manifest
 

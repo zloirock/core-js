@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 const POSITIVE_DECIMAL = /^[1-9]\d*$/;
 
-export function settingsFrom(env, builtCacheKey) {
+export function configFromEnv(env, builtCacheKey) {
   const manifestPath = env.CORE_JS_MANIFEST_PATH;
   const releasesDir = env.CORE_JS_RELEASES_DIR;
   const retention = env.CORE_JS_RELEASE_RETENTION_SECONDS;
