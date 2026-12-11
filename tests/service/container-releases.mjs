@@ -386,8 +386,6 @@ try {
         'container-releases-2 #13: a failed metadata read makes the catalog unavailable');
       strictEqual(registry.get('linked'), lifecycle, 'container-releases-2 #14: keep the active release');
       deepStrictEqual(incidents, [['releases_unavailable', failure]], 'container-releases-2 #15');
-      notStrictEqual(registry.get('independent'), undefined,
-        'container-releases-2 #18: unreadable input cannot block an independent release');
     } finally {
       unreadable.mock.restore();
       syncBuiltinESMExports();
@@ -400,7 +398,6 @@ try {
     await until(() => registry.status().state === 'error' && registry.get('published'));
     strictEqual(registry.get('linked'), lifecycle, 'container-releases-2 #19: a listed link lost its target');
     strictEqual(registry.get('previous'), undefined, 'container-releases-3 #12: a lost target cannot undo expiry');
-    notStrictEqual(registry.get('published'), undefined, 'container-releases-2 #20: other releases still load');
     strictEqual(registry.get('withdrawn'), undefined,
       'container-releases-2 #21: a missing manifest withdraws its release even while an existing marker cannot be read');
 

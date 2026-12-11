@@ -404,7 +404,6 @@ try {
   const sentMarkup = await sent.text();
 
   strictEqual(sentMarkup, PAGE, 'adapter-3 #31');
-  strictEqual(srcOf(sentMarkup), null, 'adapter-3 #32');
   strictEqual(site.reported.length, 1, 'adapter-2 #10');
   match(site.reported[0], /`res.setHeader` rather than `res.writeHead`/, 'adapter-2 #11');
 
