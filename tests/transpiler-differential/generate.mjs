@@ -1303,16 +1303,21 @@ function * generateReceiverBearingDefault() {
   }
 }
 
+// The receiver takes turns across key x host x arm so every three-way combination meets, but only on the
+// absent arm: every present row stays, as only it arms the usage-global stripped leg. The cell listed here
+// reaches a provider or emitter block no turn cell does
+const ANCHOR_HIGHER_WAY_CELLS = new Set(['absent/bare/assign/folded-symbol-async']);
 function * generateAnchorKeySpelling() {
-  for (const key of ANCHOR_KEYS) {
-    for (const recv of ANCHOR_RECEIVERS) {
-      for (const host of ANCHOR_HOSTS) {
+  for (const [keyIndex, key] of ANCHOR_KEYS.entries()) {
+    for (const [recvIndex, recv] of ANCHOR_RECEIVERS.entries()) {
+      for (const [hostIndex, host] of ANCHOR_HOSTS.entries()) {
         const setup = recv.setup ?? '';
         const cell = `${ recv.id }/${ host.id }/${ key.id }`;
         const present = `(() => { ${ setup } globalThis[${ key.slot }] = { from: Array.from, tag: "T" };`
           + ` try { ${ host.build(key.lhs, recv.src, 'from, tag') } return [typeof from, tag]; }`
           + ` finally { delete globalThis[${ key.slot }]; } })()`;
         yield { ...snippet(`anchor-key-spelling/present/${ cell }`, present), strip: false };
+        if (recvIndex !== (keyIndex + hostIndex + 1) % ANCHOR_RECEIVERS.length && !ANCHOR_HIGHER_WAY_CELLS.has(`absent/${ cell }`)) continue;
         const absent = `(() => { ${ setup } ${ host.build(key.lhs, recv.src, 'from') } return typeof from; })()`;
         yield { ...snippet(`anchor-key-spelling/absent/${ cell }`, absent), strip: false };
       }
@@ -1453,11 +1458,16 @@ const CUK_LEAVES = [
   { id: 'array', value: '[5, 6]', observe: 'String(at.call([7, 8], -1))' },
   { id: 'string', value: '"xy"', observe: 'at.call("zw", -1)' },
 ];
+// The root takes turns across key x host x leaf so every three-way combination meets; the cells
+// listed here reach provider or emitter blocks no turn cell does
+const CUK_HIGHER_WAY_CELLS = new Set(['UserData/alias/for-of/array', 'Object/object/array-wrap/string', 'Object/object/for-of/array']);
 function * generateCapitalisedUserKey() {
-  for (const key of CUK_KEYS) {
-    for (const root of CUK_ROOTS) {
-      for (const host of RKD_HOSTS) {
-        for (const leaf of CUK_LEAVES) {
+  for (const [keyIndex, key] of CUK_KEYS.entries()) {
+    for (const [rootIndex, root] of CUK_ROOTS.entries()) {
+      for (const [hostIndex, host] of RKD_HOSTS.entries()) {
+        for (const [leafIndex, leaf] of CUK_LEAVES.entries()) {
+          if (rootIndex !== (keyIndex + hostIndex + leafIndex) % CUK_ROOTS.length
+            && !CUK_HIGHER_WAY_CELLS.has(`${ key }/${ root.id }/${ host.id }/${ leaf.id }`)) continue;
           const read = host.build(`{ ${ key }: { at } }`, 'box', 'at');
           const code = `(() => { ${ root.setup(`{ ${ key }: ${ leaf.value } }`) } ${ read } return ${ leaf.observe }; ${ host.close ?? '' } })()`;
           yield { ...snippet(`capitalised-user-key/${ key }/${ root.id }/${ host.id }/${ leaf.id }`, code), strip: true };
@@ -14404,8 +14414,18 @@ function * generateGetterRealmReads() {
   }
 }
 
+// cells of `generateParameterReceiverChannels` that reach provider or emitter blocks, or arm a stripped-leg
+// combination, no turn cell does
+const PARAMETER_RECEIVER_HIGHER_WAY_CELLS = new Set([
+  'flat/direct/Array/consumed',
+  'flat/apply/Array/consumed',
+  'flat/bound/Array/consumed',
+  'flat/reflect/custom/consumed',
+]);
 // Consuming a constructor argument may not replace the caller's object or move extraction ahead
 // of later arguments. Each pattern is called with both a builtin and a user value, plus its default.
+// Keeping the argument takes turns across pattern x call x value so every three-way combination meets,
+// except for the default value: every `undefined` row arms both stripped legs, so both of its arms stay.
 function * generateParameterReceiverChannels() {
   const patterns = [
     ['flat', '{ from } = Array', value => value],
@@ -14419,10 +14439,12 @@ function * generateParameterReceiverChannels() {
     ['reflect', args => `Reflect.apply(read, null, [${ args }])`],
     ['bound', args => `read.bind(null)(${ args })`],
   ];
-  for (const [patternId, pattern, wrap] of patterns) {
-    for (const [host, call] of calls) {
-      for (const value of ['Array', 'custom', 'undefined']) {
+  for (const [patternIndex, [patternId, pattern, wrap]] of patterns.entries()) {
+    for (const [callIndex, [host, call]] of calls.entries()) {
+      for (const [valueIndex, value] of ['Array', 'custom', 'undefined'].entries()) {
         for (const kept of [false, true]) {
+          if (value !== 'undefined' && Number(kept) !== (patternIndex + callIndex + valueIndex + 1) % 2
+            && !PARAMETER_RECEIVER_HIGHER_WAY_CELLS.has(`${ patternId }/${ host }/${ value }/${ kept ? 'kept' : 'consumed' }`)) continue;
           const source = wrap(value);
           const argument = kept ? 'input' : `(log.push('argument'), ${ source })`;
           const args = `${ argument }, (log.push('later'), 3)`;
@@ -14760,12 +14782,14 @@ function * generateModuleParameterReceivers() {
 
 // Tags insert a strings-array argument; TypeScript's this parameter consumes no argument.
 // Member, pattern and later-slot reads must all reach the supplied namespace's static.
+// The dialect takes turns across tag x effects x read so every three-way combination meets.
 /* eslint-disable no-template-curly-in-string -- snippets carry tagged-template source */
 function * generateNamespaceArgumentPositions() {
   for (const ts of [false, true]) {
     for (const tagged of [false, true]) {
       for (const effects of [false, true]) {
-        for (const read of ['member', 'pattern', 'later']) {
+        for (const [readIndex, read] of ['member', 'pattern', 'later'].entries()) {
+          if (Number(ts) !== (Number(tagged) + Number(effects) + readIndex + 1) % 2) continue;
           const parameters = `${ ts ? 'this: void, ' : '' }strings${ read === 'later' ? ', ignored' : '' },`
             + ` ${ read === 'pattern' ? '{ ownKeys }' : 'namespace' }`;
           const value = effects ? "(log.push('namespace'), Reflect)" : 'Reflect';
@@ -20333,11 +20357,17 @@ const HANDED_READS = [
   ['pattern', 'const { C: { groupBy: read } } = grouped; return show(read([1, 2, 3], x => x % 2));'],
   ['alias', 'const owner = grouped.C; return show(owner.groupBy([1, 2, 3], x => x % 2));'],
 ];
+// The flag takes turns across selection x call x read so every three-way combination meets, except on the
+// read-only call: only its rows arm the pure stripped leg, so both flags stay there. The cells listed here
+// reach provider or emitter blocks, or arm a stripped-leg combination, no turn cell does
+const HANDED_HIGHER_WAY_CELLS = new Set(['open-ternary/skipped-write-call/pattern/true', 'decided-or/direct-write/member/true']);
 function * generateContainerSelectionsHandedToCalls() {
-  for (const [selection, spelled] of HANDED_SELECTIONS) {
-    for (const [call, statements, strip] of HANDED_CALLS) {
-      for (const [shape, read] of HANDED_READS) {
-        for (const flag of [true, false]) {
+  for (const [selectionIndex, [selection, spelled]] of HANDED_SELECTIONS.entries()) {
+    for (const [callIndex, [call, statements, strip]] of HANDED_CALLS.entries()) {
+      for (const [shapeIndex, [shape, read]] of HANDED_READS.entries()) {
+        for (const [flagIndex, flag] of [true, false].entries()) {
+          if (call !== 'read-only-call' && flagIndex !== (selectionIndex + callIndex + shapeIndex + 1) % 2
+            && !HANDED_HIGHER_WAY_CELLS.has(`${ selection }/${ call }/${ shape }/${ flag }`)) continue;
           const body = `${ RUN_SHOW } const grouped = ${ spelled }; ${ statements }
             try { ${ read } } catch (error) { return error.constructor.name; }`;
           yield {
@@ -20897,11 +20927,14 @@ const UNKNOWN_SLOT_READS = [
   ['pattern', root => `const { C: { groupBy } } = ${ root }; return groupBy([3, 4], x => x % 2).size;`],
   ['alias', root => `const owner = ${ root }.C; return owner.groupBy([3, 4], x => x % 2).size;`],
 ];
+// Where the write lands takes turns across alias x write x read so every three-way combination meets, but
+// only among the rows where it lands elsewhere: every row where it lands stays, as only those arm the stripped legs
 function * generateUnknownSlotAliasWrites() {
-  for (const [alias, declare, nest] of UNKNOWN_SLOT_ALIASES) {
-    for (const [write, statement] of UNKNOWN_SLOT_WRITES) {
-      for (const [read, use] of UNKNOWN_SLOT_READS) {
-        for (const lands of [true, false]) {
+  for (const [aliasIndex, [alias, declare, nest]] of UNKNOWN_SLOT_ALIASES.entries()) {
+    for (const [writeIndex, [write, statement]] of UNKNOWN_SLOT_WRITES.entries()) {
+      for (const [readIndex, [read, use]] of UNKNOWN_SLOT_READS.entries()) {
+        for (const [landsIndex, lands] of [true, false].entries()) {
+          if (!lands && landsIndex !== (aliasIndex + writeIndex + readIndex + 1) % 2) continue;
           const root = nest ? 'box.list.inner' : 'box.inner';
           const setup = nest ? 'const box = { list: { inner: {}, spare: {} } };' : 'const box = { inner: {}, spare: {} };';
           const body = `${ setup } const key = ${ lands ? "'inner'" : "'spare'" }; ${ declare } ${ statement }
@@ -21058,6 +21091,8 @@ const PARTIAL_INSTALL_METHODS = [
 // a typed initializer is read for a later install only in a file whose identifier-rooted member chains spell
 // the setter - a setter read straight off an open selection of owners spells none, so the target keeps its type
 const PARTIAL_INSTALL_GAPS = new Set(['open-owners/typed']);
+// Rides its full product: a three-way turn has to name back most of the cells it drops to keep every
+// provider and emitter block and every armed stripped-leg witness the family has.
 function * generatePrototypeInstallsThroughNonSetterArms() {
   for (const [installer, setup, setter] of PARTIAL_INSTALLERS) {
     for (const [target, declare] of PARTIAL_INSTALL_TARGETS) {
@@ -22326,24 +22361,37 @@ function * generateReceiverEffectsAndDefaults() {
   };
 }
 
+// cells of `generateTopLevelThisPrototypeAssignments` that reach provider or emitter blocks no turn cell executes
+const TOP_LEVEL_THIS_HIGHER_WAY_CELLS = new Set([
+  'Array/sole/plain',
+  'Array/sole/plain/prefixed-declaration',
+  'Array/sole/default/for-of',
+  'Array/sibling/plain/for-of',
+  'String/sole/plain/for-of',
+]);
 // CommonJS supplies a real top-level receiver. Populate its realm slots outside the this-rooted
 // reads, then check both prototype families beside a sibling, default, prefix or relocated loop head.
+// The family takes turns across sibling x default x host so every three-way combination meets.
 function * generateTopLevelThisPrototypeAssignments() {
-  for (const [ctor, value] of [['Array', '[1, 2]'], ['String', '"xy"']]) {
+  for (const [ctorIndex, [ctor, value]] of [['Array', '[1, 2]'], ['String', '"xy"']].entries()) {
     for (const sibling of [false, true]) for (const defaulted of [false, true]) {
       const pattern = `{ ${ ctor }: { prototype: { at: method${ defaulted ? ' = (effects.push("default"), null)' : '' } } }${ sibling ? ', kept' : '' } }`;
-      for (const host of ['plain', 'prefixed', 'prefixed-declaration', 'for-of', 'source-head']) yield {
-        name: `top-level-this-prototype-assignment/${ ctor }/${ sibling ? 'sibling' : 'sole' }/${ defaulted ? 'default' : 'plain' }${ host === 'plain' ? '' : `/${ host }` }`,
-        code: `exports.${ ctor } = ${ ctor }; exports.kept = 7;
+      for (const [hostIndex, host] of ['plain', 'prefixed', 'prefixed-declaration', 'for-of', 'source-head'].entries()) {
+        const cell = `${ ctor }/${ sibling ? 'sibling' : 'sole' }/${ defaulted ? 'default' : 'plain' }${ host === 'plain' ? '' : `/${ host }` }`;
+        if (ctorIndex !== (Number(sibling) + Number(defaulted) + hostIndex + 1) % 2 && !TOP_LEVEL_THIS_HIGHER_WAY_CELLS.has(cell)) continue;
+        yield {
+          name: `top-level-this-prototype-assignment/${ cell }`,
+          code: `exports.${ ctor } = ${ ctor }; exports.kept = 7;
           const effects = []; let method, kept, r;
           ${ host === 'for-of' ? `for (const ${ pattern } of [this]) { r = [method.call(${ value }, -1), kept]; }`
     : host === 'source-head' ? `for (const realm of [this]) { const ${ pattern } = realm; r = [method.call(${ value }, -1), kept]; }`
     : host === 'prefixed-declaration' ? `{ const ${ pattern } = (effects.push("rhs"), this); r = [method.call(${ value }, -1), kept]; }`
     : `(${ pattern } = ${ host === 'prefixed' ? '(effects.push("rhs"), this)' : 'this' }); r = [method.call(${ value }, -1), kept];` }
           module.exports = { r, effects };`,
-        sourceType: 'script',
-        strip: true,
-      };
+          sourceType: 'script',
+          strip: true,
+        };
+      }
     }
   }
 }
@@ -23280,9 +23328,24 @@ function * generateGuardedCallEffects() {
   }
 }
 
+// cells of `generateDestructureEvaluation` that reach provider or emitter blocks, or arm a stripped-leg
+// combination, no turn cell does
+const DESTRUCTURE_EVALUATION_HIGHER_WAY_CELLS = new Set([
+  'flat/full/single/assignment',
+  'flat/full/single/caller',
+  'flat/full/pair/caller-plain',
+  'flat/partial/single/parameter',
+  'flat/partial/single/caller-plain',
+  'flat/partial/pair/assignment',
+  'nested/full/single/parameter',
+  'nested/full/single/caller-plain',
+  'nested/full/pair/caller',
+  'nested/partial/single/caller',
+]);
 // The key writes the source binding after its value was captured. One or two instance claims,
 // a dead default and an optional residual must still read that first value. Nested
 // initializer claims run before the key, including deferred parameter and caller slots.
+// Nesting takes turns across partial x pair x host so every three-way combination meets.
 function * generateDestructureEvaluation() {
   for (const nested of [false, true]) for (const partial of [false, true]) for (const pair of [false, true]) {
     const setup = 'const first = [4, 5]; let current = first;';
@@ -23295,7 +23358,7 @@ function * generateDestructureEvaluation() {
     const value = '(log.push([1].at(0)), current)';
     const init = nested ? `{ value: ${ value } }` : value;
     const result = `[method.call(first, -1), ${ pair ? 'contains.call(first, 4)' : 'true' }, ${ partial ? 'size' : '0' }, current]`;
-    for (const [host, body] of [
+    for (const [hostIndex, [host, body]] of [
       ['declaration', `const ${ pattern } = ${ init }; return ${ result };`],
       ['assignment', `let method, contains, size; (${ pattern } = ${ init }); return ${ result };`],
       ['for-init', `for (const ${ pattern } = ${ init };;) return ${ result };`],
@@ -23303,15 +23366,16 @@ function * generateDestructureEvaluation() {
       ['parameter', `function read(${ pattern } = ${ init }) { return ${ result }; } return read();`],
       ['caller', `return ((${ pattern }) => ${ result })(${ init });`],
       ['caller-plain', `return ((${ plainPattern }) => ${ result })(${ init });`],
-    ]) yield {
-      ...snippet(
-        `destructure-evaluation/${ nested ? 'nested' : 'flat' }/${ partial ? 'partial' : 'full' }/${ pair ? 'pair' : 'single' }/${ host }`,
-        `(() => { ${ setup } ${ body } })()`,
-      ),
-      // The caller capture serves one consumed claim; multiple/residual caller leaves
-      // keep their native boundary. Other hosts retain their stripped controls.
-      strip: host !== 'caller' || !partial && !pair,
-    };
+    ].entries()) {
+      const cell = `${ nested ? 'nested' : 'flat' }/${ partial ? 'partial' : 'full' }/${ pair ? 'pair' : 'single' }/${ host }`;
+      if (Number(nested) !== (Number(partial) + Number(pair) + hostIndex) % 2 && !DESTRUCTURE_EVALUATION_HIGHER_WAY_CELLS.has(cell)) continue;
+      yield {
+        ...snippet(`destructure-evaluation/${ cell }`, `(() => { ${ setup } ${ body } })()`),
+        // The caller capture serves one consumed claim; multiple/residual caller leaves
+        // keep their native boundary. Other hosts retain their stripped controls.
+        strip: host !== 'caller' || !partial && !pair,
+      };
+    }
   }
 }
 
@@ -23447,6 +23511,8 @@ function * generateAliasRings() {
 }
 
 // Deferred declarations retain child rewrites and read one initializer for all claims.
+// Rides its full product: a three-way turn has to name back most of the cells it drops to keep every
+// provider and emitter block the family executes.
 function * generateDeferredPatternSources() {
   for (const multiple of [false, true]) for (const partial of [false, true]) for (const source of ['claim', 'alias']) {
     const key = source === 'claim' ? 'effects.push(Array.from(\'k\')[0])'
@@ -29164,16 +29230,27 @@ function * generateTypeCallContracts() {
   }
 }
 
+// cells of `generateReceiverQueryLifetimes` that reach provider or emitter blocks no turn cell executes
+const RECEIVER_QUERY_HIGHER_WAY_CELLS = new Set([
+  'array/false/mutual/try',
+  'array/true/logical/top',
+  'array/true/mutual/closure',
+  'string/true/logical/closure',
+  'string/true/mutual/top',
+]);
 // The same cyclic writes and declined local-flow frame must keep values and effects in either family.
+// The family takes turns across flag x writes x host so every three-way combination meets.
 function * generateReceiverQueryLifetimes() {
-  for (const family of ['array', 'string']) for (const flag of [false, true]) {
+  for (const [familyIndex, family] of ['array', 'string'].entries()) for (const flag of [false, true]) {
     const initial = family === 'array' ? '[3, 7]' : "'ab'";
     const other = family === 'array' ? "'cd'" : '[5, 9]';
-    for (const [shape, writes] of [
+    for (const [shapeIndex, [shape, writes]] of [
       ['conditional', 'value = flag ? value : next(value); value = !flag ? value : next(value);'],
       ['logical', 'value = value || next(value); value = value && next(value);'],
       ['mutual', 'let peer = next(value); value = flag ? value : peer; peer = !flag ? peer : value; value = peer;'],
-    ]) for (const host of ['top', 'closure', 'try']) {
+    ].entries()) for (const [hostIndex, host] of ['top', 'closure', 'try'].entries()) {
+      if (familyIndex !== (Number(flag) + shapeIndex + hostIndex + 1) % 2
+        && !RECEIVER_QUERY_HIGHER_WAY_CELLS.has(`${ family }/${ flag }/${ shape }/${ host }`)) continue;
       const claim = '[value.at(-1), value.includes((log.push("argument"), "cd"))]';
       const read = host === 'closure' ? `function read() { return ${ claim }; } const r = read();`
         : host === 'try' ? `let r; try { r = ${ claim }; } catch (error) { r = error.name; }`
