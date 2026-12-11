@@ -51,20 +51,20 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     ` }`;
 
     const cacheKey = generated.stdout.trim();
-    match(cacheKey, /^[\da-f]{64}$/, 'container-settings-3 #5');
+    match(cacheKey, /^[\da-f]{64}$/, 'container-config-3 #5');
     const cacheDirectory = `${ cacheRoot }/${ cacheKey }`;
 
     const dockerfile = await readFile('packages/core-js-service-container/Dockerfile', 'utf8');
     const modulesCopy = 'COPY --from=dependencies /app/packages/core-js/modules ./packages/core-js/modules\n';
     const changedDockerfile = dockerfile.replace(modulesCopy,
       `${ modulesCopy }RUN echo >> ./packages/core-js/modules/es.array.from.js\n`);
-    notStrictEqual(changedDockerfile, dockerfile, 'container-settings-3 #9: change a packaged polyfill');
+    notStrictEqual(changedDockerfile, dockerfile, 'container-config-3 #9: change a packaged polyfill');
     await $({ input: changedDockerfile })`docker build -f - -t ${ changedImage } .`;
     const keyPath = '/app/packages/core-js-service-container/cache-key';
     const changedArtifact = await $`docker run --rm --entrypoint cat ${ changedImage } ${ keyPath }`;
     const changedKey = changedArtifact.stdout.trim();
-    match(changedKey, /^[\da-f]{64}$/, 'container-settings-3 #10');
-    notStrictEqual(changedKey, cacheKey, 'container-settings-3 #11: a changed polyfill rotates the key');
+    match(changedKey, /^[\da-f]{64}$/, 'container-config-3 #10');
+    notStrictEqual(changedKey, cacheKey, 'container-config-3 #11: a changed polyfill rotates the key');
 
     function get(port, path, headers = {}) {
       return new Promise((resolve, reject) => {
