@@ -59,7 +59,9 @@ const lifecycle = {
 };
 const server = await listen(lifecycle);
 try {
-  deepStrictEqual(JSON.parse((await server.get('/status')).body), status, 'container-http-1 #1');
+  const initialStatus = await server.get('/status');
+  deepStrictEqual(JSON.parse(initialStatus.body), status, 'container-http-1 #1');
+  strictEqual(initialStatus.headers['cache-control'], 'no-store', 'container-http-1 #17');
   strictEqual((await server.get('/status', {}, 'HEAD')).status, 404, 'container-http-2 #33');
   const unavailable = await server.get('/polyfills.js');
   strictEqual(unavailable.status, 503, 'container-http-1 #2');
@@ -123,8 +125,13 @@ try {
   strictEqual(pending.headers['cache-control'], 'no-store', 'container-http-1 #16');
   releaseBaseline.resolve();
   await releasePreparation;
+  for (const [path, code] of [['/status', 200], ['/status/release-1', 200], ['/status/missing', 404]]) {
+    const response = await versioned.inject({ url: path });
+    strictEqual(response.statusCode, code, `container-http-2 #36: GET ${ path }`);
+    strictEqual(response.headers['cache-control'], 'no-store', `container-http-1 #18: ${ path }`);
+  }
+  strictEqual((await versioned.inject({ url: '/polyfills/release-1.js' })).statusCode, 200, 'container-http-2 #38');
   for (const path of ['/status', '/status/release-1', '/polyfills/release-1.js']) {
-    strictEqual((await versioned.inject({ url: path })).statusCode, 200, `container-http-2 #36: GET ${ path }`);
     strictEqual((await versioned.inject({ url: path, method: 'HEAD' })).statusCode, 404, `container-http-2 #37: HEAD ${ path }`);
   }
 } finally {

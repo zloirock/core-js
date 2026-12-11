@@ -25,8 +25,10 @@ export default function createServer({ lifecycle, releases, fastify, log = error
     }
   }
 
+  fastify.get('/status', GET_ONLY,
+    (request, reply) => reply.header('cache-control', 'no-store').send((releases ?? lifecycle).status()));
+
   if (releases) {
-    fastify.get('/status', GET_ONLY, (request, reply) => reply.header('cache-control', 'no-store').send(releases.status()));
     fastify.get('/status/:release', GET_ONLY, (request, reply) => {
       reply.header('cache-control', 'no-store');
       const release = releases.get(request.params.release);
@@ -35,7 +37,6 @@ export default function createServer({ lifecycle, releases, fastify, log = error
     fastify.get('/polyfills/:release.js', GET_ONLY,
       (request, reply) => serve(releases.get(request.params.release), request, reply));
   } else {
-    fastify.get('/status', GET_ONLY, () => lifecycle.status());
     fastify.get('/polyfills.js', GET_ONLY, (request, reply) => serve(lifecycle, request, reply));
   }
 

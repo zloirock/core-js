@@ -116,7 +116,7 @@ The **baseline** covers the application scope across all declared targets. A **b
 
 ## Standalone container HTTP
 
-- **container-http-1** - Status remains available after preparation failure. A registered script returns 503 with `no-store` until its baseline is ready.
+- **container-http-1** - Status responses use `Cache-Control: no-store`. Status remains available after preparation failure. A registered script returns 503 with `no-store` until its baseline is ready.
 - **container-http-2** - Forward GET requests for `/polyfills.js` or `/polyfills/:release.js` according to the selected mode. Preserve script bytes, encoding, cache headers and validators. Disable HEAD on script and status routes.
 - **container-http-3** - Log an unexpected script handler error once. Before headers are sent, clear pending headers and return 500 with `no-store`. After headers are sent, destroy the socket. A logging failure must still allow the response to terminate.
 
