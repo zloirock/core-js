@@ -12570,6 +12570,8 @@ function captureReadsRealmStatic(capture, prop, ctx) {
 // A flat instance key/default takes the ordered read without moving its forward references;
 // every leaf binds a plain name, with no rest. Other flat targets keep their bound route.
 // A nested iterator default beside native siblings follows the same ordered read as an ordinary default.
+// A sibling default in an assignment can rebind the iterator source. A pattern that destructures
+// the iterator method itself leaves the ordered read to its inner claim.
 // An instance capture over sole hops also takes a host whose value is read, a literal init whose
 // effects no carried receiver performs, an init storing a value no
 // global names whose slot no overwrite re-spells (`= kw = box`), and - unless it runs without its own
@@ -12608,6 +12610,7 @@ export function orderedClaimCapture({
   if (kind === 'static' ? !(assignment || guardedRealm || orderedSiblings || hasConstructorEntry(meta?.object)
     && adapter?.available?.({ kind: 'global', name: meta.object }) !== false) || !meta?.object || meta.guardedAliasHint
     : kind !== 'instance' || entry === 'get-iterator-method' && prop.value?.type !== 'AssignmentPattern'
+      && !(assignment && !isDestructurePattern(unwrapRuntimeExpr(prop.value)) && patternHasAnyDefault(pattern))
       || (!assignment && hostPath?.node?.type !== 'VariableDeclarator')) return null;
   if (kind === 'static') {
     const discarded = assignment && !!hostPath && assignmentValueDiscarded(hostPath);

@@ -6,6 +6,7 @@ core-js/modules/es.array-buffer.species
 core-js/modules/es.array-buffer.to-string-tag
 core-js/modules/es.array-buffer.transfer
 core-js/modules/es.array-buffer.transfer-to-fixed-length
+core-js/modules/es.array.at
 core-js/modules/es.array.concat
 core-js/modules/es.array.copy-within
 core-js/modules/es.array.entries
@@ -99,6 +100,7 @@ core-js/modules/es.set.is-superset-of
 core-js/modules/es.set.species
 core-js/modules/es.set.symmetric-difference
 core-js/modules/es.set.union
+core-js/modules/es.string.at
 core-js/modules/es.string.from-code-point
 core-js/modules/es.string.includes
 core-js/modules/es.string.iterator

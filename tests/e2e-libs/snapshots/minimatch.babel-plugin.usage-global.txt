@@ -51,6 +51,7 @@ core-js/modules/es.regexp.flags
 core-js/modules/es.regexp.species
 core-js/modules/es.regexp.sticky
 core-js/modules/es.regexp.test
+core-js/modules/es.regexp.to-string
 core-js/modules/es.set.constructor
 core-js/modules/es.set.difference
 core-js/modules/es.set.intersection

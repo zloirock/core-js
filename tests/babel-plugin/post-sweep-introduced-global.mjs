@@ -558,4 +558,27 @@ for (const method of ['usage-pure', 'usage-global']) {
   checkTruthy(`${ method }/printed sibling blocks execute`, JSON.stringify(result) === '[1,1]');
 }
 
+// Babel 7 erases uninitialized TypeScript fields before lowering the class.
+// An erased field named at leaves the inherited Array method visible.
+if (BABEL_REQUIRE_FROM) {
+  const { code } = await transformAsync(`
+    class List extends Array<number> {
+      at!: (index: number) => number | undefined;
+      read() { return this.at(0); }
+    }
+    new List(7, 8).read();
+  `, {
+    filename: 'list.ts',
+    sourceType: 'script',
+    babelrc: false,
+    configFile: false,
+    plugins: await resolveLoweringPlugins([
+      ['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
+      ['@babel/transform-typescript'],
+      ['@babel/transform-classes'],
+    ], 'erased class field'),
+  });
+  checkTruthy('lowered class uses inherited at after TypeScript erases its field', code.includes('/instance/at"'));
+}
+
 finish();
