@@ -3,6 +3,7 @@
   "type": "module",
   "private": true,
   "devDependencies": {
+    "acorn": "^8.19.0",
     "compression": "^1.8.1",
     "express": "^5.2.1",
     "fastify": "^5.12.8",
