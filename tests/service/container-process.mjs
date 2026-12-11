@@ -1,8 +1,9 @@
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { writeFile, mkdir, mkdtemp, readdir, rename, rm, symlink, utimes } from 'node:fs/promises';
+import { once } from 'node:events';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -335,24 +336,50 @@ try {
   }
 
   const heldPort = await freePort();
-  const held = launch(validPath, heldPort, {}, { script: fixtureEntry, ipc: true });
+  const held = launch(validPath, heldPort, { CONTAINER_REPORT_SHUTDOWN: '1' }, { script: fixtureEntry, ipc: true });
   await until(heldPort, response => JSON.parse(response.body).baselineReady,
     'held handler readiness', held.exit);
-  const accepted = new Promise(resolve => held.child.once('message', resolve));
-  const inflight = get(heldPort, '/polyfills.js', { headers: { connection: 'close' }, timeout: 5000 });
-  strictEqual(await within(Promise.race([accepted, failOnExit(held.exit, 'accepted request')]), 'accepted request'),
-    'accepted', 'container-process-2 #2');
-  const shuttingDown = new Promise(resolve => held.child.once('message', resolve));
-  held.child.kill('SIGINT');
-  strictEqual(await within(Promise.race([shuttingDown, failOnExit(held.exit, 'shutdown signal')]), 'shutdown signal'),
-    'shutdown received', 'container-process-2 #12');
-  held.child.send('finish');
-  const response = await inflight;
-  held.child.disconnect();
-  strictEqual(response.status, 200, 'container-process-2 #3');
-  strictEqual(response.body.toString(), 'accepted request completed', 'container-process-2 #9');
-  deepStrictEqual(await within(held.exit, 'held container shutdown'),
-    { code: 0, signal: null }, `container-process-2 #10: ${ held.errors() }`);
+  const socket = connect({ host: '127.0.0.1', port: heldPort, allowHalfOpen: true });
+  try {
+    await once(socket, 'connect');
+    let responses = '';
+    socket.setEncoding('utf8').on('data', chunk => { responses += chunk; });
+    const ended = once(socket, 'end');
+    const paths = ['/polyfills.js?first', '/polyfills.js?second'];
+    for (const path of paths) {
+      const accepted = once(held.child, 'message');
+      socket.write(`GET ${ path } HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      strictEqual((await within(accepted, 'accepted request'))[0], 'accepted', 'container-process-2 #2');
+    }
+    const shuttingDown = once(held.child, 'message');
+    held.child.kill('SIGINT');
+    strictEqual((await within(shuttingDown, 'shutdown signal'))[0], 'warm-up stopped', 'container-process-2 #12');
+    const firstResponse = once(socket, 'data');
+    held.child.send(paths[0]);
+    await within(firstResponse, 'first pipelined response');
+    held.child.send(paths[1]);
+    await within(ended, 'last pipelined response');
+    strictEqual(responses.match(/HTTP\/1\.1 200 OK/g)?.length, 2, 'container-process-2 #3');
+    strictEqual(responses.match(/accepted request completed/g)?.length, 2, 'container-process-2 #9');
+    deepStrictEqual(await within(held.exit, 'held container shutdown'),
+      { code: 0, signal: null }, `container-process-2 #10: ${ held.errors() }`);
+  } finally {
+    socket.destroy();
+  }
+
+  const starting = launch(validPath, await freePort(), {
+    HOST: 'localhost',
+    CONTAINER_HOLD_LOOKUP: '1',
+    CONTAINER_PLAN_FAILURE: '1',
+  }, { script: fixtureEntry, ipc: true });
+  strictEqual((await within(once(starting.child, 'message'), 'DNS lookup'))[0], 'lookup', 'container-process-2 #17');
+  const signalled = once(starting.child, 'message');
+  starting.child.kill('SIGINT');
+  strictEqual((await within(signalled, 'startup signal'))[0], 'shutdown received', 'container-process-2 #18');
+  starting.child.send('resume lookup');
+  deepStrictEqual(await within(starting.exit, 'shutdown during listen'), { code: 0, signal: null },
+    `container-process-2 #19: ${ starting.errors() }`);
+  ok(!starting.errors().includes('plan_failed'), 'container-process-2 #20: shutdown skips manifest preparation');
 
   const badSettings = launch(validPath, await freePort(), { PORT: 'invalid' });
   const outcome = await within(badSettings.exit, 'invalid settings exit');

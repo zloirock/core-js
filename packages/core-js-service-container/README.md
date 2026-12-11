@@ -71,6 +71,8 @@ The endpoint always returns HTTP `200`, **including when preparation fails**. In
 
 Before `baselineReady` is true, `/polyfills.js` returns `503` with `Cache-Control: no-store`. Afterward, the service can return the baseline while a visitor's bundle is still warming. For a deployment that requires all planned bundles to be built before switching traffic, wait for both `state: "ready"` and `fullyWarmed: true`. On error, check the container logs: `/status` reports an `errorCode` (`manifest_invalid`, `plan_failed`, `baseline_build_failed`, or `bundle_build_failed`) without exposing exception details. A failed instance does not retry preparation; start a replacement instance after correcting the cause.
 
+On `SIGTERM` or `SIGINT`, the container stops scheduling background bundles. Builds and writes already in progress finish, and accepted HTTP requests can complete.
+
 ## Proxy the script through your application origin
 
 Make `/polyfills.js` on your application's origin forward to the container's `/polyfills.js`. For example, if NGINX runs on the same host as the container above, add this location to the application's server block:

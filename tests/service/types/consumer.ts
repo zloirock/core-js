@@ -64,7 +64,7 @@ const builderVersion: string = service.config.versions.builder;
 async function run(): Promise<void> {
   const versioned: typeof service = await createServiceWithPlanner({ scope: ['es.array.at'] },
     async (config, warn) => createBuildPlan(config, warn));
-  const { ready, warmed } = versioned.start({ beforeBuckets: () => Promise.resolve() });
+  const { ready, warmed } = versioned.start({ beforeBuckets: () => Promise.resolve(), signal: { aborted: false } });
   await ready;
   const { built, failed } = await warmed;
   const bytes = await service.bundles.get(id, 'identity');

@@ -22,7 +22,7 @@ export default function createWarm(plan, { bundles, build, warn, concurrency = C
       return ensureBuilt(plan.baseline);
     },
 
-    async buckets() {
+    async buckets(signal) {
       const queue = plan.buckets
         .filter(bucket => bucket.bundleId !== plan.baseline.bundleId)
         .sort((a, b) => b.share - a.share);
@@ -32,7 +32,7 @@ export default function createWarm(plan, { bundles, build, warn, concurrency = C
       let next = 0;
 
       async function worker() {
-        while (next < queue.length) {
+        while (next < queue.length && !signal?.aborted) {
           const bucket = queue[next++];
 
           try {

@@ -52,6 +52,33 @@ asynchronous.warmed.resolve({ failed: [] });
 await settled();
 strictEqual(asynchronous.lifecycle.status().fullyWarmed, true, 'container-lifecycle-1 #11');
 
+const shutdown = new AbortController();
+let hasResumed = false;
+let receivedSignal;
+const paused = createLifecycle({
+  signal: shutdown.signal,
+  load: () => [],
+  createService: () => ({
+    start({ beforeBuckets, signal }) {
+      receivedSignal = signal;
+      async function warm() {
+        await beforeBuckets();
+        hasResumed = true;
+        return { failed: [] };
+      }
+      return { ready: Promise.resolve(), warmed: warm() };
+    },
+  }),
+});
+await paused.prepareBaseline();
+strictEqual(receivedSignal, shutdown.signal, 'container-process-2 #21: forward shutdown to the bucket queue');
+shutdown.abort();
+await settled();
+strictEqual(hasResumed, true, 'container-lifecycle-1 #13: shutdown releases the parked warm-up');
+await paused.start();
+deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false },
+  'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
+
 const normal = fixture();
 deepStrictEqual(normal.lifecycle.status(), { state: 'started', baselineReady: false, fullyWarmed: false }, 'container-lifecycle-1 #1');
 strictEqual(normal.lifecycle.serveScript, undefined, 'container-lifecycle-2 #1');
