@@ -1,4 +1,5 @@
 import { deepEqual, match, rejects, throws } from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
@@ -12,7 +13,8 @@ if (!['ALL', 'SMOKE'].includes(TYPE_DEFINITIONS_TESTS)) {
   throw new Error('Incorrect or lack of TYPE_DEFINITIONS_TESTS');
 }
 
-// CI splits the matrix between runners: the shard `index/total` takes every `total`-th task from the `index`-th
+// CI splits the matrix between runners: the shard `index/total` takes every `total`-th task, from the `index`-th, of the
+// order `shardTasks()` fixes
 const [SHARD_INDEX, SHARD_TOTAL] = /^\d+\/\d+$/.test(TYPE_DEFINITIONS_SHARD) ? TYPE_DEFINITIONS_SHARD.split('/').map(Number) : [];
 
 if (!(SHARD_INDEX < SHARD_TOTAL)) {
@@ -163,6 +165,17 @@ function * buildTasks() {
   }
 }
 
+// a fixed order that follows none of the loops: in the order `buildTasks()` yields, `dom` alternates with no `dom` and the
+// environment changes every second task, so dealing that order round-robin gave whole axes to some shards
+function shardTasks() {
+  const tasks = [...buildTasks()];
+  return tasks
+    .map((task, index) => `${ createHash('sha256').update(JSON.stringify([task.ts, task.env ?? null, task.config, task.args ?? null])).digest('hex') } ${ index }`)
+    .sort()
+    .filter((_, index) => index % SHARD_TOTAL === SHARD_INDEX)
+    .map(entry => tasks[entry.split(' ', 2)[1]]);
+}
+
 async function clearTmpDir() {
   await rm(TMP_DIR, { recursive: true, force: true });
 }
@@ -260,7 +273,7 @@ async function prepareEnvironments() {
 
 await prepareEnvironments();
 await testRuntimeImports();
-await runTasksInParallel([...buildTasks()].filter((_, index) => index % SHARD_TOTAL === SHARD_INDEX));
+await runTasksInParallel(shardTasks());
 await clearTmpDir();
 
 echo(`Tested: ${ green(tested) }, Failed: ${ failed ? red(failed) : green(failed) }`);
