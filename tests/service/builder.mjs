@@ -1,5 +1,6 @@
-import { ok, strictEqual } from 'node:assert/strict';
+import { doesNotThrow, ok, strictEqual } from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
+import { parse } from 'acorn';
 import createBuilder from '../../packages/core-js-service/internals/infrastructure/builder.js';
 
 const build = createBuilder({ minify: true });
@@ -15,14 +16,12 @@ function loadBundle(script) {
 // Every target in the bucket governs both module selection and the emitted syntax.
 for (const targets of [{ ie: '11' }, { chrome: '120', ie: '11' }]) {
   const script = await build({ modules, targets });
-  const context = loadBundle(script);
   const bucket = JSON.stringify(targets);
+  doesNotThrow(() => parse(script, { ecmaVersion: 5 }), `builder-2 #1: ${ bucket }`);
+  const context = loadBundle(script);
 
   strictEqual(runInContext('[1, 2, 3].at?.(-1)', context), 3, `builder-1 #1: ${ bucket }`);
   strictEqual(runInContext('Object.groupBy?.([2], String)[2][0]', context), 2, `builder-1 #2: ${ bucket }`);
-  ok(!/=>/.test(script), `builder-2 #1: ${ bucket }`);
-  ok(!/\bconst\b/.test(script), `builder-2 #2: ${ bucket }`);
-  ok(!/`/.test(script), `builder-2 #3: ${ bucket }`);
 }
 
 const modern = await build({ modules, targets: { chrome: '120' } });
