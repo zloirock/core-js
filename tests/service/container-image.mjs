@@ -1,5 +1,5 @@
 import { deepStrictEqual, match, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rename, writeFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
   const directory = await mkdtemp(join(tmpdir(), 'core-js-container-image-'));
   const image = `core-js-service-smoke-${ process.pid }`;
+  const contextImage = `${ image }-context`;
   const changedImage = `${ image }-changed`;
   const volume = `${ image }-cache`;
   const cacheRoot = '/var/cache/core-js';
@@ -20,13 +21,20 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
     const [manifest] = example.split('\n```', 1);
     await writeFile(manifestPath, manifest);
     await $`docker build -f packages/core-js-service-container/Dockerfile -t ${ image } .`;
+    await copyFile('.dockerignore', join(directory, '.dockerignore'));
+    await writeFile(join(directory, 'app-modules.json'), manifest);
+    const contextProbe = `FROM ${ image }
+COPY . /context/
+RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
+`;
+    await $({ input: contextProbe })`docker build -f - -t ${ contextImage } ${ directory }`;
     const generated = await $`docker run --rm --entrypoint node ${ image } -e ${ `
       const fs = require('node:fs');
       const path = require('node:path');
       const root = '/app';
       if (process.getuid() === 0) throw Error('Container runs as root');
       if (fs.existsSync('/manifest.json')) throw Error('Application manifest baked into image');
-      for (const name of ['tests', 'scripts', 'website', 'docs', 'package-lock.json',
+      for (const name of ['tests', 'scripts', 'website', 'docs', 'app-modules.json', 'package-lock.json',
         'packages/core-js-babel-plugin', 'packages/core-js-unplugin', 'node_modules/zx',
         'node_modules/eslint', 'node_modules/@babel/core',
         'packages/core-js/AGENTS.md', 'packages/core-js/package.tpl.json',
@@ -125,15 +133,15 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
     const port = await start();
     const headers = { 'accept-encoding': 'identity' };
     const script = await get(port, '/polyfills.js', headers);
-    strictEqual(script.status, 200);
+    strictEqual(script.status, 200, 'container-http-2 #39: image serves /polyfills.js');
     const context = {};
     runInNewContext('delete Array.from; delete this.Promise;', context);
     runInNewContext(script.body.toString(), context);
-    strictEqual(runInNewContext('Array.from({ 0: 3, length: 1 })[0]', context), 3);
-    strictEqual(runInNewContext('typeof Promise', context), 'function');
-    ok(script.headers.etag);
+    strictEqual(runInNewContext('Array.from({ 0: 3, length: 1 })[0]', context), 3, 'image bundle polyfills Array.from');
+    strictEqual(runInNewContext('typeof Promise', context), 'function', 'image bundle polyfills Promise');
+    ok(script.headers.etag, 'container-http-2 #40: image returns an ETag');
     const cached = await get(port, '/polyfills.js', { ...headers, 'if-none-match': script.headers.etag });
-    strictEqual(cached.status, 304);
+    strictEqual(cached.status, 304, 'container-http-2 #41: image revalidates the script');
 
     const originalFiles = await cachedFiles();
     const missing = Object.keys(originalFiles).find(file => file.endsWith('.js.gz'));
@@ -190,7 +198,7 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
     } finally {
       try {
         await $`docker volume rm ${ volume }`.nothrow();
-        await $`docker image rm ${ image } ${ changedImage }`.nothrow();
+        await $`docker image rm ${ contextImage } ${ changedImage } ${ image }`.nothrow();
       } finally {
         await rm(directory, { recursive: true, force: true });
       }

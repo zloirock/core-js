@@ -1,17 +1,17 @@
-FROM node:26.13.0-bookworm-slim AS build
+FROM node:26.13.0-bookworm-slim AS base
 WORKDIR /app
+
+FROM base AS build
 COPY . .
 RUN cp packages/core-js/package.tpl.json packages/core-js/package.json \
  && cp packages/core-js-pure/package.tpl.json packages/core-js-pure/package.json \
  && cp packages/core-js-types/package.tpl.json packages/core-js-types/package.json \
- && npm ci --no-audit --no-fund \
- && npm run prepare
+ && npm ci --no-audit --no-fund
 
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@core-js/service-container --ignore-scripts --no-audit --no-fund
 
-FROM node:26.13.0-bookworm-slim
-WORKDIR /app
+FROM base
 ENV NODE_ENV=production
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies /app/packages/core-js/package.json /app/packages/core-js/LICENSE ./packages/core-js/

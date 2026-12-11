@@ -1,6 +1,7 @@
 # tests/service
 
-`@core-js/service` - `npm run test-service`.
+`npm run test-service` covers `@core-js/service` and `@core-js/service-container`.
+To include the image build and smoke tests, run `RUN_SERVICE_DOCKER_TEST=1 npm run test-service` with Docker available.
 
 ## Target environment
 
