@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "strict": true,
+    "allowJs": true,
+    "checkJs": true,
     "noEmit": true,
     "target": "es2022",
     "module": "preserve",
@@ -8,5 +10,5 @@
     "types": [],
     "skipLibCheck": false
   },
-  "include": ["consumer.ts"]
+  "include": ["consumer.ts", "../../../packages/core-js-service/config.js"]
 }
