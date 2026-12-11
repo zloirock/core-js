@@ -1,7 +1,7 @@
 import * as service from '@core-js/service';
 import { strictEqual } from 'node:assert/strict';
 
-// Compile the public consumer without ambient Node types.
+// Compile the public consumer and the layers-1 defaults without ambient Node types.
 await $({ cwd: import.meta.dirname, quiet: true })`tsc --project types`;
 
 for (const helper of ['createBuildPlan', 'createServiceWithPlanner']) {

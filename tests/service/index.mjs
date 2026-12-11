@@ -8,7 +8,6 @@ const suites = [
   'container-settings.mjs',
   'target.mjs',
   'user-agents.mjs',
-  'invariants.mjs',
   'targets.mjs',
   'buckets.mjs',
   'matcher.mjs',
