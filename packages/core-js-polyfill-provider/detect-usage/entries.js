@@ -339,7 +339,7 @@ export function scanExistingCoreJSImports(ast, {
           if (decl.init) requireBindingsReady = false;
         } else {
           // A prefix can call back into this module before the binding is initialized.
-          if (requireBindingsReady && localEntryPrefix(decl).length) requireBindingsReady = false;
+          if (requireBindingsReady && (declaration.declarations.length > 1 || localEntryPrefix(decl).length)) requireBindingsReady = false;
           if (decl.id?.type !== 'Identifier' || !registerPureSource(required, decl.id.name, decl)) requireBindingsReady = false;
         }
       }

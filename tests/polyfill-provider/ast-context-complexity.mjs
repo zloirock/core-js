@@ -4,6 +4,7 @@ import {
   bindingInvisibleFromUseRegion,
   bindingWrittenBeyondItsFrame,
   buildScopeReassignmentIndex,
+  classStaticSlotMember,
   collectFileCensus,
   completeBranchWritesBefore,
   isForXWriteTarget,
@@ -64,6 +65,33 @@ for (const parser of adapters) {
     check(`${ label }/counter control`, control, 1);
     check(`${ label }/array dispatch`, scalarChecks, 0);
     checkDeep(`${ label }/syntax visits`, names, ['value', 'Map', 'groupBy', 'items', 'key', 'value']);
+  }
+
+  // A deferred read needs the final value of a static field. Classify the sibling block once,
+  // including receiver references inside a nested class, even when many reads ask about it.
+  for (const [label, body, opaque] of [
+    ['plain', 'side();', false],
+    ['nested this', 'class N { static { (() => this)(); } }', true],
+    ['eval after nested block', 'class N { static {} } eval;', true],
+    ['super', 'super.m();', true],
+  ]) {
+    const program = parser.parseAndScope(`class C { static slot = Math; static { hook(); ${ body } }
+      static { f = () => C.slot.sumPrecise(0); } }`);
+    const [cls] = program.node.body;
+    const readNode = parser.pickPath(program, 'MemberExpression', at => at.node.property.name === 'sumPrecise').node;
+    const want = opaque ? undefined : cls.body.body[0];
+    const name = `${ parser.name }/deferred static field/${ label }`;
+    let visits = 0;
+    Object.defineProperty(cls.body.body[1].body[0], 'blockProbe', {
+      enumerable: true,
+      get() { visits++; return null; },
+    });
+    check(`${ name }/standalone`, classStaticSlotMember(cls, 'slot', { readNode }), want);
+    checkTruthy(`${ name }/standalone visited block`, visits > 0);
+    collectFileCensus(program.node, []);
+    visits = 0;
+    for (let i = 0; i < 16; i++) check(`${ name }/read ${ i }`, classStaticSlotMember(cls, 'slot', { readNode }), want);
+    check(`${ name }/block rescans`, visits, 0);
   }
 
   // A declaration or a complete branch is never a logical-assignment target.

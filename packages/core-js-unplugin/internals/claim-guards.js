@@ -14,12 +14,14 @@ import {
   subtreeContainsNode,
   TRANSPARENT_EXPR_WRAPPER_TYPES,
   TS_EXPR_WRAPPERS,
+  unwrapParens,
   unwrapRuntimeExpr,
 } from '@core-js/polyfill-provider/helpers/ast-patterns';
 import {
   chainExpression,
   sequenceExpression,
   renderDeleteShortCircuitGuard,
+  renderSealedMethodBind,
   renderShortCircuitGuard,
   retainSealedClaimTail,
 } from '@core-js/polyfill-provider/render';
@@ -72,6 +74,7 @@ function climbAbsorbedTail(hopPath, {
   navCollapse,
   unbackedHopKey = null,
   preserveOptionalHops,
+  sealedOptionalCall = null,
 }) {
   const absorbedWrappers = [];
   const planStep = createGuardTailPlanner({ alwaysDefined, navAlternate, navCollapse, preserveOptionalHops });
@@ -100,7 +103,7 @@ function climbAbsorbedTail(hopPath, {
       // (`(nav.userBox)?.list`) ends the alternate on a value that can be absent, and the `?.`
       // above it is the source's own short-circuit on THAT read
       || (upNode.type === 'ChainExpression' && upNode.expression === cursor.node
-        && !absorbedHop && liveOptionalAboveSeal(up))) {
+        && (sealedOptionalCall || !absorbedHop && liveOptionalAboveSeal(up)))) {
       if (TS_EXPR_WRAPPERS.has(upNode.type)) pendingWrappers.push(upNode);
       cursor = up;
       continue;
@@ -118,6 +121,7 @@ function climbAbsorbedTail(hopPath, {
       ...realmHop ? realmHopReader(up) : null,
     });
     if (!step) break;
+    if (up === sealedOptionalCall) sealedOptionalCall = null;
     upNode.optional = step.optional;
     if (step.folded) foldedHops.push(upNode);
     if (step.absorbWrappers) absorbedWrappers.push(...pendingWrappers);
@@ -195,6 +199,7 @@ export function replaceGuardedHop({
   prefixSe = null,
   fallbackTarget = null,
   resolveHere = null,
+  mintRef = null,
 }) {
   // ONE home for the realm-hop question: a caller hands its resolver and the climb asks the canon,
   // instead of each nav route remembering to pass a predicate of its own (three routes render a nav
@@ -204,7 +209,12 @@ export function replaceGuardedHop({
   // [(eff(), 'flat')].name` - the split render detaches the caller the SE-key claim holds):
   // a stale path is a no-op, never a throw
   if (hopPath.removed) return;
-  const continuation = test ? planGuardedClaimTail(hopPath, { alwaysDefined, resolvePure: resolveHere }) : null;
+  const continuation = test
+    ? planGuardedClaimTail(hopPath, {
+      alwaysDefined: alwaysDefined || built.type === 'Identifier',
+      navCollapse,
+      resolvePure: resolveHere,
+    }) : null;
   retainSealedClaimTail(continuation?.sealedTail);
   const deleteHostTail = continuation?.deleteHost;
   const climbed = continuation?.absorb && !fallbackTarget
@@ -214,10 +224,11 @@ export function replaceGuardedHop({
       navCollapse,
       unbackedHopKey: hopIsUnbacked,
       preserveOptionalHops,
+      sealedOptionalCall: continuation.sealedOptionalCall,
     }) : null;
   const absorbedWrappers = climbed?.absorbedWrappers ?? [];
   const foldedHops = climbed?.foldedHops ?? [];
-  let target = (continuation?.absorb ? fallbackTarget : null) ?? climbed?.target ?? hopPath;
+  let target = (continuation?.absorb ? fallbackTarget : continuation?.sealedTail ? continuation.call : null) ?? climbed?.target ?? hopPath;
   // did the climb take a TAIL along? a TS wrapper spanning one asserts about a read the render
   // KEEPS, so it stays; one spanning the substituted span alone asserts about nothing
   const tailAbsorbed = target !== hopPath;
@@ -325,6 +336,11 @@ export function replaceGuardedHop({
     const memberTail = tailCore?.type === 'MemberExpression';
     const builtCore = built.type === 'ChainExpression' ? built.expression : built;
     land(hopPath, memberTail ? withLeafKeySe(builtCore) : builtCore);
+    if (continuation?.sealedOptionalCall) {
+      let callee = unwrapParens(continuation.sealedOptionalCall.node.callee);
+      if (callee?.type === 'ChainExpression') callee = unwrapParens(callee.expression);
+      continuation.sealedOptionalCall.node.callee = callee;
+    }
     for (const wrapper of absorbedWrappers) replaceNodeInTree(target.node, wrapper, wrapper.expression);
     // ... and the realm hops the climb folded: the alternate reads the ponyfill they name, so each
     // is spliced out and its parent reads what stood below it. the OUTERMOST one has no parent
@@ -349,6 +365,12 @@ export function replaceGuardedHop({
     }
     let alternate = peelTailNode(outerTsWrappers.at(-1)?.expression ?? tailNode);
     while (alternate?.type === 'ParenthesizedExpression') alternate = alternate.expression;
+    if (continuation?.sealedBindMember && mintRef) {
+      if (alternate === continuation.sealedBindMember) alternate = renderSealedMethodBind(alternate, { mintRef });
+      else if (unwrapRuntimeExpr(alternate) === continuation.sealedBindMember) {
+        replaceNodeInTree(alternate, continuation.sealedBindMember, renderSealedMethodBind(continuation.sealedBindMember, { mintRef }));
+      }
+    }
     // a `?.` surviving inside the alternate (an optional dispatch, an absorbed optional
     // tail) keeps chain semantics under a wrapper of its own once the guard consumed the
     // original one

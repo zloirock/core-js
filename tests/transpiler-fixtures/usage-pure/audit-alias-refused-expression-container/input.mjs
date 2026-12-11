@@ -14,6 +14,11 @@ let P;
 const assign = () => ({ Promise: P } = globalThis);
 assign();
 export const viaArrowBody = P.try(() => 1);
+// Only assign() writes P. The grouped literal key keeps the same receiver on both parsers.
+export const viaBlockCallback = P[('try')](() => {
+  const values = [1, 2, 3];
+  return values[0] + values[1] + values[2];
+});
 
 // an UNCONDITIONAL statement-level write stays trusted and the read folds DIRECTLY (no guard)
 // - the boundary that separates a refused container from a passing one

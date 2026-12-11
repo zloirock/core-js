@@ -670,8 +670,10 @@ function foldInstantiationIntoTypeArgumentHost(path) {
   const key = 'typeArguments' in path.node ? 'typeArguments' : 'typeParameters';
   // a host cannot carry two type-argument lists; leave the nested spelling to the paren restoration
   if (parent[key]) return null;
+  const inner = path.node.expression;
+  if (path.node.extra?.parenthesized) inner.extra = { ...inner.extra, parenthesized: true };
   parent[key] = path.node[key];
-  path.replaceWith(path.node.expression);
+  path.replaceWith(inner);
   return parent;
 }
 

@@ -200,7 +200,7 @@ export default function createProxySpineChannel(ctx) {
   // `captureSource` is the receiver VALUE the branches read through, handed to the render unless the
   // plan hoists its short-circuit INSIDE that capture - there the hoist writes the memo itself, and
   // passing it here too would assign the ref twice
-  function guardChainNode(plan, rawBranch, call, captureSource, mintRef, live = null, receiverCtx = null) {
+  function guardChainNode(plan, rawBranch, call, captureSource, mintRef, live = null, receiverCtx = null, mintTailRef = mintRef) {
     return renderCtorIdentityNarrow(plan, rawBranch, {
       injectImport: injectPureImport,
       spellRecv: () => identifier(plan.recvIdent.name),
@@ -209,6 +209,8 @@ export default function createProxySpineChannel(ctx) {
       cloneCall: (source, callee, args, optional) => ({ ...cloneNode(source), callee, arguments: args, optional }),
       captureReceiver: plan.hoistInsideCapture ? null : captureSource,
       mintRef,
+      mintTailRef,
+      onTailMember: live ? node => live.add(node) : null,
       embed: node => {
         const value = cloneNode(node);
         live?.add(value);
@@ -222,7 +224,7 @@ export default function createProxySpineChannel(ctx) {
   // `this`, or its call stays in the branch when argument timing needs it.
   function emitGuardedStaticNarrow(meta, metaPath, parent) {
     const memberNode = metaPath.node;
-    const plan = planGuardedStaticNarrow({ memberNode, parent, meta, path: metaPath, resolvePure, adapter });
+    const plan = planGuardedStaticNarrow({ memberNode, parent, meta, path: metaPath, resolvePure, adapter, injectorState });
     if (!plan) return false;
     if (plan.bail) return true;
     if (plan.captureReceiver) plan.recvIdent = identifier(injector.generateDeclaredRef(metaPath));
@@ -244,6 +246,9 @@ export default function createProxySpineChannel(ctx) {
     const rawBranch = memberClone.optional || receiverCarriesOptional(memberClone) ? chainExpression(memberClone) : memberClone;
     // Computed keys, call arguments and continuations keep their own polyfill claims.
     const live = new Set();
+    function mintTailRef() {
+      return injector.generateDeclaredRef(metaPath);
+    }
     let replacement = guardChainNode(
       plan,
       rawBranch,
@@ -252,6 +257,7 @@ export default function createProxySpineChannel(ctx) {
       undefined,
       live,
       { scope: metaPath.scope, path: metaPath, adapter, injectorState },
+      mintTailRef,
     );
     // the plan's continuation rides inside the live branch, the short-circuit is spelled once above
     // it, and the replaced target climbs to the outermost absorbed step
@@ -268,6 +274,9 @@ export default function createProxySpineChannel(ctx) {
           for (const argument of call.arguments) live.add(argument);
           return call;
         },
+        bindTail: !!plan.bindTail,
+        mintRef: mintTailRef,
+        onTailMember: node => live.add(node),
       });
       const outermost = plan.chainTail.at(-1);
       for (let up = metaPath.parentPath; up?.node && !tailTarget; up = up.parentPath) {
@@ -772,6 +781,7 @@ export default function createProxySpineChannel(ctx) {
       alwaysDefined: plan.hops.length === plan.collapseIdx + 1,
       preserveOptionalHops: true,
       resolveHere,
+      mintRef: () => injector.generateDeclaredRef(metaPath),
     });
     return true;
   }
@@ -900,6 +910,7 @@ export default function createProxySpineChannel(ctx) {
         navCollapse: true,
         preserveOptionalHops: true,
         resolveHere: m => resolvePure(m, metaPath),
+        mintRef: () => injector.generateDeclaredRef(metaPath),
       });
       return true;
     }
@@ -1038,6 +1049,7 @@ export default function createProxySpineChannel(ctx) {
       resolveHere: m => resolvePure(m, metaPath),
       prefixSe: prefixSe.length ? prefixSe.map(effect => cloneNode(effect)) : null,
       leafKeySe: keySe?.length ? keySe.map(effect => cloneNode(effect)) : null,
+      mintRef: () => injector.generateDeclaredRef(metaPath),
     });
     // A constructor's alternate is defined under delete too. Realm alternates
     // retain the guard-tail planner's optional spelling for that consumer.

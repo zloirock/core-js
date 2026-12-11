@@ -46,10 +46,10 @@ function unpluginImports(source, options, filename = 'input.mjs') {
   return polyfillImports(createUnplugin(options).transform(scenarioSource(source), filename)?.code ?? source);
 }
 
-function unpluginPhaseImports(source, options) {
+function unpluginPhaseImports(source, options, filename = 'input.mjs') {
   const plugin = createUnplugin(options);
-  const pre = plugin.transform(scenarioSource(source), 'input.mjs', 'pre')?.code ?? source;
-  return polyfillImports(plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre);
+  const pre = plugin.transform(scenarioSource(source), filename, 'pre')?.code ?? source;
+  return polyfillImports(plugin.transform(pre, filename, 'post')?.code ?? pre);
 }
 
 // the modules a WIDE pure entry carries beyond its constructor sibling - the statics an escaped
@@ -302,7 +302,7 @@ for (const [label, source, module, needed] of [
   }
 }
 
-for (const [label, source, namespace, separate, options = PURE] of [
+for (const [label, source, namespace, separate, options = PURE, filename] of [
   ['carried Map', 'class Bag extends Map {} export const method = Bag.groupBy;', true, false],
   ['carried alias', 'const Base = Map; class Bag extends Base {} export const method = Bag.groupBy;', true, false],
   ['carried chain', 'class Base extends Map {} class Bag extends Base {} export const method = Bag.groupBy;', true, false],
@@ -324,13 +324,32 @@ for (const [label, source, namespace, separate, options = PURE] of [
     + ' class Bag extends ns.Base {} export const method = Bag.groupBy;', true, true],
   ['replaced nested container base', '// core-js-disable-next-line\nconst native = { Base: Map };\nconst ns = { inner: { Base: Map } }; ns.inner = native;'
     + ' class Bag extends ns.inner.Base {} export const method = Bag.groupBy;', true, true],
+  ['alias captured before owner replacement', '// core-js-disable-next-line\nconst Native = Map;\nlet ns = { Base: Object }; const alias = ns;'
+    + ' ns = { Base: Object }; ns.Base = Native; function get(ns) { class Bag extends alias.Base {} return Bag.groupBy; } export const method = get();', false, false],
+  ['alias kept the earlier field write', '// core-js-disable-next-line\nconst Native = Map;\nlet ns = { Base: Object }; const alias = ns;'
+    + ' ns.Base = Native; ns = { Base: Object }; class Bag extends alias.Base {} export const method = Bag.groupBy;', false, true],
+  ['grouped replacement in container', '// core-js-disable-next-line\nconst native = { Base: Map };\nconst ns = { inner: { Base: Object } }; ns.inner = (native);'
+    + ' class Bag extends ns.inner.Base {} export const method = Bag.groupBy;', false, true],
+  ['type-asserted replacement in container', '// core-js-disable-next-line\nconst native = { Base: Map };\nconst ns = { inner: native };'
+    + ' ns.inner = native as typeof native; class Bag extends ns.inner.Base<string, number> {} export const method = Bag.groupBy;', false, true, PURE, 'input.ts'],
+  ['reassigned container after slot write', '// core-js-disable-next-line\nconst Native = Map;\nlet ns = { Base: Map }; ns.Base = Native;'
+    + ' ns = { Base: class { static groupBy() { return 83; } } }; class Bag extends ns.Base {} export const method = Bag.groupBy;', true, false],
+  ['reassigned nested container after slot write', '// core-js-disable-next-line\nconst native = { Base: Map };\nvar ns = { inner: native }; ns.inner = native;'
+    + ' if (flag) ns = { inner: { Base: class { static groupBy() { return 83; } } } }; class Bag extends ns.inner.Base {} export const method = Bag.groupBy;', false, false],
+  ['method rewrites installed field', '// core-js-disable-next-line\nconst Native = Map;\n'
+    + 'const ns = { inner: { Base: Map }, set() { this.inner.Base = class { static groupBy() { return 83; } }; } };'
+    + ' ns.inner = { Base: Native }; ns.set(); class Bag extends ns.inner.Base {} export const method = Bag.groupBy;', true, false],
+  ['written field on installed literal', '// core-js-disable-next-line\nconst Native = Map;\nconst ns = { inner: { Base: Map } }; ns.inner = { Base: Native };'
+    + ' ns.inner.Base = class { static groupBy() { return 83; } }; class Bag extends ns.inner.Base {} export const method = Bag.groupBy;', true, false],
+  ['written field on replacement', '// core-js-disable-next-line\nconst native = { Base: Map };\nconst ns = { inner: { Base: Map } }; ns.inner = native;'
+    + ' native.Base = class { static groupBy() { return 83; } }; class Bag extends ns.inner.Base {} export const method = Bag.groupBy;', true, false],
   ['excluded constructor', 'class Bag extends Map {} export const method = Bag.groupBy;', false, true, { ...PURE, exclude: ['map/constructor'] }],
   ['disabled base', '// core-js-disable-next-line\nclass Bag extends Map {}\nexport const method = Bag.groupBy;', false, true],
   ['disabled alias beside a namespace', 'export const M = Map;\n// core-js-disable-next-line\nconst Base = Map;\n'
     + 'class Bag extends Base {} export const method = Bag.groupBy;', true, true],
 ]) {
   for (const [emitter, collect] of [['babel', babelImports], ['unplugin', unpluginImports], ['pre+post', unpluginPhaseImports]]) {
-    const imports = await collect(source, options);
+    const imports = await collect(source, options, filename);
     check(`${ emitter }: ${ label }: namespace`, imports.has('@core-js/pure/actual/map'), namespace);
     check(`${ emitter }: ${ label }: separate static`, imports.has('@core-js/pure/actual/map/group-by'), separate);
   }

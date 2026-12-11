@@ -1,7 +1,7 @@
-// `this.X?.()` resolves like `super.X?.()` ONLY inside a static method, where `this` is the
-// constructor and `this.from` reads the inherited static `Array.from` -> always-defined polyfill, so
-// the `?.` deoptimizes and the call-split binds `this`. inside an INSTANCE method `this.from` is a
-// plain (own / prototype) lookup that is NOT always-defined, so the optional guard is kept
+// Inside an exported static method, `this.from?.()` resolves to the inherited `Array.from`
+// polyfill with a borrowed-receiver guard so subclass overrides and detached calls keep their
+// receiver lookup and optional short-circuit. Inside an instance method `this.from` stays a plain
+// optional lookup without static polyfill injection.
 export class C extends Array {
   static a() {
     return this.from?.().at(0);

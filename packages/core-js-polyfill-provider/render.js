@@ -12,7 +12,9 @@ import {
   callResultIsChainBase,
   classifyReceiverSE,
   isReusableReceiver,
+  isCallShape,
   isMemberAccessNode,
+  memberKeyName,
   isMemberWriteHost,
   isRestProperty,
   foldedPropertyKeyName,
@@ -150,52 +152,58 @@ export function renderNativeStaticMethod(owner, key, injectImport) {
   return memberFromKeyName(logicalExpression('||', ctor, objectExpression([])), key);
 }
 
-function borrowedStaticMissing(receiver, key, writers) {
-  let missing = binaryExpression('===', unaryExpression('typeof', cloneNode(receiver)), literal('function'));
-  if (writers.length) {
-    let masked;
-    for (const { name: binding, lexical } of writers) {
-      let same = binaryExpression('===', cloneNode(receiver), identifier(binding));
-      if (!lexical) {
-        // A later declaration may still be in its TDZ. Only the binding lookup goes inside the catch.
-        const block = blockStatement([{ type: 'ReturnStatement', argument: same }]);
-        const handler = { type: 'CatchClause', param: identifier('error'), body: blockStatement([]) };
-        same = callExpression(arrowFunctionExpression([], blockStatement([{ type: 'TryStatement', block, handler, finalizer: null }])), []);
-      }
-      masked = masked ? logicalExpression('||', masked, same) : same;
-    }
-    missing = logicalExpression(
-      '&&',
-      missing,
-      unaryExpression('!', logicalExpression('&&', masked, binaryExpression('in', literal(key), cloneNode(receiver)))),
-    );
-  }
-  return missing;
-}
-
 // Compare the value from the source lookup once, before evaluating call arguments.
 function renderComparedStatic(meta, receiver, imported, call, { mintRef, keyEffect, optional, nativeStatic, injectImport }) {
-  const { type } = hostSlotNode(receiver);
+  const source = hostSlotNode(receiver);
+  const { type } = source;
+  const captureReceiver = type !== 'Super' && type !== 'ThisExpression' && (!!keyEffect || !isReusableReceiver(source));
+  if (captureReceiver && !mintRef) return null;
   let capture;
-  if (meta.borrowedStatic) capture = nativeStatic(meta.borrowedStatic, meta.key);
-  else if (meta.selectedWriter?.initial && !meta.ownStaticFallback && !meta.guardRealmReceiver && !optional
-    && (type === 'Super' || type === 'Identifier' && !keyEffect && !hasInheritedConstructorFamily(meta.object)
-      || type === 'ThisExpression' && isThisReceiver(meta.inheritedFallbackOwner))) {
+  if (meta.borrowedStatic) {
+    capture = nativeStatic ? nativeStatic(meta.borrowedStatic, meta.key) : meta.borrowedStatic.capture?.(injectImport, !mintRef);
+    if (!capture) return null;
+  } else if (meta.selectedWriter?.initial && !meta.guardRealmReceiver && !receiverCarriesLiveOptional(source)
+    && (type !== 'ThisExpression' || isThisReceiver(meta.inheritedFallbackOwner))) {
     capture = meta.selectedWriter.initial(injectImport, !mintRef);
   } else return null;
-  const { original, beforeRead, current, writers } = capture;
+  const base = captureReceiver ? identifier(mintRef()) : receiver;
+  const { original, beforeRead, current } = capture;
   const method = identifier(current ?? mintRef());
-  const read = assignmentExpression('=', cloneNode(method), memberFromKeyName(cloneNode(receiver), meta.key));
-  const usePure = meta.borrowedStatic ? conditionalExpression(
-    binaryExpression('===', read, voidZero()),
-    borrowedStaticMissing(receiver, meta.key, writers),
-    binaryExpression('===', cloneNode(method), original),
-  ) : binaryExpression('===', read, original);
-  const target = type === 'Super' ? { type: 'ThisExpression' } : receiver;
-  const selected = conditionalExpression(usePure, cloneNode(imported), cloneNode(method));
-  const prefix = keyEffect ? [keyEffect] : [];
+  const read = assignmentExpression('=', cloneNode(method), memberFromKeyName(cloneNode(base), meta.key));
+  let usePure;
+  if (!meta.borrowedStatic) {
+    usePure = binaryExpression('===', read, original);
+    if (meta.selectedWriter.flag) {
+      usePure = logicalExpression('&&', usePure, unaryExpression('!', identifier(meta.selectedWriter.flag(injectImport))));
+    }
+  } else {
+    // When the native is absent, a borrowed read on a function can use the ponyfill
+    // even if its class explicitly stores undefined. A write to the builtin still wins.
+    let missingBorrowed = binaryExpression('===', unaryExpression('typeof', cloneNode(base)), literal('function'));
+    if (meta.selectedWriter?.flag) {
+      missingBorrowed = logicalExpression('&&', unaryExpression('!', identifier(meta.selectedWriter.flag(injectImport))), missingBorrowed);
+    }
+    usePure = logicalExpression(
+      '&&',
+      binaryExpression('===', read, original),
+      logicalExpression('||', binaryExpression('!==', cloneNode(method), voidZero()), missingBorrowed),
+    );
+  }
+  const target = type === 'Super' ? { type: 'ThisExpression' } : cloneNode(base);
+  const compared = conditionalExpression(usePure, cloneNode(imported), cloneNode(method));
+  const selected = meta.ownStaticFallback ? conditionalExpression(
+    unaryExpression('!', callExpression(identifier(injectImport('object/has-own', 'Object$hasOwn')), [cloneNode(base), literal(meta.key)])),
+    compared,
+    memberFromKeyName(cloneNode(base), meta.key),
+  ) : compared;
+  function embed(node) {
+    return receiver.type === HOST_SLOT ? hostSlot(node) : node;
+  }
+  const effects = keyEffect ? observableSequenceElements([hostSlotNode(keyEffect)], null, { preserveSourceReads: true }) : [];
+  const prefix = effects.map(embed);
   if (beforeRead) prefix.push(beforeRead);
   if (call && !optional && !call.optional) {
+    if (captureReceiver) prefix.unshift(assignmentExpression('=', cloneNode(base), receiver));
     const value = sequenceExpression([...prefix, selected]);
     // A borrowed receiver can return a callable Proxy. Invoking it performs no Get on the function.
     if (meta.borrowedStatic) return { value: memberFromKeyName(memberFromKeyName(imported, 'call'), 'call'), leadingArgs: [value, target] };
@@ -212,13 +220,16 @@ function renderComparedStatic(meta, receiver, imported, call, { mintRef, keyEffe
     );
   } else prefix.push(selected);
   const value = sequenceExpression(prefix);
-  if (!optional) return { value };
+  if (!optional) {
+    return { value: captureReceiver ? sequenceExpression([assignmentExpression('=', cloneNode(base), receiver), value]) : value };
+  }
   // Keep the receiver's optional link in the original chain so it also skips any continuation.
-  const object = conditionalExpression(
-    binaryExpression('==', cloneNode(receiver), literal(null)),
+  const guarded = conditionalExpression(
+    binaryExpression('==', cloneNode(base), literal(null)),
     voidZero(),
     objectExpression([objectProperty(identifier(meta.key), value)]),
   );
+  const object = captureReceiver ? sequenceExpression([assignmentExpression('=', cloneNode(base), receiver), guarded]) : guarded;
   return { object, optional };
 }
 
@@ -229,7 +240,7 @@ function missingStaticTest(key, owner, writer, injectImport, servesMissingOwner 
     missingStaticTest(key, owner, writer.method, injectImport),
   );
   const unwritten = writer?.flag && unaryExpression('!', identifier(writer.flag(injectImport)));
-  if (unwritten && !writer.receiverInitial) return unwritten;
+  if (unwritten && !writer.receiverInitial && !writer.initial) return unwritten;
   if (writer?.callee) return binaryExpression('!==', identifier(writer.callee), identifier(writer.writer));
   const initial = writer?.receiverInitial ?? writer?.initial;
   const current = writer?.receiverInitial ? owner : memberFromKeyName(owner, key);
@@ -241,7 +252,7 @@ function missingStaticTest(key, owner, writer, injectImport, servesMissingOwner 
   const present = writer?.receiverInitial && binaryExpression('!=', cloneNode(owner), literal(null));
   // An absent global can be served until its first store. Restoring undefined still reads undefined.
   const restored = present && servesMissingOwner ? logicalExpression('&&', present, matches) : matches;
-  const matchesInitial = unwritten ? logicalExpression('||', unwritten, restored) : restored;
+  const matchesInitial = unwritten ? logicalExpression(writer.receiverInitial ? '||' : '&&', unwritten, restored) : restored;
   const selected = present && !servesMissingOwner ? logicalExpression('&&', present, matchesInitial) : matchesInitial;
   return beforeRead ? sequenceExpression([beforeRead, selected]) : selected;
 }
@@ -337,6 +348,7 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
   // A qualified receiver can run a getter. Even a name can change while the source key runs.
   const source = hostSlotNode(receiver);
   const capture = keyEffect || !isReusableReceiver(source)
+    || mintRef && optional
     || mintRef && source.type === 'Identifier' && source.name === meta.object
     && (meta.selectedWriter?.receiverInitial || meta.selectedWriter?.receiverWriter);
   const base = capture ? identifier(mintRef()) : receiver;
@@ -692,8 +704,11 @@ export function planOptionalMethodCall({ callee, receiver = callee.object, call 
   const interveningEffects = !!callee.computed && mayHaveSideEffects(callee.property, ctx);
   const memo = planReceiverMemo(receiver, { interveningEffects, ctx });
   const superReceiver = unwrapRuntimeExpr(memo.receiver)?.type === 'Super';
+  const key = isThisReceiver(callee.object) && memberKeyName(callee);
+  const staticMethod = key && ctx?.adapter?.resolveClassStaticHost?.(ctx.path, key);
   return {
     ...memo,
+    borrowedMethod: staticMethod?.borrowedStatic ? staticMethod : null,
     receiverGuard: optionalCallReceiverGuard(callee),
     capture: !superReceiver && memo.capture,
     superReceiver,
@@ -874,6 +889,7 @@ export function renderOptionalMethodCall(plan, {
   callee,
   args,
   helper = null,
+  staticCallable = null,
   guard = null,
   checks = [],
   mintRef,
@@ -912,12 +928,18 @@ export function renderOptionalMethodCall(plan, {
     disjuncts.push(methodCheck);
     lookup = embed(identifier(methodName), 'method');
   }
-  const call = renderMethodCall(planMethodCall({
+  const callable = !compact && plan.borrowedMethod && staticCallable?.(plan.borrowedMethod);
+  const callArgs = args.map(node => embed(node, 'argument'));
+  const call = callable ? callExpression(memberFromKeyName(memberFromKeyName(callable, 'call'), 'call'), [
+    lookup,
+    receiver(),
+    ...callArgs,
+  ]) : renderMethodCall(planMethodCall({
     receiver: receiver(),
     prepared: true,
     methodGuarded: !compact,
     optional: compact,
-    args: args.map(node => embed(node, 'argument')),
+    args: callArgs,
   }), { lookup });
   return { disjuncts, receiver: call, methodCheck };
 }
@@ -1859,13 +1881,25 @@ export function renderNavCollapseTail(plan, base, { cloneHost = node => node, ow
 // leg (`cloneHost`); a call's ARGUMENTS keep their own claims live. A surviving optional call
 // starts a chain enclosing the entire tail, including subsequent plain steps. Its node TYPE
 // alone says nothing about optionality: Babel also uses OptionalCallExpression for plain steps.
-export function renderGuardedChainTail(tail, base, { cloneHost = node => node, cloneCall }) {
+export function renderGuardedChainTail(tail, base, {
+  cloneHost = node => node,
+  cloneCall,
+  bindTail = false,
+  mintRef = null,
+  onTailMember = null,
+}) {
   let built = base;
   let optional = false;
-  for (const step of tail) {
-    built = step.type === 'CallExpression' || step.type === 'OptionalCallExpression'
-      ? cloneCall(step, built)
-      : memberExpression(built, cloneHost(step.property), { computed: step.computed });
+  for (let index = 0; index < tail.length; index++) {
+    const step = tail[index];
+    if (step.type === 'CallExpression' || step.type === 'OptionalCallExpression') {
+      built = cloneCall(step, built);
+    } else {
+      built = memberExpression(built, cloneHost(step.property), { computed: step.computed });
+      if (bindTail && index === tail.length - 1 && mintRef) {
+        return renderSealedMethodBind(built, { mintRef, onRead: onTailMember });
+      }
+    }
     optional ||= step.optional === true;
   }
   return optional ? chainExpression(built) : built;
@@ -1887,10 +1921,86 @@ export function renderBoundRawBranch(read, recv) {
   return callExpression(memberExpression(read, identifier('bind')), [recv]);
 }
 
+function emptyFunction() {
+  return { type: 'FunctionExpression', id: null, params: [], body: blockStatement([]), generator: false, async: false };
+}
+
 // Binding the intrinsic call leaves the selected method's prototype, name and length unobserved.
 function bindMethodCall(callable, method, receiver) {
   const call = memberExpression(callable, identifier('call'));
   return callExpression(memberExpression(call, identifier('bind')), [method, receiver]);
+}
+
+function nullishShortCircuit(test, alternate) {
+  return conditionalExpression(binaryExpression('==', test, literal(null)), voidZero(), alternate);
+}
+
+// Lower any live optional links inside `objectNode` so a short-circuited inner optional
+// skips the sealed final member read instead of throwing before the outer call's arguments run.
+function lowerOptionalChainObject(objectNode, buildTail, { mintRef, embed }) {
+  const raw = unwrapRuntimeExpr(hostSlotNode(objectNode));
+  if (!raw || !receiverCarriesLiveOptional(raw)) return buildTail(embed(objectNode));
+  const steps = [];
+  let cur = objectNode;
+  for (;;) {
+    const node = unwrapRuntimeExpr(hostSlotNode(cur));
+    if (!isMemberAccessNode(node) && !isCallShape(node)) break;
+    const wrapped = cur.type === HOST_SLOT;
+    function slot(child) { return wrapped && child.type !== HOST_SLOT ? hostSlot(child) : child; }
+    steps.push({ node, slot });
+    cur = slot(node.object ?? node.callee);
+  }
+  const guards = [];
+  function guarded(value) {
+    const ref = identifier(mintRef());
+    guards.push(assignmentExpression('=', cloneNode(ref), value));
+    return ref;
+  }
+  let base = embed(cur);
+  while (steps.length) {
+    const { node, slot } = steps.pop();
+    const next = steps.at(-1);
+    if (isMemberAccessNode(node) && next?.node.optional && isCallShape(next.node)) {
+      // The optional method needs both the function for its guard and its original receiver.
+      const object = identifier(mintRef());
+      const save = assignmentExpression('=', cloneNode(object), base);
+      const read = memberExpression(cloneNode(object), embed(slot(node.property)), { computed: !!node.computed });
+      if (node.optional) guards.push(save);
+      const method = identifier(mintRef());
+      const load = assignmentExpression('=', cloneNode(method), read);
+      guards.push(node.optional ? load : sequenceExpression([save, load]));
+      const intrinsic = memberExpression(memberExpression(emptyFunction(), identifier('call')), identifier('call'));
+      base = callExpression(intrinsic, [method, object, ...next.node.arguments.map(arg => embed(next.slot(arg)))]);
+      steps.pop();
+    } else {
+      if (node.optional) base = guarded(base);
+      base = isMemberAccessNode(node)
+        ? memberExpression(base, embed(slot(node.property)), { computed: !!node.computed })
+        : callExpression(base, node.arguments.map(arg => embed(slot(arg))));
+    }
+  }
+  return guards.reduceRight((body, test) => nullishShortCircuit(test, body), buildTail(base));
+}
+
+// Preserve the final member's `this` across a parenthesized non-optional call or tag when
+// the guarded alternate may itself yield nullish (where `?.m` would swallow the TypeError).
+export function renderSealedMethodBind(member, { mintRef, embed = node => node, onRead = null }) {
+  return lowerOptionalChainObject(member.object, receiver => {
+    const objectRef = mintRef();
+    const methodRef = mintRef();
+    const read = memberExpression(identifier(objectRef), embed(member.property), { computed: !!member.computed });
+    onRead?.(read);
+    const bind = sequenceExpression([
+      ...member.optional ? [] : [assignmentExpression('=', identifier(objectRef), receiver)],
+      assignmentExpression('=', identifier(methodRef), read),
+      conditionalExpression(
+        binaryExpression('==', identifier(methodRef), literal(null)),
+        identifier(methodRef),
+        bindMethodCall(emptyFunction(), identifier(methodRef), identifier(objectRef)),
+      ),
+    ]);
+    return member.optional ? nullishShortCircuit(assignmentExpression('=', identifier(objectRef), receiver), bind) : bind;
+  }, { mintRef, embed });
 }
 
 // the capture a guarded narrow reads its receiver through: the memo is written first and every branch
@@ -1922,6 +2032,8 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   call = null,
   cloneCall = (_source, callee, args, optional) => callExpression(callee, args, { optional }),
   mintRef,
+  mintTailRef = mintRef,
+  onTailMember = null,
   embed = node => node,
   ctx = null,
 }) {
@@ -1943,7 +2055,13 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
       );
     }
     const selection = renderInheritedFallbackReceiver(
-      { key: plan.missingKey, inheritedFallbackOwner: receiver, selectedWriter: plan.selectedWriter },
+      {
+        key: plan.missingKey,
+        inheritedFallbackOwner: receiver,
+        selectedWriter: plan.selectedWriter,
+        borrowedStatic: plan.borrowedStatic,
+        ownStaticFallback: plan.ownStaticFallback,
+      },
       receiver,
       identifier(injectImport(entry, hintName)),
       false,
@@ -1969,8 +2087,11 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     if (plan.branchTail) built = renderGuardedChainTail(plan.chainTail, built, {
       cloneHost: node => embed(node, 'continuation'),
       cloneCall: (step, base) => cloneCall(step, base, step.arguments.map(argument => embed(argument, 'argument')), !!step.optional),
+      bindTail: !!plan.bindTail,
+      mintRef: mintTailRef,
+      onTailMember,
     });
-    if (optional) built = chainExpression(built);
+    if (optional && !(plan.branchTail && plan.bindTail && mintTailRef)) built = chainExpression(built);
     return plan.branchTail && plan.deleteHost ? unaryExpression('delete', built) : built;
   }
   // The capture evaluates the receiver first. Replay the folded key once before either method lookup.
@@ -2005,33 +2126,53 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     // the bound function instead of the method
     if (plan.callInBranches) rawThis = spellRecv();
   }
-  if (plan.isCallee && !plan.callInBranches) {
+  function wrapRawCallee(callee) {
+    if (!plan.isCallee || plan.callInBranches) return callee;
     if (plan.tagSubstitutions) {
       // Bind call, not the tag itself. A non-callable tag still evaluates its substitutions.
       const method = plan.branches[0].staticPure;
       const callable = staticMethodType(plan.ctorName, plan.key)
         ? identifier(injectImport(method.entry, method.hintName))
         : arrowFunctionExpression([], blockStatement([]));
-      rawBranch = bindMethodCall(callable, rawBranch, spellRecv());
-    } else rawBranch = renderBoundRawBranch(rawBranch, spellRecv());
+      return bindMethodCall(callable, callee, spellRecv());
+    }
+    return renderBoundRawBranch(callee, spellRecv());
   }
-  let fallback = invoke(rawBranch, true, rawThis);
-  if (plan.destructureDefault) {
-    const ref = mintRef();
-    fallback = renderInstanceDefaultGuard({
-      assignedRef: identifier(ref),
-      call: fallback,
+  function wrapDefaultGuard(expr, refName = null) {
+    if (!plan.destructureDefault) return expr;
+    const reuse = Boolean(refName && expr.type === 'Identifier' && expr.name === refName);
+    const ref = refName ?? mintRef();
+    return renderInstanceDefaultGuard({
+      assignedRef: reuse ? null : identifier(ref),
+      call: expr,
       reread: identifier(ref),
       defaultValue: embed(plan.destructureDefault.value),
       defaultName: plan.destructureDefault.name,
     });
   }
+  const fallback = wrapDefaultGuard(invoke(wrapRawCallee(rawBranch), true, rawThis));
+  let sharedCallableName = null;
   const guard = plan.branches.reduceRight((alternate, branch) => {
     const matches = binaryExpression('===', spellRecv(), branch.ctorRealmPure
       ? memberExpression(identifier(injectImport(branch.ctorRealmPure.entry, branch.ctorRealmPure.hintName)), identifier(branch.ctorName))
       : identifier(branch.ctorPure ? injectImport(branch.ctorPure.entry, branch.ctorPure.hintName) : branch.ctorName));
     const writer = branch.missing?.receiverWriter ?? branch.missing;
     const intrinsic = !branch.ctorPure && !writer?.classHeritage && writer?.receiverInitial;
+    const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
+    sharedCallableName = method.name;
+    const methodWriter = intrinsic ? branch.missing.method : branch.missing;
+    if (methodWriter?.initial && !methodWriter.callee && !methodWriter.receiverWriter) {
+      const matchTest = intrinsic ? missingStaticTest(plan.key, spellRecv(), { receiverInitial: intrinsic }, injectImport) : matches;
+      const { original, beforeRead, current } = methodWriter.initial(injectImport, !mintRef);
+      const methodRefName = current ?? mintRef();
+      const read = assignmentExpression('=', identifier(methodRefName), memberFromKeyName(spellRecv(), plan.key));
+      let same = binaryExpression('===', read, original);
+      if (methodWriter.flag) same = logicalExpression('&&', same, unaryExpression('!', identifier(methodWriter.flag(injectImport))));
+      if (beforeRead) same = sequenceExpression([beforeRead, same]);
+      const missThis = plan.callInBranches ? spellRecv() : rawThis;
+      const miss = wrapDefaultGuard(invoke(wrapRawCallee(identifier(methodRefName)), true, missThis), methodRefName);
+      return conditionalExpression(matchTest, conditionalExpression(same, invoke(method, false), miss), alternate);
+    }
     let test;
     if (intrinsic) {
       // A saved native receiver keeps its original identity when the global changes again.
@@ -2042,7 +2183,6 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     } else if (branch.missing) {
       test = logicalExpression('&&', matches, missingStaticTest(plan.key, spellRecv(), branch.missing, injectImport));
     } else test = matches;
-    const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
     return conditionalExpression(test, invoke(method, false), alternate);
   }, fallback);
   const keyed = keyEffects?.length ? sequenceExpression([...keyEffects.map(effect => embed(effect)), guard]) : guard;
@@ -2050,7 +2190,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     // Borrow call from the imported method when possible. A static value such as Symbol.iterator
     // cannot supply it; a fresh function still lets both branches evaluate their arguments first.
     const callable = staticMethodType(plan.ctorName, plan.key)
-      ? identifier(guard.consequent.name) : arrowFunctionExpression([], blockStatement([]));
+      ? identifier(sharedCallableName) : arrowFunctionExpression([], blockStatement([]));
     const invokeMethod = memberExpression(callable, identifier('call'));
     return cloneCall(
       call,

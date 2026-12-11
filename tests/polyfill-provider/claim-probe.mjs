@@ -291,7 +291,7 @@ for (const [read, ownsRead] of [
 for (const [init, needsRead] of [
   ['(tick(), held = globalThis.window)', true],
   ['held = globalThis.window', true],
-  ['held = (tick(), globalThis.self).window', false],
+  ['held = (tick(), globalThis.self).window', true],
   ['held ||= globalThis.window', false],
 ]) runBoth(`lowered temporary/${ init }`, `let held; const tmp = ${ init }, value = tmp.Array;`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');

@@ -36,6 +36,12 @@ const cases = [
   ['tagged-prototype', 'return (globalThis.window?.Promise[(effects.push("key"), "prototype")].isPrototypeOf)`tag`;', [...STRIP_GLOBALS, 'Promise']],
   ['narrow-rebuilt-call', 'const w: any = typeof window !== "undefined" ? window : undefined; const values = []; '
     + 'values.push(w?.Array.of((effects.push("arg"), 3))!.length); return values[0];'],
+  [
+    'narrow-sealed-ts-instantiation',
+    'const C: any = choice ? Array : null; '
+    + 'const box = { v: 7, m<T>(x: number) { return this.v + x; } }; '
+    + 'return (C?.from?.([box])[0].m<number>)((effects.push("arg"), 1));',
+  ],
   ['unbound-optional-call', 'let f: any; return f?.()?.self.box;'],
 ];
 const tmp = path.join(import.meta.dirname, '../transpiler-differential/tmp');
@@ -134,6 +140,91 @@ try {
           }
         }
       }
+    }
+  }
+
+  // Sealed prototype tags rendered by `renderSealedMethodBind` keep raw tag reads in usage-pure.
+  const sealedTagCases = [
+    [
+      'sealed-tag-at',
+      'export function run(flag: boolean, xs: any) { const C = flag ? Array : { from: (x: any) => x }; return (C?.from?.(xs).at)`0`; }',
+      imports => imports.every(id => !id.includes('/at')),
+      '(() => { const ok = mod.run(false, { at(s) { return this.tag + ":" + s[0]; }, tag: "ok" }); '
+        + 'let err; try { mod.run(false, [42]); } catch (e) { err = e.name; } return [ok, err]; })()',
+      'OK|["ok:0","TypeError"]|[]',
+    ],
+    [
+      'disabled-sealed-tag-line',
+      'export function run(flag: boolean, xs: any) { const C = flag ? Array : { from: (x: any) => x };\n'
+        + 'return (C?.from?.(xs)\n.at // core-js-disable-line\n)`0`; }',
+      imports => imports.every(id => !id.includes('/at')),
+      '(() => { const ok = mod.run(false, { at(s) { return this.tag + ":" + s[0]; }, tag: "line" }); '
+        + 'let err; try { mod.run(false, [42]); } catch (e) { err = e.name; } return [ok, err]; })()',
+      'OK|["line:0","TypeError"]|[]',
+    ],
+    [
+      'disabled-sealed-tag-next-line',
+      'export function run(flag: boolean, xs: any) { const C = flag ? Array : { from: (x: any) => x };\n'
+        + 'return (C?.from?.(xs)\n// core-js-disable-next-line\n.at\n)`0`; }',
+      imports => imports.every(id => !id.includes('/at')),
+      '(() => { const ok = mod.run(false, { at(s) { return this.tag + ":" + s[0]; }, tag: "next" }); '
+        + 'let err; try { mod.run(false, [42]); } catch (e) { err = e.name; } return [ok, err]; })()',
+      'OK|["next:0","TypeError"]|[]',
+    ],
+    [
+      'sealed-tag-ts-as',
+      'export function run(flag: boolean, xs: any) { const C = flag ? Array : { from: (x: any) => x }; return ((C?.from?.(xs).at) as any)`0`; }',
+      imports => imports.every(id => !id.includes('/at')),
+      '(() => { let err; try { mod.run(false, [42]); } catch (e) { err = e.name; } return err; })()',
+      'OK|"TypeError"|[]',
+    ],
+    [
+      'sealed-tag-symbol-iterator',
+      'export function run(flag: boolean, xs: any) { const C = flag ? Array : { from: (x: any) => x }; return (C?.from?.(xs)[Symbol.iterator])`0`; }',
+      imports => imports.every(id => !id.includes('get-iterator-method')) && imports.some(id => id.includes('symbol/iterator')),
+      'mod.run(false, { [Symbol.iterator](s) { return this.tag + ":" + s[0]; }, tag: "sym" })',
+      'OK|"sym:0"|[]',
+    ],
+    [
+      'sealed-tag-instance-inner-at',
+      'export function run(xs: any) { return (xs?.at(0).at)`0`; }',
+      imports => imports.some(id => id.includes('/at')),
+      'mod.run([{ at(s) { return this.tag + ":" + s[0]; }, tag: "inner" }])',
+      'OK|"inner:0"|[]',
+    ],
+  ];
+  for (const [name, source, checkImports, invoke, expected] of sealedTagCases) {
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    for (const host of ['babel', 'babel-parens', 'unplugin', 'pre+post']) {
+      async function runPass(input) {
+        if (host.startsWith('babel')) return (await transformAsync(input, {
+          filename: 'sealed-tag.ts',
+          configFile: false,
+          babelrc: false,
+          plugins: [[babelPlugin, options]],
+          parserOpts: { plugins: ['typescript'], createParenthesizedExpressions: host === 'babel-parens' },
+        })).code;
+        const plugin = createUnplugin(options);
+        let code = input;
+        for (const phase of host === 'pre+post' ? ['pre', 'post'] : ['single']) code = plugin.transform(code, 'sealed-tag.ts', phase)?.code ?? code;
+        return code;
+      }
+      const pass1 = await runPass(source);
+      const pass2 = await runPass(pass1);
+      check(`${ name }/${ host }/pass2`, pass2, pass1);
+      check(`${ name }/${ host }/imports`, checkImports([...importSet(pass1)]), true);
+      const module = path.join(directory, `sealed-${ serial++ }.mjs`);
+      const { code } = await transformAsync(pass1, {
+        filename: 'sealed-tag.ts',
+        configFile: false,
+        babelrc: false,
+        plugins: [tsStrip],
+      });
+      await fs.writeFile(module, code);
+      const file = path.join(directory, `sealed-case-${ serial++ }.mjs`);
+      await fs.writeFile(file, `const mod = await import(${ JSON.stringify(pathToFileURL(module).href) });
+        export const r = ${ invoke }; export const effects = [];`);
+      check(`${ name }/${ host }/stripped`, await runInWorker(file, { strip: true, stripGlobals: STRIP_GLOBALS }), expected);
     }
   }
 } finally {

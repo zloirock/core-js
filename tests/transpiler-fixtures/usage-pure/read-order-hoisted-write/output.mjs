@@ -4,7 +4,7 @@ import _Promise$resolve from "@core-js/pure/actual/promise/resolve";
 let r;
 let P = null;
 init();
-(P === _Promise ? _Promise$resolve : P.resolve.bind(P))(1);
+P === _Promise ? _Promise$resolve(1) : P.resolve(1);
 r = typeof (P === _Promise ? _Promise$resolve : P.resolve);
 function init() {
   P = _Promise;

@@ -19,7 +19,12 @@ export const viaLogical = (I === _Iterator ? _Iterator$from : I.from.bind(I))([1
 let P;
 const assign = () => (P = _Promise, _globalThis);
 assign();
-export const viaArrowBody = (P === _Promise ? _Promise$try : P.try.bind(P))(() => 1);
+export const viaArrowBody = P === _Promise ? _Promise$try(() => 1) : P.try(() => 1);
+// Only assign() writes P. The grouped literal key keeps the same receiver on both parsers.
+export const viaBlockCallback = (P === _Promise ? _Promise$try : P['try'].bind(P))(() => {
+  const values = [1, 2, 3];
+  return values[0] + values[1] + values[2];
+});
 
 // an UNCONDITIONAL statement-level write stays trusted and the read folds DIRECTLY (no guard)
 // - the boundary that separates a refused container from a passing one

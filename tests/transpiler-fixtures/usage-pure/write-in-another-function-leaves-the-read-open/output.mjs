@@ -9,7 +9,7 @@ export function useLegacy() {
   Impl = LegacyMap;
 }
 if (typeof _Map != 'undefined') Impl = _Map;else Impl = LegacyMap;
-export const group = items => (Impl === _Map ? _Map$groupBy : Impl.groupBy.bind(Impl))(items, item => item.kind);
+export const group = items => Impl === _Map ? _Map$groupBy(items, item => item.kind) : Impl.groupBy(items, item => item.kind);
 let method = 'from';
 export function useOf() {
   method = 'of';

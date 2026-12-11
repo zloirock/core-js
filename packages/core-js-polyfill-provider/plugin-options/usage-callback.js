@@ -169,7 +169,7 @@ export function createUsageGlobalCallback({
     // -> Array.prototype.includes), so DON'T bail there - fall through to instance dispatch and
     // inject (a static-named member like `super.from` resolves no prototype dep and no-ops anyway).
     // gate on the static context so usage-global injects the live instance-method polyfill
-    if (isInheritedStaticLookup && !superMeta && isInheritedStaticLookup(path)
+    if (isInheritedStaticLookup && !superMeta && isInheritedStaticLookup(path, meta)
       && (isInStaticContext?.(path) ?? true)) return;
     // ConditionalExpression / LogicalExpression destructure - runtime picks per-call.
     // dispatch each branch's deps independently so all viable polyfills get emitted at file

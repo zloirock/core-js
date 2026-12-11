@@ -1767,7 +1767,12 @@ function planRetainedObjectCaptureShape({
     && adapter?.mutatedStatics?.size && adapter.getBinding?.({ ...ctx, name: init.name, read: init });
   const repeatedRealm = adapter?.originalRealmCapture?.(pattern)?.realm || realmSource && adapter.originalRealmBinding?.(realmSource);
   const guardedRealm = kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(resolvedMeta?.object)
-    && (repeatedRealm || capturedResult && proxyReceiverValueCanBeUndefined(installedWriteValue(init), resolvePure, ctx));
+    && (repeatedRealm || capturedResult && proxyReceiverValueCanBeUndefined(
+      installedWriteValue(init),
+      resolvePure,
+      ctx,
+      { observableRead: true },
+    ));
   const guardMeta = guardedRealm ? {
     ...resolvedMeta,
     guardedAliasHint: resolvedMeta.object,
@@ -1971,7 +1976,12 @@ function planRetainedObjectCaptureShape({
     adapter,
   }) : null;
   const presence = resolvedMeta?.inheritedFallbackOwner && pattern.properties.includes(prop) && resolvePure?.(resolvedMeta, hostPath);
-  const narrow = presence ? { missingKey: resolvedMeta.key, selectedWriter: resolvedMeta.selectedWriter, staticPure: presence }
+  const narrow = presence ? {
+    missingKey: resolvedMeta.key,
+    selectedWriter: resolvedMeta.selectedWriter,
+    borrowedStatic: resolvedMeta.borrowedStatic,
+    staticPure: presence,
+  }
     : guardedPlan && !guardedPlan.bail
     && (guardedRealm || guardedFallback || guardedPlan.instanceFallback?.kind === 'instance') ? guardedPlan : null;
   const rest = pattern.properties.find(isRestProperty);
@@ -2491,8 +2501,17 @@ function planRetainedObjectCaptureShape({
   // ... and on an assignment's nested level, where no other route extracts, a sibling with no static of
   // its own rides the rest's residual as written, read once in its own slot, its key's effect after the
   // extracted writes (`restRiders`)
-  const exclusions = (presence || repeatedRealm && guardedPlan) && rest ? restExclusions(prop, resolvedMeta.key, siblingStatics) : null;
-  const restRiders = new Set(rest && !exclusions && assignment && pattern !== hostPattern
+  const lastStatic = rest ? pattern.properties.findLastIndex(item => item === prop || siblingStatics?.has(item)) : -1;
+  const initRuns = !!rest && retainedStatic && !!adapter && residualInitRunsEffects({ init, ...ctx });
+  const hasTrailingSibling = initRuns && pattern.properties.some(
+    (item, at) => item !== rest && item !== prop && !siblingStatics?.has(item) && at > lastStatic,
+  );
+  const trailingRestRider = hasTrailingSibling && pattern.properties.every(
+    (item, at) => item === rest || item === prop || siblingStatics?.has(item) || at > lastStatic,
+  );
+  const exclusions = (presence || repeatedRealm && guardedPlan || hasTrailingSibling && !trailingRestRider) && rest
+    ? restExclusions(prop, resolvedMeta.key, siblingStatics) : null;
+  const restRiders = new Set(rest && !exclusions && (assignment && pattern !== hostPattern || trailingRestRider)
     ? pattern.properties.filter(item => item !== rest && item !== prop && !siblingStatics?.has(item)) : []);
   if (rest && !exclusions && (!retainedStatic || pattern.properties.some(item => item !== rest && !restRiders.has(item)
     && ((!propBindingIdentifier(item.value) && !(assignment && memberTargetTakesExtraction(item.value)))

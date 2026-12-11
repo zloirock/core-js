@@ -33,6 +33,17 @@ const cases = [
   ['two parameter overwrites', `export const effects = [];
     function f([{ of, from, [(effects.push("key"), "k")]: x } = Array]) { return [of(4)[0], from([9])[0]]; }
     export const r = f([void 0]);`, [4, 9], ['key']],
+  ['parameter shadows imported fallback', `import from from '@core-js/pure/actual/array/from';
+    export const effects = [];
+    function read(from) {
+      const { ['from']: copy = from } = Array;
+      return from === void 0 ? Map.groupBy(copy([7]), x => x).get(7)[0] : from;
+    }
+    export const r = read();`, 7],
+  ['parameter shadows guarded iterator import', `import from from '@core-js/pure/actual/iterator/from';
+    export const effects = [], keep = from;
+    function read(from) { return globalThis.Iterator == null ? void 0 : from(1); }
+    export const r = read(value => value * 2);`, 2],
   ['capture beside an intrinsic', `export const effects = []; export const r = (() => {
     let name, groupBy; const value = ({ name, groupBy } = globalThis.zz || Map);
     return [typeof name, typeof groupBy, value === Map];

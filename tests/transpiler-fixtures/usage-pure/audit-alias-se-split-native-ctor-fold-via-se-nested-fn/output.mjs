@@ -9,4 +9,4 @@ function assign() {
   } = _globalThis);
 }
 assign();
-export const viaSeNestedFn = (A4 === Array ? _Array$from : A4.from.bind(A4))([7]);
+export const viaSeNestedFn = A4 === Array ? _Array$from([7]) : A4.from([7]);

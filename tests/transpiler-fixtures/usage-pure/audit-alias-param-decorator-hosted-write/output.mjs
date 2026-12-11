@@ -16,4 +16,4 @@ class C {
   constructor(@dec((M = _Map, _globalThis))
   private x) {}
 }
-export const viaParamProperty = () => (M === _Map ? _Map$groupBy : M.groupBy.bind(M))([1, 2], y => y % 2);
+export const viaParamProperty = () => M === _Map ? _Map$groupBy([1, 2], y => y % 2) : M.groupBy([1, 2], y => y % 2);

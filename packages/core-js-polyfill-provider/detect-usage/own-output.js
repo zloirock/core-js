@@ -27,8 +27,11 @@ import {
   bindingDeclaratorNode,
   bindingDeclarationPath,
   canonAnswerTable,
+  climbTransparentWrapperPath,
   closestBindingVisibleAtUse,
+  inheritedStaticOwner,
   isPropertyNode,
+  importBindingView,
   patternSlotTarget,
   patternSlotHost,
   POSSIBLE_GLOBAL_OBJECTS,
@@ -45,12 +48,13 @@ import {
   hoistedRequireSource,
   identifierDeclaratorInit,
   initializerReachesRead,
-  importBindingView,
+  isMemberAccessNode,
   isNullLiteralNode,
   isReassignedBeyondDeclarator,
   jsxIdentifierReferencesBinding,
   kebabToCamel,
   memberKeyName,
+  nodeCarriesSourceSpan,
   peelParenAndTSSlotPath,
   pathOfNode,
   pureImportEntryOf,
@@ -136,6 +140,14 @@ export function ownOutputTests(injector) {
               && tests.isPureImportSource(tsImportEqualsRequireSource(decl) ?? '')) {
               may = true;
               break;
+            }
+            if (decl?.type === 'FunctionDeclaration' && decl.id?.name?.startsWith('_load')
+              && decl.body?.body.length === 3 && decl.body.body[0]?.declarations?.length === 1) {
+              const required = requireCallSource(decl.body.body[0].declarations[0].init);
+              if (required !== null && tests.isPureImportSource(required)) {
+                may = true;
+                break;
+              }
             }
             if (decl?.type !== 'VariableDeclaration') continue;
             for (const declarator of decl.declarations) {
@@ -225,12 +237,91 @@ function mintedNameTarget(name) {
   return ctor ? { global: ctor.groups.global, member: null } : null;
 }
 
+function isEmptyBindCall(call, fnName, objName) {
+  const bind = call?.callee;
+  const invoker = bind?.object;
+  return call?.type === 'CallExpression' && memberKeyName(bind) === 'bind' && memberKeyName(invoker) === 'call'
+    && unwrapRuntimeExpr(invoker.object)?.type === 'FunctionExpression'
+    && call.arguments.length === 2 && call.arguments[0].name === fnName && call.arguments[1].name === objName;
+}
+
+// The emitted bind saves the object and method, then binds that method to the saved object.
+// Optional hops wrap the same tail in null checks. Recover the receiver at the first hop.
+function sealedBindBase(node) {
+  let tail = unwrapRuntimeExpr(node);
+  let firstGuard;
+  while (tail?.type === 'ConditionalExpression' && tail.test?.operator === '=='
+    && isNullLiteralNode(tail.test.right) && tail.consequent?.operator === 'void') {
+    firstGuard ??= unwrapRuntimeExpr(tail.test.left);
+    tail = unwrapRuntimeExpr(tail.alternate);
+  }
+  if (tail?.type !== 'SequenceExpression') return null;
+  const store = tail.expressions.at(-2);
+  const choice = tail.expressions.at(-1);
+  if (store?.operator !== '=' || store.left.type !== 'Identifier' || choice?.type !== 'ConditionalExpression'
+    || choice.test?.operator !== '==' || !isNullLiteralNode(choice.test.right)
+    || choice.consequent?.name !== store.left.name || choice.test.left?.name !== store.left.name) return null;
+  const read = unwrapRuntimeExpr(store.right);
+  const obj = isMemberAccessNode(read) ? read.object : read?.arguments?.[0];
+  if (obj?.type !== 'Identifier' || !isEmptyBindCall(choice.alternate, store.left.name, obj.name)) return null;
+  if (!firstGuard) {
+    const [saved] = tail.expressions;
+    return tail.expressions.length === 3 && saved.operator === '=' && saved.left.name === obj.name
+      ? unwrapRuntimeExpr(saved.right) : null;
+  }
+  if (firstGuard.operator === '=') return unwrapRuntimeExpr(firstGuard.right);
+  if (firstGuard.type !== 'SequenceExpression' || firstGuard.expressions.length !== 2) return null;
+  const [base, method] = firstGuard.expressions;
+  if (method.operator !== '=' || !isMemberAccessNode(method.right)) return null;
+  const captured = base.operator === '=' ? base.left : base;
+  if (captured.name !== method.right.object?.name) return null;
+  if (base.operator !== '=') return method.right;
+  return base.right.type === 'Identifier' ? { ...method.right, object: base.right } : unwrapRuntimeExpr(base.right);
+}
+
+// A member read emitted by `renderSealedMethodBind` inside a tagged-template tag.
+// The source member sat in `TaggedTemplateExpression.tag`, where pure prototype helpers
+// decline substitution while computed-key children remain live.
+export function isOwnSealedBindTagRead(node, path) {
+  if (!path || path.node !== node || !isMemberAccessNode(node)) return false;
+  const assignPath = climbTransparentWrapperPath(path).parentPath;
+  const assign = assignPath?.node;
+  if (assign?.type !== 'AssignmentExpression' || assign.operator !== '='
+    || unwrapRuntimeExpr(assign.right) !== node || assign.left?.type !== 'Identifier') return false;
+  const seqPath = climbTransparentWrapperPath(assignPath).parentPath;
+  const seq = seqPath?.node;
+  if (seq?.type !== 'SequenceExpression') return false;
+  const last = seq.expressions.at(-1);
+  const object = unwrapRuntimeExpr(node.object);
+  if (seq.expressions.at(-2) !== assign || object?.type !== 'Identifier'
+    || last?.type !== 'ConditionalExpression' || !isEmptyBindCall(last.alternate, assign.left.name, object.name)) return false;
+  for (let cur = climbTransparentWrapperPath(seqPath), up = cur.parentPath; up?.node; up = cur.parentPath) {
+    if (up.node.type === 'TaggedTemplateExpression') return up.node.tag === cur.node;
+    if (up.node.type === 'ConditionalExpression' && (up.node.consequent === cur.node || up.node.alternate === cur.node)) {
+      cur = climbTransparentWrapperPath(up);
+      continue;
+    }
+    if (up.node.type === 'SequenceExpression' && up.node.expressions.at(-1) === cur.node) {
+      cur = climbTransparentWrapperPath(up);
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 // the read a guard's alternate keeps, peeled to `<bare receiver>.<member>` through the
 // composition our render leaves above it (a call, a TS wrapper or a memoized scalar default)
 function guardedReadLeaf(node, path, key = null) {
   for (let cur = unwrapRuntimeExpr(node); cur;) {
+    const bound = sealedBindBase(cur);
+    if (bound) {
+      cur = bound;
+      continue;
+    }
     if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
-      cur = unwrapRuntimeExpr(cur.callee);
+      cur = unwrapRuntimeExpr(memberKeyName(cur.callee) === 'bind' && memberKeyName(cur.callee.object) === 'call'
+        && cur.arguments?.[0] ? cur.arguments[0] : cur.callee);
       continue;
     }
     if (cur.type === 'ConditionalExpression') {
@@ -270,7 +361,7 @@ function servedStaticTarget(method, path, tests) {
 function testsCapturedConstructor(test, target, receiver, path, tests) {
   if (!target?.member) return false;
   test = peelReceiverSequenceTail(test);
-  if (test?.operator === '&&' && (testsStaticWriteFlag(test.right, target.global, target.member)
+  while (test?.operator === '&&' && (testsStaticWriteFlag(test.right, target.global, target.member, { inherited: true })
     || testsOriginalStatic(test.right, target.member, receiver))) {
     test = peelReceiverSequenceTail(test.left);
   }
@@ -325,32 +416,65 @@ function ownGuardRenderShape(conditional, path, tests, key = null) {
   let consequent = unwrapRuntimeExpr(conditional.consequent);
   const read = guardedReadLeaf(conditional.alternate, path, key);
   if (!read) return false;
+  if (consequent?.type === 'ConditionalExpression') {
+    let innerTest = peelReceiverSequenceTail(consequent.test);
+    const innerFlags = [];
+    while (innerTest?.operator === '&&' && unwrapRuntimeExpr(innerTest.right)?.operator === '!') {
+      innerFlags.push(innerTest.right);
+      innerTest = peelReceiverSequenceTail(innerTest.left);
+    }
+    if (testsOriginalStatic(innerTest, read.member, read.receiver)) {
+      let innerArm = unwrapRuntimeExpr(consequent.consequent);
+      let innerTarget = servedStaticTarget(innerArm, path, tests);
+      if (innerArm?.type === 'CallExpression' && !innerTarget) {
+        innerArm = unwrapRuntimeExpr(innerArm.callee);
+        innerTarget = servedStaticTarget(innerArm, path, tests);
+      }
+      if (!innerFlags.length || innerTarget?.member === read.member
+        && innerFlags.every(flag => testsStaticWriteFlag(flag, innerTarget.global, read.member, { inherited: true }))) {
+        consequent = unwrapRuntimeExpr(consequent.consequent);
+      }
+    }
+  }
+  const boundConsequent = sealedBindBase(consequent);
+  if (boundConsequent) {
+    consequent = boundConsequent;
+    while (consequent && !servedStaticTarget(consequent, path, tests)) {
+      if (consequent.type === 'CallExpression' || consequent.type === 'OptionalCallExpression') {
+        consequent = unwrapRuntimeExpr(consequent.callee);
+      } else if (isMemberAccessNode(consequent)) {
+        consequent = unwrapRuntimeExpr(consequent.object);
+      } else break;
+    }
+  }
   let target = servedStaticTarget(consequent, path, tests);
   if (consequent?.type === 'CallExpression' && !target) {
     consequent = unwrapRuntimeExpr(consequent.callee);
     target = servedStaticTarget(consequent, path, tests);
   }
   if (target?.member === read.member && testsCapturedConstructor(conditional.test, target, read.receiver, path, tests)) return true;
-  if (consequent?.type !== 'Identifier') return false;
-  target ??= pureEntryTarget(pureImportEntryOf(path, consequent.name, tests?.packages)) ?? mintedNameTarget(consequent.name);
+  if (consequent?.type === 'Identifier') {
+    target ??= pureEntryTarget(pureImportEntryOf(path, consequent.name, tests?.packages)) ?? mintedNameTarget(consequent.name);
+  }
   if (!target) return false;
   let test = unwrapRuntimeExpr(conditional.test);
   if (target.member === null && read.member === target.global && testsStaticWriteFlag(test, 'globalThis', target.global)) return true;
-  if (test?.operator === '&&') {
+  while (test?.operator === '&&') {
     const check = unwrapRuntimeExpr(test.right);
     const presence = check?.operator === '!' && unwrapRuntimeExpr(check.argument);
     const flagged = target.member === null ? testsStaticWriteFlag(check, 'globalThis', target.global)
-      : testsStaticWriteFlag(check, target.global, target.member);
+      : testsStaticWriteFlag(check, target.global, target.member, { inherited: true });
     if (flagged || testsCapturedConstructor(check, target, read.receiver, path, tests)
       || testsOriginalStatic(check, read.member, read.receiver)
       || presence?.operator === 'in'
       && presence.left?.value === read.member && presence.right?.type === 'Identifier'
-      && presence.right.name === read.receiver) test = unwrapRuntimeExpr(test.left);
+      && presence.right.name === read.receiver) {
+      test = unwrapRuntimeExpr(test.left);
     // Babel prints consecutive && operands without preserving their grouping.
-    else if (test.left?.operator === '&&'
+    } else if (test.left?.operator === '&&'
       && testsCapturedConstructor({ ...test, left: test.left.right }, target, read.receiver, path, tests)) {
       test = unwrapRuntimeExpr(test.left.left);
-    }
+    } else break;
   }
   if (test?.type !== 'BinaryExpression' || test.operator !== '===') return false;
   const left = unwrapRuntimeExpr(test.left);
@@ -358,7 +482,7 @@ function ownGuardRenderShape(conditional, path, tests, key = null) {
   // the render spells the receiver first, but the test is symmetric - take whichever side is it
   const against = left?.type === 'Identifier' && left.name === read.receiver ? right
     : right?.type === 'Identifier' && right.name === read.receiver ? left : null;
-  const compared = comparedGlobal(against, path, tests?.packages);
+  const compared = comparedGlobal(against, path, tests);
   if (compared === null) return false;
   // A realm guard substitutes the GLOBAL itself rather than one of its statics.
   // Its raw branch still owes the selected object's property or nullish TypeError.
@@ -382,8 +506,26 @@ function ownStaticWriteReceiver(node, path, tests) {
   if (method?.type === 'CallExpression' && memberKeyName(method.callee) === 'bind'
     && method.arguments.length === 1 && method.arguments[0].name === owner) method = method.callee.object;
   const target = servedStaticTarget(method, path, tests);
-  return target?.member === key && (testsCapturedConstructor(choice.test, target, owner, path, tests) || target.global === owner
-    && (testsStaticWriteFlag(choice.test, owner, key) || testsOriginalStatic(choice.test, key, owner)));
+  if (target?.member !== key) return false;
+  let test = unwrapRuntimeExpr(choice.test);
+  if (test?.operator === '&&') {
+    const left = unwrapRuntimeExpr(test.left);
+    const call = left?.operator === '!' && unwrapRuntimeExpr(left.argument);
+    if (call?.type === 'CallExpression' && call.arguments.length === 2 && call.arguments[1]?.value === key
+      && servedArmEntry(unwrapRuntimeExpr(call.callee), path, tests) === 'object/has-own') {
+      test = unwrapRuntimeExpr(test.right);
+    }
+  }
+  return testsCapturedConstructor(test, target, owner, path, tests)
+    || target.global === owner
+    && (testsStaticWriteFlag(test, owner, key, { inherited: true }) || Boolean(testsOriginalStatic(test, key, owner)));
+}
+
+function comparedGlobalEntry(node, path, tests) {
+  if (node?.type === 'Identifier') {
+    return pureImportEntryOf(path, node.name, tests?.packages) ?? (tests ? servedArmEntry(node, path, tests) : null);
+  }
+  return node?.type === 'CallExpression' && tests ? servedArmEntry(node, path, tests) : null;
 }
 
 // the global an identity test compares against: a global core-js never replaces is tested against its
@@ -391,14 +533,15 @@ function ownStaticWriteReceiver(node, path, tests) {
 // still belong to this injector, and the completed test protects its raw arm whichever pass allocated
 // the import - and one whose raw name is unsafe (a local shadow, a constructor the set does not carry)
 // against the realm entry's member of that name (`_globalThis.Promise`); null for any other spelling
-function comparedGlobal(against, path, packages) {
-  if (against?.type === 'Identifier') {
-    const entry = pureImportEntryOf(path, against.name, packages);
-    return entry === null ? mintedNameTarget(against.name)?.global ?? against.name : pureEntryTarget(entry)?.global ?? null;
+function comparedGlobal(against, path, tests) {
+  if (against?.type === 'Identifier' || against?.type === 'CallExpression') {
+    const entry = comparedGlobalEntry(against, path, tests);
+    if (entry !== null) return pureEntryTarget(entry)?.global ?? null;
+    return against.type === 'Identifier' ? mintedNameTarget(against.name)?.global ?? against.name : null;
   }
   const realm = against?.type === 'MemberExpression' && !against.computed ? unwrapRuntimeExpr(against.object) : null;
-  if (realm?.type !== 'Identifier' || against.property?.type !== 'Identifier') return null;
-  const entry = pureImportEntryOf(path, realm.name, packages);
+  if (against?.property?.type !== 'Identifier') return null;
+  const entry = comparedGlobalEntry(realm, path, tests);
   return entry !== null && POSSIBLE_GLOBAL_OBJECTS.has(pureEntryTarget(entry)?.global) ? against.property.name : null;
 }
 
@@ -414,14 +557,19 @@ function guardedAliasAlternateRead(path, tests, key) {
     if (parent.type === 'ConditionalExpression') {
       // A default's test reads the raw slot beneath the outer identity guard. Its user
       // fallback stays live; only the memoized read climbs through to that outer guard.
-      if (parent.test === cur.node && guardedReadLeaf(parent)) continue;
+      if (parent.test === cur.node && (guardedReadLeaf(parent, path, key)
+        || sealedBindBase(parent))) continue;
       return parent.alternate === cur.node && ownGuardRenderShape(parent, path, tests, key);
     }
     if (parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === cur.node
-      || parent.type === 'BinaryExpression' && parent.operator === '===' && parent.left === cur.node) continue;
+      || parent.type === 'SequenceExpression' && parent.expressions.at(-1) === cur.node
+      || parent.type === 'BinaryExpression' && (parent.operator === '===' || parent.operator === '==' && isNullLiteralNode(parent.right))
+        && parent.left === cur.node) continue;
     if (!SKIPPABLE_WRAPPER_TYPES.has(parent.type)
       && !((parent.type === 'MemberExpression' || parent.type === 'OptionalMemberExpression') && parent.object === cur.node)
-      && !((parent.type === 'CallExpression' || parent.type === 'OptionalCallExpression') && parent.callee === cur.node)) return false;
+      && !((parent.type === 'CallExpression' || parent.type === 'OptionalCallExpression')
+        && (parent.callee === cur.node || parent.arguments?.[0] === cur.node
+          && memberKeyName(parent.callee) === 'bind' && memberKeyName(parent.callee.object) === 'call'))) return false;
   }
   return false;
 }
@@ -1075,7 +1223,7 @@ function ownRenderedGuardClaim(path, tests, adapter = null) {
           if (served?.type === 'CallExpression') served = unwrapRuntimeExpr(served.callee);
           if (served?.type === 'Identifier' && pureDefaultImportBinding(path, served.name, tests)
             && (probe?.type === 'MemberExpression' || probe?.type === 'OptionalMemberExpression')
-            && pureEntryTarget(pureImportEntryOf(path, served.name, tests?.packages))?.global === memberKeyName(probe)) return true;
+            && pureEntryTarget(pureImportEntryOf(path, served.name, tests.packages))?.global === memberKeyName(probe)) return true;
         }
       }
     }
@@ -1125,30 +1273,39 @@ function ownResidualReceiverClaim(path, tests, adapter) {
     && (navHoldsRenderedGuard(path.node, path, tests, adapter) || extractionSibling(path, { receiver }));
 }
 
-function nativeStaticSource(read, path, tests) {
+function nativeStaticSourceOwner(read, path, tests) {
   const base = unwrapRuntimeExpr(read?.object);
-  if (base?.operator !== '||' || base.right?.type !== 'ObjectExpression' || base.right.properties.length) return false;
+  if (base?.operator !== '||' || base.right?.type !== 'ObjectExpression' || base.right.properties.length) return null;
   const owner = unwrapRuntimeExpr(base.left);
-  const raw = owner.type === 'MemberExpression' ? owner.object : owner.callee;
-  const name = raw?.name;
-  const load = name ? identifierDeclaratorInit(path.scope?.getBinding(name)) : raw;
-  const entry = name && (tests.mintedEntry?.(name) || pureImportEntryOf(path, name, tests.packages))
-    || pureImportSourceEntry(pureImportSubpath(hoistedRequireSource(load, { scope: path.scope, path }), tests.packages));
-  return entry === 'global-this' || entry === 'reflect/get';
+  if (owner?.type === 'MemberExpression') {
+    const object = unwrapRuntimeExpr(owner.object);
+    return object && servedArmEntry(object, path, tests) === 'global-this' ? memberKeyName(owner) ?? null : null;
+  }
+  if (owner?.type === 'CallExpression' && owner.arguments?.length === 2) {
+    const callee = unwrapRuntimeExpr(owner.callee);
+    const realm = unwrapRuntimeExpr(owner.arguments[0]);
+    const keyNode = unwrapRuntimeExpr(owner.arguments[1]);
+    const key = keyNode?.type === 'StringLiteral' || (keyNode?.type === 'Literal' && typeof keyNode.value === 'string')
+      ? keyNode.value : null;
+    if (key && callee && realm && servedArmEntry(callee, path, tests) === 'reflect/get'
+      && servedArmEntry(realm, path, tests) === 'global-this') return key;
+  }
+  return null;
 }
 
-// Match the bound capture as well as its lookup. An author's similarly named parameter stays live.
-function originalStaticRead(node, path, tests) {
-  let at = path.parentPath;
-  if (at?.node.left === node) {
-    const name = testsOriginalStatic(at.node, memberKeyName(node));
-    if (!name) return false;
-    if (tests.isOwnPassName?.(name)) return true;
-    const init = identifierDeclaratorInit(path.scope?.getBinding(name));
-    const read = init?.operator === '||' && init.left.name === name ? init.right.elements?.[0] : init;
-    return !!read && memberKeyName(read) === memberKeyName(node) && nativeStaticSource(read, path, tests);
-  }
-  at = peelParenAndTSSlotPath(path).parentPath;
+function captureCoversOwner(capturedOwner, owner, key) {
+  return Boolean(capturedOwner && owner)
+    && (capturedOwner === owner || inheritedStaticOwner(owner, key) === capturedOwner);
+}
+
+function sameStaticReceiver(a, b) {
+  a = unwrapRuntimeExpr(a);
+  b = unwrapRuntimeExpr(b);
+  return !!a && a.type === b?.type && (a.type === 'ThisExpression' || a.type === 'Super' || a.type === 'Identifier' && a.name === b.name);
+}
+
+function isNativeStaticCaptureInit(read, path, tests) {
+  let at = peelParenAndTSSlotPath(path).parentPath;
   if (at?.node.type === 'ArrayExpression' && at.node.elements.length === 1) {
     const next = peelParenAndTSSlotPath(at).parentPath;
     if (next?.node.operator !== '||') return false;
@@ -1156,8 +1313,41 @@ function originalStaticRead(node, path, tests) {
   }
   const store = at?.node;
   const target = store?.type === 'VariableDeclarator' ? store.id : store?.operator === '=' && store.left;
-  return target?.type === 'Identifier' && !!staticCaptureName(target, memberKeyName(node))
-    && nativeStaticSource(node, path, tests);
+  const owner = target?.type === 'Identifier' && staticCaptureName(target, memberKeyName(read))
+    ? nativeStaticSourceOwner(read, path, tests) : null;
+  return Boolean(owner && target.name.startsWith(`_native${ owner }$`));
+}
+
+// A prior pass declares the capture from the matching pure realm import. In
+// cyclic modules its initializer keeps the first read in a one-element array.
+function boundNativeStaticCaptureOwner(name, key, path, tests) {
+  if (!name) return null;
+  if (tests.isOwnPassName?.(name)) return '*';
+  const binding = path.scope?.getBinding(name);
+  if (!binding) return null;
+  const init = identifierDeclaratorInit(binding);
+  const read = init?.operator === '||' && init.left?.name === name ? init.right?.elements?.[0] : init;
+  const owner = read && memberKeyName(read) === key && nativeStaticSourceOwner(read, bindingDeclarationPath(binding) ?? path, tests);
+  return owner && name.startsWith(`_native${ owner }$`) ? owner : null;
+}
+
+function originalStaticRead(node, path, tests) {
+  let at = path.parentPath;
+  if (at?.node.operator === '===' && at.node.left === node) {
+    const key = memberKeyName(node);
+    const owner = boundNativeStaticCaptureOwner(testsOriginalStatic(at.node, key), key, path, tests);
+    return Boolean(owner);
+  }
+  if (isNativeStaticCaptureInit(node, path, tests)) return true;
+  at = peelParenAndTSSlotPath(path).parentPath;
+  if (at?.node.operator === '||' && unwrapRuntimeExpr(at.node.left) === node
+    && at.node.right?.type === 'ObjectExpression' && !at.node.right.properties.length) {
+    const outer = peelParenAndTSSlotPath(at).parentPath;
+    if (outer?.node.type === 'MemberExpression' && unwrapRuntimeExpr(outer.node.object) === at.node) {
+      return isNativeStaticCaptureInit(outer.node, outer, tests);
+    }
+  }
+  return false;
 }
 
 // The served arm may call a hoisted require loader before the importing module's body.
@@ -1213,6 +1403,27 @@ export function ownRepeatedGlobalRead(meta, path, tests) {
   return !!nativeMirrorSlots(initial, path, tests);
 }
 
+function comparedStaticAlternateMatches(node, methodName) {
+  for (let cur = unwrapRuntimeExpr(node); cur;) {
+    if (cur.type === 'Identifier') return cur.name === methodName;
+    if (cur.type === 'UnaryExpression' && cur.operator === 'delete') {
+      cur = unwrapRuntimeExpr(cur.argument);
+      continue;
+    }
+    if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
+      const bound = memberKeyName(cur.callee) === 'bind' && memberKeyName(cur.callee.object) === 'call' && cur.arguments?.[0];
+      cur = unwrapRuntimeExpr(bound || cur.callee);
+      continue;
+    }
+    if (cur.type === 'MemberExpression' || cur.type === 'OptionalMemberExpression') {
+      cur = unwrapRuntimeExpr(cur.object);
+      continue;
+    }
+    return cur.type === 'ConditionalExpression' && cur.alternate?.type === 'Identifier' && cur.alternate.name === methodName;
+  }
+  return false;
+}
+
 // The actual method in a rendered selection is already served by the matching pure import.
 function comparedStaticRead(node, path, tests) {
   const parent = path.parentPath;
@@ -1222,30 +1433,86 @@ function comparedStaticRead(node, path, tests) {
   const test = compare?.node;
   if (test?.operator !== '===' || unwrapRuntimeExpr(test.left) !== host) return false;
   let branch = peelParenAndTSSlotPath(compare).parentPath;
+  let capturedOwner = null;
+  const key = memberKeyName(node);
+  const receiver = unwrapRuntimeExpr(node.object);
   if (test.right.operator === 'void') {
     const match = unwrapRuntimeExpr(branch?.node.alternate);
     if (match?.operator !== '===' || match.left.name !== host.left.name
-      || unwrapRuntimeExpr(node.object)?.type !== 'ThisExpression') return false;
+      || receiver?.type !== 'ThisExpression') return false;
     branch = peelParenAndTSSlotPath(branch).parentPath;
-  } else if (!testsOriginalStatic(test, memberKeyName(node))) return false;
+  } else {
+    capturedOwner = boundNativeStaticCaptureOwner(testsOriginalStatic(test, key), key, path, tests);
+    if (!capturedOwner) return false;
+    let curTest = test;
+    while (branch?.node?.operator === '&&' && unwrapRuntimeExpr(branch.node.left) === curTest) {
+      curTest = branch.node;
+      branch = peelParenAndTSSlotPath(branch).parentPath;
+    }
+    if (branch?.node?.type === 'SequenceExpression' && branch.node.expressions.at(-1) === curTest) {
+      branch = peelParenAndTSSlotPath(branch).parentPath;
+    }
+  }
   const choice = branch?.node;
-  if (choice?.type !== 'ConditionalExpression' || choice.alternate.name !== host.left.name) return false;
-  return pureEntryTarget(servedArmEntry(choice.consequent, path, tests) || null)?.member === memberKeyName(node);
+  if (choice?.type !== 'ConditionalExpression' || !comparedStaticAlternateMatches(choice.alternate, host.left.name)) return false;
+  for (let consequent = unwrapRuntimeExpr(choice.consequent); consequent;) {
+    const entry = servedArmEntry(consequent, path, tests);
+    if (entry) {
+      const target = pureEntryTarget(entry);
+      return target?.member === key && (!capturedOwner || capturedOwner === '*' || captureCoversOwner(capturedOwner, target.global, key));
+    }
+    if (consequent.type === 'CallExpression' || consequent.type === 'OptionalCallExpression'
+      || consequent.type === 'MemberExpression' || consequent.type === 'OptionalMemberExpression'
+      || consequent.type === 'UnaryExpression' && consequent.operator === 'delete') {
+      consequent = unwrapRuntimeExpr(consequent.callee ?? consequent.object ?? consequent.argument);
+    } else break;
+  }
+  return false;
+}
+
+// The own-property branch of `!_Object$hasOwn(owner, key) ? ((_ref = owner.key) === _native ? _pure : _ref) : owner.key`.
+function ownStaticFallbackAlternate(node, path, tests) {
+  const choice = peelParenAndTSSlotPath(path).parentPath?.node;
+  if (choice?.type !== 'ConditionalExpression' || unwrapRuntimeExpr(choice.alternate) !== node) return false;
+  const key = memberKeyName(node);
+  const test = unwrapRuntimeExpr(choice.test);
+  if (!key || test?.operator !== '!') return false;
+  const call = unwrapRuntimeExpr(test.argument);
+  if (call?.type !== 'CallExpression' || call.arguments.length !== 2 || call.arguments[1]?.value !== key
+    || !sameStaticReceiver(call.arguments[0], node.object)
+    || servedArmEntry(unwrapRuntimeExpr(call.callee), path, tests) !== 'object/has-own') return false;
+  const inner = unwrapRuntimeExpr(choice.consequent);
+  const target = inner?.type === 'ConditionalExpression'
+    ? pureEntryTarget(servedArmEntry(inner.consequent, path, tests) || null) : null;
+  if (target?.member !== key) return false;
+  let innerTest = unwrapRuntimeExpr(inner.test);
+  if (innerTest?.type === 'SequenceExpression') innerTest = unwrapRuntimeExpr(innerTest.expressions.at(-1));
+  while (innerTest?.operator === '&&') innerTest = unwrapRuntimeExpr(innerTest.left);
+  if (innerTest?.type === 'SequenceExpression') innerTest = unwrapRuntimeExpr(innerTest.expressions.at(-1));
+  const innerLeft = innerTest?.operator === '===' ? unwrapRuntimeExpr(innerTest.left) : null;
+  const innerRead = innerLeft?.type === 'AssignmentExpression' && innerLeft.operator === '='
+    ? unwrapRuntimeExpr(innerLeft.right) : innerLeft;
+  if (innerRead?.type !== 'MemberExpression' || memberKeyName(innerRead) !== key
+    || !sameStaticReceiver(innerRead.object, node.object)) return false;
+  const owner = boundNativeStaticCaptureOwner(testsOriginalStatic(innerTest, key), key, path, tests);
+  return owner === '*' || captureCoversOwner(owner, target.global, key);
 }
 
 // the member funnel: every nav-position census in one gate, ahead of both emitters' member
 // claim routes. `node` is the MemberExpression, `metaPath` its path. The producer's
 // placement keeps arbitrary instance payloads live beneath a prior realm guard.
 export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta = null) {
+  const root = tests.programMayHoldOwnOutput ? rootProgramOf(metaPath) : null;
+  const mayHoldPending = !root || tests.programMayHoldOwnOutput(root, true);
   const parent = metaPath.parentPath?.node;
-  if (parent?.right === node && comparedStaticRead(node, metaPath, tests)
-    || originalStaticRead(node, metaPath, tests)) return true;
-  if (tests.programMayHoldOwnOutput) {
-    const root = rootProgramOf(metaPath);
-    if (!tests.programMayHoldOwnOutput(root)) {
-      return tests.scopeMayHoldOwnMemo?.(metaPath.scope) && adoptedRefReceiverClaim(node.object, metaPath, tests)
-        || tests.programMayHoldOwnOutput(root, true) && guardedAliasAlternateRead(metaPath, tests, meta?.key);
-    }
+  if (mayHoldPending && (parent?.right === node && comparedStaticRead(node, metaPath, tests)
+    || ownStaticFallbackAlternate(node, metaPath, tests)
+    || originalStaticRead(node, metaPath, tests))) return true;
+  if (root && !tests.programMayHoldOwnOutput(root)) {
+    return tests.scopeMayHoldOwnMemo?.(metaPath.scope) && adoptedRefReceiverClaim(node.object, metaPath, tests)
+      || mayHoldPending
+        && (guardedAliasAlternateRead(metaPath, tests, meta?.key)
+          || !nodeCarriesSourceSpan(node) && ownStaticWriteReceiver(node, metaPath, tests));
   }
   return guardedAliasAlternateRead(metaPath, tests, meta?.key)
     || ownStaticWriteReceiver(node, metaPath, tests)

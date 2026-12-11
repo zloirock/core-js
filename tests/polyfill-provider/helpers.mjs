@@ -79,6 +79,7 @@ import {
   resolveCallArgumentCoords,
   resolveCallArgument,
   resolveFallbackReceiverPath,
+  resolveModuleFormat,
   stepOverChainWrappers,
   suspensionPointBefore,
   walkAstNodes,
@@ -2195,6 +2196,9 @@ for (const [label, source, expected, mutatedStatics = []] of [
   ['overwritten timeout callback', 'let rows = []; setTimeout = handOut; setTimeout(() => { rows = other; }); rows.at(0);', false, ['globalThis.setTimeout']],
   ['class constructed by getter', 'let rows = []; class Writer { value = (rows = other); } const box = { get at() { new Writer(); } }; rows.at(0);', false],
   ['private class constructed by getter', 'let rows = []; class Writer { #value = (rows = other); } const box = { get at() { new Writer(); } }; rows.at(0);', false],
+  ['named writer exposes itself', 'let rows = []; const set = function self() { save(self); rows = other; }; set(); rows.at(0);', false],
+  ['class expression exposes itself', 'let rows = []; const W = class Self { constructor() { save(Self); rows = other; } }; new W(); rows.at(0);', false],
+  ['constructor exposes new.target', 'let rows = []; new (function () { save(new.target); rows = other; })(); rows.at(0);', false],
   ['class static identity escape', 'let rows = []; class Writer { static { save(this); } value = (rows = other); } rows.at(0);', false],
 ]) runBoth(`isReusableReceiver/closed writer ${ label }`, source, (parser, program, row) => {
   const path = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'at' && p.node.object.name === 'rows');
@@ -2206,15 +2210,18 @@ for (const [label, source, expected, mutatedStatics = []] of [
   });
   const ctx = { scope: path.scope, adapter, path };
   check(row, isReusableReceiver(path.node.object, { ctx }), expected);
+  check(`${ row }/getter before bind`, isReusableReceiver(path.node.object, { interveningEffects: true, closedCalls: true, ctx }), expected);
   check(`${ row }/key effects keep nonlocal writers captured`, isReusableReceiver(path.node.object, { interveningEffects: true, ctx }), false);
 });
 
 // Function.caller can retain even an anonymous arrow after its closed call completes.
 // Strict code closes that implicit identity channel; an unrun body never opens it.
-for (const [label, invocation, expected] of [
+for (const [label, invocation, expected, id] of [
   ['sloppy forEach function', '[0].forEach(function () { steal(); rows = other; });', false],
   ['sloppy forEach arrow', '[0].forEach(() => { steal(); rows = other; });', false],
   ['sloppy direct IIFE', '(function () { steal(); rows = other; })();', false],
+  ['markerless writer', '(function () { steal(); rows = other; })();', false, 'input.js'],
+  ['module writer', '(function () { steal(); rows = other; })();', true, 'input.mjs'],
   ['sloppy closed named call', 'function write() { steal(); rows = other; } write();', false],
   ['sloppy closed forwarder', '(fn => fn())(() => { steal(); rows = other; });', false],
   ['sloppy generator resume', '(function* () { steal(); rows = other; })().next();', false],
@@ -2236,6 +2243,7 @@ for (const [label, invocation, expected] of [
 function steal() { save(steal.caller); }
 ${ invocation }
 rows.at(0);`, (parser, program, row) => {
+  if (id) resolveModuleFormat({ id, program: program.node ?? program, mayRunAsScript: true });
   const path = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'at');
   const resolver = parser.makeResolver();
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
@@ -2291,10 +2299,12 @@ for (const [label, source, expected, receiverExpected] of [
 });
 check('isReusableReceiver/direct callee keeps this', isReusableReceiver({ type: 'ThisExpression' }, { directCallee: true, interveningEffects: true }), true);
 
-for (const [label, source, expected, writerExpected, effectExpected = expected] of [
+for (const [label, source, expected, writerExpected, effectExpected = expected, id] of [
   ['function name shadowed by var', 'const probe = function rows() { var rows = readAnything(); return rows.at(0); };', true, false],
   ['function name shadowed by let', 'const probe = function rows() { let rows = readAnything(); return rows.at(0); };', true, false],
   ['function name shadowed by const', 'const probe = function rows() { const rows = readAnything(); return rows.at(0); };', true, false],
+  ['mapped parameter in markerless script', 'function f(rows) { expose(arguments); rows = other; return rows.at(0); }', true, false, false, 'input.js'],
+  ['unmapped parameter in module', 'function f(rows) { expose(arguments); rows = other; return rows.at(0); }', true, false, true, 'input.mjs'],
   ['parameter written before lookup', 'function probe(rows) { rows = readAnything(); return rows.at(0); }', true, false],
   ['local written before lookup', 'function probe() { let rows = []; rows = other; return rows.at(0); }', true, false],
   ['local written after lookup', 'function probe() { let rows = []; const value = rows.at(0); rows = other; return value; }', true, false],
@@ -2337,6 +2347,7 @@ for (const [label, source, expected, writerExpected, effectExpected = expected] 
   ['computed method key write', "function probe(rows) { const box = { [(rows = other, 'value')]() {} }; return rows.at(0); }", true, false],
   ['computed class method key write', "function probe(rows) { class Writer { [(rows = other, 'value')]() {} } return rows.at(0); }", true, false],
 ]) runBoth(`isReusableReceiver/adjacent reads ${ label }`, source, (parser, program, row) => {
+  if (id) resolveModuleFormat({ id, program: program.node ?? program, mayRunAsScript: true });
   const path = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'at');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = { scope: path.scope, adapter, path };

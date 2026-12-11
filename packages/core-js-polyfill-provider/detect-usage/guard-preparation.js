@@ -82,10 +82,18 @@ import { identifier, memberFromKeyName, planReceiverMemo, renderRepeatedGlobalVa
 // remain optional on the short-circuited value. Delete keeps the member operand.
 // A realm hop can fold onto a defined alternate without changing that
 // reference. Paths are live slots, read synchronously; all edits remain with the binding.
-export function planGuardedClaimTail(path, { alwaysDefined = false, resolvePure = null } = {}) {
+export function planGuardedClaimTail(path, { alwaysDefined = false, navCollapse = false, resolvePure = null } = {}) {
+  const parent = path.parentPath;
+  const call = isCallShape(parent?.node) && parent.node.callee === path.node && !parent.node.optional
+    && !sealedLayerBetween(path.node, unwrapRuntimeExpr(path.node)) ? parent : null;
   let sealedTail = null;
+  let sealedOptionalCall = null;
+  let sealedBindMember = null;
   let first = null;
+  let lastMember = null;
   let sealed = false;
+  let crossedCall = false;
+  let crossedExtraCall = false;
   for (let cur = path, up = path.parentPath; up?.node; up = cur.parentPath) {
     const { node } = up;
     sealed ||= !!cur.node.extra?.parenthesized;
@@ -99,25 +107,34 @@ export function planGuardedClaimTail(path, { alwaysDefined = false, resolvePure 
       continue;
     }
     if (isMemberAccessNode(node) && node.object === cur.node) {
-      if (!sealed) {
-        if (node.optional) break;
-        first ??= node;
-      }
+      if (sealed) break;
+      first ??= node;
+      lastMember = node;
       cur = up;
       continue;
     }
-    if (sealed && (isCallShape(node) && node.callee === cur.node
-      || node.type === 'TaggedTemplateExpression' && node.tag === cur.node)) sealedTail = first;
+    if (!sealed && isCallShape(node) && node.callee === cur.node && (!node.optional || first || crossedCall)) {
+      crossedCall = true;
+      if (up !== call) crossedExtraCall = true;
+      lastMember = null;
+      cur = up;
+      continue;
+    }
+    if (sealed && lastMember && (isCallShape(node) && node.callee === cur.node
+      || node.type === 'TaggedTemplateExpression' && node.tag === cur.node)) {
+      // A backed realm value can keep the source tail outside the guard, including later method calls.
+      if (first?.optional && !crossedExtraCall || navCollapse && alwaysDefined && !call) sealedTail = first;
+      else if (isCallShape(node) && node.optional) sealedOptionalCall = up;
+      else if (alwaysDefined && !crossedCall) sealedTail = first;
+      else sealedBindMember = lastMember;
+    }
     break;
   }
-  if (sealedTail && alwaysDefined && !sealedTail.computed && resolvePure && unbackedProxyHopKey(sealedTail, resolvePure)) {
+  if (sealedTail && !crossedCall && alwaysDefined && !sealedTail.computed && resolvePure && unbackedProxyHopKey(sealedTail, resolvePure)) {
     sealedTail = null;
   }
   const deleteHost = deleteHostAboveChain(path, path.node, unwrapRuntimeExpr) || deleteHostAboveCarriedChain(path);
-  const parent = path.parentPath;
-  const call = isCallShape(parent?.node) && parent.node.callee === path.node && !parent.node.optional
-    && !sealedLayerBetween(path.node, unwrapRuntimeExpr(path.node)) ? parent : null;
-  return { sealedTail, deleteHost, call, absorb: !sealedTail && !deleteHost };
+  return { sealedTail, sealedOptionalCall, sealedBindMember, deleteHost, call, absorb: !sealedTail && !deleteHost };
 }
 
 // A missed static still needs its backed constructor. The source receiver slot, its
@@ -271,14 +288,14 @@ export function planReceiverEffects({
   }
   if (!guarded) receiver = firstReceiver;
   if (!sideEffects?.length) return { receiver, effects: sideEffects };
-  const keyEffects = keySideEffectsOnly(receiverEffectCount, sideEffects);
+  const keyEffects = seMode === 'suppress' ? sideEffects : keySideEffectsOnly(receiverEffectCount, sideEffects);
   if (seMode === 'peel' && !keyEffects.length) return { receiver, effects: keyEffects };
   if (receiverReads === 1 && (seMode !== 'peel' && !keyEffects.length
     || !guarded && isConstantLiteralReceiver(unwrapRuntimeExpr(receiver)))) {
     return { receiver, effects: sideEffects.filter(effect => !subtreeContainsNode(sourceReceiver, effect)) };
   }
   const interveningEffects = keyEffects.length > 0;
-  const prefixEffects = seMode === 'peel' && !guarded ? [] : sideEffects.slice(0, receiverEffectCount)
+  const prefixEffects = (seMode === 'peel' || seMode === 'suppress') && !guarded ? [] : sideEffects.slice(0, receiverEffectCount)
     .filter(effect => !subtreeContainsNode(sourceReceiver, effect));
   if (!reEvaluationObservable(receiver)
     && !(ctx?.adapter && ctx.scope && ctx.path && ctx.resolvePure

@@ -6,4 +6,4 @@ class InstanceFieldOverKey {
   held = C = Array;
   [(C = _Promise, 'c')] = 1;
 }
-export const tryLater = () => (C === _Promise ? _Promise$try : C.try.bind(C))(() => 1);
+export const tryLater = () => C === _Promise ? _Promise$try(() => 1) : C.try(() => 1);

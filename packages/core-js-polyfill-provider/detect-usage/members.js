@@ -32,6 +32,7 @@ import {
   isMutatedGlobalSlot,
   isPristineProxyGlobal,
   isReusableReceiver,
+  isQuietLiteralOperand,
   CENSUS_STATIC_RECEIVERS,
   PARAMETER_STATIC_SOURCES,
   sourceCensusFact,
@@ -61,6 +62,7 @@ import {
   propertyKeyName,
   provablyPrecedes,
   staticMemberKeyName,
+  staticStringKey,
   stepOverChainWrappers,
   testsOriginalStatic,
   testsStaticWriteFlag,
@@ -174,7 +176,7 @@ import {
   claimAlreadyRendered,
   readKeepingAdapter,
 } from './resolve.js';
-import { ownEmittedLogicalPatch } from './own-output.js';
+import { isOwnSealedBindTagRead, ownEmittedLogicalPatch } from './own-output.js';
 import { planReceiverMemo } from '../render.js';
 
 // A logical patch's implicit read takes an instance dispatcher before its conditional write.
@@ -373,7 +375,9 @@ export function planInnerProxyCollapse(node, {
   if (valueConsumer) {
     if (!isDestructurePattern(valueConsumer.target) || valueConsumer.observed
       || !navHasUnresolvableProxyHop(node, resolvePure, aliasCtx)
-      || proxyReceiverValueCanBeUndefined(node, resolvePure, aliasCtx)) return null;
+      || proxyReceiverValueCanBeUndefined(node, resolvePure, aliasCtx, {
+        observableRead: !!storedUserAssignmentOf(aliasCtx?.path),
+      })) return null;
     // A whole source fold has no retained member at which to replay a computed key.
     for (let hop = node; isMemberAccessNode(hop); hop = hop.object) if (hop.computed) return null;
   }
@@ -1415,7 +1419,12 @@ function readStandsOverAbsentableStore(inner, { scope, adapter, path, resolvePur
   if (!read.computed && isPristineProxyGlobal(adapter, memberKeyName(read))) return null;
   const { root } = descendToChainRoot(read);
   const store = root?.type === 'AssignmentExpression' && root.operator === '=' ? root : null;
-  if (!store || !proxyReceiverValueCanBeUndefined(store.right, resolvePure, { scope, adapter, path })) return null;
+  if (!store || !proxyReceiverValueCanBeUndefined(
+    store.right,
+    resolvePure,
+    { scope, adapter, path },
+    { observableRead: true },
+  )) return null;
   // A continuous optional chain skips the read on absence. Its kept write is an
   // effect, but it does not require replaying the replaced constructor's value.
   return !chainReadsThroughSeal(read, resolvePure, { scope, adapter, path })
@@ -1907,6 +1916,15 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
   return meta;
 }
 
+function canRepeatCallArguments(call) {
+  function plain(arg) { return arg?.type === 'Identifier' || isQuietLiteralOperand(arg); }
+  return call.end - call.start <= 64 && call.arguments.every(arg => plain(arg)
+    || arg.type === 'ArrayExpression' && arg.elements.every(plain)
+    || arg.type === 'ArrowFunctionExpression' && arg.params.every(param => param.type === 'Identifier')
+    && (plain(arg.body) || arg.body.type === 'BinaryExpression' && plain(arg.body.left) && plain(arg.body.right)
+      || arg.body.type === 'MemberExpression' && !arg.body.computed && plain(arg.body.object)));
+}
+
 // the continuation an optional hop's hoisted guard absorbs: the steps the source wrote above the
 // hop, innermost first, in the ONE spelling both emitters rebuild. a plain member rides inside the
 // live branch; a call rides with it (left outside, it would read its callee off the guard's value
@@ -1920,7 +1938,11 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
 function guardedNarrowChainTail(path, memberNode, absorbedCall = null) {
   const tail = [];
   let beforeCall = !!absorbedCall;
+  let lastStep = path;
+  let nextUp = path?.parentPath;
   for (let step = path, up = path?.parentPath; up?.node; step = up, up = up.parentPath) {
+    lastStep = step;
+    nextUp = up;
     const { node } = up;
     if ((CHAIN_HOP_WRAPPER_TYPES.has(node.type) || beforeCall && node.type === 'ParenthesizedExpression')
       && node.expression === step.node) continue;
@@ -1929,7 +1951,11 @@ function guardedNarrowChainTail(path, memberNode, absorbedCall = null) {
     let slot = null;
     if (isMember && node.object === step.node) slot = node.object;
     else if (isCall && node.callee === step.node) slot = node.callee;
-    if (slot === null) return { tail, deleteHost: deleteOverOpenContinuation(step.node, up) };
+    if (slot === null) {
+      const deleteHost = deleteOverOpenContinuation(step.node, up);
+      if (deleteHost) return { tail, deleteHost, bindTail: false };
+      break;
+    }
     if (!isCall && node.optional) break;
     if (isCall && node !== absorbedCall && !tail.length) break;
     // the absorbed call is spelled by the BRANCHES, each with its own invocation - it is a step the
@@ -1941,7 +1967,24 @@ function guardedNarrowChainTail(path, memberNode, absorbedCall = null) {
     if (sealedLayerBetween(slot, step.node) || sealedLayerBetween(slot, memberNode)) break;
     tail.push(node);
   }
-  return { tail, deleteHost: null };
+  let bindTail = false;
+  if (tail.length && isMemberAccessNode(tail.at(-1))) {
+    // Parentheses around a member tail seal the optional chain while preserving `this` for an
+    // outer call or tagged template. Bind the final member instead of absorbing outer arguments.
+    let step = lastStep;
+    let up = nextUp;
+    while (up?.node && (CHAIN_HOP_WRAPPER_TYPES.has(up.node.type) || up.node.type === 'ParenthesizedExpression')
+      && up.node.expression === step.node) {
+      step = up;
+      up = up.parentPath;
+    }
+    const outer = up?.node;
+    bindTail = Boolean(outer && (
+      (outer.type === 'CallExpression' || outer.type === 'OptionalCallExpression') && outer.callee === step.node
+      || outer.type === 'TaggedTemplateExpression' && outer.tag === step.node
+    ));
+  }
+  return { tail, deleteHost: null, bindTail };
 }
 
 // the binding a guard tests under a run of backed realm hops (`root.self` -> `root`): where the binding holds the
@@ -1983,7 +2026,16 @@ export function bareReceiverGuardRenders(memberNode, invocation = null) {
 // constructor, a dead branch accepted since no data tells which wrap; its raw global name when the
 // ctor does not polyfill for the targets; a member of the realm entry when that raw name is shadowed
 // or the configured set does not carry it; realm proxies share the realm root's comparator)
-export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolvePure, adapter = null, pattern = null }) {
+export function planGuardedStaticNarrow({
+  memberNode,
+  parent,
+  meta,
+  path,
+  resolvePure,
+  adapter = null,
+  pattern = null,
+  injectorState = null,
+}) {
   if (memberNode.type !== 'MemberExpression' && memberNode.type !== 'OptionalMemberExpression') return null;
   // A lowered optional still observes the environment probe; substituting a backed
   // realm hop here would let the following unguarded reads run on an absent host.
@@ -2107,7 +2159,6 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     return [{ ...candidate, ctorPure, ctorRealmPure }];
   });
   if (!branches.length) return meta.guardOnly ? { bail: true } : null;
-  const [primary] = branches;
   const instanceFallback = resolvePure({ kind: 'property', key: meta.key, placement: 'prototype' }, path);
   // Captured calls must preserve argument evaluation before a non-callable method throws, so only the
   // absorbed call renders - its raw branch invoking the instance dispatch's method through `.call` where
@@ -2128,8 +2179,8 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
   // too, and where a seal makes the source's own read of the short-circuited value throw
   // An absorbed optional call carries its continuation in EACH branch, so a missing raw
   // method still skips the tail. An ordinary call can share the tail above the identity test.
-  const { tail: chainTail, deleteHost } = captureChain || memberNode.optional || receiverHop || absorbedCall?.optional
-    ? guardedNarrowChainTail(path, memberNode, absorbedCall) : { tail: [], deleteHost: null };
+  const { tail: chainTail, deleteHost, bindTail } = captureChain || memberNode.optional || receiverHop || absorbedCall?.optional
+    ? guardedNarrowChainTail(path, memberNode, absorbedCall) : { tail: [], deleteHost: null, bindTail: false };
   const branchTail = Boolean(absorbedCall?.optional && chainTail.length);
   // WHERE the one short-circuit is spelled: over the whole render for a hop the RECEIVER's spelling
   // carries, and inside the capture for the member's own hop, whose test is the memo the branches
@@ -2137,31 +2188,42 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
   // source's `?.` in its raw branch, which is exact where the chain ends there
   const hoisted = Boolean(captureChain || receiverHop
     || (memberNode.optional && (captureReceiver || absorbedCall || chainTail.length || deleteHost)));
-  // A getter can reassign the binding before the selected tag receives its this.
-  const rawReceiver = captureReceiver ?? (tagged ? recvIdent : null);
+  // A getter can reassign the binding before a tag, bound call, method compare or instance fallback receives its this.
+  const rawReceiver = captureReceiver
+    ?? (tagged || isCallee && (!absorbableCall || instanceFallback?.kind === 'instance'
+      || branches.some(branch => branch.missing?.initial || branch.missing?.method?.initial)) ? recvIdent : null);
+  const plainCallMode = rawReceiver && !captureReceiver && !absorbableCall && isCallee && !tagged
+    && !optionalHops.length && !meta.guardedKeyEffects?.length && !instanceFallback && branches.every(branch => !branch.missing)
+    && (canRepeatCallArguments(parent) ? 'direct' : 'bound');
+  const resolvedCapture = !(meta.importedReceiverRead === 'coerce' && meta.guardedKeyEffects?.length)
+    && (!hoisted || !captureReceiver)
+    && adapter && path && isReusableReceiver(rawReceiver, {
+      interveningEffects: true,
+      // Only a getter can intervene before binding a plain method with a static key.
+      closedCalls: plainCallMode === 'bound' && recvIdent === recvCore
+        && (!memberNode.computed || staticStringKey(unwrapRuntimeExpr(memberNode.property)) !== null),
+      ctx: { scope: path.scope, adapter, path, injectorState, sourceMember: true },
+    }) ? null : rawReceiver;
   return {
     // A non-hoisted narrow leaves the source operator around its value, including ?.().
     deleteHost: hoisted || branchTail ? deleteHost : null,
     branchTail,
-    callInBranches: absorbableCall,
+    callInBranches: absorbableCall || plainCallMode === 'direct' && !!resolvedCapture,
     sealedCall,
+    bindTail,
     hoisted,
-    hoistInsideCapture: Boolean(hoisted && captureReceiver && !receiverHop),
+    hoistInsideCapture: Boolean(hoisted && resolvedCapture && !receiverHop),
     receiverHop,
     captureHopBase: !!receiverHop && !isReusableReceiver(receiverHop.object, {
       interveningEffects: true,
-      ctx: { scope: path?.scope, adapter, path },
+      ctx: { scope: path?.scope, adapter, path, injectorState },
     }),
     recvIdent,
-    captureReceiver: !hoisted && !(meta.importedReceiverRead === 'coerce' && meta.guardedKeyEffects?.length)
-      && adapter && path && isReusableReceiver(rawReceiver, {
-        interveningEffects: !!captureReceiver,
-        ctx: { scope: path.scope, adapter, path },
-      }) ? null : rawReceiver,
+    captureReceiver: plainCallMode === 'direct' ? null : resolvedCapture,
     // the decided selection the left stands in for, where the receiver was re-spelled
     decidedSelection: receiver === memberNode.object ? null : peelReceiverSequenceTail(memberNode.object),
     seqPrefix: captureReceiver ? [] : seqPrefix,
-    staticPure: primary.staticPure,
+    staticPure: branches[0].staticPure,
     importedReceiverRead: meta.importedReceiverRead,
     guardedKeyEffects: meta.guardedKeyEffects,
     key: meta.key,
@@ -2169,8 +2231,8 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     tagSubstitutions: tagged && parent.quasi?.expressions?.length > 0,
     chainTail,
     branches,
-    ctorPure: primary.ctorPure,
-    ctorName: primary.ctorName,
+    ctorPure: branches[0].ctorPure,
+    ctorName: branches[0].ctorName,
     path,
     adapter,
     instanceFallback,
@@ -2265,7 +2327,8 @@ export function handleMemberExpressionNode({
       ? unaryOperatorResultKind(computedKey.operator, () => null) : null;
   if (keyKind === 'number' || keyKind === 'bigint') return null;
   // our own render read back on a SECOND pass stands down whole - not just its probe half
-  if (claimAlreadyRendered(node, { scope, adapter, path })) return null;
+  if (claimAlreadyRendered(node, { scope, adapter, path })
+    || (adapter.method === 'usage-pure' && isOwnSealedBindTagRead(node, path))) return null;
   const { object } = node;
   if (adapter.isOptedOut?.(object, true)) return null;
   const symbolKey = resolveComputedSymbolKey({ node, scope, adapter, path });

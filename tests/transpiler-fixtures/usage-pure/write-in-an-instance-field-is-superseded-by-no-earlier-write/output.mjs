@@ -18,7 +18,7 @@ class CtorHolder {
 }
 Ctor = Object;
 new CtorHolder();
-export const grouped = () => (Ctor === _Map ? _Map$groupBy : Ctor === Object ? _Object$groupBy : Ctor.groupBy.bind(Ctor))([1], x => x);
+export const grouped = () => Ctor === _Map ? _Map$groupBy([1], x => x) : Ctor === Object ? _Object$groupBy([1], x => x) : Ctor.groupBy([1], x => x);
 let Typed;
 class StaticHolder {
   static value = Typed = _Iterator;

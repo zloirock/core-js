@@ -19,6 +19,7 @@
 // Service object carries factory helpers + binding-analysis cluster outputs. The Babel
 // scope adapter (`BABEL_BINDING_ADAPTER`) feeds `globalProxyMemberName` /
 // `walkStaticReceiverChain` for `extends NS.Inner.Class` lookups
+import { hasConstructorEntry } from '../index.js';
 import { EMPTY_CLOSURE, EXTENDS_CHILD_RESOLVERS } from './base.js';
 import { createMemberWriteShape, memberWriteReceiverPath } from './class-member-shapes.js';
 import { destructureReachesAnon } from './binding-analysis.js';
@@ -28,6 +29,7 @@ import {
   classStaticSlotMember,
   memberReadKeyName,
   classOwnThisMethodInfo,
+  foldedPropertyKeyName,
   forEachPatternWriteMember,
   hasDeferredContextAncestor,
   KNOWN_GLOBAL_CONSTRUCTORS,
@@ -35,23 +37,27 @@ import {
   definitionTimeSlotOf,
   isThisRebinding,
   isMemberAccessNode,
+  isMemberWriteOnlyContext,
   isDeleteTarget,
   isMemberWriteHost,
   mayIterateItself,
   isTSTypeOnlyIdentifierPath,
   mergeOwnThisMethodInfo,
   objectOwnThisMethodInfo,
+  ownThisMethodKeyMatches,
   peelParenAndTSParentPath,
-  TRANSPARENT_EXPR_WRAPPER_TYPES,
+  SKIPPABLE_WRAPPER_TYPES,
   aliasTargetName,
   pathOfNode,
   positionDisposition,
   POSITION_CONSUMES,
   POSITION_FORWARDS,
   POSITION_INSPECTS,
+  privateNameSpelling,
   propertyKeyName,
   reassignmentReachesUsage,
   propertyInstallsPrototype,
+  staticMemberKeyName,
   unwrapExpressionChain,
   findNearestVarScopeOwner,
   unwrapRuntimeExpr,
@@ -91,6 +97,7 @@ export function createClosureAnalysis({
   buildProgramIndex,
   programCensus,
   methodReadLeaks,
+  pureConstructorGlobal,
 }) {
   // an anonymous object (no binding name) normally gets an EMPTY closure - a sound zero-external-write
   // scan (init + this-writes only), since there is no name through which external writes can target it.
@@ -116,7 +123,7 @@ export function createClosureAnalysis({
   // held, not every member read of the binding. null/empty -> the binding's own generic leak analysis
   // Only an exhausted slot path binds the object itself. Retain those aliases for field-write
   // collection; carrier names must not be mistaken for aliases of the object they contain.
-  function carrierBindingClosure(scope, name, anchorPath, fieldPath, receiverClosure = null, valueRead = false) {
+  function carrierBindingClosure(scope, name, anchorPath, fieldPath, receiverClosure = null, valueRead = false, methodInfo = null) {
     const closure = computeAliasClosureFromBinding({
       rootBinding: getScopeBinding({ scope, name, path: anchorPath }),
       rootName: name,
@@ -125,6 +132,7 @@ export function createClosureAnalysis({
       // Literal positions prove only the immediate target pairing, never a named carrier.
       fieldPath: fieldPath.map(step => step.index ? { index: true } : step),
       valueRead,
+      methodInfo,
     });
     if (closure && !fieldPath.length && receiverClosure) {
       for (const [binding, alias] of closure) receiverClosure.set(binding, alias);
@@ -192,10 +200,19 @@ export function createClosureAnalysis({
   // alone, and building a path for each of them costs more than the whole question is worth. returns
   // true on an escape, false on local reads, or the aliased `this` nodes that need binding
   // analysis. The path pass consumes those exact nodes, sharing this ownership decision.
-  function scanThisNodes(rootNode, writes = null, onInstalled = null, captures = null) {
+  function isHeldThisMemberRead(member, parent, grandparent) {
+    if (parent?.type === 'TaggedTemplateExpression' && unwrapRuntimeExpr(parent.tag) === member) return false;
+    if ((parent?.type === 'CallExpression' || parent?.type === 'OptionalCallExpression')
+      && unwrapRuntimeExpr(parent.callee) === member) return false;
+    if (parent?.type === 'ExpressionStatement') return false;
+    if (parent?.type === 'UnaryExpression' && parent.operator === 'void') return false;
+    return !isMemberWriteOnlyContext(member, parent, grandparent);
+  }
+
+  function scanThisNodes(rootNode, writes = null, onInstalled = null, captures = null, held = null) {
     let aliased;
     let escapes = false;
-    function visit(node, parent, grandparent, rootParameter = false) {
+    function visit(node, parent, grandparent, greatGrandparent, rootParameter = false) {
       if (escapes || !node) return;
       if (node.type === 'ThisExpression' || node.type === 'Identifier' && captures?.owners.get(node) === rootNode) {
         if (writes && isMemberAccessNode(parent) && parent.object === node && unwrapRuntimeExpr(grandparent?.callee) === parent) {
@@ -207,20 +224,42 @@ export function createClosureAnalysis({
           }
           if (escapes) return;
         }
+        if (held && isMemberAccessNode(parent) && unwrapRuntimeExpr(parent.object) === node
+          && isHeldThisMemberRead(parent, grandparent, greatGrandparent)) {
+          (held.keys ??= new Set()).add(privateNameSpelling(parent.property) ?? staticMemberKeyName(parent));
+        }
         // the shim carries what a path would: the position one hop above `parent`
         if (positionDisposition(parent, node, { parentPath: { node: grandparent } }) === POSITION_CONSUMES) return;
+        let destructuredPattern = null;
+        if (parent?.type === 'VariableDeclarator' && unwrapRuntimeExpr(parent.init) === node) destructuredPattern = parent.id;
+        else if (unwrapRuntimeExpr(parent?.right) === node && (parent.type === 'AssignmentPattern'
+          || parent.type === 'AssignmentExpression' && parent.operator === '='
+            && (grandparent?.type === 'ExpressionStatement'
+              || grandparent?.type === 'SequenceExpression' && grandparent.expressions?.at(-1) !== parent))) {
+          destructuredPattern = parent.left;
+        }
+        if (destructuredPattern?.type === 'ObjectPattern') {
+          const hasRest = destructuredPattern.properties.some(prop => prop.type === 'RestElement' || prop.type === 'SpreadElement');
+          if (!held) {
+            if (!hasRest) return;
+          } else {
+            if (hasRest) held.hasRest = true;
+            (held.patterns ??= []).push(destructuredPattern);
+            return;
+          }
+        }
         if (captures?.declarations.has(parent)) return;
         if (parent?.type === 'VariableDeclarator' && aliasTargetName(parent)) (aliased ??= new Set()).add(node);
         else escapes = true;
         return;
       }
-      // a transparent wrapper is not a POSITION: parens and TS casts hold the value without reading
-      // it, so what sits above them is the real parent (`(this).at(0)` is a member receiver, not "a
-      // value inside a paren"). counted as a level it answered the position question itself, every
-      // wrapped `this` read as handed out, and the receiver lost its type on the parser that keeps
-      // parens as real nodes - the other one strips them and never saw the difference
-      if (TRANSPARENT_EXPR_WRAPPER_TYPES.has(node.type)) {
-        walkAstChildren(node, child => visit(child, parent, grandparent));
+      // a transparent wrapper is not a POSITION: parens, TS casts and optional-chain wrappers hold
+      // the value without reading it, so what sits above them is the real parent (`(this).at(0)` is
+      // a member receiver, not "a value inside a paren"). counted as a level it answered the position
+      // question itself, every wrapped `this` read as handed out, and the receiver lost its type on
+      // the parser that keeps parens / ChainExpression as real nodes - the other one strips them
+      if (SKIPPABLE_WRAPPER_TYPES.has(node.type)) {
+        walkAstChildren(node, child => visit(child, parent, grandparent, greatGrandparent));
         return;
       }
       walkAstChildren(node, (child, key) => {
@@ -229,13 +268,13 @@ export function createClosureAnalysis({
         if (node === rootNode && (node.params || node.type === 'StaticBlock')) {
           if (definitionTimeSlotOf(node, child)) return;
         } else if (isThisRebinding(node, child)) {
-          if (key === 'params') for (const decorator of child.decorators ?? []) visit(decorator, child, node);
+          if (key === 'params') for (const decorator of child.decorators ?? []) visit(decorator, child, node, parent);
           return;
         }
-        visit(child, node, parent, node === rootNode && key === 'params');
+        visit(child, node, parent, grandparent, node === rootNode && key === 'params');
       });
     }
-    visit(rootNode, null, null);
+    visit(rootNode, null, null, null);
     return escapes || aliased || false;
   }
 
@@ -243,38 +282,63 @@ export function createClosureAnalysis({
   // the instance closure, the static one, the prototype one, the ancestors-only one - and every
   // ancestor is re-reached from each level below it. without a memo that is quadratic in chain depth
   let ownThisEscapesCache = new WeakMap();
-  function ownThisEscapes(ownerPath, statics = false) {
+  function ownThisBodySummary(ownerPath, statics) {
     const node = ownerPath?.node;
     const slots = node ? ownThisEscapesCache.get(node) ?? {} : null;
     const key = statics ? 'static' : 'instance';
     if (slots && key in slots) return slots[key];
-    const answer = scanOwnThisBodies(ownerPath, statics);
-    if (slots) ownThisEscapesCache.set(node, { ...slots, [key]: answer });
-    return answer;
+    const summary = scanOwnThisBodies(ownerPath, statics);
+    if (slots) ownThisEscapesCache.set(node, { ...slots, [key]: summary });
+    return summary;
+  }
+
+  function ownThisEscapes(ownerPath, statics = false, methodInfo = null, allowRestDestructure = false) {
+    const summary = ownThisBodySummary(ownerPath, statics);
+    if (summary.escapes) return true;
+    if (summary.hasRest && !allowRestDestructure) return true;
+    if (methodInfo) {
+      if (summary.heldKeys) {
+        for (const key of summary.heldKeys) if (ownThisMethodKeyMatches(methodInfo, key)) return true;
+      }
+      if (summary.heldPatterns) {
+        for (const pattern of summary.heldPatterns) {
+          for (const prop of pattern.properties) {
+            if (prop.type !== 'RestElement' && prop.type !== 'SpreadElement'
+              && ownThisMethodKeyMatches(methodInfo, foldedPropertyKeyName(prop))) return true;
+          }
+        }
+      }
+    }
+    if (summary.aliased) {
+      // the path pass, run only for a method the node pass reported as aliased: a `const self = this`
+      // keeps the receiver in only while that name's own closure holds
+      for (const { root, node } of summary.aliased) {
+        // Span-based recovery reaches parameter decorators omitted by a host's visitor keys.
+        const thisPath = pathOfNode(root, node);
+        if (!thisPath) return true;
+        const parentPath = peelParenAndTSParentPath(thisPath);
+        const declared = aliasTargetName(parentPath.node);
+        if (carrierBindingClosure(parentPath.scope, declared, thisPath, [], null, false, methodInfo) === null) return true;
+      }
+    }
+    return false;
   }
 
   function scanOwnThisBodies(ownerPath, statics) {
+    const held = { hasRest: false, keys: null, patterns: null };
+    let aliased = null;
     for (const fnPath of statics ? staticOwnerMethodFns(ownerPath) : ownerMethodFns(ownerPath)) {
       // normalise to the FUNCTION itself: parsers disagree on where a method's function sits (babel
       // puts params and body on the member, estree nests a FunctionExpression under it). scanning the
       // function rather than its body is what brings PARAM DEFAULTS in - `m(a = sink(this))` runs with
       // the same receiver. a StaticBlock and a field initializer carry no params and are scanned as is
       const root = fnPath.node?.params || !fnPath.get?.('value')?.node ? fnPath : fnPath.get('value');
-      const verdict = scanThisNodes(root.node);
-      if (verdict === true) return true;
+      const verdict = scanThisNodes(root.node, null, null, null, held);
+      if (verdict === true) return { escapes: true, hasRest: false, heldKeys: null, heldPatterns: null, aliased: null };
       if (!verdict) continue;
-      // the path pass, run only for a method the node pass reported as aliased: a `const self = this`
-      // keeps the receiver in only while that name's own closure holds
-      for (const node of verdict) {
-        // Span-based recovery reaches parameter decorators omitted by a host's visitor keys.
-        const thisPath = pathOfNode(root, node);
-        if (!thisPath) return true;
-        const parentPath = peelParenAndTSParentPath(thisPath);
-        const declared = aliasTargetName(parentPath.node);
-        if (carrierBindingClosure(parentPath.scope, declared, thisPath, []) === null) return true;
-      }
+      for (const node of verdict) (aliased ??= []).push({ root, node });
     }
-    return false;
+    return { escapes: false, hasRest: held.hasRest, heldKeys: held.keys, heldPatterns: held.patterns, aliased };
   }
 
   // ENTER the container the value just flowed into: returns where the walk resumes, and records the
@@ -883,34 +947,46 @@ export function createClosureAnalysis({
   // lookup that separates a bare global from a held binding needs a path to anchor recovery on
   function holderShapeInfo({ paths, statics = false, anchorPath }) {
     let info = null;
-    let handsThisOut = false;
     let acquires = false;
     for (const entry of paths) {
       const { node } = entry;
       info = mergeOwnThisMethodInfo(info, node?.type === 'ObjectExpression'
         ? objectOwnThisMethodInfo(node) : classOwnThisMethodInfo(node, statics));
-      // an ANCESTOR arrives as a light `{ node, scope, path }` record: its bodies run with OUR
-      // receiver just as the own ones do, so they are scanned through the path it carries. no path
-      // means the bodies cannot be read at all, which is the same position an unread base leaves us in
-      const scanPath = entry.traverse ? entry : entry.path;
-      if (!handsThisOut) handsThisOut = scanPath ? ownThisEscapes(scanPath, statics) : true;
       if (acquires || node?.type === 'ObjectExpression') continue;
       if (classCarriesDecorators(node)) acquires = true;
       else if (node?.superClass && !classAncestorPaths(entry).length) {
         const canon = extendsClauseCanonical(node.superClass, entry.scope);
-        acquires = !canon || !!getScopeBinding({ scope: canon.scope, name: canon.name, path: anchorPath })
-          || !KNOWN_GLOBAL_CONSTRUCTORS.has(canon.name);
+        const bound = canon && getScopeBinding({ scope: canon.scope, name: canon.name, path: anchorPath });
+        const pureGlobal = canon && pureConstructorGlobal?.(canon.scope, canon.name, anchorPath);
+        const baseName = pureGlobal ?? (bound ? null : canon?.name);
+        acquires = !baseName || !(KNOWN_GLOBAL_CONSTRUCTORS.has(baseName) || hasConstructorEntry(baseName));
       }
     }
     if (acquires) {
       info = mergeOwnThisMethodInfo(info, {
         methodKeys: new Set(),
+        nonMethodKeys: null,
         unknownKey: false,
         accessors: false,
         mayIterate: false,
         unscannableBodies: true,
         declaredKeys: null,
       });
+    }
+    const staticMethodsOnly = statics && paths.every(entry => t.isClass(entry.node) && entry.node.body.body.every(
+      member => member.type !== 'StaticBlock'
+        && (!member.static || member.kind === 'method' || member.kind === 'get' || member.kind === 'set'),
+    ));
+    let handsThisOut = false;
+    for (const entry of paths) {
+      // an ANCESTOR arrives as a light `{ node, scope, path }` record: its bodies run with OUR
+      // receiver just as the own ones do, so they are scanned through the path it carries. no path
+      // means the bodies cannot be read at all, which is the same position an unread base leaves us in
+      const scanPath = entry.traverse ? entry : entry.path;
+      if (!scanPath || ownThisEscapes(scanPath, statics, statics ? info : null, staticMethodsOnly)) {
+        handsThisOut = true;
+        break;
+      }
     }
     return { info, handsThisOut };
   }

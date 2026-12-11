@@ -226,6 +226,8 @@ import {
   staticMemberKeyName,
   supersededWrites,
   synthSlotName,
+  testsOriginalStatic,
+  testsStaticWriteFlag,
   TS_EXPR_WRAPPERS,
   tsImportEqualsProxyName,
   userRequireAt,
@@ -268,6 +270,7 @@ import {
   peelChainRootValue,
   peelReceiverSequenceTail,
   proxyHopLacksPureEntry,
+  pureEntryTarget,
   requireBoundProxyGlobalName,
   resolveBindingToGlobal,
   resolveKey,
@@ -637,6 +640,7 @@ export function mutatorInstalledValues(namespace, method, args, { definite = fal
         : objectPropertyReadValue(prop, { preservesBody: true }));
       return getter && FUNCTION_LIKE_NODE_TYPES.has(getter.type) ? calleeReturnValues(getter) : [null];
     }
+    if (prop && foldedPropertyKeyName(prop) === 'value' && (prop.method || prop.kind === 'method')) return [prop.value ?? prop];
     return [prop && foldedPropertyKeyName(prop) === 'value' && prop.kind !== 'get' && prop.kind !== 'set'
       ? objectPropertyReadValue(prop) : null];
   }
@@ -708,9 +712,9 @@ function recordHopInvocation(node, recordReceiver, aliases = null) {
 // Collect names on the pristine tree, before either emitter rewrites it. Registration is separate
 // from the name sets: side queries share resolution state without publishing their answers there.
 const ESCAPE_CENSUS = new WeakMap();
-// The static methods whose receivers have local names in the pristine tree.
-export function inheritedThisCaptures(program) {
-  return ESCAPE_CENSUS.get(program)?.thisCaptures;
+// Receiver reads and captures on the source tree, before rewriting a static method.
+export function inheritedReceiverCensus(program) {
+  return ESCAPE_CENSUS.get(program);
 }
 
 // A present null records this use without a named catalog static.
@@ -1654,6 +1658,7 @@ function parameterValuePairs(host, pairings, aliases, referencesArguments, ignor
       if (argsUnknown || args.some((argument, at) => at <= index && argument?.type === 'SpreadElement')) return null;
       if (isDestructurePattern(bound)) {
         const names = collectParamBindingNames([bound]);
+        if (!names) return null;
         const values = aliasedValues(aliases, installedWriteValue(args[index]), new Set());
         const shifted = values.some(rhs => [...names].some(id => patternSlotSpreadShifted(bound, rhs, id, { followIifeReturns: true })));
         if (shifted) return null;
@@ -6778,6 +6783,10 @@ export function escapedCtorReferencesReducer({
         if (owner) {
           const fn = owner.type === 'MethodDefinition' ? owner.value : owner;
           const member = frame.parentNode.expression === node ? memberReaders.get(node) ?? frame.parentNode : frame.parentNode;
+          if (preserveRealmReads && node.type === 'Super' && heritageStaticMembers.has(owner)
+            && isMemberAccessNode(member) && unwrapRuntimeExpr(member.object) === node) {
+            (census.staticSuperOwners ??= new Set()).add(heritageStaticMembers.get(owner));
+          }
           const read = preserveRealmReads && node.type === 'ThisExpression' && heritageStaticMembers.has(owner)
             && isMemberAccessNode(member) && unwrapRuntimeExpr(member.object) === node;
           const key = read ? memberReadKeyName(member) ?? member : null;
@@ -8461,15 +8470,56 @@ export function escapedCtorReferencesReducer({
       // ... and the RECEIVER an invoker hands its function (`f.call(t)`): `this` reaches whatever the
       // callee does with it, which no parameter pairing answers - an unresolved callee, or one that
       // reads `this`, hands it out; a builtin keeps the builtin-argument policy
+      function isOwnComparedCallee(expr, target) {
+        let compared = peelReceiverSequenceTail(unwrapRuntimeExpr(expr));
+        if (compared?.operator === '||' && compared.right?.value === 0) {
+          compared = peelReceiverSequenceTail(unwrapRuntimeExpr(compared.left));
+        }
+        if (compared?.type === 'ConditionalExpression' && unwrapRuntimeExpr(compared.test)?.operator === '!') {
+          compared = unwrapRuntimeExpr(compared.consequent);
+        }
+        const comparedTarget = compared?.type === 'ConditionalExpression'
+          && compared.alternate?.type === 'Identifier'
+          ? pureEntryTarget(pureEntryOf(unwrapRuntimeExpr(compared.consequent))) : null;
+        let test = compared?.test && peelReceiverSequenceTail(compared.test);
+        while (test?.operator === '&&' && comparedTarget?.member
+          && testsStaticWriteFlag(test.right, comparedTarget.global, comparedTarget.member, { inherited: true })) {
+          test = peelReceiverSequenceTail(test.left);
+        }
+        return Boolean(comparedTarget?.member && target?.type === 'Identifier'
+          && testsOriginalStatic(test, comparedTarget.member, target.name));
+      }
       const receiver = decided && pairing.thisArg?.type !== 'SpreadElement' ? pairing.thisArg : null;
       if (receiver && !PRIMITIVE_LITERAL_TYPES.has(unwrapRuntimeExpr(receiver)?.type)) {
-        if (builtin) builtinArguments.add(receiver);
+        if (isOwnComparedCallee(pairing.callee, unwrapRuntimeExpr(receiver))) {
+          // Own emitted static comparison keeps its raw receiver across repeated passes.
+        } else if (builtin) builtinArguments.add(receiver);
         else if (!callee || thisReaders.has(callee)) handOut(receiver, !!callee);
+      }
+      let ownComparedArg = null;
+      if (node.arguments?.length && isMemberAccessNode(node.callee)) {
+        const invokeKey = memberKeyName(node.callee);
+        const [firstArg, secondArg] = node.arguments;
+        if (invokeKey === 'call' && isOwnComparedCallee(node.callee.object, unwrapRuntimeExpr(firstArg))) {
+          ownComparedArg = firstArg;
+        } else if (invokeKey === 'bind' && node.arguments.length === 2
+          && isMemberAccessNode(node.callee.object) && memberKeyName(node.callee.object) === 'call'
+          && pureEntryTarget(pureEntryOf(node.callee.object.object))?.member) {
+          const cond = callableScope.sourcePath(node)?.parentPath;
+          const seq = cond?.node?.type === 'ConditionalExpression' && cond.node.alternate === node
+            ? cond.parentPath?.node : null;
+          const assign = seq?.type === 'SequenceExpression' && seq.expressions.length >= 2
+            && seq.expressions.at(-1) === cond.node ? seq.expressions.at(-2) : null;
+          if (assign?.operator === '=' && isOwnComparedCallee(assign.right, unwrapRuntimeExpr(secondArg))) {
+            ownComparedArg = secondArg;
+          }
+        }
       }
       let beforeExposure;
       // Primitive literals carry no constructor reference.
       args.forEach((argument, index) => {
-        if (argument === pairing.ignoredBoundReceiver || PRIMITIVE_LITERAL_TYPES.has(unwrapRuntimeExpr(argument)?.type)) return;
+        if (argument === pairing.ignoredBoundReceiver || argument === ownComparedArg
+          || PRIMITIVE_LITERAL_TYPES.has(unwrapRuntimeExpr(argument)?.type)) return;
         if (!callee && !builtin && !pairing.argsUnknown) notePossibleWriter(peelCalleeValue(pairing.callee), argument, index);
         if (!decided) {
           handOut(argument, !!callee);
@@ -11379,14 +11429,21 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   // no step budget: every push is a strict SUB-NODE of what was popped, so the worklist drains in
   // the subtree's own size. the budget it used to carry guarded no cycle - it only dropped the
   // arguments pushed FIRST, and a dropped escape is an under-record the reader cannot see
-  function recordEscapedContainers(argNodes, scopes = currentScopes, call = null, iteration = false) {
+  function recordEscapedContainers(argNodes, scopes = currentScopes, call = null, iteration = false, store = null) {
     const work = [...argNodes ?? []];
     while (work.length) {
       const node = unwrapRuntimeExpr(work.pop());
       if (!node) continue;
       switch (node.type) {
         case 'Identifier':
-          recordSlotWrite(node.name, [null], null, scopes, null, call ? { call, argument: node } : iteration ? { iteration } : null);
+          recordSlotWrite(
+            node.name,
+            [null],
+            null,
+            scopes,
+            null,
+            call ? { call, argument: node } : iteration ? { iteration } : store ? { store } : null,
+          );
           break;
         case 'SpreadElement': case 'RestElement': work.push(node.argument); break;
         case 'ArrayExpression': work.push(...node.elements); break;
@@ -11932,7 +11989,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       // ... and the value the write STORES is re-homed onto a member (`registry.ref = box`,
       // `exports.cache = box`, `this.store = box`), where a later write through the new path
       // spells nothing this census can see
-      if (installed) recordEscapedContainers([installed]);
+      if (installed) recordEscapedContainers([installed], currentScopes, null, false, write);
       pushTarget(left);
       return;
     }
@@ -14803,8 +14860,6 @@ function selectedStaticWriter(write, object, key, path, adapter) {
   return { callee: name, writer: fn.id.name };
 }
 
-// For a closed list of explicit stores, the store itself can witness that the
-// native owner was patched. A failed Reflect.set must leave that witness clear.
 function observedStaticStores(record, object, key, path, adapter, getInjector) {
   const program = rootProgramOf(path);
   if (!getInjector || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
@@ -15848,27 +15903,40 @@ export function createDetectionAdapter({
           const owner = definingOwner ?? object;
           // Rebinding the base's global name leaves the derived constructor's prototype intact.
           const rebound = definingOwner && isMutatedGlobalSlot(adapter, definingOwner, read);
-          fallback.selectedWriter = !other && !rebound && observedStaticStores(record, owner, key, path, adapter, getInjector)
-            || originalSlotWriter(rebound ? object : owner, key, path, other ? [...record.live, ...other.live] : record.live, getInjector);
+          const observed = !rebound && observedStaticStores(other ?? record, owner, key, path, adapter, getInjector);
+          if (!other && observed) fallback.selectedWriter = observed;
+          else {
+            const writer = originalSlotWriter(object, key, path, other ? [...record.live, ...other.live] : record.live, getInjector);
+            if (other && observed) writer.flag = observed.flag;
+            fallback.selectedWriter = writer;
+          }
         }
         return true;
       }
-      const wild = mutatedStaticKey(object, MUTATED_MEMBERS_UNKNOWN);
-      if (mutated.has(wild)) {
+      function observeWild(target, definingOwner = null) {
+        const wild = mutatedStaticKey(target, MUTATED_MEMBERS_UNKNOWN);
+        if (!mutated.has(wild)) return null;
         const all = MUTATION_WRITE_SITES.get(mutated);
         const settled = settleCensusWrites({ mutatedSet: mutated, adapter });
         const record = recordedWriteSites(all?.get(wild), settled);
-        const pair = mutatedStaticKey(object, key);
-        if (!NATIVE_STATIC_OWNERS.has(object) || !record?.live?.length
-          || !possibleStaticInstall(record, null, object, key, path, adapter, true)) return false;
-        if (!mutated.has(pair)) return observe(record);
+        const pair = mutatedStaticKey(target, key);
+        if (!NATIVE_STATIC_OWNERS.has(target) || !record?.live?.length
+          || !possibleStaticInstall(record, null, target, key, path, adapter, true)) return false;
+        if (!mutated.has(pair)) return observe(record, null, definingOwner);
         const named = recordedWriteSites(all?.get(pair), settled);
         const possible = POSSIBLE_STATIC_INSTALLS.get(mutated)?.get(pair);
-        return !!named?.live?.length && possibleStaticInstall(named, possible, object, key, path, adapter, false) && observe(record, named);
+        return !!named?.live?.length && possibleStaticInstall(named, possible, target, key, path, adapter, false)
+          && observe(record, named, definingOwner);
       }
+      const ownWild = observeWild(object);
+      if (ownWild !== null) return ownWild;
       const direct = mutated.has(mutatedStaticKey(object, key));
       const owner = direct ? object : inheritedStaticOwner(object, key);
-      if (!owner || !direct && mutated.has(mutatedStaticKey(owner, MUTATED_MEMBERS_UNKNOWN))) return false;
+      if (!owner) return false;
+      if (!direct) {
+        const baseWild = observeWild(owner, owner);
+        if (baseWild !== null) return baseWild;
+      }
       const pair = mutatedStaticKey(owner, key);
       const possible = POSSIBLE_STATIC_INSTALLS.get(mutated)?.get(pair);
       const native = direct && NATIVE_STATIC_OWNERS.has(object);
@@ -16010,7 +16078,9 @@ export function createDetectionAdapter({
           // The scoped consumer can identify a captured builtin after the census.
           // Query at its capture, where this later invocation cannot change that value.
           if (prefix === key && escapePreserves && escapes?.length
-            && escapes.every(escape => escape?.call && escapePreserves(escape, censusCallPairing(escape.call), usagePath))) return true;
+            && escapes.every(escape => escape?.call
+              ? escapePreserves(escape, censusCallPairing(escape.call), usagePath)
+              : Boolean(escape?.store && escapePreserves(escape, null, usagePath)))) return true;
           // A pattern or a local property reader hands its leaves to the body,
           // not the container above them.
           // Reads no deeper than a named leaf retain their container identity; deeper

@@ -1212,7 +1212,12 @@ export function navComputedKeyEffects(node) {
 // Ordinary writes in a non-resumable activation cannot run during adjacent lookup/this reads.
 // A suspended generator can resume its own writes from a getter in a nested reader.
 // Member receivers keep a snapshot so selecting a method never repeats a property read.
-export function isReusableReceiver(node, { interveningEffects = false, directCallee = false, ctx = null } = {}) {
+export function isReusableReceiver(node, {
+  interveningEffects = false,
+  directCallee = false,
+  closedCalls = !interveningEffects,
+  ctx = null,
+} = {}) {
   const inner = unwrapRuntimeExpr(node);
   if (inner?.type === 'ThisExpression') return true;
   if (isQuietLiteralOperand(inner) && inner.type !== 'RegExpLiteral' && !inner.regex
@@ -1226,6 +1231,19 @@ export function isReusableReceiver(node, { interveningEffects = false, directCal
   // A direct optional callee still needs one GetValue for its guard and call.
   const ambient = isAmbientBinding(binding)
     || nonEmittedExpressionAncestor(declaration);
+  // A rewritten assignment can lose its span. Its identity still tells whether
+  // the source lookup contains that write, for example in a computed key.
+  function writeDuringRead(write) {
+    const read = ctx.path?.node;
+    const target = write?.type === 'ForOfStatement' || write?.type === 'ForInStatement' ? write.left : write;
+    const before = precedesByPosition(target, read);
+    const after = precedesByPosition(read, target);
+    if (before || after) return false;
+    if (ctx.sourceMember && typeof read?.start === 'number' && typeof read.end === 'number' && (before === null || after === null)) {
+      return subtreeContainsNode(read, target);
+    }
+    return true;
+  }
   if (!binding || ambient) {
     if (ctx.adapter?.isMutatedStaticSlot?.('globalThis', inner.name, { node: inner, path: ctx.path })) return false;
     // The built-in mutation census omits unknown lowercase slots. The cached lexical write
@@ -1233,8 +1251,7 @@ export function isReusableReceiver(node, { interveningEffects = false, directCal
     const owner = rootPathOf(ctx.path);
     if (owner?.node?.type === 'Program' && collectScopeReassignmentNodes(owner, inner.name).some(
       write => !writeNeverRuns({ write, usagePath: ctx.path, adapter: ctx.adapter })
-      && (nestedWriteOwners.has(write) || interveningEffects
-        && !provablyPrecedes(write, ctx.path?.node) && !provablyPrecedes(ctx.path?.node, write)),
+      && (nestedWriteOwners.has(write) || interveningEffects && writeDuringRead(write)),
     )) return false;
   }
   if (ambient) {
@@ -1253,18 +1270,27 @@ export function isReusableReceiver(node, { interveningEffects = false, directCal
   if (binding.kind === 'module') return false;
   if (directCallee && !interveningEffects || binding.kind === 'const' && !ambient) return true;
   if (!Array.isArray(binding.constantViolations) || writesPastCeiling(binding.constantViolations)) return false;
-  const writes = cleanDestructureAliasWrites(binding);
-  if (!writes.length) return true;
   const owner = findNearestVarScopeOwner(binding.declarationPath ?? binding.path ?? binding.scope?.path);
   const frame = owner?.node ?? binding.scope?.block;
+  // A classic-script top-level var can be mutated via globalThis, and a sloppy parameter
+  // can be mutated through mapped arguments without any named lexical write.
+  if (interveningEffects && (programTopLevelIsRealm(frame) && binding.kind === 'var'
+    || binding.kind === 'param' && FUNCTION_LIKE_NODE_TYPES.has(frame?.type)
+      && isSloppyAtPath(owner, true) && referencesArgumentsObject(frame))) return false;
+  const writes = cleanDestructureAliasWrites(binding);
+  if (!writes.length) return true;
   // A write outside this read can only intervene by re-entering its activation. The
   // frame/escape proof below rules that out; a store inside the computed read cannot move.
-  if (interveningEffects && (programTopLevelIsRealm(frame) && binding.kind === 'var'
-    || writes.some(write => !provablyPrecedes(violationNode(write), ctx.path?.node)
-      && !provablyPrecedes(ctx.path?.node, violationNode(write))))) return false;
+  if (interveningEffects && writes.some(write => writeDuringRead(violationNode(write)))) return false;
+  if (interveningEffects) {
+    // A suspension in a nested async function or generator lets outer-frame writes run before resumption.
+    for (let p = ctx.path; p?.node && p.node !== frame; p = p.parentPath) {
+      if (FUNCTION_LIKE_NODE_TYPES.has(p.node.type) && (p.node.async || p.node.generator)) return false;
+    }
+  }
   return !!frame && pathContainedBy(ctx.path, frame)
     && (!frame.generator || !readRunsDeferredWithin(ctx.path, frame))
-    && !bindingWrittenBeyondItsFrame(binding, ctx, { closedCalls: !interveningEffects });
+    && !bindingWrittenBeyondItsFrame(binding, ctx, { closedCalls });
 }
 
 // peel `SKIPPABLE_WRAPPER_TYPES` wrappers down through `.expression` slot, returning the
@@ -1430,18 +1456,26 @@ const suspensionPositions = new WeakMap();
 // body resumes only when its caller lets it, so everything the caller runs in between lands between a
 // guard above the suspension and a use below it - the one shape where a write OUTSIDE a function
 // reaches a read inside it without the read being deferred. `for await` suspends on every iteration
-// and carries no `await` node of its own, so the loop IS the position. nested function bodies are
-// skipped: their suspensions belong to them
+// and carries no `await` node of its own, so the loop IS the position. `await using` suspends on
+// exiting its enclosing lexical host (`host.end - 1` precedes any adjacent following token). nested
+// function bodies are skipped: their suspensions belong to them
 export function suspensionPointBefore(fnNode, beforePos) {
   let positions = suspensionPositions.get(fnNode);
   if (!positions) {
     positions = [];
-    walkAstNodes({ root: fnNode.body, visit(node, parent) {
-      if (parent && FUNCTION_LIKE_NODE_TYPES.has(parent.type) && !definitionTimeSlotOf(parent, node)) return false;
-      if ((node.type === 'AwaitExpression' || node.type === 'YieldExpression'
-        || (node.type === 'ForOfStatement' && node.await))
-        && typeof node.start === 'number') positions.push(node.start);
-    } });
+    walkAstNodes({
+      root: fnNode.body,
+      visit(node, parent) {
+        if (parent && FUNCTION_LIKE_NODE_TYPES.has(parent.type) && !definitionTimeSlotOf(parent, node)) return false;
+        if ((node.type === 'AwaitExpression' || node.type === 'YieldExpression'
+          || (node.type === 'ForOfStatement' && node.await))
+          && typeof node.start === 'number') positions.push(node.start);
+        else if (node.type === 'VariableDeclaration' && node.kind === 'await using') {
+          if (parent?.type === 'ForOfStatement' && typeof node.start === 'number') positions.push(node.start);
+          else if (typeof parent?.end === 'number') positions.push(parent.end - 1);
+        }
+      },
+    });
     positions.sort((a, b) => a - b);
     suspensionPositions.set(fnNode, positions);
   }
@@ -2611,6 +2645,7 @@ let objectPropertyKeys = null;
 let parameterPropertySlots = null;
 let renderedMethodCallReceivers = null;
 let scopeDirectFunctions = null;
+
 export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, stableParameterProperties = readOnly } = {}) {
   const previousPaths = memberContextPaths;
   const previousOwners = varScopeOwners;
@@ -2620,6 +2655,7 @@ export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, 
   const previousCalls = renderedMethodCallReceivers;
   const previousDirectFunctions = scopeDirectFunctions;
   const previousSpanCaches = spanCaches;
+
   memberContextPaths = readOnly ? new WeakMap() : null;
   varScopeOwners = readOnly ? new WeakMap() : null;
   parameterPropertySlots = stableParameterProperties ? new WeakMap() : null;
@@ -3708,11 +3744,11 @@ function collectScopeBlockFunctions(scopeNode) {
       // register the block-function's hoisted name ONLY when no intervening block lexically
       // rebinds it (an intervening `let Array` keeps `Array` the GLOBAL - under-suppressing here
       // would drop a needed polyfill). a function is a var-scope boundary - don't descend its body
-      if ((direct || (!node.async && !node.generator)) && node.id?.name
+      if ((direct || (!node.async && !node.generator)) && !node.declare && node.id?.name
         && !blocked.has(node.id.name) && !names.has(node.id.name)) names.set(node.id.name, node);
       return;
     }
-    if (isVarScopeBoundary(node.type)) return;
+    if (node.declare || isVarScopeBoundary(node.type)) return;
     // entering a lexical-introducing construct extends the blocked set with the names it binds
     const introduced = annexBBlockingNames(node);
     const next = introduced?.size ? new Set([...blocked, ...introduced]) : blocked;
@@ -5700,7 +5736,7 @@ export function provablyPrecedes(a, b) {
 // the read could observe before it - a write, not an initializer, whose early read is the accepted TDZ
 // boundary: a function declaration holding the read is created when its scope is entered, so it may run
 // before such a node wherever the source spells it (`hoistedFunctionRunsBefore`)
-function nodeDominatesUsage({ node, usagePath, owner, climb, usageNode = null, adapter = null, replaces = false }) {
+function nodeDominatesUsage({ node, usagePath, owner, climb, usageNode = null, adapter = null, replaces = false, allowDeferred = false }) {
   const guards = undecidedVarGuards(owner, node, adapter);
   // `usageNode` overrides the textual read position for a multi-hop alias chain: an intermediate hop is
   // read at the prior declarator, not the host use, so a write AFTER that read can't change the captured
@@ -5710,7 +5746,11 @@ function nodeDominatesUsage({ node, usagePath, owner, climb, usageNode = null, a
   if (!climb) return false;
   const holder = varScopeOwnerHolding(node, owner.parentPath);
   if (!holder) return null;
-  return undecidedVarGuards(holder, node, adapter).length === 0 && provablyPrecedes(node, owner.node)
+  const holderGuards = undecidedVarGuards(holder, node, adapter);
+  if (allowDeferred && readRunsDeferredWithin(usagePath, holder.node)) {
+    return holderGuards.length === 0 || usageSitsUnderAllBranches(usagePath, holder.node, holderGuards);
+  }
+  return holderGuards.length === 0 && provablyPrecedes(node, owner.node)
     && !(replaces && hoistedFunctionRunsBefore({
       closure: closureCreatedBy(owner, holder).node,
       holder: holder.node,
@@ -5858,19 +5898,58 @@ export function isGuardedAliasingWrite(binding) {
   return !!guards?.length;
 }
 
+// Does `target` sit inside a deferred function body or instance field value below `reader`?
+// Descends only the child holding `[target.start, target.end]`, so runtime stays O(depth).
+function nodeIsDeferredInside(reader, target) {
+  let cur = reader;
+  let nonWrapperParent = null;
+  while (cur && cur !== target) {
+    let next = null;
+    // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
+    for (const key in cur) {
+      if (key === 'loc' || key === 'range' || key === 'tokens' || key === 'comments' || key === 'extra' || key === 'parent') continue;
+      const value = cur[key];
+      if (!value || typeof value !== 'object') continue;
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (isASTNode(item) && Number.isInteger(item.start) && item.start <= target.start && target.end <= item.end) {
+            next = item;
+            break;
+          }
+        }
+      } else if (isASTNode(value) && Number.isInteger(value.start) && value.start <= target.start && target.end <= value.end) {
+        next = value;
+      }
+      if (next) break;
+    }
+    if (!next) return false;
+    if (cur !== reader && isDeferredContextStep(cur, { node: next })) {
+      if (!FUNCTION_LIKE_NODE_TYPES.has(cur.type)) return true;
+      const callee = nonWrapperParent && invocationCalleeOf(nonWrapperParent);
+      const immediate = callee && unwrapRuntimeExpr(callee) === cur
+        && !cur.async && !cur.generator && !invocationArgumentWrites(nonWrapperParent);
+      if (!immediate) return true;
+    }
+    if (!TRANSPARENT_EXPR_WRAPPER_TYPES.has(cur.type)) nonWrapperParent = cur;
+    cur = next;
+  }
+  return false;
+}
+
 // the index of the static element of `classNode` whose evaluation performs `readNode` - a static
 // block, or a static field's VALUE (never its key, a decorator or the heritage): those run while the
 // class evaluates its statics, in source order, after the class-scope binding is initialized. -1
-// where the read is no such element's
-export function staticEvaluationReaderIndex(classNode, readNode) {
+// where the read is no such element's or is deferred inside a closure or instance field value
+export function staticEvaluationReaderIndex(classNode, readNode, includeDeferred = false) {
   if (classNode?.type !== 'ClassDeclaration' && classNode?.type !== 'ClassExpression') return -1;
   const members = classNode.body?.body ?? [];
   if (!Number.isInteger(readNode?.start)) return -1;
   const at = members.findIndex(member => readNode.start >= member.start && readNode.end <= member.end);
   const reader = members[at];
-  if (reader?.type === 'StaticBlock') return at;
-  return reader?.static && CLASS_FIELD_TYPES.has(reader.type) && reader.value
-    && readNode.start >= reader.value.start && readNode.end <= reader.value.end ? at : -1;
+  const inStaticEval = reader?.type === 'StaticBlock'
+    || reader?.static && CLASS_FIELD_TYPES.has(reader.type) && reader.value
+      && readNode.start >= reader.value.start && readNode.end <= reader.value.end;
+  return inStaticEval && (includeDeferred || !nodeIsDeferredInside(reader, readNode)) ? at : -1;
 }
 
 // Temporal ordering of an initializer and a read, without conditional-branch domination.
@@ -6005,7 +6084,7 @@ function writeValuesAgree(a, b, ctx, depth = 0) {
 // to dominating (it is the declaration). where none dominates it holds on the other proof a POSITION
 // can give: a branching construct that writes the name on EVERY path before the read, its writes
 // agreeing on one value. an `adapter` deciding selections opens their live arms, as for a reaching write
-export function varInitDominatesUsage({ declaratorNode, usagePath, usageNode = null, kind = null, adapter = null }) {
+export function varInitDominatesUsage({ declaratorNode, usagePath, usageNode = null, kind = null, adapter = null, allowDeferred = false }) {
   // conditional-branch domination is a real question ONLY for hoisted `var` (a conditional
   // `if (c) { var M = ... }` binds everywhere but assigns on one path); a `let` / `const` is
   // block-scoped, so its declarator's branch is one the read sits in too. what a lexical binding
@@ -6026,7 +6105,7 @@ export function varInitDominatesUsage({ declaratorNode, usagePath, usageNode = n
   if (!usagePath) return kind !== 'var';
   const owner = findNearestVarScopeOwner(usagePath);
   if (!owner) return true;
-  const dominates = nodeDominatesUsage({ node: declaratorNode, usagePath, owner, climb: true, usageNode, adapter });
+  const dominates = nodeDominatesUsage({ node: declaratorNode, usagePath, owner, climb: true, usageNode, adapter, allowDeferred });
   if (dominates !== false) return dominates === null ? true : dominates;
   // ... and the conditional shape a position still settles: no single declarator dominates, yet the
   // name is written on every arm of an if/else standing before the read
@@ -8392,6 +8471,9 @@ export function writesKeyBefore(root, key, readNode, cache = null) {
   return first.get(key) < readNode.start;
 }
 
+// The source census records whether a static block contains this, super or eval.
+const STATIC_BLOCK_OPAQUE = new WeakMap();
+
 // the class's own STATIC member one key reads. The class DEFINES its methods and accessors
 // first and initializes its data fields after, each kind in source order: a FIELD spelling the key
 // wins over any method or accessor wherever it stands. A setter preserves its paired getter.
@@ -8404,28 +8486,60 @@ export function classStaticSlotMember(classNode, key, {
   readNode = null,
 } = {}) {
   let members = classNode?.body?.body ?? [];
+  let uninitializedAccessors = null;
   // a read the class's own static evaluation performs sees only the static elements run before it
-  const readerAt = staticEvaluationReaderIndex(classNode, readNode);
+  const enclosingAt = staticEvaluationReaderIndex(classNode, readNode, true);
+  const readerAt = enclosingAt >= 0 && !nodeIsDeferredInside(members[enclosingAt], readNode) ? enclosingAt : -1;
   if (readerAt >= 0) {
     // ... and the reader's OWN block counts where it writes the key ahead of the read: that write, not
-    // the field, is what the read sees there
+    // the field, is what the read sees there. A later auto-accessor's getter is already installed on the
+    // class, shadowing inherited statics, while its backing slot is uninitialized until its declaration runs.
     const ownWrite = members[readerAt].type === 'StaticBlock' && writesKeyBefore(members[readerAt], key, readNode);
-    members = members.filter((m, index) => index < readerAt || (ownWrite && index === readerAt)
-      || !(m.type === 'StaticBlock' || (m.static && CLASS_DATA_FIELD_TYPES.has(m.type))));
+    const filtered = [];
+    for (let index = 0; index < members.length; index++) {
+      const m = members[index];
+      if (index < readerAt || (ownWrite && index === readerAt)
+        || !(m.type === 'StaticBlock' || (m.static && CLASS_DATA_FIELD_TYPES.has(m.type)))) {
+        if (index >= readerAt && m.static && CLASS_FIELD_TYPES.has(m.type) && !CLASS_DATA_FIELD_TYPES.has(m.type)) {
+          (uninitializedAccessors ??= new Set()).add(m);
+        }
+        filtered.push(m);
+      }
+    }
+    members = filtered;
   }
   let setter = null;
   for (const late of [true, false]) for (let i = members.length - 1; i >= 0; i--) {
     const member = members[i];
     if (member.type === 'StaticBlock') {
-      if (late) return undefined;
+      if (!late) continue;
+      // A deferred C.slot.method reads the final field. A block can hand out the class through this, super or eval.
+      const slot = unwrapRuntimeExpr(readNode?.object);
+      if (readerAt >= 0 || enclosingAt < 0 || !isMemberAccessNode(slot) || slot.computed
+        || slot.object?.type !== 'Identifier' || slot.object.name !== classNode.id?.name || memberKeyName(slot) !== key) return undefined;
+      let opaque = STATIC_BLOCK_OPAQUE.get(member);
+      if (opaque === undefined) {
+        opaque = false;
+        walkAstNodes({
+          root: member,
+          visit(node) {
+            if (opaque) return false;
+            opaque = node.type === 'ThisExpression' || node.type === 'Super'
+              || node.type === 'Identifier' && node.name === 'eval';
+            return !opaque;
+          },
+        });
+      }
+      if (opaque) return undefined;
       continue;
     }
-    if (!member.static || CLASS_DATA_FIELD_TYPES.has(member.type) !== late) continue;
+    if (!member.static || isNonEmittedDeclarationNode(member) || CLASS_DATA_FIELD_TYPES.has(member.type) !== late) continue;
     const name = keyOf(member);
     if (name === null && member.computed) {
       unknown?.(member);
       if (!ignoreUnknown) return undefined;
     } else if (name === key) {
+      if (uninitializedAccessors?.has(member)) return undefined;
       if (!late && member.kind === 'set') {
         setter ??= member;
         continue;
@@ -8493,7 +8607,8 @@ export function readsConstructorKey(program) {
   if (!CONSTRUCTOR_KEY_READS.has(program)) {
     let reads = false;
     walkAstNodes({ root: program, visit(node) {
-      reads = readsConstructorKeyAt(node, node.type);
+      if (reads) return false;
+      if (readsConstructorKeyAt(node, node.type)) reads = true;
       return !reads;
     } });
     CONSTRUCTOR_KEY_READS.set(program, reads);
@@ -9035,7 +9150,7 @@ export function isReassignedBeyondDeclarator(binding) {
 // Generator creation only runs parameters; the invocation canon owns that body distinction.
 // Other body shapes and parameter binding work decline; strictness uses the shared owner walk.
 function callableMayExposeCaller(path, ctx, invocation = null) {
-  if (!isSloppyAtPath(path)) return false;
+  if (!isSloppyAtPath(path, true)) return false;
   function lexicalName(name) {
     const binding = ctx?.adapter?.getBinding?.({ scope: path.scope, name, path });
     const declaration = bindingDeclarationPath(binding);
@@ -9159,6 +9274,8 @@ function closedBodyRunsInFrame(bodyPath, frame, ctx, seen, callCanReenter) {
   if (isClass && (callable.node.superClass || classCarriesDecorators(callable.node)
     || callable.node.body.body.some(member => member.static || member.type === 'StaticBlock'
       || (member.params ?? member.value?.params ?? []).some(param => param.decorators?.length)))) return false;
+  if ((callable.node.type === 'FunctionExpression' || callable.node.type === 'ClassExpression')
+    && namedFunctionSelfReferences(callable)) return false;
   const refs = closedCallableReferences(callable, ctx.adapter);
   if (!refs) return false;
   if (!refs.length) return true;
@@ -9242,7 +9359,11 @@ export function bindingWrittenBeyondItsFrame(binding, ctx = null, { closedCalls 
         && consumer.node.arguments[0] === argument.node && callee?.type === 'Identifier'
         && ASYNC_CALLBACK_GLOBALS.has(callee.name) && !namedFunctionSelfReferences(up)
         && !ctx.adapter.getBinding?.({ scope: consumer.scope, name: callee.name, path: consumer })
-        && !ctx.adapter.isMutatedStaticSlot?.('globalThis', callee.name)) continue;
+        && !ctx.adapter.isMutatedStaticSlot?.('globalThis', callee.name)
+        && !(rootPathOf(consumer)?.node?.type === 'Program'
+          && collectScopeReassignmentNodes(rootPathOf(consumer), callee.name).some(
+            write => !writeNeverRuns({ write, usagePath: consumer, adapter: ctx.adapter }),
+          ))) continue;
       let call = runsAtImmediateInvocation(up)
           ?? (up.node.async && !up.node.generator && !suspensionPointBefore(up.node, Infinity)
             && !namedFunctionSelfReferences(up) ? immediateInvocationOf(up) : null);
@@ -9264,18 +9385,7 @@ export function bindingWrittenBeyondItsFrame(binding, ctx = null, { closedCalls 
             && runsAtImmediateInvocation(wrapper) === caller) call = caller;
       }
       if (!call) return true;
-      if (call.node.type === 'NewExpression') {
-        if (!ctx || !valueIsDroppedAt(call)) return true;
-        let readsThis = false;
-        walkAstNodes({
-          root: up.node,
-          visit(node) {
-            if (node.type === 'ThisExpression') readsThis = true;
-            return !readsThis;
-          },
-        });
-        if (readsThis) return true;
-      }
+      if (call.node.type === 'NewExpression' && (!ctx || constructionExposesInvocation(up.node, call))) return true;
     }
     return up?.node !== frame;
   }
@@ -11581,7 +11691,7 @@ export function isMemberMutationContext(node, parent, grandparent) {
 // string-literal under both babel (`StringLiteral`) and oxc (`Literal` with string value).
 // returns null when the key isn't a statically resolvable string - dynamic / computed keys
 // can't be tracked by the pre-pass since their value isn't known at parse time
-function staticStringKey(node) {
+export function staticStringKey(node) {
   if (node?.type === 'StringLiteral') return node.value;
   if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
   // single-quasi template key (`Object.defineProperty(Array, `from`, d)`) is a static string too
@@ -11867,11 +11977,20 @@ export function privateNameSpelling(node) {
   return null;
 }
 
+function bigintLiteralKeyName(node) {
+  const key = unwrapRuntimeExpr(node);
+  if (key?.type === 'BigIntLiteral') return String(BigInt(key.value));
+  if (key?.type === 'Literal' && typeof key.bigint === 'string') {
+    return typeof key.value === 'bigint' ? String(key.value) : String(BigInt(key.bigint));
+  }
+  return null;
+}
+
 // key spelling shared by the own-this method-extraction gates: private members keep a `#name`
 // spelling so a `c.#m` read matches the class-body declaration; everything else resolves via
-// the canonical property-key extractor. null = dynamic / unresolvable
+// the canonical property-key extractor (or BigInt literal key name). null = dynamic / unresolvable
 export function ownThisMemberKeyName(member) {
-  return privateNameSpelling(member?.key) ?? propertyKeyName(member);
+  return privateNameSpelling(member?.key) ?? propertyKeyName(member) ?? bigintLiteralKeyName(member?.key);
 }
 
 // member-READ twin of `ownThisMemberKeyName`: the key a member ACCESS reads, with the same
@@ -11913,7 +12032,8 @@ export function classMethodReads(program, key) {
           record(privateNameSpelling(node.property) ?? staticMemberKeyName(node), node, node.object, callees.has(node));
         } else if (node.type === 'ObjectPattern') {
           const source = parent?.type === 'VariableDeclarator' ? parent.init
-            : parent?.type === 'AssignmentExpression' ? parent.right : parent?.params?.includes(node) && node;
+            : parent?.type === 'AssignmentExpression' ? parent.right
+            : parent?.params && parent.body !== node && parent.id !== node && node;
           for (const prop of node.properties) if (prop.key) record(foldedPropertyKeyName(prop), prop, source);
         }
       },
@@ -12027,9 +12147,10 @@ export function classOwnThisMethodInfo(classNode, statics) {
       || type === 'MethodDefinition' || type === 'TSAbstractMethodDefinition') {
       if (member.kind === 'get' || member.kind === 'set') {
         accessors = true;
-        continue;
-      }
-      isMethod = member.kind !== 'constructor';
+        // A function returned by a static getter can be extracted just like a method.
+        isMethod = statics && member.kind === 'get'
+          && unwrapRuntimeExpr(singleReturnBodyExpression(member.body ?? member.value?.body))?.type === 'FunctionExpression';
+      } else isMethod = member.kind !== 'constructor';
     // reads the RAW `member.type`, so every parser spelling must be listed: unlike the paths that go
     // through the adapter's node-type mapper (which folds the estree auto-accessor onto the babel
     // name), an auto-accessor field arrives here as `AccessorProperty` on one parser and
@@ -12084,13 +12205,12 @@ export function mergeOwnThisMethodInfo(base, extra) {
 
 // could a member READ under `key` hit one of the info's own-this methods? the ONE key-match
 // rule every extraction gate shares: a DYNAMIC key could name any method (or the one hiding
-// behind an untrackable key); a RESOLVABLE key only a known method - a mismatched resolvable
-// key stays local even under `unknownKey`, else one computed-key method would poison every
-// sibling member read of the shape
+// behind an untrackable key); a RESOLVABLE key hits a known method or an untrackable-key method
+// whenever `declaredKeys` does not already prove the slot is a sibling data property.
 export function ownThisMethodKeyMatches(info, key) {
   return key === null || key === undefined
     ? !!(info.methodKeys.size || info.unknownKey)
-    : info.methodKeys.has(key);
+    : info.methodKeys.has(key) || (info.unknownKey && !info.declaredKeys?.has(key));
 }
 
 // does any class-body member hold a `super.<method>` read? a held read extracts the base's
@@ -12330,7 +12450,7 @@ export function collectFileCensus(programNode, reducers, { entry = false, isolat
   try {
     // The file's constructor-key answer rides the raw walk, then publishes before finalization.
     const asksConstructorKey = !entry && !CONSTRUCTOR_KEY_READS.has(programNode);
-    const constructorKeyRead = walkFileCensus(programNode, reducers, asksConstructorKey, entry);
+    const constructorKeyRead = walkFileCensus(programNode, reducers, asksConstructorKey, entry, !entry && !isolated);
     if (asksConstructorKey) CONSTRUCTOR_KEY_READS.set(programNode, constructorKeyRead);
     // Finalize shared facts before a result consumes another reducer's observations.
     for (const reducer of reducers) reducer.prepare?.();
@@ -12345,7 +12465,7 @@ export function collectFileCensus(programNode, reducers, { entry = false, isolat
 
 // Keep the per-node loop separate from one-time cache publication and reducer finalization.
 // Reducers are an ordered array; frames keep the same fields across ordinary and receiver slots.
-function walkFileCensus(programNode, reducers, asksConstructorKey, entry) {
+function walkFileCensus(programNode, reducers, asksConstructorKey, entry, recordStaticBlocks) {
   // `parentNode` is the IMMEDIATE structural parent (unlike `parentType`, which skips transparent
   // wrappers): a reducer that must tell a source-name position from a reference (an identifier that
   // is a property key / member key / label, per `isNonReferencePosition`) needs the exact parent node
@@ -12368,7 +12488,15 @@ function walkFileCensus(programNode, reducers, asksConstructorKey, entry) {
   }];
   const byType = reducers.some(reducer => reducer.types) ? new Map() : null;
   let constructorKeyRead = false;
-  while (nodeStack.length) {
+  let block = null;
+  let opaqueReads = 0;
+  // Popping the last child returns the stack to its depth at block entry, including for nested classes.
+  while (nodeStack.length || block) {
+    if (block && block.end === nodeStack.length) {
+      STATIC_BLOCK_OPAQUE.set(block.node, block.before !== opaqueReads);
+      block = block.outer;
+      continue;
+    }
     const node = nodeStack.pop();
     const frame = frameStack.pop();
     if (Array.isArray(node)) {
@@ -12390,6 +12518,12 @@ function walkFileCensus(programNode, reducers, asksConstructorKey, entry) {
       }
     }
     for (let index = 0; index < visitors.length; index++) visitors[index].visit(node, frame);
+    if (recordStaticBlocks && type === 'StaticBlock') {
+      STATIC_BLOCK_OPAQUE.delete(node);
+      block = { node, end: nodeStack.length, before: opaqueReads, outer: block };
+    } else if (block && (type === 'ThisExpression' || type === 'Super' || type === 'Identifier' && node.name === 'eval')) {
+      opaqueReads++;
+    }
     if (asksConstructorKey) constructorKeyRead ||= readsConstructorKeyAt(node, type);
     pushFileCensusChildren(node, type, frame, nodeStack, frameStack, entry);
   }
@@ -12723,7 +12857,8 @@ export function proxySurfaceIdentifier(node, { adapter, injectorState, throughRe
   // = {}` - and the surface question is about the realm, so a caller that brings its scope gets the
   // binding's answer. only a MINTED name reads past it: the injector's own alias binds by design.
   // no scope is the node-only convention this family keeps, and there the name alone answers
-  if (!minted && scope && adapter?.getBinding?.({ scope, name: inner.name, path })?.node) return null;
+  if (!minted && scope && (adapter?.hasBinding?.({ scope, name: inner.name, path })
+    || adapter?.getBinding?.({ scope, name: inner.name, path })?.node)) return null;
   return isPristineProxyGlobal(adapter, inner.name, path && { node: inner, path }) || minted ? inner : null;
 }
 
@@ -13391,7 +13526,7 @@ function isAbstractClassMember(node) {
 // [Map.name]: number }` holds a computed key that no engine computes. tsc confirms the emit for
 // each shape - ambient class, ambient module, `declare` member, `abstract` member - carries no
 // trace of the key, while the same key on a plain field is emitted verbatim
-function isNonEmittedDeclarationNode(node) {
+export function isNonEmittedDeclarationNode(node) {
   return isAmbientTypeDeclaration(node) || isAbstractClassMember(node);
 }
 
@@ -13897,9 +14032,16 @@ export function staticWriteFlagPrefix(owner, key) {
   return `_${ owner }$${ key }Written`;
 }
 
-export function testsStaticWriteFlag(test, owner, key) {
+export function testsStaticWriteFlag(test, owner, key, { inherited = false } = {}) {
   const flag = test?.operator === '!' && test.argument;
-  return flag?.type === 'Identifier' && flag.name.replace(/\d+$/u, '') === staticWriteFlagPrefix(owner, key);
+  if (flag?.type !== 'Identifier') return false;
+  const prefix = flag.name.replace(/\d+$/u, '');
+  if (prefix === staticWriteFlagPrefix(owner, key)) return true;
+  if (!inherited) return false;
+  const suffix = `$${ key }Written`;
+  if (!prefix.startsWith('_') || !prefix.endsWith(suffix)) return false;
+  const flagOwner = prefix.slice(1, -suffix.length);
+  return inheritedStaticOwner(owner, key) === flagOwner || inheritedStaticOwner(flagOwner, key) === owner;
 }
 
 export function staticCaptureName(id, key) {
@@ -14236,7 +14378,7 @@ export function isMirrorablePatternValue(node) {
 // itself, whose value the consume re-spells. `ctx` asks the scoped question: a slot reading a getter runs it
 export function objectLiteralHoldsObservable(objectNode, exceptProp = null, ctx = null) {
   return (objectNode?.properties ?? []).some(prop => prop !== exceptProp
-    && (isRestProperty(prop) || mayHaveSideEffects(prop.value, ctx)));
+    && (isRestProperty(prop) || prop.computed && mayHaveSideEffects(prop.key, ctx) || mayHaveSideEffects(prop.value, ctx)));
 }
 
 // does an object INIT hold a spread its consumed level would take with it? the same rule the array
@@ -14799,18 +14941,21 @@ export function zeroArgIifeSideEffectFree(node, ctx = null) {
     step: unwrapRuntimeExpr,
     onPrefix: expressions => expressions.slice(0, -1).every(expression => exprSideEffectFree(expression, ctx)),
   });
-  if (callee?.type !== 'ArrowFunctionExpression' && callee?.type !== 'FunctionExpression') return false;
-  // Binding a pattern can call getters or iterators, throw, or run a default before the body.
+  if ((callee?.type !== 'ArrowFunctionExpression' && callee?.type !== 'FunctionExpression') || callee.async) return false;
+  // Binding a pattern can call getters or iterators, throw, or run a default before the body
+  // (including synchronously on generator entry before the first suspension).
   if (callee.params?.some(param => param.type !== 'Identifier'
     && !(param.type === 'RestElement' && param.argument.type === 'Identifier')
     && !(param.type === 'AssignmentPattern' && param.left.type === 'Identifier' && performsNothing(param.right)))) return false;
+  if (callee.generator) return true;
   const { body } = callee;
   if (body?.type !== 'BlockStatement') return exprSideEffectFree(body, ctx);
   const stmts = body.body ?? [];
   for (let i = 0; i < stmts.length - 1; i++) {
     if (stmts[i]?.type !== 'ExpressionStatement' || !exprSideEffectFree(stmts[i].expression, ctx)) return false;
   }
-  return exprSideEffectFree(stmts.at(-1)?.argument, ctx);
+  const last = stmts.at(-1);
+  return last?.type === 'ReturnStatement' && exprSideEffectFree(last.argument, ctx);
 }
 
 // an expression is observably pure if it has no side effects, OR is itself a droppable pure zero-arg
@@ -14886,7 +15031,8 @@ export function paramReturnsTheValue(callee, paramIndex, referencesArguments = u
 // Plain identifiers and rest allocation are inert here. Return-value proofs are separate.
 export function paramListRunsWork(params, ctx = null) {
   return (params ?? []).some(param => {
-    if (param?.type === 'RestElement' || param?.type === 'Identifier') return false;
+    if (param?.type === 'Identifier') return false;
+    if (param?.type === 'RestElement') return param.argument?.type !== 'Identifier';
     if (param?.type === 'AssignmentPattern') return param.left?.type !== 'Identifier' || mayHaveSideEffects(param.right, ctx);
     return true;
   });

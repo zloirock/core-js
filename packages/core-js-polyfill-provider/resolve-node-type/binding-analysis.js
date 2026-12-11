@@ -961,6 +961,14 @@ export function createBindingAnalysis({
     return true;
   }
 
+  // The class binding is still uninitialized during evaluation of its own computed keys.
+  function ownComputedClassKeyRead(binding, ref) {
+    const read = ref.parentPath;
+    const element = read?.parentPath;
+    return binding.path?.node?.type === 'ClassDeclaration' && isMemberAccessNode(read?.node) && read.node.object === ref.node
+      && element?.node.computed && element.node.key === read.node && element.parentPath?.node === binding.path.node.body;
+  }
+
   function classBindingRefClassifier(parent, refNode, refPath) {
     const base = defaultAliasRefClassifier(parent, refNode, refPath);
     if (base !== 'leak') {
@@ -1455,7 +1463,7 @@ export function createBindingAnalysis({
         // The consumer sees transparent wrappers and sequence tails, never sequence prefixes.
         const refContext = prototypeWriteHostPath(ref);
         const { node: refNode, parent } = refContext;
-        const kind = classifier(parent, refNode, refContext);
+        const kind = binding === rootBinding && ownComputedClassKeyRead(binding, ref) ? 'trivial' : classifier(parent, refNode, refContext);
         if (kind === 'unread-body') {
           unreadBody = true;
           continue;

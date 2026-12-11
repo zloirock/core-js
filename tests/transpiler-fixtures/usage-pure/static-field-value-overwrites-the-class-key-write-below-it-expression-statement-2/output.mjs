@@ -10,5 +10,5 @@ function define() {
   };
 }
 define();
-export const fromLater = () => (D === Array ? _Array$from : D === _Iterator ? _Iterator$from : D.from.bind(D))([1]);
+export const fromLater = () => D === Array ? _Array$from([1]) : D === _Iterator ? _Iterator$from([1]) : D.from([1]);
 define();
