@@ -533,6 +533,7 @@ try {
     const staged = join(retryDir, 'manifest.hidden');
     const errors = [];
     let reads = 0;
+    let statusAtPlanning;
     const retrying = controlledReleases({
       directory: retryDir,
       retentionSeconds: 60,
@@ -542,9 +543,10 @@ try {
             if (++reads === 1) await rename(manifest, staged);
             return JSON.parse(await readFile(path));
           },
-          createService: () => ({
-            start: () => ({ ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) }),
-          }),
+          createService() {
+            statusAtPlanning = retrying.get('retry').status();
+            return { start: () => ({ ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) }) };
+          },
           retryManifestRead: true,
           log: code => errors.push(code),
         });
@@ -565,6 +567,8 @@ try {
       await symlink('manifest.hidden', published);
       await retrying.scan();
       await until(() => readLifecycle.status().fullyWarmed);
+      deepStrictEqual(statusAtPlanning, { state: 'started', baselineReady: false, fullyWarmed: false },
+        'container-lifecycle-1 #14: planning resumes after a successful manifest read');
       deepStrictEqual(readLifecycle.status(), { state: 'ready', baselineReady: true, fullyWarmed: true },
         'container-releases-2 #27: a later scan retries the manifest read on the same lifecycle');
       strictEqual(reads, 2, 'container-releases-2 #28: only the failed manifest read is retried');
