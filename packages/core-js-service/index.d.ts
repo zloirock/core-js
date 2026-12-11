@@ -144,7 +144,7 @@ interface Service {
    * `warmed` tracks the remaining bundles.
    * Pass `beforeBuckets` on the first call to run a hook after the baseline is ready.
    */
-  start(options?: { beforeBuckets?: () => void | PromiseLike<void> }):
+  start(options?: { beforeBuckets?: () => void | PromiseLike<void>, signal?: { readonly aborted: boolean } }):
     { ready: Promise<boolean>, warmed: Promise<{ built: string[], failed: string[] }> };
 }
 

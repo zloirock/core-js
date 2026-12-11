@@ -1,7 +1,22 @@
+import dns from 'node:dns';
+import { on, once } from 'node:events';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
-import { startContainer } from '../../packages/core-js-service-container/index.js';
+import startContainer from '../../packages/core-js-service-container/start-container.js';
+
+if (process.env.CONTAINER_HOLD_LOOKUP) {
+  process.once('SIGINT', () => process.send('shutdown received'));
+  const pending = mock.method(dns, 'lookup', async (...args) => {
+    pending.mock.restore();
+    syncBuiltinESMExports();
+    process.send('lookup');
+    await once(process, 'message');
+    // eslint-disable-next-line node/prefer-promises/dns -- Resume net.Server.listen's callback-based lookup.
+    dns.lookup(...args);
+  });
+  syncBuiltinESMExports();
+}
 
 const disappearingManifest = process.env.CONTAINER_DISAPPEARING_MANIFEST;
 if (disappearingManifest) {
@@ -18,19 +33,25 @@ if (disappearingManifest) {
   syncBuiltinESMExports();
 }
 
-process.on('SIGINT', () => process.send('shutdown received'));
 await startContainer({
   createService() {
     if (process.env.CONTAINER_PLAN_FAILURE) throw new Error('fixture plan failure');
     return {
-      start() { return { ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) }; },
+      start({ signal }) {
+        if (process.env.CONTAINER_REPORT_SHUTDOWN) {
+          signal.addEventListener('abort', () => process.send('warm-up stopped'), { once: true });
+        }
+        return { ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) };
+      },
       async serveScript(request, response) {
         if (process.env.CONTAINER_REQUEST_FAILURE) {
           if (process.env.CONTAINER_REQUEST_FAILURE === 'after_headers') response.write('incomplete');
           throw new Error('fixture script failed');
         }
         process.send('accepted');
-        await new Promise(resolve => process.once('message', resolve));
+        for await (const [url] of on(process, 'message')) {
+          if (url === request.url) break;
+        }
         response.end('accepted request completed');
       },
     };

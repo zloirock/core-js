@@ -203,6 +203,17 @@ ok((await partial.warmed).failed.length > 0, 'bundles-4 #1: a later bucket faile
 deepStrictEqual((await readdir(kept)).toSorted(),
   [interrupted.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(), 'bundles-4 #2: failed warm-up preserves older generations');
 
+const cancelled = createService(diskOptions);
+const controller = new AbortController();
+const { warmed: cancelledWarmup } = cancelled.start({
+  signal: controller.signal,
+  beforeBuckets: () => controller.abort(),
+});
+deepStrictEqual(await cancelledWarmup, { built: [], failed: [] }, 'warm-1 #18: skip unclaimed buckets');
+deepStrictEqual((await readdir(kept)).toSorted(),
+  [cancelled.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(),
+  'bundles-4 #58: cancelled warm-up preserves older generations');
+
 // and the whole of it once more with the bundles actually built: the identifier a request resolves
 // to is one the warm-up has put bytes behind
 const { ready, warmed } = diskService.start();

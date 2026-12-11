@@ -109,3 +109,10 @@ const drained = await byDefault.warm.buckets();
 // them by that very identifier - and with workers in flight neither sees the other's `put` in time
 deepStrictEqual([...new Set(drained.built)].toSorted(), ['busy', 'middling', 'rare'], 'warm-3 #6');
 ok(byDefault.peak() <= CONCURRENCY, 'warm-3 #7');
+
+const stopping = fake();
+const controller = new AbortController();
+const draining = stopping.warm.buckets(controller.signal);
+controller.abort();
+deepStrictEqual(await draining, { built: ['busy'], failed: [] }, 'warm-1 #16: finish only the claimed bucket');
+deepStrictEqual(stopping.store.keys().toArray(), ['busy'], 'warm-1 #17: publish the in-flight build');

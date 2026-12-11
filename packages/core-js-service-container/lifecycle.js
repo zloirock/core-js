@@ -1,3 +1,4 @@
+import { aborted } from 'node:util';
 import report from './report.js';
 
 async function observe(promise) {
@@ -8,7 +9,7 @@ async function observe(promise) {
   }
 }
 
-export default function createLifecycle({ load, createService, log, retryManifestRead = false }) {
+export default function createLifecycle({ load, createService, log, retryManifestRead = false, signal }) {
   let prepared;
   let started;
   let state = 'started';
@@ -35,6 +36,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
       return;
     }
 
+    if (signal?.aborted) return;
     if (errorCode === 'manifest_unavailable') {
       state = 'started';
       errorCode = undefined;
@@ -48,11 +50,17 @@ export default function createLifecycle({ load, createService, log, retryManifes
       return;
     }
 
+    if (signal?.aborted) return;
+
     let ready;
     let warmed;
     const buckets = Promise.withResolvers();
     try {
-      ({ ready, warmed } = service.start({ beforeBuckets: () => buckets.promise }));
+      ({ ready, warmed } = service.start({
+        signal,
+        // A withdrawn release may never reach its bucket phase. Keep the shutdown listener weak.
+        beforeBuckets: () => signal ? Promise.race([buckets.promise, aborted(signal, buckets.resolve)]) : buckets.promise,
+      }));
     } catch (error) {
       fail('baseline_build_failed', error);
       return;
@@ -95,7 +103,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
       fail('bundle_build_failed', outcome.error);
     } else if (outcome.result.failed.length) {
       fail('bundle_build_failed', outcome.result.failed);
-    } else {
+    } else if (!signal?.aborted) {
       fullyWarmed = true;
     }
   }

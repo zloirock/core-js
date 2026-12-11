@@ -15,13 +15,13 @@ import createScriptTag from './internals/ui/script-tag.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
-async function warmAndPrune(ready, warm, bundles, beforeBuckets) {
+async function warmAndPrune(ready, warm, bundles, { beforeBuckets, signal }) {
   await ready;
   if (beforeBuckets) await beforeBuckets();
 
-  const warmed = await warm.buckets();
+  const warmed = await warm.buckets(signal);
 
-  if (warmed.failed.length === 0) await bundles.prune();
+  if (!signal?.aborted && warmed.failed.length === 0) await bundles.prune();
 
   return warmed;
 }
@@ -100,10 +100,10 @@ function assembleService(config, plan, warn) {
       warn,
     }),
 
-    start({ beforeBuckets } = {}) {
+    start(options = {}) {
       if (started === null) {
         const ready = startBaseline();
-        const warmed = warmAndPrune(ready, warm, bundles, beforeBuckets);
+        const warmed = warmAndPrune(ready, warm, bundles, options);
 
         markHandled(ready);
         markHandled(warmed);
