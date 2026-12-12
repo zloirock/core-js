@@ -218,7 +218,6 @@ import {
   referencesArgumentsObject,
   requireCallSource,
   resolveCallArgument,
-  resolveCallArgumentCoords,
   settleWriteNeverRuns,
   singleReturnBodyExpression,
   spineHasOptionalHop,
@@ -3393,13 +3392,10 @@ function jsxTagNameRoot(name) {
 // A census key string proves this only without a public or unknown key of the same spelling.
 function isPrivateClassSlot(container, slot, privateKey = false) {
   if (!CLASS_NODE_TYPES.has(container?.type)) return false;
-  if (typeof slot === 'string') return slot.startsWith('#') && (container.body?.body ?? [])
+  return typeof slot === 'string' && slot.startsWith('#') && (container.body?.body ?? [])
     .some(member => member.static && privateNameSpelling(member.key) === slot)
     && (privateKey || (container.body?.body ?? []).every(member => !member.static || privateNameSpelling(member.key) !== null
       || (foldedPropertyKeyName(member) ?? slot) !== slot));
-  return (container.body?.body ?? []).some(member => (member === slot || member.value === slot || member.body === slot)
-    && (member.type?.startsWith('ClassPrivate') || member.key?.type === 'PrivateName'
-      || member.key?.type === 'PrivateIdentifier'));
 }
 
 // the return STATEMENTS a block body spells, memoized per BODY node: the escape walk and the
@@ -3542,10 +3538,16 @@ function stampEscapingLeaves(node, work, receiverOnly = false, ownStatics = fals
     }
     // A static receiver query observes the value and its base, not namespaces stored in fields.
     if (receiverOnly) return;
+    let privateSlots;
+    for (const member of target.body?.body ?? []) {
+      if (!member.type?.startsWith('ClassPrivate') && privateNameSpelling(member.key) === null) continue;
+      privateSlots ??= new Set();
+      privateSlots.add(member);
+      privateSlots.add(member.value);
+      privateSlots.add(member.body);
+    }
     for (const slot of containerSlotNodes(target).toReversed()) {
-      // a PRIVATE member is not a slot the receiver can read: handing the class out hands out
-      // everything but that one, and counting it made an unreachable value owe its family
-      if (!isPrivateClassSlot(target, slot)) work.push(slot);
+      if (!privateSlots?.has(slot)) work.push(slot);
     }
     return;
   }
@@ -10931,16 +10933,20 @@ function propagateWrapperWrites({ writtenContainerSlots, containers, writtenSlot
         const entry = containers.get(inner);
         return entry?.container || entry?.arrayLiteral;
       }) : [];
-    if (inners.length) slots.push({ name, keyPath, inners, privateRoot });
+    if (inners.length) slots.push({ name, inners, ...wrapperSlotRecords(name, keyPath, privateRoot) });
   }
   for (const [name, { literals }] of containers) for (const { literal, scopes } of literals) {
     for (const [keyPath, target, privateRoot] of wrapperSlotTargets(literal)) holdSlot(name, keyPath, target, scopes, privateRoot);
   }
   for (const { name, keyPath, targets, scopes } of installed) for (const target of targets) holdSlot(name, keyPath, target, scopes);
+  if (!slots.length) return;
+  // A record starts with its lexical binding key followed by a dot. Keep each root's
+  // insertion order, including records that an earlier slot added in this round.
+  const byRoot = Map.groupBy(writtenContainerSlots.keys(), record => record.slice(0, record.indexOf('.')));
   for (let round = 0; round < ALIAS_CHAIN_DEPTH; round++) {
     let grew = false;
-    for (const { name, keyPath, inners, privateRoot } of slots) for (const [inner, innerKeys] of inners) {
-      grew = rehomeWrapperRecords({ writtenContainerSlots, writtenSlot, name, keyPath, inner, innerKeys, index, privateRoot }) || grew;
+    for (const slot of slots) for (const [inner, innerKeys] of slot.inners) {
+      grew = rehomeWrapperRecords({ slot, byRoot, writtenContainerSlots, writtenSlot, inner, innerKeys, index }) || grew;
     }
     if (!grew) return;
   }
@@ -10950,19 +10956,19 @@ function propagateWrapperWrites({ writtenContainerSlots, containers, writtenSlot
   // the ceiling a chain names nothing, as every walk of the census answers there (`withinAliasWalkBudget`)
   const values = new Set();
   const pending = [];
-  for (const { name, keyPath, inners, privateRoot } of slots) {
-    const { prefix, wildcards } = wrapperSlotRecords(name, keyPath, privateRoot);
-    for (const [record, list] of writtenContainerSlots) if (record.startsWith(prefix) || wildcards.has(record)) {
-      for (const value of list) values.add(value);
+  for (const { name, prefix, wildcards, inners } of slots) {
+    for (const record of byRoot.get(name) ?? []) if (record.startsWith(prefix) || wildcards.has(record)) {
+      for (const value of writtenContainerSlots.get(record)) values.add(value);
       for (const [inner] of inners) pending.push(inner);
     }
   }
+  const slotsByName = Map.groupBy(slots, slot => slot.name);
   const reached = new Set();
   while (pending.length) {
     const name = pending.pop();
     if (reached.has(name)) continue;
     reached.add(name);
-    for (const slot of slots) if (slot.name === name) for (const [inner] of slot.inners) pending.push(inner);
+    for (const slot of slotsByName.get(name) ?? []) for (const [inner] of slot.inners) pending.push(inner);
   }
   for (const name of reached) writtenSlot(`${ name }.*`).push(...values);
 }
@@ -11003,17 +11009,22 @@ function wrapperSlotTargets(literal, prefix = [], privateRoot = false) {
 }
 
 // the records under ONE wrapper slot, re-homed onto the container it holds; true when one landed
-function rehomeWrapperRecords({ writtenContainerSlots, writtenSlot, name, keyPath, inner, innerKeys, index, privateRoot }) {
-  const { prefix, wildcards } = wrapperSlotRecords(name, keyPath, privateRoot);
+function rehomeWrapperRecords({ slot: { name, prefix, wildcards }, byRoot, writtenContainerSlots, writtenSlot, inner, innerKeys, index }) {
+  const records = byRoot.get(name);
+  if (!records) return false;
   let grew = false;
-  const records = Array.from(writtenContainerSlots);
-  for (const [record, values] of records) {
+  // A self-wrapper can append to this list. Its new records belong to the next visit.
+  const { length } = records;
+  for (let at = 0; at < length; at++) {
+    const record = records[at];
     const target = wildcards.has(record) || innerKeys === null && record.startsWith(prefix)
       ? containerSlotKey(inner, extendSlotPath(innerKeys ?? [], [null]))
       : record.startsWith(prefix) ? innerKeys.at(-1) === null ? containerSlotKey(inner, innerKeys)
         : `${ containerSlotKey(inner, innerKeys) }.${ record.slice(prefix.length) }` : null;
     if (!target) continue;
+    const values = writtenContainerSlots.get(record);
     const existed = writtenContainerSlots.has(target);
+    if (!existed) pushMultimap(byRoot, inner, target);
     const previousLoop = index.iterationSites?.get(target);
     const sink = writtenSlot(target, null, null, index.iterationSites?.get(record));
     if (previousLoop && !index.iterationSites.has(target)) grew = true;
@@ -11526,16 +11537,21 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     if (patternNode.type === 'ArrayPattern' && initNode.type === 'ArrayExpression') {
       // the init read at its runtime positions; where a spread of a binding leaves none, every
       // element from it on may land in any later slot, so the slot escapes them all
-      const expanded = positionalElements(initNode.elements);
+      const prefix = [];
+      const expanded = positionalElements(initNode.elements, null, prefix);
       const spreadAt = initNode.elements.findIndex(item => item?.type === 'SpreadElement');
       const shifted = spreadAt === -1 ? [] : initNode.elements.slice(spreadAt);
       patternNode.elements.forEach((target, index) => {
         if (!target) return;
         if (target.type === 'RestElement') pairs.push([target.argument, { rest: expanded ? expanded.slice(index) : initNode.elements }]);
-        else if (resolveCallArgumentCoords(initNode.elements, index)) pairs.push([target, resolveCallArgument(initNode.elements, index)]);
+        else if (index < prefix.length) pairs.push([target, prefix[index]]);
         else pairs.push([target, { rest: shifted }]);
       });
     } else if (patternNode.type === 'ObjectPattern' && initNode.type === 'ObjectExpression') {
+      const byKey = new Map();
+      for (const entry of initNode.properties) {
+        if ((entry.type === 'ObjectProperty' || entry.type === 'Property') && !entry.computed) byKey.set(propertyKeyName(entry), entry);
+      }
       for (const prop of patternNode.properties) {
         if (prop.type === 'RestElement') {
           pairs.push([prop.argument, { rest: initNode.properties }]);
@@ -11545,9 +11561,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         const wanted = foldedPropertyKeyName(prop);
         // a duplicated key is LAST-wins, like the canonical pattern pairer reads it - taking the
         // first match re-homed a value the literal no longer holds
-        const match = wanted === null ? null : initNode.properties.findLast(entry => (entry.type === 'ObjectProperty'
-          || entry.type === 'Property') && !entry.computed && propertyKeyName(entry) === wanted);
-        pairs.push([prop.value, wanted === null ? { rest: initNode.properties } : match?.value]);
+        pairs.push([prop.value, wanted === null ? { rest: initNode.properties } : byKey.get(wanted)?.value]);
       }
     } else return;
     for (const [rawTarget, value] of pairs) {
@@ -15426,12 +15440,20 @@ function slotPathPrefixes(object, keyPath) {
 // reads asks one level deeper, at the key it reads next. ONE answer for the read side and the census alike:
 // the read side's proofs that a record cannot reach its read (`clears`) only ever take one back, so the census,
 // which asks with none, holds wherever the read side may leave the read as written
-function containerSlotRecordWritten({ slots, unrootedKeys }, recordKeys, keyPath, clears = null) {
+function containerSlotRecordWritten({ slots, unrootedKeys, depths }, recordKeys, keyPath, clears = null) {
   if (unrootedKeys?.size && (unrootedKeys.has('*') || keyPath.some(key => unrootedKeys.has(key)))) return true;
+  if (!slots.size) return false;
+  const keys = Array.isArray(keyPath) ? keyPath : [keyPath];
   return recordKeys.some(key => {
-    const prefixes = slotPathPrefixes(key, keyPath);
-    return prefixes.some(prefix => prefix !== prefixes.at(-1) && slots.has(`${ prefix }.*`) && !clears?.wildcard(key, prefix)
-      || slots.has(prefix) && !clears?.write(key, prefix));
+    const levels = depths?.get(key)?.ordered;
+    const limit = !depths ? keys.length : !levels || levels[0] > keys.length ? 0 : Math.min(keys.length, levels.at(-1));
+    let prefix = key;
+    for (let at = 0; at < limit; at++) {
+      if ((slots.has(`${ prefix }.*`) && !clears?.wildcard(key, prefix))
+        || (slots.has(prefix) && !clears?.write(key, prefix))) return true;
+      prefix += `.${ slotSegment(keys[at]) }`;
+    }
+    return slots.has(prefix) && !clears?.write(key, prefix);
   });
 }
 
@@ -15447,18 +15469,38 @@ function containerRecordKeys(index, object, ownerNode) {
   return ownerNode ? (owned ? [owned] : []) : index.byName.get(object) ?? [];
 }
 
+// At an unrecorded depth neither an exact slot nor its parent's wildcard can add a value.
+// Property names escape their dots, so separators count actual path segments.
+function recordedSlotDepths(index, writtenContainerSlots) {
+  if (index.slotDepths) return index.slotDepths;
+  const depthsByRoot = new Map();
+  for (const record of writtenContainerSlots.keys()) {
+    const first = record.indexOf('.');
+    if (first === -1) continue;
+    const root = record.slice(0, first);
+    let depths = depthsByRoot.get(root);
+    if (!depths) depthsByRoot.set(root, depths = { levels: new Set(), ordered: null });
+    depths.levels.add(record.split('.').length - 1);
+  }
+  for (const depths of depthsByRoot.values()) depths.ordered = [...depths.levels].sort((a, b) => a - b);
+  return index.slotDepths = depthsByRoot;
+}
+
 // the KNOWN written value nodes reaching a slot of the containers `keys` names in the written-slot
 // record: direct writes to the named slot plus unknown-slot (dynamic-key) writes, which may land
 // anywhere on the container
-function recordedSlotWriteValues(slots, keys, keyPath) {
+function recordedSlotWriteValues(slots, keys, keyPath, depths) {
   const values = [];
   for (const key of keys) {
-    const prefixes = slotPathPrefixes(key, keyPath);
+    const path = Array.isArray(keyPath) ? keyPath : [keyPath];
+    const max = depths ? depths.get(key)?.ordered.at(-1) ?? 0 : Infinity;
+    const complete = path.length <= max;
+    const prefixes = slotPathPrefixes(key, complete ? path : path.slice(0, Math.max(0, max - 1)));
     const exact = prefixes.at(-1);
-    values.push(...slots.get(exact) ?? []);
+    if (complete) values.push(...slots.get(exact) ?? []);
     // ... plus the unknown-slot writes at every prefix, which may land anywhere below it
     for (const prefix of prefixes) {
-      if (prefix !== exact || exact.endsWith('.*')) values.push(...slots.get(`${ prefix }.*`) ?? []);
+      if (!complete || prefix !== exact || exact.endsWith('.*')) values.push(...slots.get(`${ prefix }.*`) ?? []);
     }
   }
   return values;
@@ -16053,7 +16095,8 @@ export function createDetectionAdapter({
       const slots = getWrittenContainerSlots?.();
       if (!slots) return false;
       const index = getContainerSlotIndex?.();
-      return containerSlotRecordWritten({ slots, unrootedKeys: index?.unrootedKeys }, containerKeys(object, ownerNode), keyPath, {
+      const depths = index && keyPath.length > 1 ? recordedSlotDepths(index, slots) : null;
+      return containerSlotRecordWritten({ slots, unrootedKeys: index?.unrootedKeys, depths }, containerKeys(object, ownerNode), keyPath, {
         wildcard(key, prefix) {
           const escapes = index?.escapes.get(`${ prefix }.*`);
           // The protocol read precedes iteration; an iteration-only record is not its writer.
@@ -16123,9 +16166,9 @@ export function createDetectionAdapter({
             return reads;
           });
           // Passing a member captures its identity before that invocation can write it.
-          const captured = prefix === containerSlotKey(key, keyPath) && isMemberAccessNode(usageNode)
-            && escapes?.length && escapes.every(escape => !escape?.aliased
-              && escape?.argument === usageNode && escape.call === usagePath?.node);
+          const captured = isMemberAccessNode(usageNode) && escapes?.length
+            && escapes.every(escape => !escape?.aliased && escape?.argument === usageNode && escape.call === usagePath?.node)
+            && prefix === containerSlotKey(key, keyPath);
           return !!(selected || captured);
         },
         // ... and writes the read precedes, including a private constructor first exposed after capture.
@@ -16178,6 +16221,9 @@ export function createDetectionAdapter({
       const key = index?.owners.get(nodePositionKey(ownerNode) ?? ownerNode);
       if (!key) return false;
       const slots = mutationCensus?.writtenContainerSlots ?? getWrittenContainerSlots?.();
+      // Single-level reads may recover exact effects from a wildcard call. Deeper reads need an exact store.
+      if (!mutationCensus && slots && keyPath.length > 1
+        && !recordedSlotDepths(index, slots).get(key)?.levels.has(keyPath.length)) return false;
       const slotKey = containerSlotKey(key, keyPath);
       const writes = index.writes?.get(slotKey);
       const values = slots?.get(slotKey);
@@ -16258,19 +16304,20 @@ export function createDetectionAdapter({
       }
       // Account for every recorded value and exclude wildcard writers that can restore
       // the old value; a write to an outer slot also invalidates the original inner identity.
-      if (!writes?.length || writes.length !== values?.length
-        || slotPathPrefixes(key, keyPath).some(prefix => {
-          const wildcard = `${ prefix }.*`;
-          // Replacing a member of the selected object does not replace the object itself.
-          if (!slots.has(wildcard) || mutationCensus && prefix === slotKey) return false;
-          // A later call cannot change which object an earlier member assignment selected.
-          const binding = mutationCensus && adapter.getBinding({ scope: usagePath.scope, name: ownerNode.id?.name, path: usagePath });
-          if (binding && containerEscapesFollowRead(index, wildcard, binding, usagePath, usageNode)) return false;
-          // Passing the selected value to this very reader cannot restore its old identity.
-          return nameValue || prefix !== slotKey || !index.escapes?.get(wildcard)
-            ?.every(escape => !escape?.aliased && escape?.call === usagePath?.node && escape.argument === usageNode);
-        })
-        || keyPath.slice(0, -1).some((part, at) => slots.has(containerSlotKey(key, keyPath.slice(0, at + 1))))) return false;
+      if (!writes?.length || writes.length !== values?.length) return false;
+      const prefixes = slotPathPrefixes(key, keyPath);
+      if (prefixes.some(prefix => {
+        const wildcard = `${ prefix }.*`;
+        // Replacing a member of the selected object does not replace the object itself.
+        if (!slots.has(wildcard) || mutationCensus && prefix === slotKey) return false;
+        // A later call cannot change which object an earlier member assignment selected.
+        const binding = mutationCensus && adapter.getBinding({ scope: usagePath.scope, name: ownerNode.id?.name, path: usagePath });
+        if (binding && containerEscapesFollowRead(index, wildcard, binding, usagePath, usageNode)) return false;
+        // Passing the selected value to this very reader cannot restore its old identity.
+        return nameValue || prefix !== slotKey || !index.escapes?.get(wildcard)
+          ?.every(escape => !escape?.aliased && escape?.call === usagePath?.node && escape.argument === usageNode);
+      })
+        || prefixes.some((prefix, at) => at > 0 && at < keyPath.length && slots.has(prefix))) return false;
       // Only a pristine, unshadowed assign guarantees these stores. Duplicate or unknown
       // source keys cannot pair one recorded call with one installed value per slot.
       for (const write of writes) if (write.type !== 'AssignmentExpression') {
@@ -16424,10 +16471,41 @@ export function createDetectionAdapter({
         climb: !!nameValue,
       }) && replacement;
     },
+    // First prefix whose original value a recorded write has replaced at the read.
+    firstReplacedSlot(keyPath, ownerNode, usagePath, usageNode) {
+      const index = getContainerSlotIndex?.();
+      const root = index?.owners.get(nodePositionKey(ownerNode) ?? ownerNode);
+      if (!root || !index.writes?.size || !usagePath) return -1;
+      const slots = getWrittenContainerSlots?.();
+      if (!slots || slots.has(`${ root }.*`)) return -1;
+      for (const depth of recordedSlotDepths(index, slots).get(root)?.ordered ?? []) {
+        if (depth > keyPath.length) break;
+        const path = keyPath.slice(0, depth);
+        const key = containerSlotKey(root, path);
+        if (index.writes.has(key) && adapter.containerSlotWriteDominatesUsage(path, ownerNode, usagePath, usageNode)) return depth - 1;
+      }
+      return -1;
+    },
+    // At consecutive unrecorded depths only the same inherited wildcard values can reach a read.
+    // Stop before any recorded level: it can introduce a different value or end an exact write.
+    writtenSlotValueRun(object, ownerNode, depth, limit) {
+      const keys = containerKeys(object, ownerNode);
+      const index = keys.length === 1 && getContainerSlotIndex?.();
+      const slots = index && getWrittenContainerSlots?.();
+      const depths = slots && recordedSlotDepths(index, slots).get(keys[0])?.ordered;
+      if (!depths) return 0;
+      for (const next of depths) {
+        if (next === depth) return 0;
+        if (next > depth) return Math.min(limit, next - depth - 1);
+      }
+      return limit;
+    },
     // the KNOWN written value nodes reaching a slot (`recordedSlotWriteValues`)
     writtenContainerSlotValues(object, keyPath, ownerNode = null) {
       const slots = getWrittenContainerSlots?.();
-      return slots ? recordedSlotWriteValues(slots, containerKeys(object, ownerNode), keyPath) : [];
+      if (!slots?.size) return [];
+      const index = getContainerSlotIndex?.();
+      return recordedSlotWriteValues(slots, containerKeys(object, ownerNode), keyPath, index && recordedSlotDepths(index, slots));
     },
     // Typing must distrust patched return types in every mode, independently of pure injection policy.
     isMutatedStaticSlot(object, key, read = null) {

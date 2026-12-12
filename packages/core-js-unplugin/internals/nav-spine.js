@@ -46,18 +46,24 @@ export { sequenceTailRunAbove } from '@core-js/polyfill-provider/helpers/ast-pat
 // Clone a receiver without redundant spine parens. A seal around an optional chain
 // remains semantic for later rewrites of both member objects and callees; TS casts stay.
 export function cloneSpinePeeled(node) {
-  let cur = node;
-  while (cur?.type === 'ParenthesizedExpression') {
-    if (cur.expression.type === 'SequenceExpression' || spineHasOptionalHop(cur.expression)) break;
-    cur = cur.expression;
+  const holder = { root: cloneNode(node) };
+  let parent = holder;
+  let key = 'root';
+  let checkedOptional = false;
+  while (parent[key]) {
+    let cur = parent[key];
+    while (cur.type === 'ParenthesizedExpression') {
+      if (cur.expression.type === 'SequenceExpression' || (!checkedOptional && spineHasOptionalHop(cur.expression))) break;
+      // Every remaining member or call lies on this same optional-free spine.
+      checkedOptional = true;
+      cur = cur.expression;
+    }
+    parent[key] = cur;
+    if (cur.type !== 'MemberExpression' && cur.type !== 'CallExpression') break;
+    parent = cur;
+    key = cur.type === 'MemberExpression' ? 'object' : 'callee';
   }
-  if (cur?.type === 'MemberExpression') {
-    return { ...cloneNode(cur), object: cloneSpinePeeled(cur.object) };
-  }
-  if (cur?.type === 'CallExpression') {
-    return { ...cloneNode(cur), callee: cloneSpinePeeled(cur.callee) };
-  }
-  return cloneNode(cur ?? node);
+  return holder.root;
 }
 
 // Apply the provider's kept-sequence decision to this host's live slot.
@@ -503,7 +509,7 @@ export function nodeSite(node, metaPath) {
 // still gets the frame carried
 export function cloneStamped(node, ctx = null) {
   const clone = cloneNode(node);
-  const site = nodeSites.get(node);
+  const rootSite = nodeSites.get(node);
   (function restamp(source, copy) {
     if (Array.isArray(source)) {
       for (const [index, item] of source.entries()) restamp(item, copy[index]);
@@ -512,6 +518,7 @@ export function cloneStamped(node, ctx = null) {
     if (!source || typeof source !== 'object' || !copy) return;
     const type = ctx?.resolvedType?.get(source);
     if (type) ctx.resolvedType.set(copy, type);
+    const site = nodeSites.get(source) ?? rootSite;
     if (site) nodeSites.set(copy, site);
     // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
     for (const key in source) restamp(source[key], copy[key]);

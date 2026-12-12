@@ -4042,6 +4042,21 @@ checkDeep('promotionPolicy/literal run', promotionVerdict([realCode, bareDirecti
   check('promotionPolicy/two candidates share one terminator (keeps terminator on later)', toReplaceWithNoop[0], secondCode);
 }
 
+// A long source prologue before consecutive removals is inspected once for the whole batch.
+for (const count of [64, 128]) {
+  let reads = 0;
+  const directive = markedDirective('use strict');
+  const body = Array.from({ length: 2 * count }, (unused, at) => at < count ? directive : realCode);
+  body.push(bareDirective('use client'));
+  const list = new Proxy(body, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  const result = promotionVerdict(list, Array.from({ length: count }, (unused, at) => count + at));
+  checkDeep(`promotionPolicy/${ count } removals keep the last terminator`, result, { removed: count - 1, noop: 1 });
+  check(`promotionPolicy/${ count } removals read the prologue once (${ reads })`, reads > 0 && reads <= 6 * count, true);
+}
+
 // --- bindingBoundName: whichever shape the binding takes ---
 check('bindingBoundName/babel record', bindingBoundName({ identifier: { name: 'a' } }), 'a');
 check('bindingBoundName/estree record', bindingBoundName({ name: 'b' }), 'b');

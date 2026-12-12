@@ -8,6 +8,7 @@
 // The returned callbacks serve traversal, deferred captures and the final program drains.
 // instantiated per-file in `initFile` so closure-captured per-file state (`skippedNodes` /
 // `synthSwap` / `injector` / `debugOutput`) stays in sync with the freshly-allocated values
+import { pushMultimap } from '@core-js/polyfill-provider/helpers/pattern-matching';
 import {
   ownEmittedPatternClaim,
   ownOutputTests,
@@ -1796,7 +1797,7 @@ export default function createDestructureEmitter({
       index = new Map();
       for (const binding of Object.values(owner.bindings)) {
         const node = binding.path?.node;
-        if (node) index.set(node, [...index.get(node) ?? [], binding]);
+        if (node) pushMultimap(index, node, binding);
       }
       declaratorRecords.set(owner, index);
     }
@@ -5051,14 +5052,14 @@ export default function createDestructureEmitter({
 
   // the claims the pattern's LATER siblings make, each with the leaf meta the claim funnel would build
   // for it - asked before a route here reshapes the pattern those siblings are read from
-  function laterSiblingLeafClaims(prop) {
+  function * laterSiblingLeafClaims(prop) {
     const pattern = prop.parentPath;
-    if (!pattern?.isObjectPattern()) return [];
-    const siblings = pattern.get('properties');
-    const at = siblings.findIndex(item => item.node === prop.node);
-    return siblings.slice(at + 1).filter(item => item.isObjectProperty() && !skippedNodes.has(item.node)).map(sibling => {
+    if (!pattern?.isObjectPattern()) return;
+    for (let at = prop.key + 1; at < pattern.node.properties.length; at++) {
+      const sibling = prop.getSibling(at);
+      if (!sibling.isObjectProperty() || skippedNodes.has(sibling.node)) continue;
       const keyPath = sibling.get('key');
-      return { sibling, meta: destructurePropLeafMeta({
+      const { meta } = destructurePropLeafMeta({
         prop: sibling.node,
         objectPattern: pattern,
         scope: keyPath.scope,
@@ -5067,23 +5068,47 @@ export default function createDestructureEmitter({
         resolvePure,
         resolveStaticKey,
         parameterCallSites,
-      }).meta };
-    });
+      });
+      yield { sibling, meta };
+    }
   }
 
   // does a later INSTANCE sibling memoize this init's tail? its memo is then where the sequence prefix
   // runs (`const _ref = (n++, make())`), so the static beside it must not lift that prefix first
+  const siblingPrefixMemos = new WeakMap();
   function siblingMemoTakesPrefix(prop, init) {
     if (!prop || isReReferenceableReceiver(peelNestedSequenceExpressions(init).tail)) return false;
-    return laterSiblingLeafClaims(prop).some(({ sibling, meta }) => t.isIdentifier(sibling.node.value)
-      && !!meta && resolvePure(meta, sibling)?.kind === 'instance');
+    const pattern = prop.parentPath.node;
+    const cached = siblingPrefixMemos.get(pattern);
+    if (cached && cached.init === init) {
+      const { sibling, first } = cached;
+      if (!sibling && first <= prop.key) return false;
+      if (sibling?.node && sibling.key > prop.key && pattern.properties[sibling.key] === sibling.node
+        && !skippedNodes.has(sibling.node)) return true;
+    }
+    for (const { sibling, meta } of laterSiblingLeafClaims(prop)) {
+      if (t.isIdentifier(sibling.node.value) && meta && resolvePure(meta, sibling)?.kind === 'instance') {
+        siblingPrefixMemos.set(pattern, { init, sibling });
+        return true;
+      }
+    }
+    siblingPrefixMemos.set(pattern, { init, first: prop.key });
+    return false;
   }
 
   // the later siblings a FALLBACK receiver serves are dispatched ahead of the memo an instance claim
   // plants: the memo moves the receiver node unchanged, and each sibling's per-branch mirror is keyed
   // by that node
+  const scannedFallbackSiblings = new WeakMap();
   function dispatchSiblingFallbackClaims(prop) {
-    for (const { sibling, meta } of laterSiblingLeafClaims(prop)) {
+    const pattern = prop.parentPath.node;
+    const init = destructureHostInitNode(prop);
+    const previous = scannedFallbackSiblings.get(pattern);
+    if (previous && previous.init === init && previous.first <= prop.key) return;
+    scannedFallbackSiblings.set(pattern, { init, first: prop.key });
+    // Dispatch can replace the pattern and its sibling paths. Resolve all claims first.
+    const claims = [...laterSiblingLeafClaims(prop)];
+    for (const { sibling, meta } of claims) {
       if (!meta?.fromFallback) continue;
       const realmInit = destructureHostInitNode(sibling);
       const collapses = realmInit

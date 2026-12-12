@@ -1,4 +1,5 @@
 import * as oxc from 'oxc-parser';
+import { pushMultimap } from '@core-js/polyfill-provider/helpers/pattern-matching';
 import { traverse } from 'estree-toolkit';
 import { restSentinelNamesReducer } from '@core-js/polyfill-provider/detect-usage/own-output';
 import {
@@ -93,7 +94,11 @@ import {
   staticContainerReceiverName,
 } from '@core-js/polyfill-provider/detect-usage/destructure';
 import { resolveKey as sharedResolveKey } from '@core-js/polyfill-provider/detect-usage/resolve';
-import { minifierSequenceReducer, planMinifierSequenceSplit } from '@core-js/polyfill-provider/destructure-host-shape';
+import {
+  minifierSequenceReducer,
+  planMinifierSequenceSplit,
+  replaceSequenceStatements,
+} from '@core-js/polyfill-provider/destructure-host-shape';
 import { entryCall, entryRequireTail, scanExistingCoreJSImports } from '@core-js/polyfill-provider/detect-usage/entries';
 import { nodeType, types } from './estree-compat.js';
 import { planEntries } from './detect-entry.js';
@@ -853,13 +858,17 @@ export default function createPlugin(options) {
     // operands; splitting only re-parents them. Product spans preserve directive and entry sites.
     let splitChanged = false;
     const minifierPlan = planMinifierSequenceSplit(ast, { census: fileCensus, onDropLiteral() { splitChanged = true; } });
+    const listEdits = new Map();
     for (const { statements, host, key, statement, products } of minifierPlan) {
-      if (statements) statements.splice(statements.indexOf(statement), 1, ...products);
-      else {
+      if (statements) {
+        if (!listEdits.has(statements)) listEdits.set(statements, new Map());
+        listEdits.get(statements).set(statement, products);
+      } else {
         host[key] = { type: 'BlockStatement', body: products };
         splitChanged = true;
       }
     }
+    replaceSequenceStatements(listEdits);
     const { importStyle } = format;
     // ONE scoped pre-pass walk carries both lanes: the mutation classification and the ctor-alias
     // sites registered further below. the alias lane rides along for BOTH usage methods, so the
@@ -995,6 +1004,7 @@ export default function createPlugin(options) {
       let astSweptImports = false;
       let astNormalized = false;
       let deferredImportSyntax;
+      let deferredLoads;
       let programPath = prePass?.programPath;
       if (method !== 'entry-global') {
         const removed = new Set();
@@ -1030,12 +1040,7 @@ export default function createPlugin(options) {
             if (deferImports) {
               // Post consumes this statement. Its load syntax is not a usage, but
               // an indirect require's effect prefix still runs and needs detection.
-              deferredImportSyntax ??= new Set();
-              const prefixes = extractEntrySideEffectPrefixes(ast, new Set([node]), estreeAdapter, programPath).get(node);
-              walkAstNodes({ root: node, visit(part) {
-                if (prefixes?.includes(part)) return false;
-                deferredImportSyntax.add(part);
-              } });
+              (deferredLoads ??= new Set()).add(node);
               return;
             }
             injector.addGlobalImport(mod, modPkg);
@@ -1067,6 +1072,17 @@ export default function createPlugin(options) {
           packages,
           pkg,
         });
+        if (deferredLoads) {
+          const prefixes = extractEntrySideEffectPrefixes(ast, deferredLoads, estreeAdapter, programPath);
+          deferredImportSyntax = new Set();
+          for (const node of deferredLoads) walkAstNodes({
+            root: node,
+            visit(part) {
+              if (prefixes.get(node)?.includes(part)) return false;
+              deferredImportSyntax.add(part);
+            },
+          });
+        }
         if (removed.size || local.size) {
           // a plain import / require splices from the AST too - `await import(...)` would otherwise drag
           // Promise polyfills via the syntax visitor after its statement is gone from output. an indirect-
@@ -1708,7 +1724,7 @@ export default function createPlugin(options) {
         // holds at once)
         if (deadSelections.size || discardedClaims) {
           const answers = new Set();
-          const leaving = [];
+          const answersByList = new Map();
           // the nodes the walk stands in, root first
           const chain = [];
           const foldCtx = { injectorState: injector };
@@ -1719,7 +1735,7 @@ export default function createPlugin(options) {
           function leaveFold(node, parent, key, listKey) {
             const slots = listKey === null ? parent : parent?.[listKey];
             if (node.type === 'ExpressionStatement') {
-              if (listKey !== null && isAnswer(node.expression)) leaving.push([slots, node]);
+              if (listKey !== null && isAnswer(node.expression)) pushMultimap(answersByList, slots, key);
               return;
             }
             if (node.type === 'SequenceExpression') {
@@ -1753,18 +1769,13 @@ export default function createPlugin(options) {
               chain.pop();
             },
           });
-          const answersByList = new Map();
-          for (const [list, statement] of leaving) {
-            if (!answersByList.has(list)) answersByList.set(list, []);
-            answersByList.get(list).push(list.indexOf(statement));
-          }
           for (const [list, indices] of answersByList) {
-            const left = new Set(leavingAnswerStatements(list, indices.sort((a, b) => a - b)));
-            for (let at = list.length - 1; at >= 0; at--) {
-              if (!left.has(list[at])) continue;
-              list.splice(at, 1);
-              astRewrote = true;
-            }
+            const left = new Set(leavingAnswerStatements(list, indices));
+            if (!left.size) continue;
+            let write = 0;
+            for (const statement of list) if (!left.has(statement)) list[write++] = statement;
+            list.length = write;
+            astRewrote = true;
           }
         }
         restoreUnclaimedFlattens(ast, injector);

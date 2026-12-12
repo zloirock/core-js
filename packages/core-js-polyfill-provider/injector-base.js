@@ -1401,7 +1401,7 @@ export function collectInjectorCensus(program, {
   const refCounts = new Map();
   const refDeclIdCounts = new Map();
   const printRank = [];
-  const rankedNames = new Set();
+  const rankByName = new Map();
   const pureCounts = new Map();
   const pureImportBoundCounts = new Map();
   let foreignSlotName = false;
@@ -1474,8 +1474,8 @@ export function collectInjectorCensus(program, {
           // hoisted declaration (or a memo `const`) is not where the name was needed, so both
           // emitters number at the first real use; a name only its declarators spell is
           // appended after the ranked survivors by the renumber
-          } else if (!rankedNames.has(name)) {
-            rankedNames.add(name);
+          } else if (!rankByName.has(name)) {
+            rankByName.set(name, printRank.length);
             printRank.push(name);
           }
         } else {
@@ -1609,6 +1609,7 @@ export function collectInjectorCensus(program, {
     refNodes,
     refCounts,
     refDeclIdCounts,
+    rankByName,
     printRank,
     pureCounts,
     pureImportBoundCounts,

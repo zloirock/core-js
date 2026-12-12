@@ -411,9 +411,9 @@ export function createTypeExpansion({
   // union of every colliding arm. appending both instead lets the member walk answer with whichever
   // came first - an over-resolve on a key that really is present
   function pushMappedMember(out, member) {
-    const existing = out.find(m => m.key.name === member.key.name);
+    const existing = out.get(member.key.name);
     if (!existing) {
-      out.push(member);
+      out.set(member.key.name, member);
       return;
     }
     const own = existing.typeAnnotation.typeAnnotation;
@@ -456,7 +456,7 @@ export function createTypeExpansion({
     if (!shape) return null;
     const body = unwrapTypeAnnotation(node.typeAnnotation);
     if (!body) return null;
-    const out = [];
+    const out = new Map();
     // literal-union constraint: each literal value drives one synthesized member; the
     // substitution value is the literal node itself (already in the right shape)
     if (shape.kind === 'literal-union') {
@@ -474,7 +474,8 @@ export function createTypeExpansion({
         if (member === null) return null;
         if (member !== RENAME_SKIP) pushMappedMember(out, member);
       }
-      return domain ? foldRenameToIndexSignature(out, domain) : out;
+      const members = out.values().toArray();
+      return domain ? foldRenameToIndexSignature(members, domain) : members;
     }
     // `keyof T` constraint: enumerate T's members, synth literal-type for each key name
     const sourceType = unwrapTypeAnnotation(shape.source);
@@ -499,7 +500,8 @@ export function createTypeExpansion({
       if (member === null) return null;
       if (member !== RENAME_SKIP) pushMappedMember(out, member);
     }
-    return domain ? foldRenameToIndexSignature(out, domain) : out;
+    const renamed = out.values().toArray();
+    return domain ? foldRenameToIndexSignature(renamed, domain) : renamed;
   }
 
   // --- Conditional types ---

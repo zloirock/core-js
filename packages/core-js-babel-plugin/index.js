@@ -85,6 +85,7 @@ import { isSymbolIteratorPatternClaim } from '@core-js/polyfill-provider/detect-
 import {
   minifierSequenceReducer,
   planMinifierSequenceSplit,
+  replaceSequenceStatements,
   renderNestedKeyedPatternCapture,
 } from '@core-js/polyfill-provider/destructure-host-shape';
 import { planInExpression } from '@core-js/polyfill-provider/helpers/in-expression';
@@ -224,6 +225,7 @@ import createSynthSwapEmitter from './internals/synth-swap-emitter.js';
 // opt-out's provenance). bytes differ between the first two passes, nothing else does: the import
 // set, the claims and the honoured opt-outs are the same on every pass
 function splitMinifierSequence(programPath, t, census) {
+  const replacements = new Map();
   for (const { statements, host, key, statement, products } of planMinifierSequenceSplit(programPath.node, { embed: hostSlot, census })) {
     const converted = products.map(product => t.inheritsComments(t.removeComments(estreeToBabel(product)), product));
     t.inheritLeadingComments(converted[0], statement);
@@ -238,9 +240,12 @@ function splitMinifierSequence(programPath, t, census) {
       product.expression.trailingComments = null;
     }
     t.inheritTrailingComments(converted.at(-1), statement);
-    if (statements) statements.splice(statements.indexOf(statement), 1, ...converted);
-    else host[key] = t.blockStatement(converted);
+    if (statements) {
+      if (!replacements.has(statements)) replacements.set(statements, new Map());
+      replacements.get(statements).set(statement, converted);
+    } else host[key] = t.blockStatement(converted);
   }
+  replaceSequenceStatements(replacements);
 }
 
 function commentContentKey(comment) {
@@ -2966,11 +2971,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       // leaves the place discarding it - through any transparent wrapper, parens and TS casts alike - once
       // the walk is out of that place, the unplugin leg's order: a sequence ahead of its value, save one its
       // slot needs (`sequenceElementsKept`), and a listed statement holding nothing else, save one whose
-      // leaving would promote the next statement into a directive (`leaveAnswerStatement`) - no bare
+      // leaving would promote the next statement into a directive (`leaveAnswerStatements`) - no bare
       // `false;`, `true;` or `_Set;` stays
       function foldDeadSelections(programPath) {
         if (!deadSelections.size && !discardedClaims) return;
         const answers = new WeakSet();
+        const lists = new Map();
         function isAnswer(value, path) {
           const inner = peelTransparentExpr(value);
           return answers.has(inner)
@@ -3004,36 +3010,67 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             else sequence.replaceWith(kept[0]);
           } },
           ExpressionStatement: { exit(statement) {
-            if (statement.inList && isAnswer(statement.node.expression, statement)) leaveAnswerStatement(statement);
+            if (!statement.inList || !isAnswer(statement.node.expression, statement)) return;
+            let list = lists.get(statement.container);
+            if (!list) {
+              list = { parentPath: statement.parentPath, listKey: statement.listKey, answers: new Map() };
+              lists.set(statement.container, list);
+            }
+            list.answers.set(statement.node, statement);
           } },
         });
+        for (const [container, list] of lists) leaveAnswerStatements(container, list);
       }
 
-      // ... asked of the live list (a statement an earlier visit removed is gone from it already) less the
-      // nodes of ours standing in it: an import flushed ahead may leave with the answer it served (`typeof
-      // _Symbol` was its one read), so it holds no place in the prologue question - nor takes the comments
-      // the leaving statement carries, which go ahead of the source statement after it, else behind the one
-      // before it, else inside the body that held it
-      function leaveAnswerStatement(statement) {
-        const ours = new Set(injector?.survivingEmittedNodes(statement.container));
-        const body = ours.size ? statement.container.filter(node => !ours.has(node)) : statement.container;
-        const at = body.indexOf(statement.node);
-        if (!leavingAnswerStatements(body, [at]).length) return;
-        const { node } = statement;
-        const comments = [...node.leadingComments ?? [], ...node.trailingComments ?? []];
-        node.leadingComments = null;
-        node.trailingComments = null;
-        const next = body[at + 1];
-        const prev = body[at - 1];
-        if (comments.length && next) {
-          next.leadingComments = [...comments.filter(comment => !next.leadingComments?.includes(comment)), ...next.leadingComments ?? []];
-        } else if (comments.length && prev) {
-          prev.trailingComments = [
-            ...prev.trailingComments ?? [],
-            ...comments.filter(comment => !prev.trailingComments?.includes(comment)),
-          ];
-        } else if (comments.length) statement.parent.innerComments = [...statement.parent.innerComments ?? [], ...comments];
-        statement.remove();
+      // Imports emitted earlier may leave with the answers they served. Only source
+      // statements can prevent directive promotion or inherit a removed answer's comments.
+      function leaveAnswerStatements(container, { answers, parentPath, listKey }) {
+        const ours = new Set(injector?.survivingEmittedNodes(container));
+        const body = ours.size ? container.filter(node => !ours.has(node)) : container;
+        const indices = [];
+        for (let at = 0; at < body.length; at++) if (answers.has(body[at])) indices.push(at);
+        const removed = new Set(leavingAnswerStatements(body, indices));
+        if (!removed.size) return;
+        for (let at = 0; at < body.length;) {
+          if (!removed.has(body[at])) {
+            at++;
+            continue;
+          }
+          const first = at;
+          while (at < body.length && removed.has(body[at])) at++;
+          const next = body[at];
+          const previous = body[first - 1];
+          const blocked = new Set(next ? next.leadingComments : previous?.trailingComments);
+          const pending = [];
+          // A later leading attachment takes the same comment from earlier statements.
+          // Trailing attachments keep their order and never displace an earlier one.
+          for (let index = at - 1; index >= first; index--) {
+            const { leadingComments, trailingComments } = body[index];
+            for (const comments of [trailingComments, leadingComments]) {
+              for (let i = (comments?.length ?? 0) - 1; i >= 0; i--) {
+                if (!blocked.has(comments[i])) pending.push(comments[i]);
+              }
+            }
+            if (leadingComments) for (const comment of leadingComments) blocked.add(comment);
+          }
+          if (!pending.length) continue;
+          pending.reverse();
+          if (next) next.leadingComments = [...pending, ...next.leadingComments ?? []];
+          else if (previous) previous.trailingComments = [...previous.trailingComments ?? [], ...pending];
+          else parentPath.node.innerComments = [...parentPath.node.innerComments ?? [], ...pending];
+        }
+        let write = 0;
+        for (const node of container) if (!removed.has(node)) container[write++] = node;
+        container.length = write;
+        // A sibling can inspect cached binding paths before visiting this list.
+        // Refresh surviving keys once and detach the discarded statement paths.
+        parentPath.get(listKey);
+        for (const node of removed) {
+          const path = answers.get(node);
+          path.removed = true;
+          path.shouldSkip = true;
+          path.node = null;
+        }
       }
 
       // one whole-program post-sweep for built-ins a sibling transform injects AFTER our pre-pass.

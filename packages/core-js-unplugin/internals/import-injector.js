@@ -288,7 +288,7 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
   });
   // ... and an orphaned memo leaves before the slot rank is read, so its name takes no slot
   dropOrphanedMemoDeclarations(program, census, localRefs, memoActivations);
-  const { referenceNames, refNodes, refCounts, printRank } = census;
+  const { referenceNames, refNodes, refCounts, printRank, rankByName } = census;
   // generated-ref canon, the shared slot rule both emitters print through: a minted ref the
   // emission ended up not using is dropped, the survivors renumber into compact print-order
   // slots. minted names never collide with source spellings (the injector's uniqueName
@@ -320,7 +320,7 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
       host: entry.hostBodyless?.parent ?? entry.hostBlock ?? entry.hostFunction,
     }))
     .filter(entry => !localRefs.has(entry.name) && (refCounts.get(entry.name) ?? 0) > 0)
-    .sort((a, b) => printRank.indexOf(a.name) - printRank.indexOf(b.name));
+    .sort((a, b) => (rankByName.get(a.name) ?? -1) - (rankByName.get(b.name) ?? -1));
   const detachedHosts = findDetachedRefHosts(program, liveRefs, census.memoBindings);
   const liveInProgram = createPureImportLiveness({
     pureImports: injector.pureImports,

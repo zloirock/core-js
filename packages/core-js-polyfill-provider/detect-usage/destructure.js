@@ -98,6 +98,7 @@ import {
   callArgumentMayBeObserved,
   noReassignmentReachesUsage,
   objectLevelPairedProperty,
+  objectPropertiesForKey,
   objectLiteralHoldsObservable,
   objectLiteralPrototypeValue,
   objectPatternHasNestedValue,
@@ -188,6 +189,7 @@ import {
   unwrapTransparentSeq,
   ALWAYS_TRUTHY_OBJECT_NODES,
   canonAnswerTable,
+  contextAnswerTable,
   guardedCanonAnswer,
   cycleGuardCuts,
   cycleGuardHas,
@@ -441,6 +443,14 @@ function explicitImportSource(node, ctx, followFallback = ctx.adapter.method ===
   return moduleDefaultSource({ node, ...ctx, followFallback });
 }
 
+function pureImportLeaf(hop) {
+  return explicitImportSource(hop.node, hop.ctx, true);
+}
+
+function globalImportLeaf(hop) {
+  return explicitImportSource(hop.node, hop.ctx, false);
+}
+
 // Member reads and presence tests must recognize the same imported value through a container or a pattern.
 export function importedReceiverSource(node, ctx, walkPath = []) {
   const direct = !walkPath.length && explicitImportSource(node, ctx);
@@ -453,7 +463,7 @@ export function importedReceiverSource(node, ctx, walkPath = []) {
     path: ctx.path,
     adapter: valueProofAdapter(ctx.adapter),
     preservesSelection: true,
-    resolveLeaf: hop => explicitImportSource(hop.node, hop.ctx, ctx.adapter.method === 'usage-pure'),
+    resolveLeaf: ctx.adapter.method === 'usage-pure' ? pureImportLeaf : globalImportLeaf,
   });
 }
 
@@ -2981,7 +2991,7 @@ export function planParameterInstanceExtraction({
     // cannot add a second parameter or change its length to keep that distinction.
     const paddingRequired = fn.type !== 'ArrowFunctionExpression'
       && fn.params.every(param => param.type !== 'AssignmentPattern' && param.type !== 'RestElement')
-      && isSloppyAtPath(fnPath) && referencesArgumentsObject(fn);
+      && isSloppyAtPath(fnPath) && parameterUsesArguments(adapter, fn);
     if (paddingRequired && (fn.kind === 'set' || fnPath.parentPath?.node.kind === 'set')) return null;
     return {
       fnPath,
@@ -3054,18 +3064,22 @@ export function patternComputedKeysSynthSafe({ objectPatternNode, scope, adapter
 // Can another reader on a hop's level read the slot the hop's key names? One naming the same key, or
 // one whose key nothing proves (the unknown key `patternComputedKeysSynthSafe` refuses). A rest reads
 // no named slot.
-function hopSlotReadElsewhere({ levelNode, key, scope, adapter, path }) {
-  let readers = 0;
+function hopSlotReaders(levelNode, ctx) {
+  const seen = new Set();
+  const repeated = new Set();
+  const unknown = new Set();
   for (const prop of levelNode?.properties ?? []) {
     if (!isPropertyNode(prop)) continue;
-    if (consumableHopSlotName(prop, { scope, adapter, path }) === key) readers++;
-    else if (!patternComputedKeysSynthSafe({ objectPatternNode: { properties: [prop] }, scope, adapter, path })) return true;
+    const key = consumableHopSlotName(prop, ctx);
+    if (seen.has(key)) repeated.add(key);
+    seen.add(key);
+    if (prop.computed && !patternComputedKeysSynthSafe({ objectPatternNode: { properties: [prop] }, ...ctx })) unknown.add(key);
   }
-  return readers > 1;
+  return key => repeated.has(key) || unknown.size > Number(unknown.has(key));
 }
 
 // Is this claim under a hop whose slot the host's literal spells while another reader on the hop's
-// level may read it (`hopSlotReadElsewhere`)? A mirror of that slot hands the reader the literal, and
+// level may read it (`hopSlotReaders`)? A mirror of that slot hands the reader the literal, and
 // an extraction off it writes out of source order on an assignment, so the claim keeps its native
 // read. `receivers` are the host's values (a head's elements); a bound container is foreign to the
 // host, and an `undefined` slot leaves the mirror to the level's own default: neither is replaced.
@@ -3080,6 +3094,7 @@ export function claimUnderSharedHopSlot({ top, receivers, prop, scope, adapter, 
   let claims = sharedHopSlotClaims.get(adapter, top);
   if (!claims?.seen.has(prop) || claims.values.length !== values.length || claims.values.some((value, at) => value !== values[at])) {
     claims = { values, seen: new Set(), shared: new Set() };
+    const readOptions = { propertyIndex: new WeakMap() };
     (function walk(node, paired, shared) {
       const pattern = patternSlotTarget(node);
       if (pattern?.type === 'ArrayPattern') {
@@ -3097,15 +3112,17 @@ export function claimUnderSharedHopSlot({ top, receivers, prop, scope, adapter, 
         return;
       }
       if (pattern?.type !== 'ObjectPattern') return;
+      let readers;
       for (const item of pattern.properties) {
         claims.seen.add(item);
         if (shared) claims.shared.add(item);
+        if (!isDestructurePattern(patternSlotTarget(item.value))) continue;
         const key = paired.length && isPropertyNode(item) ? consumableHopSlotName(item, keyCtx) : null;
         const below = key === null ? [] : paired.map(value => {
-          const read = objectLevelPairedProperty(levelLiteralThroughIife(value, keyCtx).literal, key)?.read ?? null;
+          const read = objectLevelPairedProperty(levelLiteralThroughIife(value, keyCtx).literal, key, undefined, readOptions)?.read ?? null;
           return read && !isUndefinedNode(unwrapRuntimeExpr(read)) ? read : null;
         }).filter(Boolean);
-        walk(item.value, below, shared || (below.length > 0 && hopSlotReadElsewhere({ levelNode: pattern, key, ...keyCtx })));
+        walk(item.value, below, shared || (below.length > 0 && (readers ??= hopSlotReaders(pattern, keyCtx))(key)));
       }
     })(top, values, false);
     sharedHopSlotClaims.set(adapter, top, claims);
@@ -5033,7 +5050,12 @@ export const STATIC_WALK_DEPTH = 64;
 function pluginRewrittenHopName(binding, hop) {
   const { node: current, readNode } = hop;
   const { scope, adapter, path = null } = hop.ctx;
-  const proxyName = proxyGlobalRootName({ node: current, binding, adapter, scope, path, usageNode: readNode });
+  // Folded hops in different consumers read the same initializer. Ask at that
+  // source read so each consumer does not resolve the entire alias chain again.
+  const source = adapter.method === 'usage-global' && readNode?.type === 'VariableDeclarator'
+    && peelTransparentExpr(unwrapRuntimeExpr(readNode.init)?.object) === current
+    ? pathOfNode(path, current) : null;
+  const proxyName = proxyGlobalRootName({ node: current, binding, adapter, scope, path: source ?? path, usageNode: readNode });
   if (proxyName && proxyName !== current.name) return proxyName;
   const ctorHint = bindingPolyfillHint({ binding, scope, name: current.name, adapter });
   if (ctorHint && ctorHint !== current.name
@@ -5141,15 +5163,78 @@ function destructureLeafWalkPath({ binding, name, scope, adapter, walkPath }) {
   return destructureKeys ? [...destructureKeys, ...walkPath] : null;
 }
 
+// A plain data property can hold a global name or its const alias independently
+// of the read site. Only a slot write can also copy a member directly or through
+// a const: after consuming the path, the walk reads the member at its own site.
+// Replacing the whole container can still expose a value saved before a write.
+function slotReadAffectsCycle({ hop, binding, name, walk }, identity, values) {
+  const { walkPath, slotReadNode } = walk;
+  if (identity.id?.type !== 'Identifier' || peelTransparentExpr(identity.init)?.type !== 'ObjectExpression'
+    || !walkPath.length || walkPath.length > STATIC_WALK_DEPTH || walk.getterReceiver || walk.yieldedArgs
+    || walk.privateKey || walk.ignoreWrittenSlots) return true;
+  const { adapter, path } = hop.ctx;
+  const first = [walkPath[0]];
+  const writes = adapter.writtenContainerSlotValues?.(name, first, identity);
+  if (!writes?.length) return true;
+  // Inspect the initializer, whole binding assignments, then first-slot writes.
+  for (let i = -1; i < values.length + writes.length; i++) {
+    const written = i >= values.length;
+    const source = i < 0 ? identity.init : written ? writes[i - values.length] : values[i].node;
+    let current = peelTransparentExpr(source);
+    if (!written && current?.type === 'ObjectExpression' && !current.properties.length) continue;
+    for (let index = written ? 1 : 0; index < walkPath.length; index++) {
+      const key = walkPath[index];
+      if (current?.type !== 'ObjectExpression' || typeof key !== 'string' || key === '__proto__') return true;
+      let prop;
+      for (const item of objectPropertiesForKey(current.properties, key)) {
+        const slot = propertyKeyName(item);
+        if (item.computed || slot === null) return true;
+        if (slot !== key) continue;
+        if (prop || item.method || item.kind === 'get' || item.kind === 'set') return true;
+        prop = item;
+      }
+      if (!prop) return true;
+      current = peelTransparentExpr(prop.value);
+    }
+    const site = written ? pathOfNode(path, source) : null;
+    if (written && !site) return true;
+    // With no keys left, walkStaticReceiverLeaf returns null for an object
+    // literal without reading its fields, regardless of the read site.
+    if (current?.type === 'ObjectExpression') continue;
+    if (written && current?.type === 'MemberExpression') continue;
+    if (current?.type !== 'Identifier') return true;
+    const scope = site ? site.scope : i < 0 ? aliasDeclScope(binding, hop.ctx.scope) : values[i].scope;
+    const query = { scope, name: current.name, path: site ?? path, read: current };
+    if (!adapter.hasBinding(query)) continue;
+    const alias = adapter.getBinding(query);
+    if (alias?.kind !== 'const' || isReassignedBeyondDeclarator(alias)) return true;
+    const init = peelTransparentExpr(identifierDeclaratorInit(alias));
+    if (written && init?.type === 'MemberExpression') continue;
+    if (init?.type !== 'Identifier' || adapter.hasBinding({
+      scope: aliasDeclScope(alias, scope),
+      name: init.name,
+      path: site ?? path,
+      read: init,
+    })) return true;
+  }
+  if (!adapter.isWrittenContainerSlot?.(name, first, identity, path, slotReadNode)
+    || adapter.firstReplacedSlot?.(walkPath, identity, path, slotReadNode) !== -1) return true;
+  for (let end = 2; end <= walkPath.length; end++) {
+    if (adapter.writtenContainerSlotValues(name, walkPath.slice(0, end), identity).length) return true;
+  }
+  return false;
+}
+
 // the union half of the reassigned-hop continuation: a NON-dominating reassignment leaves the
 // init live (the primary keeps walking it), but the read may see any enumerable written value
 // too - each walks the SAME remaining path into the union sink (usage-global over-inject; the
 // sink is never passed by pure callers), from where its write stands (`reassignedAliasValues`): a
 // block around the write may rebind a name the value reads, which the hop's own scope does not see
-function collectReassignedHopUnion({ hop, binding, name, walk }) {
+function collectReassignedHopUnion(step, identity) {
+  const { hop, binding, name, walk } = step;
   const { adapter, path } = hop.ctx;
-  if (!walk.unionSink || !binding || adapter.method !== 'usage-global' || !isReassignedBeyondDeclarator(binding)) return;
-  const values = reassignedAliasValues({
+  if (!walk.unionSink || !binding || adapter.method !== 'usage-global') return false;
+  const values = isReassignedBeyondDeclarator(binding) ? reassignedAliasValues({
     binding,
     name,
     scope: hop.ctx.scope,
@@ -5158,8 +5243,32 @@ function collectReassignedHopUnion({ hop, binding, name, walk }) {
     path,
     usageNode: hop.readNode,
     seen: hop.seen,
-  });
+  }) : [];
+  // A copy in a cycle can spell the same read with a different member node.
+  // Stop only on this path, after a dominating write had a chance to move the
+  // read. Other slots, call arguments and reaching writes can add new owners.
+  if (identity && walk.stateTokens) {
+    const { walkPath, privateKey, yieldedArgs, getterReceiver } = walk;
+    const read = slotReadAffectsCycle(step, identity, values) ? walk.slotReadNode : null;
+    // Destructured bindings share their declaration node. Inherited getters
+    // can read different properties on each receiver at the same declaration.
+    const context = [
+      name,
+      getterReceiver?.hop.node,
+      getterReceiver?.walk.slotReadNode,
+      read,
+      privateKey,
+      yieldedArgs,
+      walkPath.length,
+      ...walkPath,
+    ];
+    for (const value of values) context.push(value.node);
+    const token = contextAnswerTable(walk.stateTokens, identity, context);
+    if (cycleGuardHas(walk.foldedNavs, token)) return true;
+    walk.foldedNavs = new Set(walk.foldedNavs).add(token);
+  }
   for (const { node, scope } of values) walkAlternativesIntoSink({ hop: { ...hop, ctx: { ...hop.ctx, scope } }, walk, values: [node] });
+  return false;
 }
 
 // A value stored through a parameter can have several callers, including forwarding functions.
@@ -5310,24 +5419,34 @@ function agreedBranchArmName({ hop, walk }, arms, candidatesOnly = false) {
   return null;
 }
 
+// Include path contents and the starting sink values when comparing two receiver walks.
+// A member followed as a local callee ends at its function, never at a folded selection.
+// Thus the binding and folded member guards have disjoint identities here.
+function receiverWalkContext(hop, walk) {
+  const context = [];
+  for (const record of [hop.ctx, { readNode: hop.readNode }, walk]) {
+    const fields = Object.entries(record);
+    context.push(fields.length);
+    for (const [key, value] of fields) {
+      if (record === walk && key === 'foldedNavs') continue;
+      context.push(key);
+      if (Array.isArray(value)) context.push(value.length, ...value);
+      else context.push(value);
+    }
+  }
+  const guard = walk.foldedNavs ? new Set([...hop.seen ?? [], ...walk.foldedNavs]) : hop.seen;
+  return [context, guard];
+}
+
 // Alternative arms keep the complete walk answer, including additions to each caller-owned sink.
 // Copied path arrays and sink prefixes are keyed by contents. Guard proofs share only under the
 // same depth and options, inside the read-only question (guardedCanonAnswer).
 function walkStaticReceiverAlternative(hop, walk) {
   // Provenance callbacks may return the hop itself, including its guard and fresh identity.
   if (walk.resolveLeaf) return walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
-  const context = [];
-  for (const record of [hop.ctx, { readNode: hop.readNode }, walk]) {
-    const fields = Object.entries(record);
-    context.push(fields.length);
-    for (const [key, value] of fields) {
-      context.push(key);
-      if (Array.isArray(value)) context.push(value.length, ...value);
-      else context.push(value);
-    }
-  }
+  const [context, guard] = receiverWalkContext(hop, walk);
   const sinks = [walk.unionSink, walk.selectionSink, walk.rescueSink, walk.conditionalSink];
-  const { result, added } = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, hop.seen, () => {
+  const { result, added } = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, guard, () => {
     const before = sinks.map(sink => sink?.length ?? 0);
     const answer = walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
     return { result: answer, added: sinks.map((sink, index) => sink?.splice(before[index]) ?? []) };
@@ -5889,7 +6008,7 @@ function memberNavFold(node, ctx) {
 // `b = a.prev`) fold each other's navs at every level of their reassignment unions, and the depth
 // cap bounds such a walk's length, not its branching
 function foldNavIntoWalk({ hop, walk }, node) {
-  if (walk.foldedNavs.includes(node)) return null;
+  if (cycleGuardHas(walk.foldedNavs, node)) return null;
   const fold = memberNavFold(node, hop.ctx);
   if (!fold) return null;
   const { adapter } = hop.ctx;
@@ -5899,7 +6018,7 @@ function foldNavIntoWalk({ hop, walk }, node) {
     walkPath: [...fold.keys, ...walkPath],
     privateKey: fold.privateKey,
     depth: depth + 1,
-    foldedNavs: [...walk.foldedNavs, node],
+    foldedNavs: new Set(walk.foldedNavs).add(node),
     // the fold's keys are the RECEIVER EXPRESSION's own: a discard drops that text whole and the
     // caller replays it whole, so a getter read at one of them is rescuable. the keys the PATTERN
     // consumes below them are not - erasing one of those leaves no text to replay it
@@ -6006,11 +6125,13 @@ function walkStaticReceiverStep(hop, {
   reportNonStatic = false,
   resolveLeaf = null,
   inNode = true,
-  foldedNavs = [],
+  foldedNavs = null,
+  stateTokens = null,
   getterReceiver = null,
 }) {
   if (depth > STATIC_WALK_DEPTH) return null;
   const { adapter, path = null } = hop.ctx;
+  if (unionSink && adapter.method === 'usage-global' && !resolveLeaf) stateTokens ??= new Map();
   let current = unwrapTransparentSeq(hop.node);
   let currentScope = hop.ctx.scope;
   // where the CURRENT hop is read: the host use for the first alias, then each prior hop's declarator
@@ -6079,6 +6200,7 @@ function walkStaticReceiverStep(hop, {
         reportNonStatic,
         resolveLeaf,
         foldedNavs,
+        stateTokens,
       },
     };
   }
@@ -6200,7 +6322,11 @@ function walkStaticReceiverStep(hop, {
       usagePath: path,
       usageNode: readNode,
     })) return null;
-    collectReassignedHopUnion({ ...standing(), binding, name: current.name });
+    if (unionSink && adapter.method === 'usage-global') {
+      const base = standing();
+      if (collectReassignedHopUnion({ ...base, binding, name: current.name }, identity)) return null;
+      foldedNavs = base.walk.foldedNavs;
+    }
     // A dominating write to an own data slot names the receiver. Pure can substitute a native
     // owner's static directly; a substituted namespace already carries its own statics.
     if (!ignoreWrittenSlots && walkPath.length
@@ -6225,13 +6351,8 @@ function walkStaticReceiverStep(hop, {
     }
     // A fresh replacement can kill the literal's candidate without naming a new constructor.
     // The slot is read at its use even when its container identity was captured earlier.
-    const replacedAt = !ignoreWrittenSlots
-      ? walkPath.findIndex((key, at) => adapter.containerSlotWriteDominatesUsage?.(
-        walkPath.slice(0, at + 1),
-        binding.path?.node ?? binding.node,
-        path,
-        slotReadNode,
-      )) : -1;
+    const replacedAt = ignoreWrittenSlots ? -1
+      : adapter.firstReplacedSlot?.(walkPath, binding.path?.node ?? binding.node, path, slotReadNode) ?? -1;
     if (replacedAt !== -1) {
       if (unionSink) walkAlternativesIntoSink({
         ...standing(),
@@ -6420,8 +6541,8 @@ function walkStaticReceiverLeaf({ hop, walk }) {
 }
 
 function realmConstructorKey(node, keys, ctx) {
-  return proxyGlobalRootName({ node, ...ctx }) && keys.slice(0, -1).every(key => isPristineProxyGlobal(ctx.adapter, key))
-    && isKnownStaticGlobal(keys.at(-1), ctx.adapter);
+  return isKnownStaticGlobal(keys.at(-1), ctx.adapter) && proxyGlobalRootName({ node, ...ctx })
+    && keys.slice(0, -1).every(key => isPristineProxyGlobal(ctx.adapter, key));
 }
 
 // post-dereference terminal: leaf extraction, proxy mid-chain lift, intermediate member
@@ -6445,10 +6566,15 @@ function walkStaticReceiverTerminal({ hop, walk }) {
   if (live && live !== current) return walkStaticReceiverStep({ ...hop, node: live }, { ...walk, depth: walk.depth + 1 });
   const branchArms = walkBranchArms(current, { hop, walk });
   if (branchArms && (adapter.method === 'usage-pure' || walk.resolveLeaf)) {
-    return selectionArmsName({ hop, walk }, branchArms, peelFallbackReceiver(
-      current,
-      hop.ctx.adapter.isMutatedStaticSlot ?? hop.ctx.adapter.isMutatedStatic,
-    )?.type === 'LogicalExpression');
+    const logical = peelFallbackReceiver(current, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic)?.type === 'LogicalExpression';
+    function choose() {
+      return selectionArmsName({ hop, walk }, branchArms, logical);
+    }
+    // Different references reach the same initializer. Import provenance returns a string;
+    // other callbacks may return the hop itself, including its path-specific identity.
+    if (walk.resolveLeaf !== pureImportLeaf && walk.resolveLeaf !== globalImportLeaf) return choose();
+    const [context, guard] = receiverWalkContext(hop, walk);
+    return guardedCanonAnswer(selectionArmsName, context, current, guard, choose);
   }
   if (branchArms) collectBranchArmStatics({ hop, walk, branchArms });
   if (walkPath.length === 0) return walkStaticReceiverLeaf({ hop, walk });
@@ -6498,6 +6624,40 @@ function walkStaticReceiverTerminal({ hop, walk }) {
   return walkStaticContainerSlot({ hop, walk });
 }
 
+// An unbound name with no realm hops has no slots to visit of its own. If the next levels
+// read the same wildcard values, each would dispatch the same children in the same order.
+function repeatedWrittenSlotSteps(hop, walk, values) {
+  const { adapter, path } = hop.ctx;
+  const { walkPath, containerPath, containerName, containerNode, depth } = walk;
+  if (adapter.method !== 'usage-global' || walk.resolveLeaf || walkPath.length < 2 || !values.length
+    || hop.node?.type === 'ArrayExpression' || walkPath.includes(null) || containerPath.includes(null)) return 0;
+  const limit = Math.min(walkPath.length - 1, STATIC_WALK_DEPTH - depth);
+  const steps = limit > 0 && adapter.writtenSlotValueRun?.(containerName, containerNode, containerPath.length + 1, limit);
+  if (!steps) return 0;
+  const sameWrite = path?.node === hop.node && values.every(value => value === hop.node);
+  for (const value of values) {
+    if (value?.type !== 'Identifier') return 0;
+    const site = pathOfNode(path, value);
+    if (site?.node !== value) return 0;
+    // A write's liveness can depend on the caller's position. A different parent can only
+    // be skipped for an unconditional store, whose value is live from either position.
+    if (!sameWrite) {
+      const right = peelTransparentExprAncestorPath(site);
+      const store = right.parentPath;
+      const stmt = peelTransparentExprAncestorPath(store)?.parentPath;
+      if (store?.node.type !== 'AssignmentExpression' || store.node.operator !== '=' || store.node.right !== right.node
+        || stmt?.node.type !== 'ExpressionStatement') return 0;
+      const body = stmt.parentPath;
+      if (body?.node.type !== 'Program' && !(FUNCTION_LIKE_NODE_TYPES.has(body?.parentPath?.node.type)
+        && body.parentPath.node.body === body.node)) return 0;
+    }
+    const ctx = { adapter, scope: site.scope, path: site };
+    if (adapter.hasBinding({ ...ctx, name: value.name, read: value })
+      || proxyGlobalRootName({ ...ctx, node: value, usageNode: value })) return 0;
+  }
+  return steps;
+}
+
 function walkStaticContainerSlot({ hop, walk }) {
   const { node: current, ctx: { scope: currentScope, adapter, path } } = hop;
   const { walkPath, depth, ignoreWrittenSlots, unionSink, containerName, containerNode, containerPath, navKeys } = walk;
@@ -6542,12 +6702,13 @@ function walkStaticContainerSlot({ hop, walk }) {
     if (current?.type === 'ArrayExpression' && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode)) {
       for (const element of current.elements) if (canHoldBuiltIn(element)) alternatives.push(element);
     }
+    const skipped = repeatedWrittenSlotSteps(hop, walk, alternatives);
     walkAlternativesIntoSink({
       hop,
-      walk: { ...walk, unionSink: writeSink },
+      walk: { ...walk, unionSink: writeSink, depth: depth + skipped },
       values: alternatives,
-      walkPath: walkPath.slice(1),
-      containerPath: slotPath,
+      walkPath: walkPath.slice(1 + skipped),
+      containerPath: skipped ? [...slotPath, ...walkPath.slice(1, skipped + 1)] : slotPath,
       written: true,
     });
   }
@@ -7769,13 +7930,11 @@ function mirrorReceiverNodes({
         if (match && literal.properties.slice(literal.properties.indexOf(match) + 1)
           .some(prop => spelledSlotName(prop) === null)) return false;
         // the claim funnel keeps such a leaf native (`claimUnderSharedHopSlot`); a plan asked anyway declines
-        if (match && hopSlotReadElsewhere({
-          levelNode: hop.level,
-          key: hop.key,
+        if (match && hopSlotReaders(hop.level, {
           scope: localCtx.scope,
           adapter,
           path: localCtx.path,
-        })) return false;
+        })(hop.key)) return false;
         // absent from a literal whose every key is spelled - no spread or computed key could be it
         const absent = !match && literal.properties.every(prop => spelledSlotName(prop) !== null)
           && !objectLiteralPrototypeValue(literal);
@@ -7953,6 +8112,16 @@ function nearestInnerDefaultArms(leafPatternPath, adapter) {
   return arms;
 }
 
+// All parameter claims in this pass read the same source function, including its body.
+const parameterArguments = createInstanceNodeCache();
+export function parameterUsesArguments(adapter, fn) {
+  const known = parameterArguments.get(adapter, fn);
+  if (known !== undefined) return known;
+  const found = referencesArgumentsObject(fn);
+  parameterArguments.set(adapter, fn, found);
+  return found;
+}
+
 // A caller argument consumed only by a parameter pattern can use the same mirror as its default.
 // Enumerate callers through the existing closed caller census, and mirror each source independently:
 // the pattern's keys keep their parameter scope, while each receiver resolves at its own call site.
@@ -7967,8 +8136,8 @@ function parameterArgumentSources(
   const walked = destructureHostThroughWrappers(leafPatternPath, adapter, true);
   const paramPath = walked?.host?.node?.type === 'AssignmentPattern' ? walked.host : walked?.hostPatternPath;
   const fnPath = paramPath?.parentPath;
-  if (!FUNCTION_LIKE_NODE_TYPES.has(fnPath?.node?.type) || !fnPath.node.params?.includes(paramPath.node)
-    || referencesArgumentsObject(fnPath.node)) return null;
+  if (!FUNCTION_LIKE_NODE_TYPES.has(fnPath?.node?.type) || !fnPath.node.params?.includes(paramPath.node)) return null;
+  if (parameterUsesArguments(adapter, fnPath.node)) return null;
   // Flat IIFE statics retain their caller-aware synth channel, including guard/probe rendering.
   // Instance claims opt into the shared mirror so their reads remain at parameter consumption.
   if (!includeGuardedSources && !includeFlatInstance && !walked.hops?.length && findIifeCallSite(fnPath, paramPath.node)) return null;
@@ -8868,6 +9037,8 @@ export function buildNestedParamSynthPlan(options) {
     if (restIndex) return { ...restIndex, kind: 'polyfill', readProperties: patternNode.properties.filter(isPropertyNode) };
     const entries = [];
     const seenKeys = new Map();
+    const emittedKeys = new Set();
+    const emittedSymbols = new Set();
     const dataKey = ctx.kind === 'proxy' ? precedingMirrorDataKey(patternNode) : null;
     let dataReads = 0;
     let defaultSeen = false;
@@ -8911,7 +9082,8 @@ export function buildNestedParamSynthPlan(options) {
         const symbolPure = symbolName && resolvePure({ kind: 'property', object: 'Symbol', key: symbolName, placement: 'static' });
         if (!symbolName || (symbolPure ? symbolPure.kind !== 'static' : !ctx.nativeHop)) return isPropertyNode(prop)
           ? { kind: 'passthrough', bailed: true, unknownKey: true } : null;
-        if (entries.every(entry => entry.symbolName !== symbolName)) {
+        if (!emittedSymbols.has(symbolName)) {
+          emittedSymbols.add(symbolName);
           entries.push({
             symbolName,
             symbolKey: symbolPure ?? { native: prop.key },
@@ -8925,7 +9097,8 @@ export function buildNestedParamSynthPlan(options) {
       }
       // one property per SLOT: a key the pattern reads twice is already spelled, and a second
       // property for it would be the duplicate an ES5-strict parser refuses
-      if (entries.some(entry => entry.key === key)) continue;
+      if (emittedKeys.has(key)) continue;
+      emittedKeys.add(key);
       // A disabled sibling retains its native read and every claim below it. It can
       // ride a mirror earned by another slot, but never earns or claims that mirror.
       if (disabled) {

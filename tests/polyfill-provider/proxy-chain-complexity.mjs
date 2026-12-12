@@ -1,20 +1,34 @@
-import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
-import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
+import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
+import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
   buildNestedParamSynthPlan,
   decidingFallbackLeft,
   flattenFallbackBranches,
+  importedReceiverSource,
+  walkStaticReceiverChain,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
-import { realmSelectingHostCollapses, resolveObjectName } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
+import {
+  presenceDecision,
+  realmSelectingHostCollapses,
+  resolveKey,
+  resolveObjectName,
+  withFreshPresenceQuestion,
+} from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
+import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
 import {
+  allProxySelectingInit,
+  collectFileCensus,
   findNearestVarScopeOwner,
   memberChainKeys,
   memberKeyNamesReducer,
   runtimeChainRoot,
+  withCanonQuestion,
+  withReentrantQuestion,
+  withinAliasWalkBudget,
   withTraversalCaches,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { adapters, createChecker } from './harness.mjs';
+import { adapters, createChecker, resolvePure } from './harness.mjs';
 
 const { check, checkDeep, checkTruthy, finish } = createChecker('proxy-chain-complexity');
 
@@ -232,6 +246,331 @@ function countReads(nodes, key) {
     });
   }
   return counter;
+}
+
+// Two live arms may read the same alias. Doubling the source depth must not
+// expand all paths to the realm at its root.
+for (const parser of adapters) for (const depth of [4, 8]) {
+  const sources = ['const g0 = globalThis;'];
+  for (let at = 1; at <= depth; at++) sources.push(`const g${ at } = flag ? g${ at - 1 } : g${ at - 1 };`);
+  const tree = parser.parseAndScope(`${ sources.join('\n') } g${ depth }.Array;`);
+  const use = parser.pickPath(tree, 'MemberExpression');
+  const adapter = detectionAdapter(parser);
+  const counter = countLookups(adapter);
+  const value = resolveObjectName({ objectNode: use.node, scope: use.scope, adapter, path: use });
+  check(`${ parser.name }/shared alias arms/${ depth }`, value, 'Array');
+  checkTruthy(`${ parser.name }/shared alias cost/${ depth }`, counter.lookups <= 20 * depth * depth, `${ counter.lookups } lookups`);
+}
+
+// A static presence test can reach the same selection through the receiver,
+// a check for undefined or the computed key that names the constructor.
+for (const parser of adapters) for (const depth of [4, 6]) for (const shape of ['plain', 'member', 'key']) {
+  const sources = [shape === 'key' ? "const g0 = 'Array';" : 'const g0 = globalThis;'];
+  const hop = shape === 'member' ? '.self' : '';
+  for (let i = 1; i <= depth; i++) sources.push(`const g${ i } = (flag ? g${ i - 1 } : g${ i - 1 })${ hop };`);
+  if (shape === 'key') sources.push(`const ctor = globalThis[g${ depth }];`);
+  const receiver = shape === 'key' ? 'ctor' : `g${ depth }.Array`;
+  const tree = parser.parseAndScope(`${ sources.join('\n') } typeof ${ receiver }.from === 'function' && hit();`);
+  const path = parser.pickPath(tree, 'LogicalExpression');
+  const adapter = detectionAdapter(parser);
+  adapter.served = () => ({ substituted: false });
+  const counter = countLookups(adapter);
+  const label = `${ parser.name }/presence test/${ shape }/${ depth }`;
+  const decision = withCanonQuestion(() => presenceDecision(path.node, { adapter, scope: path.scope, path }));
+  check(label, decision?.fold, 'right');
+  checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 24 * depth, String(counter.lookups));
+}
+
+// The same key can be queried outside a static read, including the prototype
+// fallback and a second test inside the receiver's initializer.
+for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) for (const depth of [4, 6]) {
+  const sources = ["const k0 = 'Array';"];
+  for (let i = 1; i <= depth; i++) sources.push(`const k${ i } = flag ? k${ i - 1 } : k${ i - 1 };`);
+  sources.push(`const ctor = globalThis[k${ depth }]; const r = typeof ctor === 'function' ? ctor : {};`);
+  for (const test of [
+    "typeof ctor === 'function'",
+    'ctor',
+    "'from' in ctor",
+    "typeof ctor.prototype.at === 'function'",
+    "'at' in ctor.prototype",
+    "typeof r.from === 'function'",
+  ]) {
+    const tree = parser.parseAndScope(`${ sources.join('\n') } ${ test } && hit();`);
+    const path = parser.pickPath(tree, 'LogicalExpression');
+    const adapter = detectionAdapter(parser, method);
+    adapter.served = () => ({ substituted: false });
+    const counter = countLookups(adapter);
+    const label = `${ parser.name }/${ method }/${ test }/${ depth }`;
+    const decision = withCanonQuestion(() => presenceDecision(path.node, { adapter, scope: path.scope, path }));
+    check(label, decision?.fold, 'right');
+    checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 28 * depth, String(counter.lookups));
+  }
+}
+
+// A wrapper copies a property in one arm and keeps its container in the other.
+// Both reach the same earlier selection through different member histories.
+for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) for (const depth of [8, 12]) {
+  const sources = ['const c0 = { G: Array };'];
+  for (let i = 1; i <= depth; i++) sources.push(`const c${ i } = flag ? { G: c${ i - 1 }.G } : c${ i - 1 };`);
+  const tree = parser.parseAndScope(`${ sources.join('\n') } c${ depth }.G;`);
+  const path = parser.collectPaths(tree, 'MemberExpression').at(-1);
+  const adapter = detectionAdapter(parser, method);
+  const counter = countLookups(adapter);
+  const unionSink = method === 'usage-global' ? [] : null;
+  const result = withCanonQuestion(() => walkStaticReceiverChain({
+    receiverNode: path.node.object,
+    walkPath: ['G'],
+    scope: path.scope,
+    path,
+    adapter,
+    unionSink,
+  }));
+  const label = `${ parser.name }/${ method }/copied property/${ depth }`;
+  checkDeep(label, [result, unionSink], unionSink ? [null, ['Array']] : ['Array', null]);
+  checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 2 * depth ** 3, String(counter.lookups));
+}
+
+// A guard settled from a computed key must ask afresh even at the same
+// reentry depth. The inner fallback has already been checked by the outer one.
+for (const parser of adapters) {
+  const tree = parser.parseAndScope('list[Symbol.iterator || fallback || other];');
+  const path = parser.pickPath(tree, 'MemberExpression');
+  const adapter = detectionAdapter(parser, 'usage-pure');
+  const { property } = path.node;
+  function read(node, depth) {
+    return resolveKey({ node, computed: true, scope: path.scope, path, adapter, depth });
+  }
+  let fresh = false;
+  let nested;
+  let calls = 0;
+  adapter.decidedSelection = () => null;
+  adapter.served = () => {
+    if (fresh) return null;
+    if (++calls === 2) {
+      fresh = true;
+      nested = withFreshPresenceQuestion(() => read(property.left, 1));
+      fresh = false;
+    }
+    return { substituted: false };
+  };
+  const key = withCanonQuestion(() => withReentrantQuestion(() => read(property, 0), 'census'));
+  checkDeep(`${ parser.name }/fresh key during census`, [key, nested], ['Symbol.iterator', null]);
+}
+
+// A logical key asks for both the name and its symbol source. In a cycle of
+// copies, a second visit to the same slot must not enumerate every route to it.
+for (const parser of adapters) for (const depth of [4, 5]) {
+  const keys = ["const k0 = 'Array';"];
+  const symbols = ['const s0 = Symbol.iterator;'];
+  const pair = ['let a = { G: Array }, b = { G: Map };'];
+  const ring = Array.from({ length: depth }, (_, i) => `let c${ i } = { G: Array };`);
+  for (let i = 1; i <= depth; i++) {
+    const prev = i - 1;
+    keys.push(`const k${ i } = flag ? k${ prev } : k${ prev };`);
+    symbols.push(`const s${ i } = s${ prev } || '@@iterator';`);
+    pair.push(`if (f${ i }) a = { G: b.G }; if (g${ i }) b = { G: a.G };`);
+    ring.push(`if (f${ i }) c${ prev } = flag ? { G: c${ i % depth }.G } : c${ i % depth };`);
+  }
+
+  for (const [label, source] of [
+    ['symbol', `${ symbols.join('\n') } list[s${ depth }];`],
+    ['pair', `${ pair.join('\n') } a.G;`],
+    ['ring', `${ ring.join('\n') } c0.G;`],
+  ]) {
+    const adapter = detectionAdapter(parser);
+    adapter.served = () => ({ substituted: false });
+    const tree = parser.parseAndScope(source);
+    const path = parser.collectPaths(tree, 'MemberExpression').at(-1);
+    const counter = countLookups(adapter);
+    const unionSink = [];
+    const result = withCanonQuestion(() => label === 'symbol'
+      ? resolveKey({ node: path.node.property, computed: true, scope: path.scope, path, adapter })
+      : walkStaticReceiverChain({ receiverNode: path.node.object, walkPath: ['G'], scope: path.scope, path, adapter, unionSink }));
+    const name = `${ parser.name }/${ label }/${ depth }`;
+    const expected = label === 'pair' ? ['Array', 'Map'] : ['Array'];
+    if (label === 'symbol') check(name, result, 'Symbol.iterator');
+    else {
+      check(name, result, 'Array');
+      checkDeep(`${ name }/reachable owners`, [...new Set([result, ...unionSink])].sort(), expected);
+    }
+    const limit = label === 'ring' ? 5 * depth ** 3 : 16 * depth ** 2;
+    checkTruthy(`${ name }/binding lookups`, counter.lookups > 0 && counter.lookups <= limit, String(counter.lookups));
+  }
+
+  // Presence checks inside a computed write must not borrow another site's answer.
+  for (const [label, write] of [
+    ['computed', `globalThis[k${ depth }].from = shim;`],
+    ['tested', `const ctor = globalThis[k${ depth }]; const key = typeof ctor.from === 'function' ? 'from' : 'of'; Array[key] = shim;`],
+  ]) {
+    const program = parser.parseAndScope(`${ keys.join('\n') } ${ write }`);
+    const census = collectFileCensus(program.node, [mutationShapesReducer()]);
+    let mutated = null;
+    const adapter = detectionAdapter(parser, 'usage-pure', { resolvePure, getMutatedStatics: () => mutated });
+    const counter = countLookups(adapter);
+    mutated = withTraversalCaches(true, () => (parser.name === 'babel'
+      ? collectBabelPrePassSites(program, adapter, census)
+      : collectPrePassSites({ ast: program.node, adapter, census, collectMutations: true })).mutated);
+    const name = `${ parser.name }/${ label } write/${ depth }`;
+    check(name, adapter.isMutatedStatic('Array', 'from'), true);
+    checkTruthy(`${ name }/binding lookups`, counter.lookups > 0 && counter.lookups <= 36 * depth, String(counter.lookups));
+  }
+}
+
+// A receiver that cannot use a second static presence test can still resolve
+// outside the first test. Its answer cannot decide a sibling prototype read either.
+for (const parser of adapters) {
+  const adapter = detectionAdapter(parser, 'usage-pure');
+  adapter.served = () => ({ substituted: true });
+  const tree = parser.parseAndScope(`
+    const g0 = globalThis;
+    const g1 = typeof g0.Array == 'function' ? g0 : {};
+    const g2 = typeof g1.Array == 'function' ? g1 : {};
+    export const out = (typeof g2.Array.from == 'function' ? g2 : g2).Array.from(list);
+  `);
+  const path = parser.collectPaths(tree, 'ConditionalExpression').at(-1);
+  const ctx = { adapter, scope: path.scope, path };
+  checkDeep(`${ parser.name }/outer receiver`, withCanonQuestion(() => [
+    presenceDecision(path.node, ctx),
+    resolveObjectName({ ...ctx, objectNode: path.node }),
+  ]), [null, 'globalThis']);
+
+  const sibling = parser.parseAndScope(`
+    const g0 = globalThis;
+    const g1 = flag ? g0 : g0;
+    export const out = (typeof g1.Array.from == 'function' && typeof g1.Promise.prototype.finally == 'function') ? 1 : 2;
+  `);
+  const test = parser.collectPaths(sibling, 'ConditionalExpression').at(-1);
+  const decision = withCanonQuestion(() => presenceDecision(test.node, { adapter, scope: test.scope, path: test }));
+  check(`${ parser.name }/sibling prototype`, decision, null);
+}
+
+// Looking for the source of a member crosses conditional initializers too. Branches
+// of a diamond share the same two bindings at the preceding level.
+for (const parser of adapters) for (const depth of [4, 8, 12]) {
+  const sources = ['const a0 = globalThis, b0 = a0;'];
+  for (let at = 1; at <= depth; at++) {
+    sources.push(`const a${ at } = flag ? a${ at - 1 } : b${ at - 1 }, b${ at } = flag ? b${ at - 1 } : a${ at - 1 };`);
+  }
+  const tree = parser.parseAndScope(`${ sources.join('\n') } a${ depth }.Array;`);
+  const path = parser.pickPath(tree, 'MemberExpression');
+  const adapter = detectionAdapter(parser);
+  const counter = countLookups(adapter);
+  const label = `${ parser.name }/shared receiver initializers/${ depth }`;
+  check(label, importedReceiverSource(path.node, { adapter, scope: path.scope, path }), 'Array');
+  checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 4 * depth * depth, `${ counter.lookups } lookups`);
+}
+
+// The second arm takes an extra alias hop to the same initializer. Its different guard
+// size and remaining depth still allow the common part of the proof to be reused.
+for (const parser of adapters) for (const depth of [4, 8, 12]) {
+  const sources = ['const a0 = globalThis, b0 = a0;'];
+  for (let at = 1; at <= depth; at++) {
+    sources.push(`const a${ at } = flag ? a${ at - 1 } : b${ at - 1 }, b${ at } = a${ at };`);
+  }
+  const tree = parser.parseAndScope(`${ sources.join('\n') } a${ depth }.Array;`);
+  const path = parser.pickPath(tree, 'MemberExpression');
+  const adapter = detectionAdapter(parser);
+  const counter = countLookups(adapter);
+  const label = `${ parser.name }/unequal alias arms/${ depth }`;
+  check(label, resolveObjectName({ objectNode: path.node, adapter, scope: path.scope, path }), 'Array');
+  checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 60 * depth, `${ counter.lookups } lookups`);
+}
+
+// These wrappers reach the same selection through different receiver paths.
+for (const parser of adapters) for (const [shape, wrap] of [
+  ['member', arm => `(${ arm }).self`],
+  ['call', arm => `(() => ${ arm })()`],
+  ['assignment', arm => `(tmp = ${ arm })`],
+]) for (const depth of [3, 6]) {
+  const sources = ['let tmp; const a0 = globalThis, b0 = a0;'];
+  for (let i = 1; i <= depth; i++) {
+    sources.push(`const a${ i } = ${ wrap(`flag ? a${ i - 1 } : b${ i - 1 }`) }, b${ i } = ${ wrap(`flag ? b${ i - 1 } : a${ i - 1 }`) };`);
+  }
+  const tree = parser.parseAndScope(`${ sources.join('\n') } a${ depth }.Array;`);
+  const path = parser.collectPaths(tree, 'MemberExpression').at(-1);
+  const adapter = detectionAdapter(parser);
+  const counter = countLookups(adapter);
+  const label = `${ parser.name }/wrapped selection/${ shape }/${ depth }`;
+  check(label, resolveObjectName({ objectNode: path.node, adapter, scope: path.scope, path }), 'Array');
+  checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 60 * depth, String(counter.lookups));
+}
+
+// Each consumer folds earlier member initializers. Their source reads must share
+// answers without letting a warmed prefix extend the alias budget.
+for (const parser of adapters) for (const [depth, shape] of [
+  [128, 'plain'],
+  [256, 'plain'],
+  [128, 'parentheses'],
+  [128, 'cast'],
+  [128, 'optional'],
+  [128, 'optional cast'],
+  [256, 'optional'],
+]) {
+  const access = shape.startsWith('optional') ? '?.self' : '.self';
+  const links = Array.from({ length: depth }, (unused, i) => {
+    let init = `a${ i }${ access }`;
+    if (shape === 'parentheses') init = `((a${ i }).self)`;
+    else if (shape.endsWith('cast')) init = `(a${ i } as any)${ access } as any`;
+    return `var a${ i + 1 } = ${ init };`;
+  }).join('\n');
+  const tree = parser.parseAndScope(`var a0 = globalThis; ${ links } a${ depth }.Array;`);
+  const paths = parser.collectPaths(tree, parser.name === 'babel' ? 'MemberExpression|OptionalMemberExpression' : 'MemberExpression');
+  const adapter = detectionAdapter(parser);
+  const counter = countLookups(adapter);
+  const results = withCanonQuestion(() => paths.map(path => walkStaticReceiverChain({
+    receiverNode: path.node.object,
+    walkPath: [path.node.property.name],
+    scope: path.scope,
+    path,
+    adapter,
+  })));
+  const label = `${ parser.name }/folded initializer/${ depth }/${ shape }`;
+  check(`${ label }/visits`, paths.length, depth + 1);
+  check(label, results.at(-1), depth === 128 ? 'Array' : null);
+  checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= 400 * depth, String(counter.lookups));
+}
+
+// Each half fits the alias budget. A deep read cannot poison a shorter one, and
+// warming a shared initializer must not buy a deeper read extra steps.
+for (const parser of adapters) {
+  function chain(name, root) {
+    return Array.from({ length: 36 }, (unused, i) => `const ${ name }${ i } = ${ i ? name + (i - 1) : root };`).join('\n');
+  }
+  const adapter = detectionAdapter(parser);
+  for (const init of ['c35', 'flag ? c35 : c35']) {
+    const tree = parser.parseAndScope(`${ chain('c', 'globalThis') } const a = ${ init }; ${ chain('d', 'a') } [a, d35];`);
+    const path = parser.pickPath(tree, 'ArrayExpression');
+    const [short, long] = path.node.elements;
+    function read(objectNode) {
+      return resolveObjectName({ objectNode, scope: path.scope, path, adapter });
+    }
+    checkDeep(`${ parser.name }/deep first/${ init }`, withCanonQuestion(() => [read(long), read(short)]), [null, 'globalThis']);
+    checkDeep(`${ parser.name }/short first/${ init }`, withCanonQuestion(() => [read(short), read(long)]), ['globalThis', null]);
+  }
+  const tree = parser.parseAndScope(`${ chain('c', 'globalThis') } const t = c35;
+    const k1 = flag1 ? t.Symbol.iterator : t.Symbol.iterator, k2 = flag2 ? t.Symbol.iterator : t.Symbol.iterator; [k1, k2];`);
+  const path = parser.pickPath(tree, 'ArrayExpression');
+  const [first, second] = parser.collectPaths(tree, 'ConditionalExpression');
+  function key({ node }) {
+    return resolveKey({ node, computed: true, scope: path.scope, path, adapter });
+  }
+  function deepKey(depth) {
+    return depth ? withinAliasWalkBudget(() => deepKey(depth - 1)) : key(second);
+  }
+  check(`${ parser.name }/cold key at depth`, deepKey(35), null);
+  const warmed = withCanonQuestion(() => [key(first), key(second), deepKey(35)]);
+  checkDeep(`${ parser.name }/warm key at depth`, warmed, ['Symbol.iterator', 'Symbol.iterator', null]);
+}
+
+// Without a scoped read surface, a failed left operand still decides the whole OR.
+for (const parser of adapters) {
+  const tree = parser.parseAndScope(`root${ ' || globalThis'.repeat(12) };`);
+  const outer = tree.node.body[0].expression;
+  let left = outer;
+  while (left.left) left = left.left;
+  const count = countReads([left], 'name');
+  check(`${ parser.name }/unknown realm`, allProxySelectingInit(outer, { adapter: {}, injectorState: {} }), false);
+  check(`${ parser.name }/unknown realm reads`, count.reads, 1);
 }
 
 // a selection over aliases crossing over each other at every level (`aI = bJ || aJ`, `bI = aJ || bJ`):

@@ -215,6 +215,8 @@ import { patternAlreadyProcessed, sentinelAlreadyProcessed } from '@core-js/poly
 import { planGuardedStaticNarrow } from '@core-js/polyfill-provider/detect-usage/members';
 import createDestructureDrains from './destructure-drain.js';
 
+const PATTERN_LEVEL_TYPES = new Set(['ObjectPattern', 'ArrayPattern', 'Property', 'AssignmentPattern']);
+
 // an assignment-position sentinel writes an undeclared name: the drain plants its `var _unusedN;`
 // immediately before the rewritten statement, babel's shape - so every job an ASSIGNMENT host
 // records mints through this, whichever drain empties a slot beside its rest. a FOR sink keeps the
@@ -347,6 +349,7 @@ export default function createAstDestructureEmitter({
 
   // the drain half rides the same per-transform state; `resolveProxyNavReceiver` is hoisted,
   // so handing it across at creation time is safe
+  const assignmentTargetCounts = new WeakMap();
   const { buildValue, drain, extractCatchClause, extractLoopLeft, planMemoArg, recordJob: recordPristineJob } = createDestructureDrains({
     adapter,
     capturedSiblingHosts,
@@ -1409,10 +1412,6 @@ export default function createAstDestructureEmitter({
     // does the host hold this prop ALONE, every level down to it spelling one key? the re-anchor
     // LIFTS the pattern out of the statement, and a prop in the MIDDLE of its level has no placement
     // that orders both sides of it
-    // the node types a destructure LEVEL is spelled with: the climb out of a
-    // nested prop to the pattern its statement owns walks exactly these
-    const PATTERN_LEVEL_TYPES = new Set(['ObjectPattern', 'ArrayPattern', 'Property', 'AssignmentPattern']);
-
     // the pattern an ASSIGNMENT host owns, climbed out of however many levels sit between it and
     // this prop - the lift moves the pair out of that whole statement, so its arity is the question,
     // not the immediate level's. null for every other host: a declaration has a statement slot of
@@ -1441,7 +1440,8 @@ export default function createAstDestructureEmitter({
     // stands while the lifted pair runs after ALL of them, and the source ordered the two around each
     // other. every wider shape belongs to the branch mirror, whose slot serves the static with the
     // statement standing and nothing moved - the shared plan's own rule for the same decision
-    const liftTakesHostWhole = !liftHostPattern(metaPath) || soleChainToProp(liftHostPattern(metaPath), prop);
+    const liftPattern = prop.value?.type === 'ObjectPattern' && !prop.computed && liftHostPattern(metaPath);
+    const liftTakesHostWhole = !liftPattern || soleChainToProp(liftPattern, prop);
     // Original leaf defaults and assignment targets stay in the re-anchored pattern.
     const ctorPattern = liftTakesHostWhole && prop.value?.type === 'ObjectPattern' && !prop.computed
       && !nativeRealmPatternParent(metaPath, adapter, resolveGlobalPolyfill)
@@ -3170,17 +3170,17 @@ export default function createAstDestructureEmitter({
       noteCtorHopHost(hostParent, hopKeyName, metaPath);
     }
 
-    // the targets a pattern level writes: its bindings and its MEMBER targets - a member target reads
-    // the init as surely as a binding does, and no binding count sees one
-    function targetCount(level) {
-      return patternBindingCount(level) + patternMemberTargetPairs(level, hostParent.node.right).length;
+    // Compare the writes only on routes that might lift a shared receiver. The other
+    // routes consume the same RHS regardless of what a sibling writes.
+    function residualSurvives() {
+      const { left, right } = hostParent.node;
+      let total = assignmentTargetCounts.get(left);
+      if (!total || total.right !== right) {
+        total = { right, count: patternBindingCount(left) + patternMemberTargetPairs(left, right).length };
+        assignmentTargetCounts.set(left, total);
+      }
+      return total.count !== patternBindingCount(prop.value) + patternMemberTargetPairs(prop.value, right).length;
     }
-    // the STATEMENT host lifts the same prefix as its own statements ahead
-    // (`sideEffect(); from = _Array$from;` - babel's flatten); a SENTINEL residual then
-    // reads the quiet tail
-    // does anything OUTSIDE this claim still read the init? asked of the HOST pattern, not of the
-    // claim's own one - a nested leaf sits in a pattern of its own, and its siblings live one level up
-    const residualSurvives = targetCount(hostParent.node.left) !== targetCount(prop.value);
     // ... over what runs of a right the build decides (`decidedRunningPart`): its sequence lifts the same way
     const liftPlan = pureNavRhs ? null : planLiftedRhsPrefix(decidedRunningPart(hostParent.node.right, keyCtx), {
       anchorsInSequence: !!seqHostStatement && prop.value?.type === 'ObjectPattern',
@@ -3250,7 +3250,7 @@ export default function createAstDestructureEmitter({
     const innerDefaultArm = levelRhs !== rhs && !chainThroughNamedDefaults(chain)
       && !nearestInnerDefaultDead(metaPath.parentPath, adapter);
     const staticInMultiConsume = !pureNavRhs && !bodylessSeqPrefix && (!sentinel || restSentinelOnly) && !innerDefaultArm
-      && residualSurvives && flatAssignLeaf && kind !== 'instance';
+      && flatAssignLeaf && kind !== 'instance' && residualSurvives();
     // a nested receiver-less claim over a GUARDED nav receiver consumes the destructure whole, whatever
     // its depth: the read the consume discards re-emits as the extraction's own probe prefix, and the
     // live branch is a pure binding the value reads directly (`v = ((null == _g.window ? void 0 :
@@ -3361,7 +3361,7 @@ export default function createAstDestructureEmitter({
       host: seqHostStatement ? 'assign-seq' : 'assignment',
       assignment: hostParent.node,
       // A surviving anchored residual performs its stored source itself.
-      seqPrefix: residualSurvives && POSSIBLE_GLOBAL_OBJECTS.has(hopHosts.get(hostParent.node)?.sourceAnchor)
+      seqPrefix: POSSIBLE_GLOBAL_OBJECTS.has(hopHosts.get(hostParent.node)?.sourceAnchor) && residualSurvives()
         && bodylessSeqPrefix?.every(node => node.type === 'AssignmentExpression') ? null : bodylessSeqPrefix,
       // A realm anchor already proved the extraction's stable receiver. Other instance
       // reads may share an effectful source with the residual and need its memo.

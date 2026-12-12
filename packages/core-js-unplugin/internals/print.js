@@ -980,15 +980,11 @@ function trailingCommentEnds(comments, source) {
   const ends = new Map();
   for (let index = 0; index < comments.length; index++) {
     let at = comments[index].start - 1;
-    for (let previous = index - 1; ; previous--) {
-      while (at >= 0 && isIndentChar(source.charCodeAt(at))) at--;
-      const earlier = comments[previous];
-      if (earlier?.end !== at + 1) break;
-      // a block spanning lines puts the code before it on another line
-      if (/[\n\r\u2028\u2029]/.test(earlier.value)) at = -1;
-      else at = earlier.start - 1;
-    }
-    if (at >= 0 && !isLineTerminator(source.charCodeAt(at))) ends.set(index, at + 1);
+    while (at >= 0 && isIndentChar(source.charCodeAt(at))) at--;
+    const previous = comments[index - 1];
+    if (previous?.end === at + 1) {
+      if (ends.has(index - 1) && !/[\n\r\u2028\u2029]/.test(previous.value)) ends.set(index, ends.get(index - 1));
+    } else if (at >= 0 && !isLineTerminator(source.charCodeAt(at))) ends.set(index, at + 1);
   }
   return ends;
 }

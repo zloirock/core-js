@@ -56,6 +56,7 @@ import {
   noteRelocatedHeadName,
   noteRenderRetiredTargets,
   observableSequenceElements,
+  ancestorChainDetached,
   patternBindingCount,
   patternDead,
   patternFullyConsumed,
@@ -568,7 +569,10 @@ export default function createDestructureDrains(ctx) {
     const { receiver } = pending;
     const rendered = renderRegisteredSynth(pending);
     if (!rendered) return;
-    let landed = replaceNodeInTree(program, receiver, rendered);
+    let host = pending.metaPath;
+    while (host?.parentPath && !statementListOf(host.parentPath.node)) host = host.parentPath;
+    let landed = host && host.node !== program && !ancestorChainDetached(host) && replaceNodeInTree(host.node, receiver, rendered);
+    if (!landed) landed = replaceNodeInTree(program, receiver, rendered);
     // A retained source probe can own the old subtree after its live spelling changed.
     // Its native ancestor slots remain the target until that probe is copied at drain.
     for (let path = pending.metaPath; !landed && path; path = path.parentPath) {
@@ -585,6 +589,7 @@ export default function createDestructureDrains(ctx) {
   function drainKeyedReads(declaration, jobs) {
     for (const job of jobs) {
       const exportBody = job.keyReadPlan.exported
+        && (ancestorChainDetached(job.declarationPath) || !declaration.declarations.includes(job.declarator))
         ? statementListOf(job.declarationPath.parentPath.parentPath.node) : null;
       const exported = exportBody?.find(node => node.type === 'ExportNamedDeclaration'
         && node.declaration?.declarations?.includes(job.declarator));
@@ -1980,9 +1985,8 @@ export default function createDestructureDrains(ctx) {
       capture: memoRef ? { name: memoRef, value: holder?.right ?? assignment.right } : null,
     });
     if (memoRef) {
-      for (const [index, job] of [...flatJobs, ...nestedJobs].entries()) {
-        [...flatExtracted, ...nestedExtracted][index].expression.right = job.value(memoRef);
-      }
+      for (const [index, job] of flatJobs.entries()) flatExtracted[index].expression.right = job.value(memoRef);
+      for (const [index, job] of nestedJobs.entries()) nestedExtracted[index].expression.right = job.value(memoRef);
       assignment.right = identifier(memoRef);
       if (receiverExpression) {
         // Its capture moved to the leading declaration; this discarded host owes only its writes.

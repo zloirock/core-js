@@ -384,39 +384,6 @@ export function isInitlessVarDecl(stmt) {
     && stmt.declarations.every(d => !d.init);
 }
 
-// would removing `body[entryIndex]` turn the next surviving string-literal sibling into a
-// DIRECTIVE it is not today? `require('core-js'); "use strict"; undeclared = 1` -> removal puts
-// `"use strict"` at body[0] and the sloppy script silently becomes strict; `"use client"` promoted
-// the same way makes a module a client boundary. the question is whether the prologue CHANGES, so
-// the answer does not depend on one already existing: a file with none is the worst case, not an
-// exemption - there the removal creates the prologue from nothing. fires when every surviving
-// prior statement is a directive - including none at all - and the next surviving sibling is a
-// bare string statement. `isQuietLiteralOperand` already holds the same invariant for the
-// minifier split.
-// `pendingRemovals` (optional index Set) treats queued siblings as gone for prefix scan and
-// next-sibling lookup. babel-plugin removes per-callback (live body reflects prior removals);
-// unplugin defers commit until after the whole batch decides, feeding the simulated state in
-// `injectedImportsBreakPrologue`: when the file receives at least one injected module
-// import/require, that block lands right after the prologue and is itself a non-directive
-// statement - promotion becomes impossible for EVERY removed entry, so no `0;` placeholder
-// is ever needed. only a zero-module expansion (modern targets filtering everything out)
-// leaves the bare-removal hazard this guard exists for
-function wouldPromoteDirectiveAfterRemoval({
-  body,
-  entryIndex,
-  pendingRemovals,
-  injectedImportsBreakPrologue = false,
-}) {
-  if (injectedImportsBreakPrologue) return false;
-  for (let i = 0; i < entryIndex; i++) {
-    if (pendingRemovals?.has(i)) continue;
-    if (!isDirectiveStatement(body[i])) return false;
-  }
-  let next = entryIndex + 1;
-  while (pendingRemovals?.has(next)) next++;
-  return isBareStringStatement(body[next]);
-}
-
 // Usage flush locates its insertion point after removing user modules. Keep a terminator
 // if recomputing that position would turn the following string into a directive.
 export function removedPrologueTerminator(body, removed) {
@@ -428,40 +395,33 @@ export function removedPrologueTerminator(body, removed) {
   return null;
 }
 
-// partition `candidateIndices` (ascending body indices) into removable nodes vs nodes left as
-// `0;`. right-to-left walk: each decision sees later candidates' fates already resolved -
-// a later `0;` blocks promotion for earlier ones (the `0;` is a non-directive surviving in
-// the prefix), a later removal lets promotion bleed through to the next surviving sibling.
-// `pendingRemovals` reproduces, by simulation, the live-body shape babel-plugin sees on its
-// per-callback path (where prior removals are already physical). returns AST nodes in walk
-// order (descending body position) so callers don't re-sort before emit
-export function resolveBatchDirectivePromotionPolicy({
-  body,
-  candidateIndices,
-  injectedImportsBreakPrologue = false,
-}) {
+// Candidate indices ascend. A remaining non-directive ends the prologue. Within a run
+// of candidates the rightmost surviving statement decides whether its predecessor can go.
+export function resolveBatchDirectivePromotionPolicy({ body, candidateIndices, injectedImportsBreakPrologue = false }) {
   const toRemove = [];
   const toReplaceWithNoop = [];
-  // seed with every candidate so the first iteration sees them all as queued, then peel each
-  // one back in turn: `delete` -> ask wouldPromote (with the rest still pending) -> on miss
-  // re-add (so earlier candidates still see this slot as queued-removed)
-  const pendingRemovals = new Set(candidateIndices);
+  let prologueEnd = 0;
+  let candidate = injectedImportsBreakPrologue ? candidateIndices.length : 0;
+  while (candidate < candidateIndices.length) {
+    if (prologueEnd === candidateIndices[candidate]) candidate++;
+    else if (!isDirectiveStatement(body[prologueEnd])) break;
+    prologueEnd++;
+  }
+  let next;
   for (let i = candidateIndices.length - 1; i >= 0; i--) {
-    const idx = candidateIndices[i];
-    pendingRemovals.delete(idx);
-    if (wouldPromoteDirectiveAfterRemoval({ body, entryIndex: idx, pendingRemovals, injectedImportsBreakPrologue })) {
-      toReplaceWithNoop.push(body[idx]);
-    } else {
-      pendingRemovals.add(idx);
-      toRemove.push(body[idx]);
-    }
+    const at = candidateIndices[i];
+    if (at + 1 !== candidateIndices[i + 1]) next = body[at + 1];
+    if (!injectedImportsBreakPrologue && at < prologueEnd && isBareStringStatement(next)) {
+      next = body[at];
+      toReplaceWithNoop.push(next);
+    } else toRemove.push(body[at]);
   }
   return { toRemove, toReplaceWithNoop };
 }
 
 // the answer statements of a decided test - a listed statement holding nothing but the value the test
 // answers - that may leave their list, out of `candidateIndices` (ascending): not one whose removal would
-// promote the next string statement into the body's directive prologue (`wouldPromoteDirectiveAfterRemoval`),
+// promote the next string statement into the body's directive prologue,
 // which keeps its folded `false;` - a `'use strict'` written behind a detect would turn the code strict, a
 // `'use client'` the module into a client boundary. no injected-import exemption: both legs place their
 // imports after the fold, and one anchors them past a string statement the removal moved to the head
@@ -2724,11 +2684,13 @@ export function withVarScopeOwners(visit) {
 // tests its guard through here, so the open scope counts the cuts: a walk that met none found no member
 // of the guard it was handed, and handed any part of that guard it takes the same steps (`cycleGuardCuts`)
 export function cycleGuardHas(seen, element) {
+  const proof = canonAnswers?.guardProof;
+  proof?.reads.add(element);
   if (!seen?.has(element)) return false;
   invalidateSettlingHypothesis();
   if (canonAnswers) {
     canonAnswers.cuts++;
-    canonAnswers.guardCuts?.add(element);
+    proof?.cuts.add(element);
   }
   return true;
 }
@@ -2740,7 +2702,7 @@ export function cycleGuardCuts() {
 
 // a question asked inside a guarded re-entrant one - a presence test's own read, an in-flight binding
 // lookup, the adapter's decision-root lookup, the census pre-pass - can answer narrower than a fresh ask of
-// the same node, so it neither reads nor keeps a per-node answer. all but the presence test narrow the
+// the same node, so it cannot share answers with the outer question. all but the presence test narrow the
 // DECISIONS asked under them as well (`narrowingQuestions`), each `kind` its own way: the census pre-pass
 // (`census`) reads no census yet, a binding lookup (`lookup`) refuses its own re-entry (`refuseReentry`), and a
 // decision-root lookup (`root`) has a decision asked inside it answer by its presence test alone. a guard's
@@ -2766,6 +2728,14 @@ export function refuseReentry() {
   refusedReentries++;
 }
 
+// A test, its static receiver and a computed key in the mutation census
+// can each share answers locally. A binding or decision lookup can re-enter
+// an unfinished proof, so even these private scopes stay closed there.
+export function presenceReadScope() {
+  const { lookup, root } = narrowingQuestions;
+  return reentrantQuestions && !lookup && !root ? { depth: reentrantQuestions } : null;
+}
+
 // ... the presence test's own read, re-entrant for the per-node answers alone
 export function withPresenceReadQuestion(question) {
   reentrantQuestions++;
@@ -2781,20 +2751,23 @@ export function withPresenceReadQuestion(question) {
 // memos there would grow with the square of the chain. This does not validate dependent guard answers:
 // those still expire with the enclosing settling.
 export function cutDeepWalk() {
+  if (canonAnswers?.guardProof) canonAnswers.guardProof.cut = true;
   invalidateSettlingHypothesis();
   return null;
 }
 
 // the per-node answers one question `kind` keeps under one `context` - every input the answer reads
-// besides the node - or null where none may be kept: no scope is open, or the ask is re-entrant. climbs from
-// deep leaves and alias-chain walks still repeat per visit
+// besides the node. A private read scope stays valid only at its original reentry depth.
+export function canonAnswerTable(kind, context, readScope = null) {
+  if (!canonAnswers || reentrantQuestions !== (readScope?.depth ?? 0)) return null;
+  const tables = (readScope ?? canonAnswers).tables ??= new Map();
+  return contextAnswerTable(tables, kind, context);
+}
+
 // Store an unbranched suffix as an array, not a Map per input: receiver contexts include whole
 // navigation paths. Split only where another context differs, retaining the original answer table.
-export function canonAnswerTable(kind, context) {
-  if (!canonAnswers || reentrantQuestions) return null;
+export function contextAnswerTable(table, part, context) {
   if (!Array.isArray(context)) context = [...context];
-  let table = canonAnswers.tables;
-  let part = kind;
   let index = 0;
   for (;;) {
     let entry = table.get(part);
@@ -2819,40 +2792,84 @@ export function canonAnswerTable(kind, context) {
   }
 }
 
-// Reuse guard variants with the same blockers and already-proved irrelevant members. Each cut
-// must belong to the incoming guard; a newly encountered cycle cannot supply an answer. Proofs
-// with the same blockers may combine their irrelevant members, but a new member is evaluated
-// first. Refused binding reentry supplies no proof. Reusing a blocked answer replays its cuts
-// into enclosing questions and settling.
-// The input size stays in the key because alias budgets can read it. Other inputs, including
-// depth, belong to context. The question forks its guard; inherited cuts use cycleGuardHas.
-export function guardedCanonAnswer(kind, context, node, seen, question) {
+// A recursive alias hop and an explicit-stack hop consume the same budget. Record the
+// deepest test a guarded answer depended on, including a test at the ceiling.
+export const MAX_KEY_DEPTH = 64;
+let aliasWalkDepth = 0;
+export function aliasWalkAtLimit(extraDepth = 0) {
+  const depth = aliasWalkDepth + extraDepth;
+  const proof = canonAnswers?.guardProof;
+  if (proof && depth > proof.peak) proof.peak = depth;
+  return depth >= MAX_KEY_DEPTH;
+}
+
+export function withinAliasWalkBudget(walk, ask) {
+  if (aliasWalkAtLimit()) return cutDeepWalk();
+  aliasWalkDepth++;
+  try {
+    return walk(ask);
+  } finally {
+    aliasWalkDepth--;
+  }
+}
+
+// A single-name walk can reuse a cut-free answer at the same depth. Inside a
+// guarded question the walk must report its reads and peak to the parent instead.
+export function singleAliasAnswer(context, value, question) {
+  const answers = canonAnswers?.guardProof ? null : canonAnswerTable(singleAliasAnswer, [...context, aliasWalkDepth]);
+  if (!answers) return question();
+  if (answers.has(value)) return answers.get(value);
+  const cuts = cycleGuardCuts();
+  const refusals = refusedReentries;
+  const answer = question();
+  if (cuts === cycleGuardCuts() && refusals === refusedReentries) answers.set(value, answer);
+  return answer;
+}
+
+// A nested question contributes its reads even on a cache hit or an exception.
+function includeGuardProof(parent, proof, peak) {
+  if (!parent) return;
+  for (const value of proof.reads) parent.reads.add(value);
+  for (const value of proof.cuts) parent.cuts.add(value);
+  if (peak > parent.peak) parent.peak = peak;
+  if (proof.cut) parent.cut = true;
+}
+
+// The question reads inherited guard members through cycleGuardHas. Its answer needs
+// the same membership only for values it tested. A locally introduced cycle or a
+// refused reentry yields no proof. A walk that reached its ceiling needs its exact
+// starting depth; a completed walk needs only enough room to repeat its deepest step.
+export function guardedCanonAnswer(kind, context, node, seen, question, readScope = null) {
   return withCanonQuestion(() => {
-    const answers = canonAnswerTable(kind, [...context, seen?.size ?? 0]);
+    const answers = canonAnswerTable(kind, context, readScope);
     if (!answers) return question();
     const entries = answers.get(node) ?? [];
-    const guard = [...seen ?? []];
-    const cached = entries.find(entry => [...entry.cuts].every(value => seen?.has(value))
-      && guard.every(value => entry.seen.has(value)));
+    const depth = aliasWalkDepth;
+    const cached = entries.find(entry => (depth === entry.depth
+      || entry.peak < MAX_KEY_DEPTH && depth + (entry.peak - entry.depth) < MAX_KEY_DEPTH)
+      && [...entry.inside].every(value => seen?.has(value)) && (!seen?.size || entry.outside.isDisjointFrom(seen)));
+    const parent = canonAnswers.guardProof;
     if (cached) {
       for (const value of cached.cuts) cycleGuardHas(cached.cuts, value);
+      if (cached.cut) cutDeepWalk();
+      includeGuardProof(parent, cached, depth + (cached.peak - cached.depth));
       return cached.answer;
     }
-    const previous = canonAnswers.guardCuts;
-    const cuts = canonAnswers.guardCuts = new Set();
+    const proof = { reads: new Set(), cuts: new Set(), depth, peak: -Infinity, cut: false };
+    canonAnswers.guardProof = proof;
     const refusals = refusedReentries;
     let answer;
     try {
       answer = question();
     } finally {
-      canonAnswers.guardCuts = previous;
-      if (previous) for (const value of cuts) previous.add(value);
+      canonAnswers.guardProof = parent;
+      includeGuardProof(parent, proof, proof.peak);
     }
-    if (refusedReentries === refusals && [...cuts].every(value => seen?.has(value))) {
-      const matching = entries.find(entry => entry.cuts.size === cuts.size
-        && [...cuts].every(value => entry.cuts.has(value)));
-      if (matching) for (const value of guard) matching.seen.add(value);
-      else entries.push({ answer, seen: new Set(guard), cuts });
+    if (refusedReentries === refusals && [...proof.cuts].every(value => seen?.has(value))) {
+      const inside = new Set();
+      const outside = new Set();
+      for (const value of proof.reads) (seen?.has(value) ? inside : outside).add(value);
+      entries.push({ ...proof, answer, inside, outside });
       answers.set(node, entries);
     }
     return answer;
@@ -7603,7 +7620,7 @@ export function objectPropertyReadValue(prop, { preservesBody = false } = {}) {
 // a caller keeping the original read may allow its getter body's effects via `preservesBody`.
 export function objectLevelPairedProperty(objectNode, key, nameLater = spelledSlotName, readOptions = {}) {
   if (objectNode?.type !== 'ObjectExpression') return null;
-  const properties = objectPropertiesForKey(objectNode.properties, key);
+  const properties = objectPropertiesForKey(objectNode.properties, key, readOptions.propertyIndex);
   const match = findObjectKeyBeforeSpread(properties, prop => spelledSlotName(prop) === key
     && (key !== '__proto__' || !isPrototypeDefinition(prop)));
   const read = objectPropertyReadValue(match, readOptions);
@@ -7619,11 +7636,11 @@ export function objectLevelPairedProperty(objectNode, key, nameLater = spelledSl
 // or unnamed slot keeps the original list and its caller's conservative rules. Rewriting walks and
 // standalone questions do not retain this index, so later AST edits are observed immediately. Build
 // only on a repeated query: a single read or a one-property literal pays for no property map.
-export function objectPropertiesForKey(properties, key) {
-  if (!objectPropertyKeys || !properties || properties.length < 2 || typeof key !== 'string') return properties;
-  let index = objectPropertyKeys.get(properties);
+export function objectPropertiesForKey(properties, key, cache = objectPropertyKeys) {
+  if (!cache || !properties || properties.length < 2 || typeof key !== 'string') return properties;
+  let index = cache.get(properties);
   if (index === undefined) {
-    objectPropertyKeys.set(properties, false);
+    cache.set(properties, false);
     return properties;
   }
   if (index === false) {
@@ -7636,7 +7653,7 @@ export function objectPropertiesForKey(properties, key) {
       }
       pushMultimap(index, name, prop);
     }
-    objectPropertyKeys.set(properties, index);
+    cache.set(properties, index);
   }
   return index ? index.get(key) ?? [] : properties;
 }
@@ -10619,15 +10636,14 @@ export function callArgumentPathAt(argPaths, coords) {
 
 // a positional list read WHOLE at its runtime positions (inline-array spreads expanded, a hole
 // null), or null where no static length exists - the list twin of `resolveCallArgument`
-export function positionalElements(list, staticIsMutated = null) {
-  const elements = [];
+// A caller that supplies the output keeps the known prefix even if a later opaque spread stops the walk.
+export function positionalElements(list, staticIsMutated = null, elements = []) {
   for (const element of list) {
     if (element?.type !== 'SpreadElement') elements.push(element);
     else {
       if (staticIsMutated?.('Array.prototype', 'Symbol.iterator')) return null;
-      const nested = inlineArrayElements(element.argument, staticIsMutated);
-      if (!nested) return null;
-      elements.push(...nested);
+      const array = unwrapRuntimeExpr(element.argument);
+      if (array?.type !== 'ArrayExpression' || !positionalElements(array.elements, staticIsMutated, elements)) return null;
     }
   }
   return elements;
@@ -12898,10 +12914,10 @@ export function allProxySelectingInit(node, {
           inner.left,
           { adapter, injectorState, allowEffectfulTest, throughRealmHop, readSurface, scope, path },
         )) continue;
-      // ... and a left that fails there fails as a live branch too wherever the scoped proof judges the
-      // leaves: only a write left peels differently as a branch. its right cannot change the verdict
+      // ... and a left that fails there fails as a live branch too under either leaf proof:
+      // only a write left peels differently as a branch. its right cannot change the verdict
       // then, and a right that aliases the rest of a chain walked that whole chain again at every level
-      if (inner.operator !== '&&' && readSurface && peelTransparentExpr(inner.left)?.type !== 'AssignmentExpression') {
+      if (inner.operator !== '&&' && peelTransparentExpr(inner.left)?.type !== 'AssignmentExpression') {
         return false;
       }
       stack.push({ node: inner.left, branch: true }, { node: inner.right, branch: true });
@@ -14599,8 +14615,10 @@ function indexPatternSlots(top, ctx) {
 export function patternPropReadsBindings({ prop, names, assignmentTarget = false }) {
   const holder = prop?.type === 'AssignmentPattern' ? prop : prop?.value;
   const parts = [...prop?.computed ? [prop.key] : [], ...holder?.type === 'AssignmentPattern' ? [holder.right] : []];
-  return parts.some(expression => (assignmentTarget || !FUNCTION_LIKE_NODE_TYPES.has(expression.type))
-    && names.some(name => !!name && identifierReferencedInSubtree(expression, name)));
+  if (!parts.length) return false;
+  const candidates = Array.isArray(names) ? new Set(names) : names;
+  return candidates.size > 0 && parts.some(expression => (assignmentTarget || !FUNCTION_LIKE_NODE_TYPES.has(expression.type))
+    && identifierReferencedInSubtree(expression, candidates));
 }
 
 // Extraction writes a claim apart from the residual. On a flat level of a statement or a declaration
@@ -14621,16 +14639,35 @@ export function orderBoundPatternProps({ top, assignmentTarget, segmented = fals
   const bound = new Set();
   if (segmented) return bound;
   const slots = indexPatternSlots(top, ctx);
+  const lastWrite = new Map();
+  const repeated = new Set();
+  const readNames = new Set();
+  for (const { reads } of slots) for (const expression of reads) {
+    if (!assignmentTarget && FUNCTION_LIKE_NODE_TYPES.has(expression.type)) continue;
+    // Include possible references conservatively. The conflict test below decides their exact role.
+    identifierReferencedIn(expression, id => {
+      readNames.add(id.name);
+      return false;
+    }, null);
+  }
+  slots.forEach(({ target }, at) => {
+    if (!target?.name) return;
+    if (lastWrite.has(target.name)) repeated.add(target.name);
+    lastWrite.set(target.name, at);
+  });
+  let pieceStart = 0;
   slots.forEach((own, at) => {
+    const from = pieceStart;
+    if (own.breaks) pieceStart = at + 1;
     if (!own.target) return;
-    if (patternPropReadsBindings({ prop: own.prop, names: slots.slice(at + 1).map(slot => slot.target?.name), assignmentTarget })) {
+    if (lastWrite.get(own.target.name) === at) lastWrite.delete(own.target.name);
+    if (patternPropReadsBindings({ prop: own.prop, names: lastWrite, assignmentTarget })) {
       if (!isCaptured?.(own.prop)?.flat) bound.add(own.prop);
       return;
     }
     const { name = null, root = null, path = null } = own.target;
+    if (name && !readNames.has(name) && !repeated.has(name)) return;
     const behind = !own.positional && assignmentTarget && own.depth > 1;
-    let from = at;
-    while (from > 0 && !slots[from - 1].breaks) from--;
     function reads(expression) {
       return (assignmentTarget || !FUNCTION_LIKE_NODE_TYPES.has(expression.type))
         && ((name ?? root) === null || identifierReferencedInSubtree(expression, name ?? root));
@@ -14642,9 +14679,8 @@ export function orderBoundPatternProps({ top, assignmentTarget, segmented = fals
             && (slot.target.path.length !== path.length
               || path.every((key, i) => key === null || slot.target.path[i] === null || key === slot.target.path[i]))));
     }
-    const others = slots.filter((slot, index) => index !== at && (!slot.positional || slot.level === own.level));
-    const routed = others.some(slot => {
-      const index = slots.indexOf(slot);
+    const routed = slots.some((slot, index) => {
+      if (index === at || (slot.positional && slot.level !== own.level)) return false;
       const inPiece = !own.positional && (behind || (!own.breaks && index >= from && index < at));
       if ((inPiece || (own.depth > 1 && index < at)) && slot.reads.some(reads)) return true;
       if (!inPiece || !conflict(slot)) return false;
@@ -14652,7 +14688,8 @@ export function orderBoundPatternProps({ top, assignmentTarget, segmented = fals
     });
     // A deferred leaf capture overtakes a later outer sibling. A split capture writes its leaf
     // before that sibling, so ask the route even where both deferred routes would be bound.
-    const captured = own.depth > 1 && others.some(slot => slots.indexOf(slot) > at && !slot.levels.includes(own.level)
+    const captured = own.depth > 1 && slots.some((slot, index) => index > at
+      && (!slot.positional || slot.level === own.level) && !slot.levels.includes(own.level)
       && (slot.reads.some(reads) || conflict(slot)));
     if (routed || captured) {
       const capture = isCaptured?.(own.prop);

@@ -2,7 +2,7 @@
 import { adapters, createChecker } from '../polyfill-provider/harness.mjs';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import createUsagePureCallback from '../../packages/core-js-unplugin/internals/usage-pure.js';
-import { foldRealmHopOverCarriedValue, nodeSite, stampNodeSite } from '../../packages/core-js-unplugin/internals/nav-spine.js';
+import { cloneStamped, foldRealmHopOverCarriedValue, nodeSite, stampNodeSite } from '../../packages/core-js-unplugin/internals/nav-spine.js';
 
 const { check, finish } = createChecker('unplugin-receiver-effects');
 const parser = adapters.find(item => item.name === 'oxc');
@@ -66,6 +66,18 @@ for (const operator of ['=', '||=', '&&=', '??=', '+=']) for (const atStore of [
     resolvePure: () => null,
   });
   check(`carrier/${ operator }/${ atStore ? 'store' : 'rhs' }`, field.node.object, operator === '=' ? windowRead.object : windowRead);
+}
+
+for (const stampRoot of [false, true]) {
+  const tree = parser.parseAndScope('outer[inner];');
+  const read = parser.pickPath(tree, 'MemberExpression');
+  const inner = read.get('property');
+  if (stampRoot) stampNodeSite(read.node, { path: read });
+  stampNodeSite(inner.node, { path: inner });
+  read.node.object = { ...read.node.object };
+  const copy = cloneStamped(read.node);
+  check(`clone/${ stampRoot }/key frame`, nodeSite(copy.property).path === inner, true);
+  check(`clone/${ stampRoot }/receiver frame`, nodeSite(copy.object).path === (stampRoot ? read : undefined), true);
 }
 
 finish();

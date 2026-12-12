@@ -89,4 +89,72 @@ for (const [shape, lines] of Object.entries(SHAPES)) {
   }
 }
 
+// A block of discarded answers before a commented export shares a single scan
+// for directive promotion. Count reads of the statement list itself.
+for (const size of [64, 128, 256]) {
+  const comments = Array.from({ length: size }, (unused, i) => `// answer ${ i }\n`);
+  const answers = comments.map(comment => `${ comment }typeof Symbol == "undefined" && installSymbol();\n`).join('');
+  const code = `${ answers }// kept\nexport const used = 1;`;
+  const ast = parse(code, { sourceType: 'module' });
+  // Count every comment installed on an intermediate statement as well as on the export.
+  let attachments = 0;
+  for (const statement of ast.program.body) {
+    let leading = statement.leadingComments;
+    Object.defineProperty(statement, 'leadingComments', {
+      configurable: true,
+      enumerable: true,
+      get() { return leading; },
+      set(value) {
+        attachments += value?.length ?? 0;
+        leading = value;
+      },
+    });
+  }
+  let listReads = 0;
+  ast.program.body = new Proxy(ast.program.body, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) listReads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  // eslint-disable-next-line node/no-sync -- the counter covers only this transform
+  const output = transformFromAstSync(ast, code, {
+    filename: 'answers.mjs',
+    babelrc: false,
+    configFile: false,
+    cloneInputAst: false,
+    plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+  }).code;
+  checkTruthy(`discarded answers/${ size }/comment survives`, output.replaceAll('\n\n', '\n') === `${ comments.join('') }// kept\nexport const used = 1;`);
+  checkTruthy(`discarded answers/${ size }/comment transfers`, attachments > 0 && attachments <= 4 * size, String(attachments));
+  checkTruthy(`discarded answers/${ size }/list reads`, listReads > 0 && listReads <= 40 * size, String(listReads));
+}
+
+// A sibling can use a cached binding path before Babel visits the surviving
+// statements. It must see the shifted key and insert at the binding's new position.
+{
+  const code = `${ 'typeof Symbol == "undefined" && installSymbol();\n'.repeat(2) }export function foo() {}\nkeepA(); keepB();`;
+  const ast = parse(code, { sourceType: 'module' });
+  let first;
+  // eslint-disable-next-line node/no-sync -- observe the cached paths within this transform
+  const output = transformFromAstSync(ast, code, {
+    filename: 'answers.mjs',
+    babelrc: false,
+    configFile: false,
+    plugins: [
+      { pre(file) { first = file.path.get('body.0'); } },
+      [plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
+      ({ types: t }) => ({ visitor: {
+        Program(program) {
+          const statement = program.scope.getBinding('foo').path.parentPath;
+          checkTruthy('discarded answer no longer has a node', first.node === null);
+          checkTruthy('shifted binding sees its next sibling', statement.getNextSibling().node?.expression?.callee?.name === 'keepA');
+          statement.insertBefore(t.expressionStatement(t.identifier('beforeFoo')));
+        },
+      } }),
+    ],
+  }).code;
+  checkTruthy('sibling inserts before the shifted binding', output.startsWith('beforeFoo;\nexport function foo()'), output);
+}
+
 finish();

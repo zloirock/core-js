@@ -42,6 +42,7 @@ import {
   patternBindingCount,
   patternBindsOnlyGeneratedNames,
   patternFullyConsumed,
+  ancestorChainDetached,
   pathOfNode,
   patternHasSeveralSeKeys,
   patternLevelKeepsEffectfulHop,
@@ -383,15 +384,31 @@ export function hostStatementOf(path) {
 }
 
 // ... found again on the CURRENT tree: the drain that owns the statement may have re-homed it
-function statementListSlot(program, stmtNode) {
+const statementListOffsets = new WeakMap();
+function statementListSlot(program, stmtNode, path) {
+  for (let up = path; up; up = up.parentPath) {
+    if (up.node !== stmtNode || !up.listKey || ancestorChainDetached(up.parentPath)) continue;
+    const body = statementListOf(up.parentPath.node);
+    if (!body) continue;
+    const shifted = up.key + (statementListOffsets.get(body) ?? 0);
+    const at = body[shifted] === stmtNode ? shifted : body[up.key] === stmtNode ? up.key : body.indexOf(stmtNode);
+    if (at !== -1) {
+      statementListOffsets.set(body, at - up.key);
+      return { body, at, original: up.key };
+    }
+  }
   let slot = null;
   walkAstNodes({
     root: program,
     visit(node) {
-      const list = slot ? null : statementListOf(node);
+      if (slot) return false;
+      const list = statementListOf(node);
       if (!list) return;
       const at = list.indexOf(stmtNode);
-      if (at !== -1) slot = { body: list, at };
+      if (at !== -1) {
+        slot = { body: list, at };
+        return false;
+      }
     },
   });
   return slot;
@@ -981,7 +998,7 @@ function drainSequenceAssignment(
   { program, adapter = null, drainAssignment, drainAssignOverwrite, markRewrite, seqDrainedSlots },
 ) {
   const [{ seqHostStatement }] = jobs;
-  const slot = statementListSlot(program, seqHostStatement);
+  const slot = statementListSlot(program, seqHostStatement, jobs[0].metaPath);
   if (!slot) return;
   const hostStmt = expressionStatement(hostNode);
   const body = [hostStmt];
@@ -1028,9 +1045,10 @@ function drainSequenceAssignment(
     ? leadingSlot.sequence.expressions.splice(0, leadingSlot.at).map(expr => expressionStatement(expr)) : null;
   const folded = sequenceExpression(live);
   if (live.length > 1) seqDrainedSlots.add(folded);
-  replaceNodeInTree(program, hostNode, folded);
+  if (!replaceNodeInTree(seqHostStatement, hostNode, folded)) replaceNodeInTree(program, hostNode, folded);
   if (leading?.length || hoisted.length) {
     slot.body.splice(slot.at, 0, ...leading ?? [], ...hoisted);
+    if (slot.original !== undefined) statementListOffsets.set(slot.body, slot.at - slot.original + (leading?.length ?? 0) + hoisted.length);
   }
   markRewrite();
 }
