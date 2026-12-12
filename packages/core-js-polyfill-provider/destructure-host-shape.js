@@ -59,7 +59,6 @@ import {
   pathOfNode,
   positionalElements,
   resolveCallArgument,
-  referencesArgumentsObject,
   readRunsDeferredWithin,
   throwCatchHandler,
   statementListOf,
@@ -150,6 +149,7 @@ import {
   isConstantLiteralReceiver,
   patternComputedKeysSynthSafe,
   PATTERN_CHAIN_TYPES,
+  parameterUsesArguments,
   pairedDefaultArm,
   buildNestedParamSynthPlan,
   constructorRestIndex,
@@ -1207,7 +1207,7 @@ function planRetainedDefaultCapture({ propPath, meta, adapter, resolvePure, para
       break;
 
     default: if (host?.node?.params?.includes(root)) {
-      if (host.node.params.length !== 1 || referencesArgumentsObject(host.node)) return null;
+      if (host.node.params.length !== 1 || parameterUsesArguments(adapter, host.node)) return null;
       const callers = parameterCallSites?.(top, { staticIsMutated: adapter.isMutatedStatic });
       if (!callers?.length || callers.some(({ pairing, callPath, argIndex }) => {
         if (pairing.argsUnknown) return true;
@@ -3201,4 +3201,17 @@ export function planMinifierSequenceSplit(root, { embed = node => node, census =
     ...position,
     products: operandProducts(position.statement.expression, root.sourceType === 'script', expressions),
   }));
+}
+
+// Apply the planned list edits together. Keep the lists themselves live for their owners.
+export function replaceSequenceStatements(replacements) {
+  for (const [statements, edits] of replacements) {
+    const original = statements.slice();
+    statements.length = 0;
+    for (const statement of original) {
+      const products = edits.get(statement);
+      if (products) for (const product of products) statements.push(product);
+      else statements.push(statement);
+    }
+  }
 }

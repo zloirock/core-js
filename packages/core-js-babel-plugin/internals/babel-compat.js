@@ -2771,14 +2771,20 @@ export default function (t, {
   }
 
   // rebuild a receiver sub-chain with the inner optional call (`target`) spliced out for
-  // `replacement` (the memoized inner result). deep-clones each hop so siblings - call args /
-  // computed keys - are fresh, then overrides the chain-child with the recursively-spliced node
+  // `replacement` (the memoized inner result). clone once so call arguments and computed keys stay fresh
   function spliceChainInner(node, target, replacement) {
     if (node === target) return replacement;
     const clone = t.cloneNode(node, true);
-    if (node.object) clone.object = spliceChainInner(node.object, target, replacement);
-    else if (node.callee) clone.callee = spliceChainInner(node.callee, target, replacement);
-    else if (node.expression) clone.expression = spliceChainInner(node.expression, target, replacement);
+    let cursor = clone;
+    while (node) {
+      const key = node.object ? 'object' : node.callee ? 'callee' : 'expression';
+      node = node[key];
+      if (node === target) {
+        cursor[key] = replacement;
+        break;
+      }
+      cursor = cursor[key];
+    }
     return clone;
   }
 

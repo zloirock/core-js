@@ -11,7 +11,6 @@ import {
   deleteOverOpenContinuation,
   invocationCalleeOf,
   stepOverChainWrappers,
-  subtreeContainsNode,
   TRANSPARENT_EXPR_WRAPPER_TYPES,
   TS_EXPR_WRAPPERS,
   unwrapParens,
@@ -282,8 +281,10 @@ export function replaceGuardedHop({
   const consumed = hopPath.node;
   // effects the render RE-EMITTED BY IDENTITY (no clone) keep their claims live inside the
   // consumed span - the mark walks around them
-  const keepLive = new Set([...leafKeySe ?? [], ...prefixSe ?? [], ...skippedNodes.keepLive ?? []]
-    .filter(expr => subtreeContainsNode(consumed, expr)));
+  const localEffects = new Set([...leafKeySe ?? [], ...prefixSe ?? []]);
+  const keepLive = localEffects.size
+    ? { has: node => localEffects.has(node) || skippedNodes.keepLive?.has(node) }
+    : skippedNodes.keepLive;
   // A consumed call's annotations lead its whole replacement, before a guard or dispatch
   // can print the receiver it reuses. Non-call hops retain their existing source ownership.
   function land(path, replacement) {
@@ -383,7 +384,7 @@ export function replaceGuardedHop({
   } else {
     land(target, built);
   }
-  markSubtreeSkipped(skippedNodes, consumed, keepLive.size ? keepLive : null);
+  markSubtreeSkipped(skippedNodes, consumed, keepLive);
 }
 
 // is there a SEAL directly above this node? a paren makes the read through it OBSERVABLE, so the

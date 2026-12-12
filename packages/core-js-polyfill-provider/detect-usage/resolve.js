@@ -181,9 +181,13 @@ import {
   extractStaticString,
   cycleGuardCuts,
   cycleGuardHas,
-  cutDeepWalk,
+  aliasWalkAtLimit,
+  singleAliasAnswer,
+  withinAliasWalkBudget,
+  MAX_KEY_DEPTH,
   guardSettlingInFlight,
   withCanonQuestion,
+  presenceReadScope,
   withPresenceReadQuestion,
   withReentrantQuestion,
   refuseReentry,
@@ -202,12 +206,7 @@ import {
 } from './globals.js';
 import { argIndexForParam, dropLeadingThisParam, nodeRangeContains } from '../resolve-node-type/base.js';
 
-export { isCallShape };
-
-// same ceiling as `resolve-node-type.MAX_DEPTH`; 10 is too low for cross-module alias chains. the bound
-// every alias-chain walk of this file shares: the key walks (`isSymbolSourcedKey` among them) and the
-// object-name and binding walks (`withinAliasWalkBudget`)
-export const MAX_KEY_DEPTH = 64;
+export { isCallShape, withinAliasWalkBudget, MAX_KEY_DEPTH };
 
 // the most hop sources one union of alias values follows (`reachableAliasValues`): a ring of aliases copying one
 // another holds a source per copy, and every claim on the ring walks them all, so a source past the ceiling is not
@@ -983,7 +982,7 @@ export function undefinableProxyRootValue(value, resolvePure, aliasCtx = null) {
       const { enteredValues, seen, ...inputs } = aliasCtx;
       const guard = seen?.size ? new Set([...enteredValues ?? [], ...seen]) : enteredValues;
       const context = [resolvePure, ...Object.entries(inputs).flat()];
-      return guardedCanonAnswer(undefinableProxyRootValue, context, value, guard, checkArms);
+      return guardedCanonAnswer(undefinableProxyRootValue, context, value, guard, checkArms, presenceTestDepth ? null : presenceScope);
     }
     if (!aliasCtx || value?.type !== 'Identifier') return false;
     // follow an unambiguous conditional alias directly before `proxyGlobalRootName` so shared-arm
@@ -2296,19 +2295,13 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
 // resolve the VALUE an Identifier-pattern alias stores - the declarator init, or a trusted
 // assignment-form write's RHS (both feed the same canon so the two spellings cannot drift), in the
 // alias's declaration scope or, for a write, where it stands (`valueScope`). every
-// level of an alias chain asks the levels below it, so the answer is kept per value node
-// (`canonAnswerTable`) under every other input the walk reads. the cycle guard is one of them - it
-// holds the alias's own name beside whatever the walks above it hold: an answer is kept only from a
-// walk that met no cut (`cycleGuardCuts`), which is the answer of a walk handed the alias's name alone, and
-// only an ask handed that alone reads it
+// level asks the levels below it. Reuse an answer only under the same read context, recursion
+// budget and compatible cycle guard; two selection arms can reach the same initializer.
 function resolveAliasValueNode(options) {
   const { value, name, binding, scope, adapter, seen, path, valueScope = null } = options;
-  const answers = canonAnswerTable(resolveAliasValueNode, [valueScope ?? aliasDeclScope(binding, scope), adapter, path, name]);
-  if (seen?.size === 1 && answers?.has(value)) return answers.get(value);
-  const cuts = cycleGuardCuts();
-  const held = walkAliasValueNode(options);
-  if (answers && cycleGuardCuts() === cuts) answers.set(value, held);
-  return held;
+  if (seen?.size !== 1) return walkAliasValueNode(options);
+  const context = [valueScope ?? aliasDeclScope(binding, scope), adapter, path, name];
+  return singleAliasAnswer(context, value, () => walkAliasValueNode(options));
 }
 
 function walkAliasValueNode({ value, name, binding, scope, adapter, seen, path, valueScope = null }) {
@@ -2762,8 +2755,11 @@ let presenceTestDepth = 0;
 // ... save the receiver of a STATIC an outermost test reads (`presenceReadServed`): the alias it reads off
 // may stand on a selection the build decides (`var r = typeof Symbol == 'function' ? Symbol : {};
 // r.iterator || '@@iterator'`), named through that alias's live operand - one level, never relieved again
-// below it, so a chain of aliases still resolves each level once
-let staticReceiverRelief = false;
+// below it. Each test can reuse its own computed keys. The relieved receiver gets
+// a separate scope for its keys, name and possible absence.
+let presenceScope = null;
+let keyScope = null;
+let staticReceiverRelieved = false;
 
 // what a PRESENCE test always answers in this build - `typeof X === 'function'` / `!== 'undefined'`
 // over a global, a static method or a prototype method (either operand order, loose or strict), a global, a
@@ -2779,10 +2775,15 @@ function presenceTestValue(test, ctx) {
   const spineCtx = { ...ctx, path: canonContextPath(ctx.path) };
   const answers = presenceTestDepth || guardSettlingInFlight() ? null
     : canonAnswerTable(presenceTestAnswer, [spineCtx.scope, spineCtx.adapter, spineCtx.path]);
+  const outer = presenceScope;
   presenceTestDepth++;
   try {
-    return withPresenceReadQuestion(() => presenceTestAnswer(test, spineCtx, answers));
+    return withPresenceReadQuestion(() => {
+      presenceScope = presenceReadScope();
+      return presenceTestAnswer(test, spineCtx, answers);
+    });
   } finally {
+    presenceScope = outer;
     presenceTestDepth--;
   }
 }
@@ -2858,16 +2859,19 @@ function presenceInAnswer(node, ctx) {
 }
 
 // a presence test's read as this build serves it (`servedRead`) - a static read of an outermost test with its
-// receiver resolved as outside the test (`staticReceiverRelief`)
+// receiver resolved as outside the test (`staticReceiverRelieved`)
 function presenceReadServed(node, ctx) {
-  if (staticReceiverRelief || presenceTestDepth !== 1 || !isMemberAccessNode(unwrapRuntimeExpr(node))) return servedRead(node, ctx);
-  staticReceiverRelief = true;
+  if (staticReceiverRelieved || presenceTestDepth !== 1 || !isMemberAccessNode(unwrapRuntimeExpr(node))) return servedRead(node, ctx);
+  const outer = presenceScope;
+  staticReceiverRelieved = true;
+  presenceScope = presenceReadScope();
   presenceTestDepth--;
   try {
     return servedRead(node, ctx);
   } finally {
     presenceTestDepth++;
-    staticReceiverRelief = false;
+    staticReceiverRelieved = false;
+    presenceScope = outer;
   }
 }
 
@@ -2876,14 +2880,20 @@ function presenceReadServed(node, ctx) {
 // lends it its relief - whoever asks, a guard takes one arm
 export function withFreshPresenceQuestion(question) {
   const depth = presenceTestDepth;
-  const relief = staticReceiverRelief;
+  const scope = presenceScope;
+  const keys = keyScope;
+  const relieved = staticReceiverRelieved;
   presenceTestDepth = 0;
-  staticReceiverRelief = false;
+  presenceScope = null;
+  keyScope = null;
+  staticReceiverRelieved = false;
   try {
     return question();
   } finally {
     presenceTestDepth = depth;
-    staticReceiverRelief = relief;
+    presenceScope = scope;
+    keyScope = keys;
+    staticReceiverRelieved = relieved;
   }
 }
 
@@ -2936,6 +2946,18 @@ export function decidedLiveOperand(node, ctx) {
   return key ? node[key] : null;
 }
 
+// The census cannot share the answers of different writes. Within one key
+// the name and symbol walks can still meet the same choice along many paths.
+function guardedKeyAnswer(kind, context, node, seen, question) {
+  const outer = keyScope;
+  keyScope = presenceScope ?? outer ?? presenceReadScope();
+  try {
+    return guardedCanonAnswer(kind, context, node, seen, question, keyScope);
+  } finally {
+    keyScope = outer;
+  }
+}
+
 // ... and the one a computed key's `||` / `??` always yields where only the key walk sees why: a left the
 // walk proves the well-known symbol the build serves - always truthy - through what it alone follows (an
 // alias of a decided selection, `REAL || '@@iterator'`; a static read off a decided realm selection,
@@ -2943,11 +2965,13 @@ export function decidedLiveOperand(node, ctx) {
 function decidedKeyOperand(node, { scope, adapter, path, seen, depth }) {
   const operand = decidedLiveOperand(node, { scope, adapter, path });
   if (operand || node?.type !== 'LogicalExpression' || node.operator === '&&') return operand;
-  const key = resolveKey({ node: node.left, computed: true, scope, adapter, seen, path, depth: depth + 1 });
-  const member = typeof key === 'string' && key.startsWith('Symbol.') ? key.slice('Symbol.'.length) : null;
-  return member && !adapter.isMutatedStaticSlot?.('Symbol', member)
-    && servedBacking({ kind: 'property', object: 'Symbol', key: member, placement: 'static' }, { adapter, path })
-    && isSymbolSourcedKey({ node: node.left, scope, adapter, seen, path, depth: depth + 1 }) ? node.left : null;
+  return guardedKeyAnswer(decidedKeyOperand, [scope, adapter, path, depth], node, seen, () => {
+    const key = resolveKey({ node: node.left, computed: true, scope, adapter, seen, path, depth: depth + 1 });
+    const member = typeof key === 'string' && key.startsWith('Symbol.') ? key.slice('Symbol.'.length) : null;
+    return member && !adapter.isMutatedStaticSlot?.('Symbol', member)
+      && servedBacking({ kind: 'property', object: 'Symbol', key: member, placement: 'static' }, { adapter, path })
+      && isSymbolSourcedKey({ node: node.left, scope, adapter, seen, path, depth: depth + 1 }) ? node.left : null;
+  });
 }
 
 // The complete key and its symbol provenance when both undecided arms agree. Consumers use
@@ -2960,7 +2984,7 @@ function agreeingKey(node, options) {
     path: options.path,
   })) return null;
   const { seen, ...inputs } = options;
-  return guardedCanonAnswer(agreeingKey, Object.entries(inputs).flat(), node, seen, () => {
+  return guardedKeyAnswer(agreeingKey, Object.entries(inputs).flat(), node, seen, () => {
     const ctx = { ...options, computed: true, depth: options.depth + 1 };
     const key = resolveKey({ ...ctx, node: node.consequent });
     if (key === null || key !== resolveKey({ ...ctx, node: node.alternate })) return null;
@@ -3390,25 +3414,23 @@ function agreeingOperandsName(node, ctx) {
   return name;
 }
 
-// the alias walks open now - the object-name walk (`resolveObjectName`), the binding walk
-// (`resolveBindingToGlobal`), a hop of the reachable-value union (`reachableAliasValues`) and of the branch
-// flatten (`flattenFallbackBranches`), one per link of an alias chain (`var a2 = a1.x`, `var a1 = a0`) - so a
-// chain past the alias-chain ceiling (`MAX_KEY_DEPTH`) names nothing more (`cutDeepWalk`) and its reads stay
-// raw, instead of exhausting the stack
-let aliasWalks = 0;
-export function withinAliasWalkBudget(walk, ask) {
-  if (aliasWalks >= MAX_KEY_DEPTH) return cutDeepWalk();
-  aliasWalks++;
-  try {
-    return walk(ask);
-  } finally {
-    aliasWalks--;
-  }
-}
-
 // the global a receiver node names (`Array` for `globalThis.Array`, an alias of one, a selection the build decides),
 // or null: the walk (`objectNameAt`) under the alias-chain budget (`withinAliasWalkBudget`)
 export function resolveObjectName(ask) {
+  // Share the selection itself: a member, assignment or IIFE can hide it from the alias initializer.
+  const node = peelChainRootValue(ask.objectNode);
+  if (!presenceTestDepth && (node?.type === 'ConditionalExpression' || node?.type === 'LogicalExpression')) {
+    const { scope, adapter, path, readNode, usageNode, resolveStaticKey, proxySegments, repeatedReceiver } = ask;
+    const context = [scope, adapter, path, readNode, usageNode, resolveStaticKey, proxySegments, repeatedReceiver];
+    return guardedCanonAnswer(
+      objectNameAt,
+      context,
+      ask.objectNode,
+      ask.seen,
+      () => withinAliasWalkBudget(objectNameAt, ask),
+      presenceScope,
+    );
+  }
   return withinAliasWalkBudget(objectNameAt, ask);
 }
 
@@ -3658,7 +3680,6 @@ export function reachableAliasValues({
 }) {
   if (primary) values.push(primary);
   const reached = { value: new Set(), call: new Set() };
-  const ceiling = MAX_KEY_DEPTH - aliasWalks;
   // the values of one alias and the hops its sources spell, in the order the walk meets them: `{ value }` a
   // candidate (null where a source names none), `{ hop }` a source to follow - an Identifier alias SOURCE (a
   // declarator init OR a reassignment value) reaches the aliased binding's own reachable values, so `const/let
@@ -3828,7 +3849,7 @@ export function reachableAliasValues({
     const sources = asCall ? reached.call : reached.value;
     if (sources.has(node)) continue;
     // a hop past the alias-chain ceiling reaches nothing more, and is not reached: a shorter chain may still expand it
-    if (frame.depth >= ceiling) continue;
+    if (aliasWalkAtLimit(frame.depth)) continue;
     // at the ceiling on the sources one union follows the walk stops with what it named: finishing the open frames
     // would resolve every value they still hold, the very cost the ceiling cuts
     if (reached.value.size + reached.call.size >= MAX_UNION_SOURCES) break;
