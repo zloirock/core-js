@@ -17,6 +17,8 @@ A one-sample result is a quick regression check, not evidence for a speedup or a
 
 ## What the bounds mean
 
+For local calibration, follow the rule above `CASES` in [index.mjs](index.mjs). A regression can pass the gate. Compare each lane with its own healthy median on the same machine, even when both runs pass.
+
 They are discriminators of complexity class, not timing assertions, and they carry wide headroom on purpose: a quadratic regression in the scope or flow analysis overshoots them on any machine, while ordinary machine variance does not. Tightening them to fit an observed number turns a stable gate into a flaky one. The public unplugin stages are measured, including an entry-global lane and a pre+post snapshot lane. Each lane reuses its plugin/options and compares the median of the requested measured passes after the optional warmup. For an even count, the median is the mean of the two middle values; for one sample it is that sample. Every measured pass must meet its detection floor, including the first pass when warmup is disabled.
 
 Some analyses also have deterministic call budgets, in the `*-complexity.mjs` suites of `tests/polyfill-provider/`: each counts the work of one analysis - calls, lookups or reads - and bounds it by the size of the input it walks. Their counters distinguish a regressed path without machine-dependent timing, and fail even where the timed run would never finish.

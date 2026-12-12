@@ -558,11 +558,10 @@ const CODEMIRROR_DIRECTORIES = [
   '@lezer/javascript/dist',
 ];
 
-// bounds are per (mode, emitter) - a case runs in exactly the modes they name - set at ~3x the measured wall
-// time of a healthy run on the reference machine, rounded UP to a whole second (re-derive the same way after
-// intentional perf work)
-// Legacy slow synthetics were sized around ~0.3s in their fastest lane; new synthetics target ~0.33s
-// in their slowest lane (1s bounds). The same ~3x rule sets every other lane's bound.
+// Each case runs in the modes its bounds name. For each (mode, emitter) lane, expect a healthy local
+// median on the M5 Pro to be roughly one sixth of the bound. To calibrate a new lane or recalibrate
+// after intentional performance work, multiply its median in the full warmed-up run by 6 and round
+// UP to a whole second. Aim for just under 1/6 s in a new synthetic case's slowest lane (1 s bounds).
 // usage-pure REWRITES every detected use, so its budgets run higher than the injection-only usage-global ones.
 // `injections` is the vacuous-run floor - how many modules must inject. Single-source cases need their one;
 // package-directory cases cannot demand every module (a package holds files with nothing to polyfill) but
