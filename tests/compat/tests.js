@@ -383,14 +383,25 @@ function REGEXP_SOURCE_SUPPORT() {
 function createIsRegExpLogicTest(name) {
   return function () {
     var regexp = /./;
+    var object = {};
     try {
       '/./'[name](regexp);
-    } catch (error1) {
-      try {
-        regexp[Symbol.match] = false;
-        return '/./'[name](regexp);
-      } catch (error2) { /* empty */ }
-    } return false;
+      return false;
+    } catch (error1) { /* empty */ }
+    try {
+      regexp[Symbol.match] = false;
+      if (!'/./'[name](regexp)) return false;
+      // Rhino <= 1.9.3 ignores `Symbol.match` on ordinary objects.
+      object[Symbol.match] = true;
+    } catch (error2) {
+      return false;
+    }
+    try {
+      '/./'[name](object);
+      return false;
+    } catch (error3) {
+      return true;
+    }
   };
 }
 
@@ -2041,7 +2052,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       // eslint-disable-next-line regexp/no-missing-g-flag -- required for testing
       'a'.matchAll(/./);
-    } catch (error) {
+    } catch (error1) {
+      // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
+      var regExpLike = { flags: 'i' };
+      regExpLike[Symbol.match] = true;
+      try {
+        'a'.matchAll(regExpLike);
+        return false;
+      } catch (error2) { /* empty */ }
       var re = /a/g;
       var called = false;
       re.constructor = {};
@@ -2095,9 +2113,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.string.replace-all': function () {
     // Safari 13.1 calls a null `@@replace`. Rhino 1.7.15-1.8.1 ignores it.
-    var re = /a/g;
+    // es-shims string.prototype.replaceall 1.0.6 checks the global flag even when `@@match` is false.
+    // Some polyfills delegate to `String#replace`, replacing only the first literal match.
+    var re = /a/;
+    re[Symbol.match] = false;
     re[Symbol.replace] = null;
-    return 'a'.replaceAll(re, '') === 'a';
+    // eslint-disable-next-line regexp/no-missing-g-flag -- `@@match` is false
+    return 'a/a//a/'.replaceAll(re, '') === 'a';
   },
   'es.string.search': function () {
     var O = {};

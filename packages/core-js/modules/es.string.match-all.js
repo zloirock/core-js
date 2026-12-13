@@ -25,6 +25,7 @@ var regExpExec = require('../internals/regexp-exec-abstract');
 var InternalStateModule = require('../internals/internal-state');
 var IS_PURE = require('../internals/is-pure');
 
+var MATCH = wellKnownSymbol('match');
 var MATCH_ALL = wellKnownSymbol('matchAll');
 var SPECIES = wellKnownSymbol('species');
 var REGEXP_STRING = 'RegExp String';
@@ -50,15 +51,25 @@ var IGNORES_SPECIES = nativeRegExpMatchAll && fails(function () {
 });
 
 // ES5 constructors reject flags when the pattern is a RegExp.
+// ChakraCore (EdgeHTML) stringifies the RegExp when `@@match` is false.
 var ES5RegExp = fails(function () {
-  // eslint-disable-next-line prefer-regex-literals -- check the constructor overload
-  return !new RegExp(/a/, 'i').ignoreCase;
+  var re = /a/;
+  re[MATCH] = false;
+  return String(new RegExp(re, 'i')) !== '/a/i';
 }) && RegExp;
 
 var WORKS_WITH_NON_GLOBAL_REGEX = !!nativeMatchAll && !fails(function () {
   nativeMatchAll('a', /./);
 });
 var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !(IS_PURE && IGNORES_SPECIES);
+
+// Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
+var IGNORES_REGEX_LIKE = !!nativeMatchAll && !WORKS_WITH_NON_GLOBAL_REGEX && !fails(function () {
+  var regExpLike = { flags: 'i' };
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  regExpLike[MATCH] = true;
+  nativeMatchAll('a', regExpLike);
+});
 
 var $RegExpStringIterator = createIteratorConstructor(function RegExpStringIterator(regexp, string, $global, fullUnicode) {
   setInternalState(this, {
@@ -91,7 +102,10 @@ var $matchAll = function (string) {
   var S = toString(string);
   var C = speciesConstructor(R, RegExp);
   var flags = toString(getRegExpFlags(R));
-  var matcher = new C(C === ES5RegExp && (isRegExp(R) || classof(R) === 'RegExp') ? getRegExpSource(R) : R, flags);
+  var matcher = new C(
+    C === ES5RegExp ? normalizeStringArgument(isRegExp(R) || classof(R) === 'RegExp' ? getRegExpSource(R) : R) : R,
+    flags
+  );
   var $global = !!~stringIndexOf(flags, 'g');
   var fullUnicode = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
   matcher.lastIndex = toLength(R.lastIndex);
@@ -100,7 +114,7 @@ var $matchAll = function (string) {
 
 // `String.prototype.matchAll` method
 // https://tc39.es/ecma262/#sec-string.prototype.matchall
-$({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IS_PURE && IGNORES_SPECIES }, {
+$({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IGNORES_REGEX_LIKE || IS_PURE && IGNORES_SPECIES }, {
   matchAll: function matchAll(regexp) {
     var O = requireObjectCoercible(this);
     var flags, S, matcher, rx;

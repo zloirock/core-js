@@ -128,10 +128,42 @@ QUnit.test('String#matchAll', assert => {
     assert.notThrows(() => ''.matchAll(target), `Not throws on ${ target } as the first argument`);
   }
 
+  // Rhino 1.8.0-1.8.1 checks the RegExp brand even when `@@match` is false.
+  const nonGlobal = /a/;
+  nonGlobal[Symbol.match] = false;
+  assert.deepEqual(Array.from(matchAll.call('aba', nonGlobal), match => match[0]), ['a'], 'false @@match skips the global flag check');
+
   // a regex-like argument without `@@matchAll` is converted to a string, not read as a regex
   const regExpLike = { flags: 'g', source: 'b', toString() { return 'a'; } };
   regExpLike[Symbol.match] = true;
   assert.deepEqual(Array.from(matchAll.call('ab', regExpLike), match => match[0]), ['a'], 'regex-like argument');
+
+  // ChakraCore can interpret an object-valued source as another pattern or read `@@match` twice.
+  const regExpMatchAll = RegExp.prototype[Symbol.matchAll];
+  const pattern = { [Symbol.match]: true, flags: 'g', source: /b/ };
+  assert.deepEqual(Array.from(regExpMatchAll.call(pattern, 'b /b/'), match => match[0]), ['/b/'], 'source is converted to a string');
+  if (DESCRIPTORS) {
+    let reads = 0;
+    const receiver = { flags: 'g', toString() { return 'a'; } };
+    Object.defineProperty(receiver, Symbol.match, {
+      get() {
+        reads++;
+        return false;
+      },
+    });
+    regExpMatchAll.call(receiver, 'a');
+    assert.same(reads, 1, 'RegExp#@@matchAll reads @@match once');
+  }
+
+  // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
+  const nonGlobalLike = {
+    [Symbol.match]: true,
+    flags: 'i',
+    [Symbol.matchAll]() { assert.avoid(); },
+  };
+  assert.throws(() => matchAll.call('ab', nonGlobalLike), TypeError, 'non-global regex-like throws');
+  const nullFlagsLike = { [Symbol.match]: true, flags: null };
+  assert.throws(() => matchAll.call('ab', nullFlagsLike), TypeError, 'regex-like with null flags throws');
 
   if (DESCRIPTORS && typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('matchAll test');

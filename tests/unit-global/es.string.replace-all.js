@@ -48,6 +48,25 @@ QUnit.test('String#replaceAll', assert => {
   // eslint-disable-next-line unicorn/prefer-string-replace-all -- required for testing
   assert.same('b.b.b.b.b'.replaceAll(/\./g, 'a'), 'babababab');
   if (DESCRIPTORS) assert.same('a\nb a\nb'.replaceAll(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll');
+  // Rhino 1.7.15-1.8.1 ignores `Symbol.match` on ordinary objects.
+  const nonGlobalLike = {
+    [Symbol.match]: true,
+    flags: 'i',
+    [Symbol.replace]() { assert.avoid(); },
+  };
+  assert.throws(() => 'aba'.replaceAll(nonGlobalLike, 'c'), TypeError, 'non-global regex-like throws');
+  const nullFlagsLike = { [Symbol.match]: true, flags: null };
+  assert.throws(() => 'aba'.replaceAll(nullFlagsLike, 'c'), TypeError, 'regex-like with null flags throws');
+  const globalLike = { [Symbol.match]: true, flags: 'g', toString() { return 'a'; } };
+  assert.same('aaa'.replaceAll(globalLike, 'x'), 'xxx', 'global regex-like without @@replace replaces all');
+  // Rhino 1.7.15-1.8.1 checks the RegExp brand even when `@@match` is false.
+  const nonGlobal = /a/;
+  nonGlobal[Symbol.match] = false;
+  // eslint-disable-next-line regexp/no-missing-g-flag -- required for testing
+  assert.same('aba'.replaceAll(nonGlobal, 'x'), 'xba', 'false @@match skips the global flag check');
+  nonGlobal[Symbol.replace] = null;
+  // eslint-disable-next-line regexp/no-missing-g-flag -- `@@match` is false
+  assert.same('a:/a/:/a/'.replaceAll(nonGlobal, '!'), 'a:!:!', 'all literal matches with false @@match and null @@replace');
   // Safari 13.1 calls a null `@@replace`. Rhino 1.7.15-1.8.1 ignores it.
   const maskedRe = /a/g;
   maskedRe[Symbol.replace] = null;

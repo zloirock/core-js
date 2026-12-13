@@ -137,10 +137,29 @@ QUnit.test('String#matchAll', assert => {
     assert.deepEqual(from(matchAll('a:/a/g:/a/g', maskedRe), match => match[0]), ['/a/g', '/a/g'], `${ method } @@matchAll falls back to string`);
   }
 
+  // Rhino 1.8.0-1.8.1 checks the RegExp brand even when `@@match` is false.
+  const nonGlobal = /a/;
+  nonGlobal[Symbol.match] = false;
+  assert.deepEqual(from(matchAll('aba', nonGlobal), match => match[0]), ['a'], 'false @@match skips the global flag check');
+
+  // ChakraCore (EdgeHTML) stringifies the pattern when copying a RegExp with a false `@@match`.
+  const globalRe = /a/g;
+  globalRe[Symbol.match] = false;
+  assert.deepEqual(from(matchAll('aba', globalRe), match => match[0]), ['a', 'a'], 'false @@match preserves the global pattern');
+
   // a regex-like argument without `@@matchAll` is converted to a string, not read as a regex
   const regExpLike = { flags: 'g', source: 'b', toString() { return 'a'; } };
   regExpLike[Symbol.match] = true;
   assert.deepEqual(from(matchAll('ab', regExpLike), match => match[0]), ['a'], 'regex-like argument');
+  // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
+  const nonGlobalLike = {
+    [Symbol.match]: true,
+    flags: 'i',
+    [Symbol.matchAll]() { assert.avoid(); },
+  };
+  assert.throws(() => matchAll('ab', nonGlobalLike), TypeError, 'non-global regex-like throws');
+  const nullFlagsLike = { [Symbol.match]: true, flags: null };
+  assert.throws(() => matchAll('ab', nullFlagsLike), TypeError, 'regex-like with null flags throws');
 
   assert.throws(() => matchAll(Symbol('matchAll test'), /./), 'throws on symbol context');
 

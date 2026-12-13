@@ -43,6 +43,26 @@ QUnit.test('String#replaceAll', assert => {
 
   assert.throws(() => replaceAll('b.b.b.b.b', /\./, 'a'), TypeError);
   assert.same(replaceAll('b.b.b.b.b', /\./g, 'a'), 'babababab');
+  // Rhino 1.7.15-1.8.1 ignores `Symbol.match` on ordinary objects.
+  const nonGlobalLike = {
+    [Symbol.match]: true,
+    flags: 'i',
+    [Symbol.replace]() { assert.avoid(); },
+  };
+  assert.throws(() => replaceAll('aba', nonGlobalLike, 'c'), TypeError, 'non-global regex-like throws');
+  const nullFlagsLike = { [Symbol.match]: true, flags: null };
+  assert.throws(() => replaceAll('aba', nullFlagsLike, 'c'), TypeError, 'regex-like with null flags throws');
+  const globalLike = { [Symbol.match]: true, flags: 'g', toString() { return 'a'; } };
+  assert.same(replaceAll('aaa', globalLike, 'x'), 'xxx', 'global regex-like without @@replace replaces all');
+  // Without native `@@replace` (IE, Node < 6, Rhino < 1.9), pure treated these regexps as strings.
+  const nonGlobal = /a/;
+  nonGlobal[Symbol.match] = false;
+  assert.same(replaceAll('aba', nonGlobal, 'x'), 'xba', 'false @@match skips the global flag check');
+  nonGlobal[Symbol.replace] = null;
+  assert.same(replaceAll('a:/a/:/a/', nonGlobal, '!'), 'a:!:!', 'all literal matches with false @@match and null @@replace');
+  const globalRe = /a/g;
+  globalRe[Symbol.match] = false;
+  assert.same(replaceAll('aba', globalRe, 'x'), 'xbx', 'false @@match preserves global replacement');
   // The pure polyfill fell back to replace even with a disabled `@@replace`.
   const maskedRe = /a/g;
   maskedRe[Symbol.replace] = null;

@@ -16,6 +16,7 @@ var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var IS_PURE = require('../internals/is-pure');
 
+var MATCH = wellKnownSymbol('match');
 var REPLACE = wellKnownSymbol('replace');
 var $TypeError = TypeError;
 var indexOf = uncurryThis(''.indexOf);
@@ -24,10 +25,14 @@ var stringSlice = uncurryThis(''.slice);
 var max = Math.max;
 
 // Safari 13.1 calls a null `@@replace`. Rhino 1.7.15-1.8.1 ignores it.
+// es-shims string.prototype.replaceall 1.0.6 checks the global flag even when `@@match` is false.
+// Some polyfills delegate to `String#replace`, replacing only the first literal match.
 var FORCED = !!''.replaceAll && fails(function () {
-  var re = /a/g;
+  var re = /a/;
+  re[MATCH] = false;
   re[REPLACE] = null;
-  return 'a'.replaceAll(re, '') !== 'a';
+  // eslint-disable-next-line regexp/no-missing-g-flag -- `@@match` is false
+  return 'a/a//a/'.replaceAll(re, '') !== 'a';
 });
 
 // `String.prototype.replaceAll` method
@@ -35,19 +40,18 @@ var FORCED = !!''.replaceAll && fails(function () {
 $({ target: 'String', proto: true, forced: FORCED }, {
   replaceAll: function replaceAll(searchValue, replaceValue) {
     var O = requireObjectCoercible(this);
-    var IS_REG_EXP, flags, replacer, string, searchString, functionalReplace, searchLength, advanceBy, position, replacement;
+    var flags, replacer, string, searchString, functionalReplace, searchLength, advanceBy, position, replacement;
     var endOfLastMatch = 0;
     var result = '';
     if (isObject(searchValue)) {
-      IS_REG_EXP = isRegExp(searchValue);
-      if (IS_REG_EXP) {
+      if (isRegExp(searchValue)) {
         flags = toString(requireObjectCoercible(getRegExpFlags(searchValue)));
         if (!~indexOf(flags, 'g')) throw new $TypeError('`.replaceAll` does not allow non-global regexes');
       }
       replacer = getMethod(searchValue, REPLACE);
       if (replacer !== undefined) return call(replacer, searchValue, O, replaceValue);
       // In pure mode or another realm, RegExp.prototype can lack `@@replace`.
-      if (IS_PURE && IS_REG_EXP && classof(searchValue) === 'RegExp' && !(REPLACE in searchValue)) {
+      if (IS_PURE && classof(searchValue) === 'RegExp' && !(REPLACE in searchValue)) {
         return replace(toString(O), searchValue, replaceValue);
       }
     }

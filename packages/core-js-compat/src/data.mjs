@@ -2297,7 +2297,8 @@ export const data = {
     firefox: '40',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // Rhino <= 1.9.3 ignores `Symbol.match` on ordinary objects
+    // rhino: '1.7.15',
     safari: '10.0',
   },
   'es.string.from-code-point': {
@@ -2314,7 +2315,8 @@ export const data = {
     firefox: '40',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // Rhino <= 1.9.3 ignores `Symbol.match` on ordinary objects
+    // rhino: '1.7.15',
     safari: '10.0',
   },
   'es.string.is-well-formed': {
@@ -2352,7 +2354,7 @@ export const data = {
     // Hermes ignores RegExp species and drops named groups when cloning the matcher.
     // hermes: '0.6',
     ladybird: '2026.47.7',
-    rhino: '1.8.0',
+    rhino: '1.9.0', // '1.8.0', ignores `Symbol.match` on ordinary objects, https://github.com/mozilla/rhino/pull/1870
     safari: '13.1', // '13',
   },
   'es.string.pad-end': {
@@ -2406,7 +2408,8 @@ export const data = {
     firefox: '77',
     hermes: '0.7',
     ladybird: '2026.47.7',
-    rhino: '1.9.0', // '1.7.15', ignores a null `@@replace` on a RegExp
+    // Rhino 1.7.15-1.8.1 ignores `@@replace` on a RegExp (including null) and `@@match` and `@@replace` on ordinary objects
+    rhino: '1.9.0', // '1.7.15', https://github.com/mozilla/rhino/pull/1870
     safari: '14.0', // '13.1', calls a null `@@replace` instead of treating it as `undefined`
   },
   'es.string.search': {
@@ -2429,7 +2432,8 @@ export const data = {
     firefox: '40',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // Rhino <= 1.9.3 ignores `Symbol.match` on ordinary objects
+    // rhino: '1.7.15',
     safari: '10.0',
   },
   'es.string.substr': {
