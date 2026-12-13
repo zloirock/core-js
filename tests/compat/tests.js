@@ -160,6 +160,19 @@ var hasCorrectSymbolFallback = function (method, symbol) {
   return false;
 };
 
+// V8 5.0-6.3 (match, search), V8 5.0-5.9 (split, replace), Firefox 49 (search, split, replace),
+// and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
+var hasNullMethodFallback = function (method, symbol) {
+  var O = {};
+  O[symbol] = null;
+  try {
+    ''[method](O);
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
 var ACCEPTS_INVALID_URL = function (input) {
   try {
     return !!new URL(input);
@@ -2014,7 +2027,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     re[Symbol.match]('');
 
     // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
-    return ''.match(O) === 7 && execCalled && hasCorrectSymbolFallback('match', Symbol.match);
+    return ''.match(O) === 7
+      && execCalled
+      && hasNullMethodFallback('match', Symbol.match)
+      && hasCorrectSymbolFallback('match', Symbol.match);
   },
   'es.string.match-all': function () {
     try {
@@ -2069,10 +2085,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && ''.replace(re2, '$<a>') === '7'
       // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
       && 'a'.replace(/./, '$0') === '$0'
-      && /./[Symbol.replace]('a', '$0') === '$0';
+      && /./[Symbol.replace]('a', '$0') === '$0'
+      && hasNullMethodFallback('replace', Symbol.replace);
   },
   'es.string.replace-all': function () {
-    return String.prototype.replaceAll;
+    // Safari 13.1 calls a null `@@replace`. Rhino 1.7.15-1.8.1 ignores it.
+    var re = /a/g;
+    re[Symbol.replace] = null;
+    return 'a'.replaceAll(re, '') === 'a';
   },
   'es.string.search': function () {
     var O = {};
@@ -2086,7 +2106,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
     re[Symbol.search]('');
 
-    return ''.search(O) === 7 && execCalled && hasCorrectSymbolFallback('search', Symbol.search);
+    return ''.search(O) === 7
+      && execCalled
+      && hasNullMethodFallback('search', Symbol.search)
+      && hasCorrectSymbolFallback('search', Symbol.search);
   },
   'es.string.split': function () {
     var O = {};
@@ -2108,7 +2131,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     re2.exec = function () { return originalExec.apply(this, arguments); };
     var result = 'ab'.split(re2);
 
-    return ''.split(O) === 7 && execCalled && result.length === 2 && result[0] === 'a' && result[1] === 'b';
+    return ''.split(O) === 7
+      && execCalled
+      && result.length === 2
+      && result[0] === 'a'
+      && result[1] === 'b'
+      && hasNullMethodFallback('split', Symbol.split);
   },
   'es.string.starts-with': createIsRegExpLogicTest('startsWith'),
   'es.string.substr': function () {

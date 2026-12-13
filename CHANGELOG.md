@@ -209,6 +209,10 @@
   - Fixed the `RegExp#@@split` polyfill in legacy engines (species constructor, `exec` delegation, left context without native `y`, non-numeric `lastIndex`, and trailing substring in Rhino 1.8) and dropped its `sham` flag
   - Fixed `matchAll` losing named groups and ignoring `RegExp[@@species]` in Hermes, and `RegExp#toString` emitting literal line terminators in Rhino and IE8-
   - The `String.prototype.{ match, search }` polyfills now check that native methods throw a `TypeError` for a symbol argument. [Firefox 49-52](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) accepted the argument
+  - Added workarounds for native string methods calling a `null` symbol method in V8 5.0-6.3 (`match`, `search`), V8 5.0-5.9 (`replace`, `split`), Firefox 49 (`search`, `replace`, `split`) and Safari 10-13 (`replace`)
+  - Added a workaround for `String.prototype.replaceAll` with a `null` `@@replace` on a regexp. Safari 13.1 throws a `TypeError` and Rhino 1.7.15-1.8.1 ignores the override
+  - Fixed the `String.prototype.{ replace, split }` polyfills treating a regexp with a disabled symbol method as a pattern in IE, EdgeHTML, V8 < 5.0, Firefox < 49, Safari < 10 and Rhino 1.8
+  - Fixed the pure versions of `matchAll` and `replaceAll` using the regexp matcher when `@@matchAll` or `@@replace` is explicitly set to `null` or `undefined`
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
   - Added missed detection of native `String.fromCodePoint` in Rhino that converts each argument to a number twice
   - Fixed an error in `String.prototype.repeat` of an empty string with a huge count in V8 ~ Chrome 41-48

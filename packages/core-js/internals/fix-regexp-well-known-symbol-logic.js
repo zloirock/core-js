@@ -69,7 +69,18 @@ module.exports = function (KEY, exec, FORCED) {
 
   FORCED = !DELEGATES_TO_SYMBOL || !DELEGATES_TO_EXEC || FORCED;
 
-  if (FORCED || (KEY === 'match' || KEY === 'search') && !hasCorrectSymbolFallback(KEY, SYMBOL)) {
+  // V8 5.0-6.3 (match, search), V8 5.0-5.9 (split, replace), Firefox 49 (search, split, replace),
+  // and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
+  var NULL_METHOD_BUG = !FORCED && fails(function () {
+    var O = {};
+    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+    O[SYMBOL] = null;
+    ''[KEY](O);
+  });
+
+  var SYMBOL_FALLBACK_BUG = !FORCED && (KEY === 'match' || KEY === 'search') && !hasCorrectSymbolFallback(KEY, SYMBOL);
+
+  if (FORCED || NULL_METHOD_BUG || SYMBOL_FALLBACK_BUG) {
     var nativeRegExpMethod = /./[SYMBOL];
     var methods = exec(SYMBOL, ''[KEY], function (nativeMethod, regexp, str, arg2) {
       var $exec = regexp.exec;

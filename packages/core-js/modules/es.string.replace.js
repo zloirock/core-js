@@ -6,6 +6,8 @@ var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-
 var fails = require('../internals/fails');
 var anObject = require('../internals/an-object');
 var isCallable = require('../internals/is-callable');
+var classof = require('../internals/classof-raw');
+var hasRegExpMatcher = require('../internals/regexp-has-matcher');
 var isObject = require('../internals/is-object');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var toLength = require('../internals/to-length');
@@ -58,7 +60,14 @@ var REPLACE_SUPPORTS_NAMED_GROUPS = !fails(function () {
 });
 
 // @@replace logic
-fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNative) {
+fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNative, nonDelegating) {
+  // IE, EdgeHTML, V8 < 5.0, Firefox < 49 and Safari < 10 handle RegExp
+  // without `@@replace`, even when an older core-js adds symbol delegation.
+  var FALLBACK_TO_REGEXP = nonDelegating || !fails(function () {
+    var re = /a/;
+    re[REPLACE] = undefined;
+    return call(nativeReplace, 'a', re, 'b') !== 'b';
+  });
   var UNSAFE_SUBSTITUTE = REGEXP_REPLACE_SUBSTITUTES_UNDEFINED_CAPTURE ? '$' : '$0';
 
   return [
@@ -66,10 +75,18 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
     // https://tc39.es/ecma262/#sec-string.prototype.replace
     function replace(searchValue, replaceValue) {
       var O = requireObjectCoercible(this);
-      var replacer = isObject(searchValue) ? getMethod(searchValue, REPLACE) : undefined;
-      return replacer !== undefined
-        ? call(replacer, searchValue, O, replaceValue)
-        : call(nativeReplace, toString(O), searchValue, replaceValue);
+      var isObjectSearch = isObject(searchValue);
+      var replacer = isObjectSearch ? getMethod(searchValue, REPLACE) : undefined;
+      if (replacer !== undefined) return call(replacer, searchValue, O, replaceValue);
+      var S = toString(O);
+      // A foreign RegExp can lack `@@replace`. An explicit null disables it.
+      if (
+        FALLBACK_TO_REGEXP && isObjectSearch &&
+        (hasRegExpMatcher ? hasRegExpMatcher(searchValue) : classof(searchValue) === 'RegExp') &&
+        !(REPLACE in searchValue)
+      ) return call(nativeReplace, S, searchValue, replaceValue);
+      // Node 0.12 and 4 skip replacement coercion if the search fails.
+      return call(nativeReplace, S, toString(searchValue), isCallable(replaceValue) ? replaceValue : toString(replaceValue));
     },
     // `RegExp.prototype[@@replace]` method
     // https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.replace%

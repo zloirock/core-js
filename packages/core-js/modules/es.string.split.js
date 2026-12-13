@@ -3,6 +3,8 @@ var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
 var anObject = require('../internals/an-object');
+var classof = require('../internals/classof-raw');
+var hasRegExpMatcher = require('../internals/regexp-has-matcher');
 var isObject = require('../internals/is-object');
 var requireObjectCoercible = require('../internals/require-object-coercible');
 var speciesConstructor = require('../internals/species-constructor');
@@ -50,6 +52,13 @@ var BUGGY = 'abbc'.split(/(b)*/)[1] === 'c' ||
 
 // @@split logic
 fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDelegating) {
+  // IE, EdgeHTML, V8 < 5.0, Firefox < 49 and Safari < 10 handle RegExp
+  // without `@@split`, even when an older core-js adds symbol delegation.
+  var FALLBACK_TO_REGEXP = nonDelegating || !fails(function () {
+    var re = /a/;
+    re[SPLIT] = undefined;
+    return call(nativeSplit, 'xax', re).length !== 2;
+  });
   var DefaultRegExp = RegExp;
   var RegExpPrototype = DefaultRegExp.prototype;
   var legacySplit = nonDelegating && !BUGGY && nativeSplit;
@@ -62,19 +71,25 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
     var currentExec = (getOwnPropertyDescriptor(RegExpPrototype, 'exec') || {}).value;
     return currentExec === defaultExec || isSharedLegacyExec(currentExec);
   };
-  var internalSplit = '0'.split(undefined, 0).length ? function (separator, limit) {
-    return separator === undefined && limit === 0 ? [] : call(nativeSplit, this, separator, limit);
-  } : nativeSplit;
-
   return [
     // `String.prototype.split` method
     // https://tc39.es/ecma262/#sec-string.prototype.split
     function split(separator, limit) {
       var O = requireObjectCoercible(this);
-      var splitter = isObject(separator) ? getMethod(separator, SPLIT) : undefined;
-      return splitter !== undefined
-        ? call(splitter, separator, O, limit)
-        : call(internalSplit, toString(O), separator, limit);
+      var isObjectSeparator = isObject(separator);
+      var splitter = isObjectSeparator ? getMethod(separator, SPLIT) : undefined;
+      if (splitter !== undefined) return call(splitter, separator, O, limit);
+      var S = toString(O);
+      // A foreign RegExp can lack `@@split`. An explicit null disables it.
+      if (
+        FALLBACK_TO_REGEXP && isObjectSeparator &&
+        (hasRegExpMatcher ? hasRegExpMatcher(separator) : classof(separator) === 'RegExp') &&
+        !(SPLIT in separator)
+      ) return call(nativeSplit, S, separator, limit);
+      // IE8 mode swallows errors from limit.valueOf() and mishandles negative limits.
+      var lim = limit === undefined ? undefined : limit >>> 0;
+      if (separator === undefined) return lim === 0 ? [] : [S];
+      return call(nativeSplit, S, toString(separator), lim);
     },
     // `RegExp.prototype[@@split]` method
     // https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.split%

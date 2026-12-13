@@ -3,6 +3,31 @@ import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
+// In IE11 and Firefox 45 the iframe lacks the parent window's symbol methods.
+if (GLOBAL.document) QUnit.test('String#replace and String#split with a RegExp from another realm', assert => {
+  const iframe = GLOBAL.document.createElement('iframe');
+  GLOBAL.document.documentElement.appendChild(iframe);
+  try {
+    const re = new iframe.contentWindow.RegExp('b');
+    assert.same('abc'.replace(re, 'x'), 'axc');
+    assert.arrayEqual('abc'.split(re), ['a', 'c']);
+    assert.same('abc'.replace(re, {
+      toString() {
+        re[Symbol.replace] = null;
+        return 'x';
+      },
+    }), 'axc', 'replacement cannot change the selected method');
+    assert.arrayEqual('abc'.split(re, {
+      valueOf() {
+        re[Symbol.split] = null;
+        return 5;
+      },
+    }), ['a', 'c'], 'limit cannot change the selected method');
+  } finally {
+    GLOBAL.document.documentElement.removeChild(iframe);
+  }
+});
+
 QUnit.test('String#replace regression', assert => {
   assert.isFunction(''.replace);
   assert.arity(''.replace, 2);
@@ -166,6 +191,31 @@ QUnit.test('String#replace delegates to @@replace', assert => {
   assert.same(string.replace(regexp, 42).b, 42);
   assert.same(''.replace.call(number, regexp, 42).a, number);
   assert.same(''.replace.call(number, regexp, 42).b, 42);
+  if (DESCRIPTORS) {
+    const tagged = { toString() { return 'b'; } };
+    Object.defineProperty(tagged, Symbol.toStringTag, {
+      get() { throw new Error('unexpected @@toStringTag access'); },
+    });
+    assert.same('abc'.replace(tagged, 'x'), 'axc', 'does not read @@toStringTag');
+  }
+  // V8 5.0-5.9, Firefox 49 and Safari 10-13 call a null `@@replace`.
+  const withNull = { toString() { return 'b'; } };
+  withNull[Symbol.replace] = null;
+  assert.same('abc'.replace(withNull, '-'), 'a-c', 'null @@replace falls back to string');
+  // IE and pre-5.0 V8 still use the RegExp matcher with a null `@@replace`.
+  const maskedRe = /b/;
+  maskedRe[Symbol.replace] = null;
+  assert.same('x/b/y'.replace(maskedRe, '!'), 'x!y', 'regexp with null @@replace coerces to literal string');
+  // Node 0.12 and 4 skip replacement coercion on a failed search.
+  let coerced = 0;
+  const eagerReplacer = {
+    toString() {
+      coerced++;
+      return '!';
+    },
+  };
+  assert.same('abc'.replace('z', eagerReplacer), 'abc', 'non-matching replace keeps string');
+  assert.same(coerced, 1, 'non-matching replace coerces replaceValue eagerly');
 });
 
 QUnit.test('RegExp#@@replace delegates to exec', assert => {

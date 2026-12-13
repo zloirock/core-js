@@ -111,7 +111,8 @@ $({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IS_PUR
       }
       if (USE_NATIVE) return nativeMatchAll(O, regexp);
       matcher = getMethod(regexp, MATCH_ALL);
-      if (IS_PURE && (matcher === undefined && classof(regexp) === 'RegExp'
+      // Pure does not install `@@matchAll`. Only supply it if the key is absent.
+      if (IS_PURE && (matcher === undefined && classof(regexp) === 'RegExp' && !(MATCH_ALL in regexp)
         || IGNORES_SPECIES && matcher === nativeRegExpMatchAll)) matcher = $matchAll;
       if (matcher !== undefined) return call(matcher, regexp, O);
     } else if (USE_NATIVE) return nativeMatchAll(O, regexp);

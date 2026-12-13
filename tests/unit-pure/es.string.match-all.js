@@ -130,6 +130,13 @@ QUnit.test('String#matchAll', assert => {
     assert.notThrows(() => matchAll('', target), `Not throws on ${ target } as the first argument`);
   }
 
+  // The pure polyfill used the regexp matcher even with a disabled `@@matchAll`.
+  const maskedRe = /a/g;
+  for (const method of [null, undefined]) {
+    maskedRe[Symbol.matchAll] = method;
+    assert.deepEqual(from(matchAll('a:/a/g:/a/g', maskedRe), match => match[0]), ['/a/g', '/a/g'], `${ method } @@matchAll falls back to string`);
+  }
+
   // a regex-like argument without `@@matchAll` is converted to a string, not read as a regex
   const regExpLike = { flags: 'g', source: 'b', toString() { return 'a'; } };
   regExpLike[Symbol.match] = true;

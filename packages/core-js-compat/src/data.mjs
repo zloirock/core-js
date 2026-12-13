@@ -2352,7 +2352,7 @@ export const data = {
     safari: '10.0', // '9.0',
   },
   'es.string.match': {
-    chrome: '51',
+    chrome: '64', // '51', V8 5.0-6.3 calls `null` `@@match` instead of treating it as `undefined`
     firefox: '53', // '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
     hermes: '0.1',
     ladybird: '2026.47.7',
@@ -2406,6 +2406,7 @@ export const data = {
     safari: '9.0',
   },
   'es.string.replace': {
+    // V8 5.0-5.9, Firefox 49 and Safari 10-13 call a null `@@replace`.
     chrome: '64',
     firefox: '78',
     hermes: '0.13',
@@ -2419,11 +2420,11 @@ export const data = {
     firefox: '77',
     hermes: '0.7',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
-    safari: '13.1',
+    rhino: '1.9.0', // '1.7.15', ignores a null `@@replace` on a RegExp
+    safari: '14.0', // '13.1', calls a null `@@replace` instead of treating it as `undefined`
   },
   'es.string.search': {
-    chrome: '51',
+    chrome: '64', // '51', V8 5.0-6.3 calls `null` `@@search` instead of treating it as `undefined`
     firefox: '53', // '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
     hermes: '0.1',
     ladybird: '2026.47.7',
@@ -2431,8 +2432,8 @@ export const data = {
     safari: '10.0',
   },
   'es.string.split': {
-    chrome: '54',
-    firefox: '49',
+    chrome: '60', // '54', V8 5.0-5.9 calls `null` `@@split` instead of treating it as `undefined`
+    firefox: '50', // '49', calls `null` `@@split` instead of treating it as `undefined`
     ladybird: '2026.47.7',
     rhino: '1.9.0',
     safari: '10.0',

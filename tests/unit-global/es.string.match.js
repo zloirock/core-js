@@ -209,6 +209,10 @@ QUnit.test('String#match delegates to @@match', assert => {
   };
   assert.same(string.match(regexp).value, string);
   assert.same(''.match.call(number, regexp).value, number);
+  // V8 5.0-6.3 calls a null `@@match`.
+  const withNull = { toString() { return 'b'; } };
+  withNull[Symbol.match] = null;
+  assert.same('abc'.match(withNull)?.index, 1, 'null @@match falls back to string');
 });
 
 QUnit.test('RegExp#@@match delegates to exec', assert => {

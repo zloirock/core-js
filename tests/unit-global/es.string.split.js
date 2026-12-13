@@ -725,6 +725,38 @@ QUnit.test('String#split delegates to @@split', assert => {
   assert.same(string.split(regexp, 42).b, 42);
   assert.same(''.split.call(number, regexp, 42).a, number);
   assert.same(''.split.call(number, regexp, 42).b, 42);
+  if (DESCRIPTORS) {
+    const tagged = { toString() { return 'b'; } };
+    Object.defineProperty(tagged, Symbol.toStringTag, {
+      get() { throw new Error('unexpected @@toStringTag access'); },
+    });
+    assert.arrayEqual('abc'.split(tagged), ['a', 'c'], 'does not read @@toStringTag');
+  }
+  // V8 5.0-5.9 and Firefox 49 call a null `@@split`.
+  const withNull = { toString() { return 'b'; } };
+  withNull[Symbol.split] = null;
+  assert.arrayEqual('abc'.split(withNull), ['a', 'c'], 'null @@split falls back to string');
+  // IE and pre-5.0 V8 still use the RegExp matcher with a null `@@split`.
+  const maskedRe = /b/;
+  maskedRe[Symbol.split] = null;
+  assert.arrayEqual('x/b/y'.split(maskedRe), ['x', 'y'], 'regexp with null @@split coerces to literal string');
+  // Rhino 1.8 skips separator coercion when the limit is zero.
+  const order = [];
+  const orderedSep = {
+    toString() {
+      order.push('sep');
+      return 'b';
+    },
+  };
+  orderedSep[Symbol.split] = null;
+  const orderedLimit = {
+    valueOf() {
+      order.push('lim');
+      return 0;
+    },
+  };
+  assert.arrayEqual('abc'.split(orderedSep, orderedLimit), [], 'null @@split with zero limit returns empty array');
+  assert.arrayEqual(order, ['lim', 'sep'], 'null @@split coerces limit before separator');
 });
 
 QUnit.test('RegExp#@@split delegates to exec', assert => {

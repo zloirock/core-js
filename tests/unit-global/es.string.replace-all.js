@@ -48,6 +48,13 @@ QUnit.test('String#replaceAll', assert => {
   // eslint-disable-next-line unicorn/prefer-string-replace-all -- required for testing
   assert.same('b.b.b.b.b'.replaceAll(/\./g, 'a'), 'babababab');
   if (DESCRIPTORS) assert.same('a\nb a\nb'.replaceAll(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll');
+  // Safari 13.1 calls a null `@@replace`. Rhino 1.7.15-1.8.1 ignores it.
+  const maskedRe = /a/g;
+  maskedRe[Symbol.replace] = null;
+  assert.same('a:/a/g:/a/g'.replaceAll(maskedRe, '!'), 'a:!:!', 'regexp with null @@replace coerces to literal string');
+  const withNull = { toString() { return 'a'; } };
+  withNull[Symbol.replace] = null;
+  assert.same('aba'.replaceAll(withNull, 'x'), 'xbx', 'null @@replace falls back to string');
   const object = {};
   assert.same('[object Object]'.replaceAll(object, 'a'), 'a');
 

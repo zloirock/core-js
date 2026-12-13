@@ -110,6 +110,10 @@ QUnit.test('String#search delegates to @@search', assert => {
   };
   assert.same(string.search(regexp).value, string);
   assert.same(''.search.call(number, regexp).value, number);
+  // V8 5.0-6.3 and Firefox 49 call a null `@@search`.
+  const withNull = { toString() { return 'b'; } };
+  withNull[Symbol.search] = null;
+  assert.same('abc'.search(withNull), 1, 'null @@search falls back to string');
 });
 
 QUnit.test('RegExp#@@search delegates to exec', assert => {

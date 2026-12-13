@@ -43,6 +43,12 @@ QUnit.test('String#replaceAll', assert => {
 
   assert.throws(() => replaceAll('b.b.b.b.b', /\./, 'a'), TypeError);
   assert.same(replaceAll('b.b.b.b.b', /\./g, 'a'), 'babababab');
+  // The pure polyfill fell back to replace even with a disabled `@@replace`.
+  const maskedRe = /a/g;
+  maskedRe[Symbol.replace] = null;
+  assert.same(replaceAll('a:/a/g:/a/g', maskedRe, '!'), 'a:!:!', 'regexp with null @@replace coerces to literal string');
+  maskedRe[Symbol.match] = false;
+  assert.same(replaceAll('a:/a/g:/a/g', maskedRe, '!'), 'a:!:!', 'regexp with false @@match and null @@replace coerces to literal string');
   const object = {};
   assert.same(replaceAll('[object Object]', object, 'a'), 'a');
 
