@@ -16,6 +16,7 @@ QUnit.test('Array#filter', assert => {
     assert.same(this, context, 'correct callback context');
   }, context);
   assert.deepEqual(filter([1, 2, 3, 'q', {}, 4, true, 5], it => typeof it == 'number'), [1, 2, 3, 4, 5]);
+  assert.deepEqual(filter([1, 0, 2], Boolean), [1, 2]);
   if (STRICT) {
     assert.throws(() => filter(null, () => { /* empty */ }), TypeError);
     assert.throws(() => filter(undefined, () => { /* empty */ }), TypeError);
