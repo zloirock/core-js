@@ -1,3 +1,3 @@
-const [path] = argv._;
+const classpath = argv._.join(path.delimiter);
 
-await $`java -jar ${ path } -require tests/compat/rhino-runner.js`;
+await $`java -cp ${ classpath } org.mozilla.javascript.tools.shell.Main -require tests/compat/rhino-runner.js`;
