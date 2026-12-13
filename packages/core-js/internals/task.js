@@ -106,6 +106,7 @@ if (!set || !clear) {
   // Rest old browsers
   } else {
     defer = function (id) {
+      // eslint-disable-next-line no-restricted-globals -- use the host timer as a last resort
       setTimeout(runner(id), 0);
     };
   }

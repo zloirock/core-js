@@ -1838,6 +1838,21 @@ const legacyNodeBuiltIns = {
 
 const polyfills = {
   ...legacyNodeBuiltIns,
+  // disallow direct references to polyfillable web globals
+  'no-restricted-globals': [
+    ...base['no-restricted-globals'],
+    'atob',
+    'btoa',
+    'clearImmediate',
+    'DOMException',
+    'queueMicrotask',
+    'setImmediate',
+    'setInterval',
+    'setTimeout',
+    'structuredClone',
+    'URL',
+    'URLSearchParams',
+  ],
   // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
   'no-restricted-syntax': [ERROR, {
     selector: 'Literal[raw=/[^\\x00-\\x7F]/]',

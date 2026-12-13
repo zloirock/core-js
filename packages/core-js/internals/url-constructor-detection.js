@@ -9,11 +9,13 @@ var ITERATOR = wellKnownSymbol('iterator');
 // an invalid URL that the native constructor does not reject
 var accepts = function (input) {
   try {
+    // eslint-disable-next-line no-restricted-globals -- required for testing
     return !!new URL(input);
   } catch (error) { /* empty */ }
 };
 
 module.exports = !fails(function () {
+  /* eslint-disable no-restricted-globals -- required for testing */
   // eslint-disable-next-line unicorn/relative-url-style -- required for testing
   var url = new URL('b?a=1&b=2&c=3', 'https://a');
   var params = url.searchParams;
@@ -60,4 +62,5 @@ module.exports = !fails(function () {
     || new URL('http://127.0.0.%31').host !== '127.0.0.1'
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     || String(new URLSearchParams({ constructor: 1 })) !== 'constructor=1';
+  /* eslint-enable no-restricted-globals -- required for testing */
 });

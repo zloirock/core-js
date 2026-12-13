@@ -3,6 +3,7 @@ var DESCRIPTORS = require('../internals/descriptors');
 var uncurryThis = require('../internals/function-uncurry-this');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 
+// eslint-disable-next-line no-restricted-globals -- the entry point loads the constructor first
 var URLSearchParamsPrototype = URLSearchParams.prototype;
 var forEach = uncurryThis(URLSearchParamsPrototype.forEach);
 
