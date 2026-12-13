@@ -629,15 +629,14 @@ export const data = {
   },
   'es.array-buffer.constructor': {
     // `ArrayBuffer[@@species]` and `ArrayBuffer.prototype[@@toStringTag]`
+    // NodeJS 0.11.4 switched to V8 typed arrays.
+    // NodeJS 6.0-6.4 (V8 5.0) has no `Symbol.species`.
     chrome: '51', // '28',
     edge: '15', // '14',
     firefox: '51', // '44',
     // no `Symbol.species`
     // hermes: '0.1',
     ladybird: '2026.47.7',
-    // NodeJS 0.11.4 switched to V8 typed arrays.
-    // NodeJS 6.0-6.4 (V8 5.0) has no `Symbol.species`.
-    node: '6.5', // '0.11.4',
     // no `ArrayBuffer[@@species]`
     // rhino: '1.8.0',
     safari: '12.0',
@@ -664,6 +663,8 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.data-view': null,
   'es.data-view.constructor': {
+    // setInt8 truncates 2147483649 to 0 in NodeJS 0.11.4.
+    // NodeJS 6 (V8 5.0-5.1) accepts a negative byteLength.
     chrome: '54', // '26',
     // `DataView.prototype[@@toStringTag]`
     edge: '15',
@@ -672,9 +673,6 @@ export const data = {
     // no `Symbol.toStringTag`
     // ie: '10',
     ladybird: '2026.47.7',
-    // setInt8 truncates 2147483649 to 0 in NodeJS 0.11.4.
-    // NodeJS 6 (V8 5.0-5.1) accepts a negative byteLength.
-    node: '7.0', // '0.11.5',
     // no `DataView.prototype[@@toStringTag]` before 1.7.15 and in 1.8.0-1.8.1
     rhino: '1.9.0', // '1.7.13',
     safari: '10.0', // '7.1',
@@ -905,7 +903,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3776
     bun: '1.4.0', // '1.2.11', // '1.2.4', // '1.1.31',
     chrome: '150', // '135', // '122',
-    // deno: '2.2.5', // '1.38.1',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=2062666
     firefox: '157', // '141', // '131',
     ladybird: '2026.47.7',
@@ -916,7 +913,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3467
     bun: '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -928,7 +924,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3467
     bun: '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -940,7 +935,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3467
     bun: '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -954,7 +948,6 @@ export const data = {
     // https://bugs.webkit.org/show_bug.cgi?id=297532
     bun: '1.2.21', // '1.2.4', '1.1.31'
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -966,7 +959,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3467
     bun: '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -1004,7 +996,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3467
     bun: '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -1018,7 +1009,6 @@ export const data = {
     // https://bugs.webkit.org/show_bug.cgi?id=291651
     bun: '1.2.11', // '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -1030,7 +1020,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3467
     bun: '1.2.4', // '1.1.31',
     chrome: '135', // '122',
-    deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -1045,7 +1034,6 @@ export const data = {
     // https://github.com/tc39/ecma262/pull/3776
     bun: '1.4.0', // '1.2.11', // '1.2.4', // '1.1.31',
     chrome: '150', // '135', // '122',
-    // deno: '2.2.5', // '1.38.1',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=2062666
     firefox: '157', // '141', // '131',
     ladybird: '2026.47.7',
@@ -1520,7 +1508,6 @@ export const data = {
     hermes: '0.1',
     ie: '9',
     ladybird: '2026.47.7',
-    opera: '12',
     rhino: '1.7.13',
     safari: '5.1',
   },
@@ -1530,7 +1517,6 @@ export const data = {
     hermes: '0.1',
     ie: '9',
     ladybird: '2026.47.7',
-    opera: '12',
     rhino: '1.7.13',
     safari: '5.1',
   },
@@ -1765,7 +1751,6 @@ export const data = {
   },
   'es.parse-float': {
     chrome: '59', // '35',
-    edge: '79',
     firefox: '52', // '8',
     hermes: '0.1',
     // ie: '8',
@@ -1775,7 +1760,6 @@ export const data = {
   },
   'es.parse-int': {
     chrome: '59', // '35',
-    edge: '79',
     firefox: '52', // '21',
     hermes: '0.1',
     // ie: '9',
@@ -3619,7 +3603,6 @@ export const data = {
     // https://github.com/nodejs/node/issues/42646
     // https://github.com/nodejs/node/pull/43901
     node: '18.11', // '18.0', '17.9', '17.5', '16.0',
-    opera: '10.5',
     // https://bugs.webkit.org/show_bug.cgi?id=184529
     safari: '14.0', // '10.1',
   },
@@ -3805,18 +3788,17 @@ export const data = {
     deno: '1.25.2', // '1.2',
     // non-special URLs have no host in Firefox 132-
     firefox: '133', // '57',
-    // `new URL(url, undefined)` throws in Safari 14.0
-    // https://bugs.webkit.org/show_bug.cgi?id=215734
-    // forbidden host code points are accepted in iOS 15.2 and rejected in iOS 15.4
-    // https://bugs.webkit.org/show_bug.cgi?id=232034
-    ios: '15.4', // '14.3', need to clarify the release, >15.2 && <= 15.4
     ladybird: '2026.47.7',
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     // hosts that are IPv4 addresses only after percent-decoding break URLs in NodeJS 18.17 - 18.19, 20.0 - 20.11
     // and 21.0 - 21.6. Fixed in both 20.12 and 21.7.
     node: '21.7', // '20.0', '10.0',
-    // forbidden host code points are accepted in Safari 15.1 and rejected in Safari 16.6, the release is taken from iOS
-    safari: '15.4', // '14.0.1', '14.0', need to clarify the release on macOS, >15.1 && <= 15.4
+    // `new URL(url, undefined)` throws in Safari 14.0
+    // https://bugs.webkit.org/show_bug.cgi?id=215734
+    // Forbidden host code points are accepted in iOS 15.2 and Safari 15.1 on macOS,
+    // but rejected in iOS 15.4 and Safari 16.6 on macOS. The release is taken from iOS.
+    // https://bugs.webkit.org/show_bug.cgi?id=232034
+    safari: '15.4', // '14.0.1', '14.0', need to clarify the release on iOS (>15.2) and macOS (>15.1)
   },
   'web.url.can-parse': {
     // Bun < 1.1.0 bug
@@ -3863,9 +3845,6 @@ export const data = {
     chrome: '130', // '67', shared URL constructor detection
     deno: '1.25.2', // '1.2', shared URL constructor detection
     firefox: '133', // '57', shared URL constructor detection
-    // `new URL(url, undefined)` throws in Safari 14.0
-    // https://bugs.webkit.org/show_bug.cgi?id=215734
-    ios: '15.4', // '14.3', need to clarify the release, >15.2 && <= 15.4, shared URL constructor detection
     ladybird: '2026.47.7',
     node: '21.7', // '20.0', '10.0', shared URL constructor detection
     safari: '15.4', // '14.0.1', '14.0', shared URL constructor detection
