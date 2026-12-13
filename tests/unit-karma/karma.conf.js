@@ -70,6 +70,8 @@ module.exports = config => config.set({
   ],
   files: [
     '../unit-browser/qunit-dump.js',
+    // Subscribe before loading the bundles. QUnit replays only the last error to late listeners.
+    'qunit-errors.js',
     ...process.argv.find(it => it.startsWith('-f=')).slice(3).split(','),
   ],
   middleware: ['echo'],

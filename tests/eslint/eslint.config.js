@@ -2442,6 +2442,7 @@ const nodeDevIgnores = [
   // These scripts run in the engines being tested.
   'tests/@(compat|unit-bun|unit-deno)/*.js',
   'tests/compat/deno-runner.mjs',
+  'tests/unit-karma/qunit-errors.js',
   'tests/@(helpers|unit-@(browser|global|pure)|wpt-url-resources)/**',
   'website/src/**',
 ];
@@ -2519,6 +2520,7 @@ export default [
       `packages/core-js?(-pure)/**/${ jsFile }`,
       'tests/compat/*.js',
       'tests/unit-browser/*.js',
+      'tests/unit-karma/qunit-errors.js',
     ],
     ignores: ['**/*.md/**'],
     languageOptions: {
@@ -2531,6 +2533,7 @@ export default [
       `packages/core-js?(-pure)/**/${ jsFile }`,
       'tests/compat/*-runner.js',
       'tests/unit-browser/*.js',
+      'tests/unit-karma/qunit-errors.js',
     ],
     rules: forbidModernBuiltIns,
   },
