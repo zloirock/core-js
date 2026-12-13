@@ -242,6 +242,7 @@ jobs:
           # Let browsers that try HTTPS first fall back to the HTTP server.
           tlsPassthroughDomains: *sauce-host
           proxyLocalhost: allow
+          logHttp: 'proxy:errors'
       - name: Test the build through Sauce Connect
         if: *current-branch
         run: |
@@ -256,6 +257,16 @@ jobs:
           SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
           SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
           SAUCE_SESSIONS_FILE: ${{ runner.temp }}/sauce-sessions
+      - name: Print Sauce Labs failure logs
+        if: failure() && steps.branch.outputs.directory != ''
+        run: |
+          for log in "$RUNNER_TEMP/sauce-http.log" "${SAUCE_CONNECT_DIR_IN_HOST:+$SAUCE_CONNECT_DIR_IN_HOST/sauce-connect.log}"; do
+            [ -n "$log" ] && [ -s "$log" ] || continue
+            echo "::group::$log"
+            cat "$log"
+            echo
+            echo '::endgroup::'
+          done
       - name: Close remaining Sauce Labs sessions
         if: failure() || cancelled()
         run: |

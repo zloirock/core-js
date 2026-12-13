@@ -95,6 +95,10 @@ function sessionCapabilities(suite, { name, w3c, capabilities: browser }) {
   return w3c ? { ...browser, 'sauce:options': options } : { ...browser, ...options };
 }
 
+function pageDetail({ url = 'unknown', readyState = 'unknown', title = '', qunit }) {
+  return `    page: ${ url } (readyState: ${ readyState }, title: ${ JSON.stringify(title) }, QUnit: ${ qunit ? 'loaded' : 'missing' })`;
+}
+
 async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, session, page, controller) {
   const { signal } = controller;
   const expected = new URL(`${ base }/${ page }`).href;
@@ -110,16 +114,24 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
     await setTimeout(pollInterval, undefined, { signal });
     const state = await session.execute(`var results = window.${ reporter };
       var commits = window.bundleCommits || [];
-      return results || commits.length ? JSON.stringify({
-        url: window.location.href, results: results, commits: commits,
-        bundleCount: document.querySelectorAll('script[src*="/bundles/"]').length
-      }) : null;`);
+      if (typeof JSON === 'undefined') return null;
+      return JSON.stringify({
+        url: window.location.href,
+        readyState: document.readyState,
+        title: document.title,
+        qunit: typeof window.QUnit !== 'undefined',
+        results: results,
+        commits: commits,
+        bundleCount: document.querySelectorAll ? document.querySelectorAll('script[src*="/bundles/"]').length : 0
+      });`);
     signal.throwIfAborted();
     const elapsed = Date.now() - start;
-    const { url, results, commits, bundleCount } = state ? JSON.parse(state) : {};
+    const info = state ? JSON.parse(state) : {};
+    const { url, results, commits = [], bundleCount } = info;
+    const loaded = Boolean(results || commits.length);
     const foreign = COMMIT && [...new Set(commits)].filter(commit => commit !== COMMIT);
     // GitHub Pages upgrades HTTP to HTTPS where the browser supports its TLS
-    if (state && url !== expected && url !== secure) {
+    if (loaded && url !== expected && url !== secure) {
       // a slow simulator shows the previous page for a while after the navigation command
       if (elapsed > REPORTER_TIMEOUT) throw new WebDriverError(`unexpected page ${ url } instead of ${ expected }`);
       continue;
@@ -135,9 +147,21 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
           ? `${ commits.length } of ${ bundleCount } bundles reported their commit`
           : 'no bundle scripts on the page';
         // QUnit captures script errors that prevent a bundle from reaching its marker.
-        return { page, ...result, passed: false, error: `${ result.summary } (${ markers })` };
+        return {
+          page,
+          ...result,
+          details: results.total ? result.details : [pageDetail(info)],
+          passed: false,
+          error: `${ result.summary } (${ markers })`,
+        };
       }
-      return { page, commits, bundleCount, ...result };
+      return {
+        page,
+        commits,
+        bundleCount,
+        ...result,
+        ...!results.total && { details: [pageDetail(info)] },
+      };
     }
     if (results && elapsed > RUN_TIMEOUT) {
       const current = results.currentTest;
@@ -152,7 +176,16 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
         error: `not finished in ${ RUN_TIMEOUT / 6e4 } minutes${ testName ? `; current test: ${ testName }` : '' }`,
       };
     }
-    if (!results && elapsed > REPORTER_TIMEOUT) return { page, commits, bundleCount, passed: false, details: [], error: 'no results reporter on the page' };
+    if (!results && elapsed > REPORTER_TIMEOUT) {
+      return {
+        page,
+        commits: loaded ? commits : undefined,
+        bundleCount,
+        passed: false,
+        details: state ? [pageDetail(info)] : [],
+        error: 'no results reporter on the page',
+      };
+    }
   }
 }
 
@@ -306,10 +339,11 @@ async function runSuite(suite) {
   // limits queued session requests too: --all has hundreds of platforms
   const concurrency = Math.min(limit('vms'), suite.platforms.length);
   echo(green(`running ${ cyan(base) } on Sauce Labs, browsers: ${ cyan(suite.platforms.length) }, sessions: ${ cyan(concurrency) }`));
-  let passed = true;
+  const failed = [];
   const waiting = suite.platforms.filter(platform => {
     if (!platform.pool || limit(platform.pool) > 0) return true;
-    passed = report({ platform, error: new Error(`no Sauce Labs ${ platform.pool } sessions available, the limit is ${ limit(platform.pool) }`) }) && passed;
+    report({ platform, error: new Error(`no Sauce Labs ${ platform.pool } sessions available, the limit is ${ limit(platform.pool) }`) });
+    failed.push(platform.name);
     return false;
   });
   // a session over its pool limit would wait in the Sauce Labs queue, so a worker takes a platform with a free slot
@@ -320,7 +354,6 @@ async function runSuite(suite) {
   // Each worker can have one polling timer listening for abort.
   setMaxListeners(concurrency, signal);
   const workers = Array.from({ length: concurrency }, async () => {
-    let workerPassed = true;
     while (waiting.length && !signal.aborted) {
       const index = waiting.findIndex(({ pool }) => !pool || (running[pool] ?? 0) < limit(pool));
       if (index === -1) {
@@ -333,16 +366,15 @@ async function runSuite(suite) {
       const result = await runPlatform(suite, platform, controller);
       if (pool) running[pool]--;
       for (const resolve of released.splice(0)) resolve();
-      if (!report(result)) workerPassed = false;
+      if (!report(result)) failed.push(platform.name);
     }
-    return workerPassed;
   });
-  passed = (await Promise.all(workers)).every(Boolean) && passed;
+  await Promise.all(workers);
   if (signal.aborted) throw new Error(`Sauce Labs run stopped: ${ signal.reason.message }`, { cause: signal.reason });
 
   await checkCommit(' after the run; results describe the served pages');
 
-  if (!passed) throw new Error('Sauce Labs run failed');
+  if (failed.length) throw new Error(`Sauce Labs run failed (${ failed.join(', ') })`);
 
   echo(green('all the browsers passed'));
 }

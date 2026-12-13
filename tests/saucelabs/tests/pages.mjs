@@ -48,9 +48,17 @@ try {
   deepEqual(workflowSteps.filter(step => step.name === pushStep), [lookup], 'the step identifying an eligible push is unique in the workflow');
   const upload = jobs['build-compat-pages'].steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   equal(sauceJob.steps[download].with.name, upload.with.name.replace('matrix.id', 'needs.list-branches.outputs.sauce'));
-  for (const step of sauceJob.steps.slice(download, -1)) {
+  const logs = sauceJob.steps.find(step => step.name === 'Print Sauce Labs failure logs');
+  equal(sauceJob.steps.at(-2), logs, 'prints failure logs right before closing remaining sessions');
+  equal(logs.if, "failure() && steps.branch.outputs.directory != ''", 'prints the failure logs only when a tested run fails');
+  for (const step of sauceJob.steps.slice(download, -2)) {
     equal(step.if, "steps.branch.outputs.directory != ''", 'a superseded run skips the download, tunnel and browsers');
   }
+  const tunnel = sauceJob.steps.find(step => step.uses?.startsWith('saucelabs/sauce-connect-action@'));
+  equal(tunnel.with.logHttp, 'proxy:errors', 'logs failed Sauce Connect proxy HTTP requests');
+  match(logs.run, /\$RUNNER_TEMP\/sauce-http\.log/, 'prints the HTTP server log on failure');
+  match(logs.run, /\$SAUCE_CONNECT_DIR_IN_HOST\/sauce-connect\.log/, 'prints the Sauce Connect log on failure');
+  match(logs.run, /echo "::group::\$log"\n +cat "\$log"\n +echo\n +echo '::endgroup::'/, 'opens and closes each log group on its own line');
 
   const records = [
     { id: 21, run_number: 2, head_branch: 'master', status: 'in_progress' },

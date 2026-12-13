@@ -28,6 +28,7 @@ async function runFake({
   retryPage = pages[0],
   unwritableSessions = false,
   noReporter = false,
+  quirks = false,
   limits = { organization: 1, team: 1 },
   limitStatus = 200,
   platforms,
@@ -170,12 +171,17 @@ async function runFake({
           }
           // a busy browser stays on the hung page, a slow one shows another page at the first poll
           const href = pageUrl || (wrongPage || latePage && firstPoll ? 'http://example.test/branch/unit-browser/other.html' : hungPage || navigations.at(-1));
-          const window = { location: { href }, bundleCommits: commits };
+          const window = { location: { href }, bundleCommits: commits, ...!noReporter && { QUnit: {} } };
           if (!noReporter) window.qunitResults = hungPage
             ? { done: false, failures: pendingFailures, currentTest: { module: 'Promises', test: 'pending callback' } }
             : nextResult;
-          const document = { querySelectorAll: () => ({ length: bundleCount ?? (href.endsWith('/pure.html') ? 2 : 3) }) };
-          payload = { value: runInNewContext(`(function () { ${ script } })()`, { window, document }) };
+          const document = {
+            readyState: 'complete',
+            title: 'core-js',
+            ...!quirks && { querySelectorAll: () => ({ length: bundleCount ?? (href.endsWith('/pure.html') ? 2 : 3) }) },
+          };
+          const context = quirks === 'no-json' ? { window, document, JSON: undefined } : { window, document };
+          payload = { value: runInNewContext(`(function () { ${ script } })()`, context) };
           if (!hungPage) nextResult = pass;
         } else payload = { value: null };
       }
@@ -397,6 +403,7 @@ async function runFake({
   }
   const { output: empty } = await runFake({ ...pinned, firstResult: { ...pass, total: 0 } });
   match(empty, /global\.html: no assertions ran/);
+  match(empty, /\n {4}page: http:\/\/example\.test\/branch\/unit-browser\/global\.html \(readyState: complete, title: "core-js", QUnit: loaded\)/);
   for (const commits of [[], [commit, commit], [commit, commit, commit, commit]]) {
     const { output, quits, annotations } = await runFake({ ...pinned, commits, expectedError: /Sauce Labs run failed/ });
     match(output, new RegExp(`${ commits.length } of 3 bundles reported their commit`));
@@ -436,6 +443,26 @@ async function runFake({
   const { output: missingReporter } = await runFake({ noReporter: true, marker: commit, commits: [commit] });
   match(missingReporter, /global\.html: only 1 of 3 bundles reported their commit/);
   match(missingReporter, /global\.html: no results reporter on the page/);
+  match(missingReporter, /\n {4}page: http:\/\/example\.test\/branch\/unit-browser\/global\.html \(readyState: complete, title: "core-js", QUnit: missing\)/);
+  const { output: blankPage, sessions: blankSessions } = await runFake({ noReporter: true, pageUrl: 'about:blank', marker: commit, commits: [] });
+  equal(blankSessions, 1, 'reports an unloaded page without retrying it as an unexpected page #1');
+  doesNotMatch(blankPage, /no commit marker|unexpected page/, 'reports an unloaded page without retrying it as an unexpected page #2');
+  match(blankPage, /\n {4}page: about:blank \(readyState: complete, title: "core-js", QUnit: missing\)/);
+  const { output: emptyPartial } = await runFake({ ...pinned, commits: [commit, commit], firstResult: { ...pass, total: 0 } });
+  match(emptyPartial, /global\.html: no assertions ran \(2 of 3 bundles reported their commit\)/);
+  match(emptyPartial, /\n {4}page: http:\/\/example\.test\/branch\/unit-browser\/global\.html \(readyState: complete, title: "core-js", QUnit: loaded\)/);
+  const { output: noQsa, sessions: noQsaSessions } = await runFake({ noReporter: true, quirks: 'no-qsa', pageUrl: 'res://ieframe.dll/dnserrordiagoff.htm', commits: [] });
+  equal(noQsaSessions, 1, 'handles IE quirks error pages without querySelectorAll #1');
+  match(noQsa, /\n {4}page: res:\/\/ieframe\.dll\/dnserrordiagoff\.htm \(readyState: complete, title: "core-js", QUnit: missing\)/, 'handles IE quirks error pages without querySelectorAll #2');
+  const { output: noJson, sessions: noJsonSessions } = await runFake({ noReporter: true, quirks: 'no-json', pageUrl: 'res://ieframe.dll/dnserrordiagoff.htm', commits: [] });
+  equal(noJsonSessions, 1, 'handles IE quirks error pages without JSON #1');
+  match(noJson, /global\.html: no results reporter on the page/, 'handles IE quirks error pages without JSON #2');
+  doesNotMatch(noJson, /\n {4}page: /, 'handles IE quirks error pages without JSON #3');
+  await runFake({
+    platforms: [{ name: 'safari 15' }, { name: 'firefox 140' }],
+    firstResult: fail,
+    expectedError: /Sauce Labs run failed \(safari 15\)/,
+  });
 }
 
 {
