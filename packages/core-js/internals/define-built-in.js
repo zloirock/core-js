@@ -1,5 +1,4 @@
 'use strict';
-var DESCRIPTORS = require('../internals/descriptors');
 var isCallable = require('../internals/is-callable');
 var definePropertyModule = require('../internals/object-define-property');
 var makeBuiltIn = require('../internals/make-built-in');
@@ -17,9 +16,9 @@ module.exports = function (O, key, value, options) {
     try {
       if (options.unsafe) {
         if (O[key]) simple = true;
-      // an existing property is deleted only before an assignment: `defineProperty` replaces it itself,
-      // and in V8 `delete` switches built-ins to the slow dictionary mode
-      } else if (simple || !DESCRIPTORS) delete O[key];
+      // In IE8- assigning to an existing built-in preserves its non-enumerability.
+      // In V8 `delete` switches built-ins to the slow dictionary mode.
+      } else if (simple) delete O[key];
     } catch (error) { /* empty */ }
     if (simple) O[key] = value;
     else definePropertyModule.f(O, key, {
