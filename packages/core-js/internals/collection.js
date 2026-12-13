@@ -41,9 +41,9 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
     });
   };
 
-  var REPLACE = isForced(
+  var REPLACE = !isCallable(NativeConstructor) || isForced(
     CONSTRUCTOR_NAME,
-    !isCallable(NativeConstructor) || !(IS_WEAK || NativePrototype.forEach && !fails(function () {
+    !(IS_WEAK || NativePrototype.forEach && !fails(function () {
       new NativeConstructor().entries().next();
     }))
   );

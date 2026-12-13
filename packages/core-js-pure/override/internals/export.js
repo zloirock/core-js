@@ -85,7 +85,8 @@ module.exports = function (options, source) {
     } else nativeProperty = nativeSource[key];
 
     // export native or implementation
-    sourceProperty = (USE_NATIVE && nativeProperty) ? nativeProperty : source[key];
+    if (!nativeProperty) USE_NATIVE = false;
+    sourceProperty = USE_NATIVE ? nativeProperty : source[key];
 
     if (!FORCED && !PROTO && typeof targetProperty == typeof sourceProperty) continue;
 

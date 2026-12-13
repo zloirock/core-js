@@ -297,6 +297,7 @@
   - Improve some more [`document.all` (falsy callable)](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot) cases handling
   - Stopped detecting Ladybird as V8 or WebKit from its user agent string, keeping native `Array.fromAsync` and real feature detections there
   - Stopped detecting Bun as V8 from the V8 version it reports for compatibility with NodeJS, running real feature detections there
+  - Fixed the `useNative` option in `core-js/configurator` preventing installation of missing `Promise`, `Map`, `Set`, `WeakMap` and `WeakSet` constructors
 - Entries fixes:
   - Included `%TypedArray%.prototype.join` in the `typed-array/to-string` entry so that it returns the elements on engines without native typed array `join`
   - Fixed cases where bundlers using `sideEffects` metadata dropped required polyfills or retained unused entries
