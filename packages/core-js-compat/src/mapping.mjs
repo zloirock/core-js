@@ -368,6 +368,7 @@ export default {
     [150, '26.8'],
     [152, '26.10'],
     [154, '26.11'],
+    [156, '26.12'],
   ],
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/opera_android.json
   // https://forums.opera.com/category/20/opera-for-android
