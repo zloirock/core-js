@@ -31,8 +31,7 @@ for (const scope of [data, external]) {
       map('ChromeToDeno');
       map('ChromeToNode');
     }
-    // Edge 79+ and Opera 15+ are Chromium: a version of the EdgeHTML / Presto lineage holds there
-    // only while Chrome does not need a later one
+    // Edge switched to Chromium at 79, so only infer Edge 12 support if Chrome 79 supports the feature too
     if (!has(module, 'edge')) {
       if (ie && chrome <= 79) {
         module.edge = '12';
@@ -41,9 +40,6 @@ for (const scope of [data, external]) {
       }
     }
     map('ChromeToElectron');
-    if (chrome && module.opera < 15 && mappings.ChromeToOpera(chrome) > 15) {
-      module.opera = String(mappings.ChromeToOpera(chrome));
-    }
     map('ChromeToOpera');
     map('ChromeToChromeAndroid');
     map('ChromeToAndroid');
