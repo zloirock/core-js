@@ -9,6 +9,8 @@ var getRegExpSource = require('../internals/regexp-get-source');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var shared = require('../internals/shared');
 var create = require('../internals/object-create');
+var createProperty = require('../internals/create-property');
+var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
 var InternalStateModule = require('../internals/internal-state');
 var UNSUPPORTED_DOT_ALL = require('../internals/regexp-unsupported-dot-all');
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
@@ -42,7 +44,12 @@ var setGroups = function (re, groups) {
   var object = re.groups = create(null);
   for (var i = 0; i < groups.length; i++) {
     var group = groups[i];
-    object[group[0]] = re[group[1]];
+    var name = group[0];
+    // Assignment to `__proto__` loses the capture in Safari <= 5.1, Chrome < 28 and NodeJS 0.10.
+    // Chrome 25-27 also forbids redefining `__proto__`, so the capture is still lost there.
+    if (name !== '__proto__' || !getOwnPropertyDescriptorModule.f(object, name)) {
+      createProperty(object, name, re[group[1]]);
+    }
   }
 };
 

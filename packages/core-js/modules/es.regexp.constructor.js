@@ -115,12 +115,14 @@ var handleNCG = function (string) {
   var converted = '';
   var start = 0;
   var named = [];
+  // Prefix group names since even on `create(null)` Safari <= 5.1 reports `__proto__` as own
+  // and Chrome < 28 and NodeJS 0.10 do not store the group index on assignment.
   var names = create(null);
   var brackets = false;
   var groupid = 0;
   var references = 0;
   var classReference = false;
-  var chr, next, end, ncg, name, backreferences, backreference;
+  var chr, next, end, ncg, name, nameKey, backreferences, backreference;
   for (; index < length; index++) {
     chr = charAt(string, index);
     if (chr === '\\') {
@@ -152,9 +154,10 @@ var handleNCG = function (string) {
           // `(?<` without a valid name is a syntax error: leave it to the engine
           if (!ncg) return [string, []];
           name = decodeGroupName(ncg[1]);
-          if (!exec(GROUP_NAME, name) || hasOwn(names, name)) throw new SyntaxError('Invalid capture group name');
+          nameKey = '$' + name;
+          if (!exec(GROUP_NAME, name) || hasOwn(names, nameKey)) throw new SyntaxError('Invalid capture group name');
           index = end;
-          names[name] = ++groupid;
+          names[nameKey] = ++groupid;
           named[named.length] = [name, groupid];
         }
         continue;
@@ -168,11 +171,12 @@ var handleNCG = function (string) {
   backreferences = new NativeRegExp(BACKREFERENCE, 'g');
   while (backreference = exec(backreferences, result)) {
     name = decodeGroupName(backreference[1]);
-    // not only `names[name]`: in Rhino 1.7.x - 1.8.x, `Object` in `hasOwn` gives the dictionary `Object.prototype`
-    if (!hasOwn(names, name)) throw new SyntaxError('Invalid named capture referenced');
+    nameKey = '$' + name;
+    // not only `names[nameKey]`: in Rhino 1.7.x - 1.8.x, `Object` in `hasOwn` gives the dictionary `Object.prototype`
+    if (!hasOwn(names, nameKey)) throw new SyntaxError('Invalid named capture referenced');
     references--;
     // the group separates the number from a following digit
-    converted += stringSlice(result, start, backreference.index) + '(?:\\' + names[name] + ')';
+    converted += stringSlice(result, start, backreference.index) + '(?:\\' + names[nameKey] + ')';
     start = backreferences.lastIndex;
   }
   // `\k` without `<name>`

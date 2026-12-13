@@ -18,6 +18,12 @@ var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
 var V8_VERSION = require('../internals/environment-v8-version');
 
+// In Chrome < 25 and NodeJS 0.10, only the descriptor exposes an own `__proto__` value.
+// Chrome 25-27 does not allow redefining this property.
+var V8_PROTO_READ_BUG = DESCRIPTORS && V8_VERSION && V8_VERSION < 25;
+// Safari <= 5.1 reports `__proto__` as own even before the first definition and ignores redefinitions.
+var SPECIAL_OWN_PROTO = DESCRIPTORS && hasOwn({}, '__proto__');
+
 var JSON = globalThis.JSON;
 var Reflect = globalThis.Reflect;
 var Number = globalThis.Number;
@@ -26,6 +32,9 @@ var SyntaxError = globalThis.SyntaxError;
 var nativeParse = JSON && JSON.parse;
 var reflectDefineProperty = Reflect && Reflect.defineProperty;
 var reflectDeleteProperty = Reflect && Reflect.deleteProperty;
+// TODO: Remove the fallback in `core-js@4`
+// eslint-disable-next-line es/no-object-create -- safe
+var create = Object.create || Object;
 // eslint-disable-next-line es/no-object-getownpropertydescriptor -- safe
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // eslint-disable-next-line es/no-object-isextensible -- safe
@@ -61,15 +70,18 @@ var $parse = function (source, reviver) {
 };
 
 var internalize = function (holder, name, reviver, node) {
-  var val = holder[name];
+  var descriptor = V8_PROTO_READ_BUG && name === '__proto__' && getOwnPropertyDescriptor(holder, name);
+  var val;
+  if (!descriptor) val = holder[name];
+  else if (hasOwn(descriptor, 'value')) val = descriptor.value;
+  else if (descriptor.get) val = call(descriptor.get, holder);
   var unmodified = node && sameValue(val, node.value);
   var context = unmodified && typeof node.source == 'string' ? { source: node.source } : {};
   var elementRecordsLen, keys, len, i, P;
   if (isObject(val)) {
-    var nodeIsArray = isArray(val);
-    var nodes = unmodified ? node.nodes : nodeIsArray ? [] : {};
-    if (nodeIsArray) {
-      elementRecordsLen = nodes.length;
+    var nodes = unmodified && node.nodes;
+    if (isArray(val)) {
+      elementRecordsLen = nodes ? nodes.length : 0;
       len = lengthOfArrayLike(val);
       for (i = 0; i < len; i++) {
         // Rhino needs a flat string for descriptor operations in the reviver.
@@ -81,7 +93,13 @@ var internalize = function (holder, name, reviver, node) {
       len = lengthOfArrayLike(keys);
       for (i = 0; i < len; i++) {
         P = keys[i];
-        internalizeProperty(val, P, internalize(val, P, reviver, hasOwn(nodes, P) ? nodes[P] : undefined), unmodified);
+        var child;
+        if (!nodes) child = undefined;
+        else if (V8_PROTO_READ_BUG && P === '__proto__') {
+          var entry = getOwnPropertyDescriptor(nodes, P);
+          child = entry && entry.value;
+        } else child = hasOwn(nodes, P) ? nodes[P] : undefined;
+        internalizeProperty(val, P, internalize(val, P, reviver, child), unmodified);
       }
     }
   }
@@ -89,6 +107,18 @@ var internalize = function (holder, name, reviver, node) {
 };
 
 var setProperty = function (object, key, value, update) {
+  if (key === '__proto__') {
+    if (SPECIAL_OWN_PROTO) {
+      // Deleting and recreating the key in Safari <= 5.1 moves it to the end even if the value is unchanged.
+      var descriptor = getOwnPropertyDescriptor(object, key);
+      if (descriptor) {
+        if (update && sameValue(descriptor.value, value)) return;
+        if (isExtensible && !isExtensible(object)) return;
+        delete object[key];
+      }
+      update = false;
+    } else if (V8_PROTO_READ_BUG) update = false; // Assignment bypasses the own property in Chrome < 25 and NodeJS 0.10.
+  }
   // Old WebKit moves an existing data property to the end when defineProperty changes its value.
   if (update) object[key] = value;
   else createProperty(object, key, value);
@@ -97,7 +127,8 @@ var setProperty = function (object, key, value, update) {
 var internalizeProperty = function (object, key, value, original) {
   // objects created by the parser cannot be proxies
   var method = !original && (value === undefined ? reflectDeleteProperty : reflectDefineProperty);
-  if (method) {
+  // In Safari <= 5.1 the Reflect.defineProperty polyfill also ignores redefinitions of `__proto__`.
+  if (method && !(SPECIAL_OWN_PROTO && key === '__proto__' && value !== undefined)) {
     if (value === undefined) method(object, key);
     else method(object, key, createPropertyDescriptor(0, value));
     return;
@@ -143,7 +174,8 @@ Context.prototype = {
           push(frame.nodes, node);
           push(frame.value, node.value);
         } else {
-          createProperty(frame.nodes, frame.key, node);
+          // In Safari <= 5.1 redefining `__proto__` directly would keep the first occurrence's value and source.
+          setProperty(frame.nodes, frame.key, node, false);
           setProperty(frame.value, frame.key, node.value, hasOwn(frame.value, frame.key));
         }
         i = this.until([',', frame.close], node.end);
@@ -154,7 +186,7 @@ Context.prototype = {
           continue;
         }
         array = chr === '[';
-        frame = { parent: frame, close: array ? ']' : '}', value: array ? [] : {}, nodes: array ? [] : {}, key: '' };
+        frame = { parent: frame, close: array ? ']' : '}', value: array ? [] : {}, nodes: array ? [] : create(null), key: '' };
         i = this.skip(IS_WHITESPACE, i + 1);
       }
       if (at(source, i) === frame.close) {

@@ -85,6 +85,8 @@
   - Added detection of native `Reflect.has` missing indexed properties in [Rhino 1.8.0-1.9.2](https://github.com/mozilla/rhino/issues/2599)
   - Fixed property order of dictionary-mode objects in the `Reflect.ownKeys` polyfill and its consumers (`Object.getOwnPropertyDescriptors`, `URLSearchParams`, `Iterator.zipKeyed`, `Promise.{ allKeyed, allSettledKeyed }`) in V8 < 4.9 (Chrome < 49, NodeJS < 6)
 - `Symbol`
+  - Added a workaround for the special `__proto__` property in Chrome < 28 and NodeJS 0.10 that broke repeated calls to `Symbol.for('__proto__')`
+  - Added a workaround for the special `__proto__` property in Safari <= 5.1, where the `Symbol` polyfill treated it as a symbol key and `Symbol.for('__proto__')` returned `null`
   - Added a workaround for Babel and SWC rewriting `typeof` checks when transpiling `core-js`, which could break the `Symbol` polyfill and trigger getters on ordinary objects
   - Fixed recognition of well-known symbol keys loaded before the `Symbol` polyfill and of polyfilled symbols across copies of `core-js` and `core-js-pure` that share internal state
   - Fixed `Function#toString` conversion of `Symbol.for` wrapped by the `Symbol.prototype.description` polyfill
@@ -112,6 +114,7 @@
   - Added missed detection of [native `Array.prototype.flatMap` keeping holes of arrays returned by the callback in Rhino](https://github.com/mozilla/rhino/issues/2588)
   - Fixed the `Array.prototype.flat` polyfill running out of call stack on deeply nested arrays
   - Fixed symbol keys of groups leaking out to `for-in` and `Object.keys` in obsolete `Array.prototype.{ group, groupBy }` and `%TypedArray%.prototype.groupBy` together with `Symbol` polyfill, like it was fixed for `Object.groupBy`
+  - Added a workaround for the special `__proto__` property in Safari <= 5.1, Chrome < 25 and NodeJS 0.10 that caused `Object.groupBy` to throw on that group key
   - Added a workaround for an SWC optimization that rewrites `Array(1)` to `[,]` and hides [the `Array.prototype.includes` bug in Firefox 99-101](https://bugzilla.mozilla.org/show_bug.cgi?id=1767541)
   - Added a workaround for native `%TypedArray%.prototype.{ indexOf, lastIndexOf }` returning `-0` when a search starting at `-0` matches the first element
   - Added missed detection for `{ Array, %TypedArray% }.prototype.{ includes, indexOf, lastIndexOf }` bugs: [converting `fromIndex` on empty arrays](https://bugs.webkit.org/show_bug.cgi?id=213715) (`Array#indexOf` in Safari < 14, PhantomJS, Hermes < 0.9, Rhino and MuJS; `Array#lastIndexOf` in Hermes < 0.9, Rhino and MuJS; `Array#includes` in shims like `array-includes`; typed-array `indexOf` / `lastIndexOf` in Safari < 14), skipping `fromIndex` conversion for non-numeric `searchElement` on typed arrays (V8 5.4-5.8 for `indexOf` / `lastIndexOf`; Hermes for `includes`, `indexOf` and `lastIndexOf`), throwing without arguments on typed-array `indexOf` / `lastIndexOf` in Safari < 14, treating explicit `undefined` as an omitted `fromIndex` in `lastIndexOf` (`Array` in Safari 5.1 and MuJS; typed arrays in [FF < 53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317311)), and missing 53-bit `ToLength` on array-likes in `Array#{ indexOf, lastIndexOf }` (V8 < 4.8, FF < 50, IE, Edge < 15 for `indexOf`, Edge < 13 for `lastIndexOf`, [Safari < 14](https://bugs.webkit.org/show_bug.cgi?id=211205), Rhino < 1.8 and MuJS)
@@ -196,6 +199,7 @@
   - Fixed named backreferences followed by a digit, like `\k<name>1`, in the `RegExp` named capturing groups polyfill
   - Fixed the `RegExp` named capturing groups polyfill accepting invalid group names, like `(?<a-b>x)`, and not decoding Unicode escapes in group names, like `(?<\u0061>x)`
   - Fixed the `RegExp` named capturing groups polyfill accepting invalid named backreferences, like `\k<unknown>` or `\k` in a character class, instead of throwing a `SyntaxError`
+  - Added workarounds for the special `__proto__` property that caused the `RegExp` polyfill to lose named captures like `(?<__proto__>...)` in Safari <= 5.1, Chrome < 25 and NodeJS 0.10 and to accept duplicate `__proto__` group names in Chrome < 28 and NodeJS 0.10
   - Fixed the `RegExp` `dotAll` flag polyfill with the `u` flag matching only one half of an astral symbol in EdgeHTML
   - Fixed `String.prototype.{ match, replace, replaceAll, search }` ignoring the `sticky` flag, the polyfilled `dotAll` flag and named capturing groups, and a patched `RegExp.prototype.exec`, in IE9-11, Safari 9-, Firefox 48- and Chrome 50-
   - Fixed the `RegExp` `sticky` flag polyfill matching an empty string when `lastIndex` is past the end of the string
@@ -250,10 +254,12 @@
   - Fixed the `JSON.parse` polyfill changing property order of parsed objects in old WebKit when a duplicate key or a reviver updates a value
   - Fixed `JSON.parse` and `JSON.rawJSON` accepting malformed numbers in Hermes and ChakraCore
   - Fixed array index keys passed to `JSON.parse` revivers in Rhino
+  - Added a workaround for Safari <= 5.1 ignoring duplicate `__proto__` keys and changes to their values by a `JSON.parse` reviver
+  - Added a workaround for Chrome < 25 and NodeJS 0.10 passing the prototype instead of the value of an own `__proto__` property to a `JSON.parse` reviver
   - Fixed order of `JSON.parse` dependencies loading, a regression since 3.47.0
   - Restored native `JSON.parse` delegation without a callable reviver in engines without native symbols, while preserving symbol conversion and detecting native parsing of numbers with leading zeros in IE
   - Fixed `JSON.parse` polyfill accepting malformed object keys after commas, mishandling rejected reviver property updates, and exposing `context.source` after a zero changes sign
-  - Fixed `JSON.stringify` with an array replacer - the `__proto__` key is no longer lost in [FF < 39](https://bugzilla.mozilla.org/show_bug.cgi?id=837630), polyfilled symbols are no longer serialized as objects (both are regressions since 3.50.0), the length of a proxy of an array is converted to an integer, a proxy of an array revoked by `toJSON` of its last element no longer causes an error
+  - Fixed `JSON.stringify` with an array replacer - the `__proto__` key is no longer lost in [FF < 39](https://bugzilla.mozilla.org/show_bug.cgi?id=837630) and Safari <= 5.1, polyfilled symbols are no longer serialized as objects (both are regressions since 3.50.0), the length of a proxy of an array is converted to an integer, a proxy of an array revoked by `toJSON` of its last element no longer causes an error
   - Fixed `JSON.stringify` polyfill with a `space` containing quotes or lone surrogates - it no longer throws or corrupts keys in case of raw JSON values or an array replacer with integer-like keys, lone surrogates are no longer escaped in engines without well-formed `JSON.stringify`
   - Fixed `JSON.stringify` polyfill returning a string instead of `undefined` in IE8 for values serialized to `undefined`, for `undefined` and symbols without an array or function replacer it's a regression since 3.47.0
 - Fixed the `Function#name` polyfill returning an empty string when a comment before the name ends with `U+2028` or `U+2029`

@@ -1,7 +1,7 @@
 // Some tests adopted from Test262 project and governed by the BSD license.
 // Copyright (c) 2012 Ecma International. All rights reserved.
 /* eslint-disable es/no-bigint -- testing */
-import { DESCRIPTORS, FIREFOX_EMPTY_PROXY_ARRAYS, GLOBAL, RHINO } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_EMPTY_PROXY_ARRAYS, GLOBAL, RHINO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
 import stringify from 'core-js-pure/es/json/stringify';
 import Symbol from 'core-js-pure/es/symbol';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -141,14 +141,18 @@ if (GLOBAL.JSON?.stringify) {
       }
     }
 
-    // `JSON.parse` is used since a computed key could be compiled to an assignment triggering the setter
-    const ownProto = GLOBAL.JSON.parse('{"__proto__":1,"a":2}');
-    assert.same(stringify(ownProto, ['__proto__', 'a']), '{"__proto__":1,"a":2}', 'replacer-array-proto-key-1');
-    assert.same(stringify(ownProto, ['__proto__', 'a', '0']), '{"__proto__":1,"a":2}', 'replacer-array-proto-key-2');
+    if (!V8_PROTO_READ_BUG) {
+      // `JSON.parse` is used since a computed key could be compiled to an assignment triggering the setter
+      const ownProto = GLOBAL.JSON.parse('{"__proto__":1,"a":2}');
+      assert.same(stringify(ownProto, ['__proto__', 'a']), '{"__proto__":1,"a":2}', 'replacer-array-proto-key-1');
+      assert.same(stringify(ownProto, ['__proto__', 'a', '0']), '{"__proto__":1,"a":2}', 'replacer-array-proto-key-2');
+      const ownProtoPrefixed = GLOBAL.JSON.parse('{"__proto__":1,"$__proto__":2,"a":3}');
+      assert.same(stringify(ownProtoPrefixed, ['__proto__', '__proto__', '$__proto__', 'a']), '{"__proto__":1,"$__proto__":2,"a":3}', 'replacer-array-proto-key-3');
+      assert.same(stringify(ownProto, ['__proto__', 'a'], '"'), '{\n""__proto__": 1,\n""a": 2\n}', 'replacer-array-space-quote-2');
+    }
 
     // the indentation is copied as is, even if the gap looks like a part of the serialized text
     assert.same(stringify({ 0: 'a', c: 'c' }, ['c', '0'], '"'), '{\n""c": "c",\n""0": "a"\n}', 'replacer-array-space-quote-1');
-    assert.same(stringify(ownProto, ['__proto__', 'a'], '"'), '{\n""__proto__": 1,\n""a": 2\n}', 'replacer-array-space-quote-2');
     const nested = { 1: [{ a: 1 }, [], {}], b: 'b' };
     const gapped = stringify(nested, ['b', '1', 'a'], '#####').split('#####').join('"{,\n[');
     assert.same(stringify(nested, ['b', '1', 'a'], '"{,\n['), gapped, 'replacer-array-space-quote-3');

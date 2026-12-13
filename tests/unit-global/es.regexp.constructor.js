@@ -6,9 +6,11 @@ import {
   DESCRIPTORS,
   GLOBAL,
   PROTO,
+  REDEFINABLE_PROTO,
   RHINO,
   SAFARI_NAMED_GROUPS_PROTOTYPE_BUG,
   SAFARI_NAMED_REFERENCE_BUG,
+  V8_PROTO_READ_BUG,
 } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
@@ -406,6 +408,17 @@ if (DESCRIPTORS) {
       assert.throws(() => RegExp('(?<a>x)\\k'), SyntaxError, 'NCG \\k without a name #1');
       assert.throws(() => RegExp('(?<a>x)\\k<a>\\k'), SyntaxError, 'NCG \\k without a name #2');
       assert.throws(() => RegExp('(?<a>x)\\k<toString>'), SyntaxError, 'NCG \\k backreference to an Object.prototype name');
+      assert.throws(() => RegExp('(?<a>x)\\k<__proto__>'), SyntaxError, 'NCG \\k backreference to __proto__');
+    }
+    assert.throws(() => RegExp('(?<__proto__>a)(?<__proto__>b)'), SyntaxError, 'duplicate __proto__ group name');
+    const protoMatch = RegExp('(?<__proto__>a)(?<$__proto__>b)\\k<__proto__>').exec('aba');
+    assert.same(protoMatch?.[0], 'aba', 'NCG __proto__ backreference');
+    if (REDEFINABLE_PROTO) {
+      assert.same(getOwnPropertyDescriptor(protoMatch.groups, '__proto__')?.value, 'a', 'NCG __proto__ group value');
+      assert.same(getOwnPropertyDescriptor(protoMatch.groups, '$__proto__')?.value, 'b', 'NCG $__proto__ group value');
+      if (!V8_PROTO_READ_BUG) {
+        assert.same('ab'.replace(RegExp('(?<__proto__>a)(?<$__proto__>b)'), '$<$__proto__>:$<__proto__>'), 'b:a', 'NCG __proto__ replace');
+      }
     }
     // with named groups, `\k` is not allowed in a character class
     if (!CLASS_NAMED_REFERENCE_BUG) {

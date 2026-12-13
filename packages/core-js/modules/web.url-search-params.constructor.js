@@ -216,16 +216,18 @@ URLSearchParamsState.prototype = {
       }
     } else {
       var keys = ownKeys(object);
+      // prefix keys since Safari <= 5.1 has a special own `__proto__` property even on `create(null)`
       var record = create(null);
-      var key, value, stringKey;
+      var key, value, stringKey, recordKey;
       while (keys.length > index) {
         key = keys[index++];
         if (call(propertyIsEnumerableModule.f, object, key)) {
           stringKey = toUSVString(key);
           value = toUSVString(object[key]);
+          recordKey = '$' + stringKey;
           // different property keys can become the same USVString
-          if (hasOwn(record, stringKey)) record[stringKey].value = value;
-          else push(entries, record[stringKey] = { key: stringKey, value: value });
+          if (hasOwn(record, recordKey)) record[recordKey].value = value;
+          else push(entries, record[recordKey] = { key: stringKey, value: value });
         }
       }
     }

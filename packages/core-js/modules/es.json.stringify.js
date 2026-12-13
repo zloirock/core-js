@@ -92,7 +92,8 @@ var getPropertyList = function (replacer) {
   if (!isArray(replacer)) return;
   var rawLength = lengthOfArrayLike(replacer);
   var propertyList = [];
-  // a null prototype object is used as a set of already added keys to keep the deduplication linear
+  // A null-prototype set keeps deduplication linear. Prefix keys since Safari <= 5.1 reports
+  // `__proto__` as own before insertion, while Chrome < 28 and NodeJS 0.10 ignore the assignment of `true`.
   var addedKeys = create(null);
   for (var i = 0; i < rawLength; i++) {
     var element = replacer[i];
@@ -100,8 +101,9 @@ var getPropertyList = function (replacer) {
     if (typeof element == 'string') key = element;
     else if (typeof element == 'number' || classof(element) === 'Number' || classof(element) === 'String') key = toString(element);
     else continue;
-    if (!hasOwn(addedKeys, key)) {
-      addedKeys[key] = true;
+    var addedKey = '$' + key;
+    if (!hasOwn(addedKeys, addedKey)) {
+      addedKeys[addedKey] = true;
       push(propertyList, key);
     }
   }

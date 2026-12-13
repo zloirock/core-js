@@ -27,6 +27,9 @@ export const OBJECT_NAMES_ORDER = (() => {
 export const GLOBAL = Function('return this')();
 
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
+// Firefox < 39 skips an own `__proto__` when enumerating objects with a null prototype.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=837630
+export const FIREFOX_HIDDEN_PROTO = FIREFOX_VERSION > 0 && FIREFOX_VERSION < 39;
 // Firefox 25-32 uses the legacy getOwnPropertyNames proxy trap.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1007334
 export const FIREFOX_LEGACY_PROXY = FIREFOX_VERSION >= 25 && FIREFOX_VERSION < 33;
@@ -82,6 +85,9 @@ export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeV
 export const NODE_TYPED_ARRAY_SET_NUMBER_BUG = NODE && GLOBAL.process.versions.node === '0.11.4';
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
+// Chrome < 28 and NodeJS 0.10 read the prototype for `__proto__`.
+// Chrome 25-27 also forbids defining an own data property with that name.
+export const V8_PROTO_READ_BUG = /^3\.14\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 28;
 // V8 11.1-11.3 (Chrome 111-113, NodeJS 20): a length-tracking view can't be created on a resizable buffer
 // with a byte length that is not a multiple of the element size, https://github.com/v8/v8/commit/b21c7b097995
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;

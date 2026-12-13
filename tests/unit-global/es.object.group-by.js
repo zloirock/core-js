@@ -1,7 +1,8 @@
+import { FIREFOX_HIDDEN_PROTO, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Object.groupBy', assert => {
-  const { groupBy, getPrototypeOf, entries } = Object;
+  const { groupBy, getPrototypeOf, getOwnPropertyDescriptor, entries } = Object;
 
   assert.isFunction(groupBy);
   assert.arity(groupBy, 2);
@@ -34,4 +35,12 @@ QUnit.test('Object.groupBy', assert => {
   assert.deepEqual(grouped[even], [2, 4, 6]);
   assert.deepEqual(grouped[odd], [1, 3, 5]);
   assert.deepEqual(Object.keys(grouped), [], 'symbol keys are not exposed as string keys');
+
+  if (REDEFINABLE_PROTO) {
+    const groups = groupBy([1, 2, 3], it => it === 2 ? 'a' : '__proto__');
+    assert.deepEqual(getOwnPropertyDescriptor(groups, '__proto__').value, [1, 3], '__proto__ group');
+    if (!FIREFOX_HIDDEN_PROTO && !V8_PROTO_READ_BUG) {
+      assert.deepEqual(entries(groups), [['__proto__', [1, 3]], ['a', [2]]], '__proto__ key');
+    }
+  }
 });
