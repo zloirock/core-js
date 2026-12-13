@@ -5,6 +5,7 @@ var DESCRIPTORS = require('../internals/descriptors');
 var NATIVE_ARRAY_BUFFER = require('../internals/array-buffer-basic-detection');
 var FunctionName = require('../internals/function-name');
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
+var defineBuiltIn = require('../internals/define-built-in');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 var defineBuiltIns = require('../internals/define-built-ins');
 var fails = require('../internals/fails');
@@ -17,6 +18,7 @@ var fround = require('../internals/math-fround');
 var IEEE754 = require('../internals/ieee754');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
+var hasOwn = require('../internals/has-own-property');
 var arrayFill = require('../internals/array-fill');
 var arraySlice = require('../internals/array-slice');
 var inheritIfRequired = require('../internals/inherit-if-required');
@@ -242,35 +244,10 @@ if (!NATIVE_ARRAY_BUFFER) {
     setPrototypeOf(DataViewPrototype, ObjectPrototype);
   }
 
-  // V8 ~ Chrome 50-53 follows ES2015: accepts a negative `byteLength` and rejects a non-integer `byteOffset`
-  if (!fails(function () {
-    // eslint-disable-next-line no-new -- required for testing
-    new $DataView(new NativeArrayBuffer(1), 0, -1);
-  })) {
-    var NativeDataView = $DataView;
-
-    $DataView = function DataView(buffer /* , byteOffset, byteLength */) {
-      anInstance(this, DataViewPrototype);
-      // the buffer is validated before the conversion of arguments
-      // eslint-disable-next-line no-new -- thrower
-      new NativeDataView(buffer);
-      var argumentsLength = arguments.length;
-      var byteOffset = toIndex(argumentsLength > 1 ? arguments[1] : undefined);
-      var byteLength = argumentsLength > 2 ? arguments[2] : undefined;
-      return inheritIfRequired(byteLength === undefined
-        ? new NativeDataView(buffer, byteOffset)
-        : new NativeDataView(buffer, byteOffset, toIndex(byteLength)), this, $DataView);
-    };
-
-    $DataView[PROTOTYPE] = DataViewPrototype;
-
-    copyConstructorProperties($DataView, NativeDataView);
-  }
-
-  var testView = new $DataView(new $ArrayBuffer(2));
-  // in NodeJS 0.11.0-0.11.3, methods of buffers and views are own properties of each instance, the prototypes are empty
-  var OWN_INSTANCE_METHODS = !DataViewPrototype.setInt8;
-  if (OWN_INSTANCE_METHODS) for (var key in testView) {
+  var testView = new $DataView(new $ArrayBuffer(8));
+  // In NodeJS 0.8.28, 0.10.x and 0.11.0-0.11.3, buffer and view methods are own properties and the prototypes are empty.
+  var OWN_INSTANCE_METHODS = hasOwn(testView, 'setInt8');
+  if (OWN_INSTANCE_METHODS && !DataViewPrototype.setInt8) for (var key in testView) {
     if (isCallable(testView[key])) createNonEnumerableProperty(DataViewPrototype, key, testView[key]);
   }
 
@@ -278,7 +255,8 @@ if (!NATIVE_ARRAY_BUFFER) {
   var $setInt8 = uncurryThis(DataViewPrototype.setInt8);
   testView.setInt8(0, 2147483648);
   testView.setInt8(1, 2147483649);
-  if (testView.getInt8(0) || !testView.getInt8(1)) defineBuiltIns(DataViewPrototype, {
+  var INCORRECT_BYTE_SETTERS = testView.getInt8(0) || !testView.getInt8(1);
+  if (INCORRECT_BYTE_SETTERS) defineBuiltIns(DataViewPrototype, {
     setInt8: function setInt8(byteOffset, value) {
       $setInt8(aDataView(this), toIndex(byteOffset), value << 24 >> 24);
     },
@@ -286,6 +264,77 @@ if (!NATIVE_ARRAY_BUFFER) {
       $setInt8(aDataView(this), toIndex(byteOffset), value << 24 >> 24);
     }
   }, { unsafe: true });
+
+  var methods, WRONG_INT32_VALUE;
+  // Probe the prototype since own methods can shadow fixes from another copy.
+  var INCORRECT_METHODS = fails(function () {
+    DataViewPrototype.setInt32.call(testView);
+    WRONG_INT32_VALUE = DataViewPrototype.getInt32.call(testView) !== 0;
+    return WRONG_INT32_VALUE;
+  });
+  if (INCORRECT_METHODS || OWN_INSTANCE_METHODS) {
+    var nativeMethods = {};
+    methods = {
+      getInt8: function getInt8(index) { return nativeMethods.getInt8(this, index); },
+      setInt8: function setInt8(index, value) { nativeMethods.setInt8(this, index, value); },
+      getUint8: function getUint8(index) { return nativeMethods.getUint8(this, index); },
+      setUint8: function setUint8(index, value) { nativeMethods.setUint8(this, index, value); },
+      getInt16: function getInt16(index) { return nativeMethods.getInt16(this, index, arguments.length > 1 && arguments[1]); },
+      setInt16: function setInt16(index, value) { nativeMethods.setInt16(this, index, value, arguments.length > 2 && arguments[2]); },
+      getUint16: function getUint16(index) { return nativeMethods.getUint16(this, index, arguments.length > 1 && arguments[1]); },
+      setUint16: function setUint16(index, value) { nativeMethods.setUint16(this, index, value, arguments.length > 2 && arguments[2]); },
+      getInt32: function getInt32(index) { return nativeMethods.getInt32(this, index, arguments.length > 1 && arguments[1]); },
+      setInt32: function setInt32(index, value) { nativeMethods.setInt32(this, index, value, arguments.length > 2 && arguments[2]); },
+      getUint32: function getUint32(index) { return nativeMethods.getUint32(this, index, arguments.length > 1 && arguments[1]); },
+      setUint32: function setUint32(index, value) { nativeMethods.setUint32(this, index, value, arguments.length > 2 && arguments[2]); },
+      getFloat32: function getFloat32(index) { return nativeMethods.getFloat32(this, index, arguments.length > 1 && arguments[1]); },
+      setFloat32: function setFloat32(index, value) { nativeMethods.setFloat32(this, index, value, arguments.length > 2 && arguments[2]); },
+      getFloat64: function getFloat64(index) { return nativeMethods.getFloat64(this, index, arguments.length > 1 && arguments[1]); },
+      setFloat64: function setFloat64(index, value) { nativeMethods.setFloat64(this, index, value, arguments.length > 2 && arguments[2]); }
+    };
+    if (INCORRECT_METHODS) for (var name in methods) {
+      if (INCORRECT_BYTE_SETTERS && (name === 'setInt8' || name === 'setUint8')) continue;
+      nativeMethods[name] = uncurryThis(DataViewPrototype[name]);
+      defineBuiltIn(DataViewPrototype, name, methods[name], { unsafe: true });
+    }
+    // NodeJS 0.11.4 stores -2147483648 for NaN instead of zero.
+    if (WRONG_INT32_VALUE) nativeMethods.setInt32 = nativeMethods.setUint32;
+  }
+
+  // V8 ~ Chrome 50-53 follows ES2015: accepts a negative `byteLength` and rejects a non-integer `byteOffset`
+  var INCORRECT_VIEW_ARGUMENTS = !fails(function () {
+    // eslint-disable-next-line no-new -- required for testing
+    new $DataView(new NativeArrayBuffer(1), 0, -1);
+  });
+  if (OWN_INSTANCE_METHODS || INCORRECT_VIEW_ARGUMENTS || $DataView.length !== 1) {
+    var NativeDataView = $DataView;
+
+    $DataView = function DataView(buffer /* , byteOffset, byteLength */) {
+      anInstance(this, DataViewPrototype);
+      var argumentsLength = arguments.length;
+      var byteOffset = argumentsLength > 1 ? arguments[1] : undefined;
+      var byteLength = argumentsLength > 2 ? arguments[2] : undefined;
+      if (INCORRECT_VIEW_ARGUMENTS) {
+        // the buffer is validated before the conversion of arguments
+        // eslint-disable-next-line no-new -- thrower
+        new NativeDataView(buffer);
+        byteOffset = toIndex(byteOffset);
+        if (byteLength !== undefined) byteLength = toIndex(byteLength);
+      }
+      var view = byteLength === undefined
+        ? new NativeDataView(buffer, byteOffset)
+        : new NativeDataView(buffer, byteOffset, byteLength);
+      // Let the corrected prototype methods handle calls on old NodeJS instances.
+      if (OWN_INSTANCE_METHODS) for (var method in methods) {
+        if (hasOwn(methods, method)) delete view[method];
+      }
+      return inheritIfRequired(view, this, $DataView);
+    };
+
+    $DataView[PROTOTYPE] = DataViewPrototype;
+
+    copyConstructorProperties($DataView, NativeDataView);
+  }
 }
 
 setToStringTag($ArrayBuffer, ARRAY_BUFFER);

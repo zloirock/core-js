@@ -1,11 +1,9 @@
-import { has as hasInternalState } from 'core-js-pure/internals/internal-state';
 import { DESCRIPTORS, NATIVE } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 QUnit.test('DataView', assert => {
   assert.same(DataView, Object(DataView), 'is object'); // in Safari 5 typeof DataView is 'object'
-  // old V8 native constructors can have a length of 0 or 3
-  if (NATIVE || hasInternalState(DataView)) assert.arity(DataView, 1);
+  assert.arity(DataView, 1);
   if (NATIVE) assert.name(DataView, 'DataView'); // Safari 5 bug
   if (NATIVE) assert.looksNative(DataView); // Safari 5 bug
   let dataview = new DataView(new ArrayBuffer(8));
@@ -173,13 +171,30 @@ for (const type of types) {
   const SETTER = `set${ type }`;
   QUnit.test(`DataView#${ GETTER }`, assert => {
     assert.isFunction(DataView.prototype[GETTER]);
-    NATIVE && assert.arity(DataView.prototype[GETTER], 1);
-    assert.same(new DataView(new ArrayBuffer(8))[GETTER](0), 0, 'returns element');
+    assert.name(DataView.prototype[GETTER], GETTER);
+    assert.arity(DataView.prototype[GETTER], 1);
+    const view = new DataView(new ArrayBuffer(8));
+    assert.same(view[GETTER](0), 0, 'returns element');
+    view[SETTER](0, 42);
+    assert.same(view[GETTER](), 42, 'omitted offset');
+    assert.same(view[GETTER](undefined), 42, 'undefined offset');
   });
 
   QUnit.test(`DataView#${ SETTER }`, assert => {
     assert.isFunction(DataView.prototype[SETTER]);
-    NATIVE && assert.arity(DataView.prototype[SETTER], 2);
-    assert.same(new DataView(new ArrayBuffer(8))[SETTER](0, 0), undefined, 'void');
+    assert.name(DataView.prototype[SETTER], SETTER);
+    assert.arity(DataView.prototype[SETTER], 2);
+    const view = new DataView(new ArrayBuffer(16));
+    const expected = type === 'Float32' || type === 'Float64' ? NaN : 0;
+    assert.same(view[SETTER](0, 0), undefined, 'void');
+    view[SETTER](0, 42);
+    view[SETTER]();
+    assert.same(view[GETTER](0), expected, 'omitted offset and value');
+    view[SETTER](8, 42);
+    view[SETTER](8);
+    assert.same(view[GETTER](8), expected, 'omitted value with a nonzero offset');
+    view[SETTER](0, 42);
+    view[SETTER](undefined, undefined);
+    assert.same(view[GETTER](0), expected, 'explicit undefined arguments');
   });
 }

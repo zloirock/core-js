@@ -1086,11 +1086,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return !ARRAY_BUFFER_TRANSFER_BUG && ArrayBuffer.prototype.transferToFixedLength;
   },
   'es.data-view.constructor': [ARRAY_BUFFER_SUPPORT, function () {
+    return DataView.length === 1;
+  }, function () {
     // NodeJS 0.11.4 and iOS Safari 7.x truncate large values incorrectly.
-    var view = new DataView(new ArrayBuffer(2));
+    var view = new DataView(new ArrayBuffer(4));
     view.setInt8(0, 2147483648);
     view.setInt8(1, 2147483649);
-    return !(view.getInt8(0) || !view.getInt8(1));
+    if (view.getInt8(0) || !view.getInt8(1)) return false;
+    // Getters and setters must accept omitted arguments.
+    view.setInt32();
+    return view.getInt32() === 0;
   }, function () {
     // V8 ~ Chrome 50-53 follows ES2015: accepts a negative `byteLength` and rejects a non-integer `byteOffset`
     try {

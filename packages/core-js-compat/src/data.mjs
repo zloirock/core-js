@@ -665,17 +665,19 @@ export const data = {
   'es.data-view.constructor': {
     // setInt8 truncates 2147483649 to 0 in NodeJS 0.11.4.
     // NodeJS 6 (V8 5.0-5.1) accepts a negative byteLength.
-    chrome: '54', // '26',
-    // `DataView.prototype[@@toStringTag]`
-    edge: '15',
-    firefox: '51', // '15',
-    hermes: '0.1',
+    // Incorrect `DataView.length` in Chrome < 69, Firefox < 65, Hermes < 0.3, NodeJS < 11, Rhino 1.7.13 and Safari < 14.1.
+    chrome: '69', // '54', '26',
+    // Edge 15 added `DataView.prototype[@@toStringTag]`, but EdgeHTML still requires arguments for getters and setters.
+    // edge: '15',
+    firefox: '65', // '51', '15',
+    hermes: '0.3', // '0.1',
     // no `Symbol.toStringTag`
     // ie: '10',
     ladybird: '2026.47.7',
     // no `DataView.prototype[@@toStringTag]` before 1.7.15 and in 1.8.0-1.8.1
     rhino: '1.9.0', // '1.7.13',
-    safari: '10.0', // '7.1',
+    // Safari 10.0 still requires arguments for DataView getters and setters.
+    safari: '14.1', // '10.1', '10.0', '7.1',
   },
   'es.data-view.get-float16': {
     bun: '1.1.23',

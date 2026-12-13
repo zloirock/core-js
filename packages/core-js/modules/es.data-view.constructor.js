@@ -12,5 +12,5 @@ $({ global: true, constructor: true, forced: FORCED }, {
   DataView: $DataView
 });
 
-// the wrapper shares the native prototype, and the internal module is loaded without this export too
-if (FORCED) $DataView.prototype.constructor = $DataView;
+// The wrapper shares the native prototype. Set its constructor only when the export installed the wrapper.
+if (FORCED && globalThis.DataView === $DataView) $DataView.prototype.constructor = $DataView;
