@@ -1,1 +1,2 @@
-new Map().keys().toArray();
+// `Map#keys().toArray()` narrows to `Array`, so chained `.at(0)` injects only `es.array.at` without `es.string.at`.
+new Map().keys().toArray().at(0);

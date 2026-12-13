@@ -1,7 +1,7 @@
-import _Promise from "@core-js/pure/actual/promise";
+// A JSX self-reference in a parameter default declines caller-census rewriting for `Object` with rest.
 export const selfRefInParamDefault = function P({
-  all,
+  keys,
   ...rest
-} = _Promise, cb = () => <P x={1} />) {
-  return [all, rest, cb];
+} = Object, cb = () => <P x={1} />) {
+  return [keys, rest, cb];
 }();

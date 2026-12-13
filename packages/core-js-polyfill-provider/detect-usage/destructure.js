@@ -781,7 +781,12 @@ function buildDestructuringInitMetaCore({
     const placement = objectName ? isStaticPlacement(objectName) : null;
     return { kind: 'property', object: objectName, key, placement, receiverHint: staticReceiverHint(placement, objectName) };
   }
-  if (adapter.isStringLiteral(unwrapped)) {
+  // A string parameter default only applies when callers omit the argument or pass undefined;
+  // defer to the type resolver in usage-global so open callers and overriding arguments widen.
+  if (adapter.isStringLiteral(unwrapped)
+    && !(adapter.method === 'usage-global'
+      && PATTERN_WRAPPERS.has(path?.node?.type)
+      && isFunctionParamDestructureParent(path))) {
     return { kind: 'property', object: 'string', key, placement: 'prototype' };
   }
   return { kind: 'property', object: null, key, placement: null };

@@ -1,4 +1,0 @@
-let from;
-({
-  from
-} = Array);

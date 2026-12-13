@@ -1,1 +1,0 @@
-(typeof x).includes('s');

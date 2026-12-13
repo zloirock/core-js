@@ -4,6 +4,7 @@ import "core-js/modules/es.object.assign";
 import "core-js/modules/es.object.get-own-property-symbols";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";

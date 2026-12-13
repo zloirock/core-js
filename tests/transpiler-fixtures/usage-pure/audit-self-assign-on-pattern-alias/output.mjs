@@ -1,4 +1,4 @@
-import _Array$from from "@core-js/pure/actual/array/from";
+import _Array$of from "@core-js/pure/actual/array/of";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _Map from "@core-js/pure/actual/map/constructor";
 import _Map$groupBy from "@core-js/pure/actual/map/group-by";
@@ -11,4 +11,4 @@ M = M;
 export const viaObject = _Map$groupBy(list, fn);
 let [A] = [_globalThis.Array];
 A = A;
-export const viaArray = _Array$from([1]);
+export const viaArray = _Array$of(1);

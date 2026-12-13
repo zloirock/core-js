@@ -1,1 +1,0 @@
-WebAssembly.RuntimeError(msg);

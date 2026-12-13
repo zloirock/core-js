@@ -13,4 +13,6 @@ import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
+// `Set#size` narrows to number, so chained `.at(0)` injects no array/string polyfill.
 new Set([1, 2]).size.toFixed(2);
+new Set([1, 2]).size.at(0);

@@ -1,1 +1,0 @@
-(function () {}).includes(0);

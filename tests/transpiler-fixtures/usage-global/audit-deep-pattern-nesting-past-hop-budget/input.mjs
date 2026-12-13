@@ -3,8 +3,8 @@
 // levels` and abort the build; the write-target climb used to answer a silent `false`, which drops the
 // usage-global rescue of a global written through a destructure leaf. usage-pure leaves that leaf raw by
 // design - a frozen import cannot be written - so it is the negative control here.
-export function deepParam([[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[{ from } = Array]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) {
-  return from([1]);
+export function deepParam([[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[{ of } = Array]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) {
+  return of(1);
 }
 var arr;
 [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[Promise]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] = arr;

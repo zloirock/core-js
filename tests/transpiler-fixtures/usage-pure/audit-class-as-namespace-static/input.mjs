@@ -1,6 +1,5 @@
-// class-as-namespace probe: static fields aliasing globals must be resolved through
-// findNamespaceMemberValue / binding-to-global lookup. extends Box.Promise resolves to
-// Promise via the static-field aliasing chain
+// Static fields aliasing globals resolve through the class namespace chain:
+// `extends Box.MyPromise` resolves to `Promise` and rewrites `super.try`.
 class Box {
   static MyPromise = Promise;
 }

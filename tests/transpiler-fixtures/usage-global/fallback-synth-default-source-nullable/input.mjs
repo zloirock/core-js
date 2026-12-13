@@ -1,4 +1,5 @@
-// Null is supplied to the pattern, not replaced by the parameter default.
+// Supplying `null` does not activate the `Object` parameter default:
+// only `es.map.group-by` from the non-null arm is injected, not `es.object.group-by`.
 export function nullable(pick) {
-  return (({ from } = Array) => from([8]))(pick ? null : globalThis.Array);
+  return (({ groupBy } = Object) => groupBy([8], x => x))(pick ? null : globalThis.Map);
 }

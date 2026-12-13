@@ -10,3 +10,5 @@ enum Num {
 }
 declare const e: typeof Num;
 _toExponentialMaybeNumber(_ref = e.A).call(_ref, 2);
+// @ts-expect-error negative probe asserting narrowed number omits generic at
+e.A.at(0);

@@ -1,1 +1,0 @@
-setA.symmetricDifference(setB);

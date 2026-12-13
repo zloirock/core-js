@@ -1,5 +1,5 @@
 // Heterogeneous literal elements need a guard around the nested static extraction.
 // A custom property is retained and a null receiver still throws on its own iteration.
-for (let { w: { from } } of [{ w: Array }, { w: { from: custom } }, { w: null }]) {
-  use(from([7]), () => from([8]));
+for (let { w: { of } } of [{ w: Array }, { w: { of: custom } }, { w: null }]) {
+  use(of(7), () => of(8));
 }

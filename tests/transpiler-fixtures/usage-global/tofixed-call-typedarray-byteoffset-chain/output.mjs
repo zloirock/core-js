@@ -43,4 +43,6 @@ import "core-js/modules/es.uint8-array.set-from-base64";
 import "core-js/modules/es.uint8-array.set-from-hex";
 import "core-js/modules/es.uint8-array.to-base64";
 import "core-js/modules/es.uint8-array.to-hex";
+// `Uint8Array#byteOffset` narrows to number, so chained `.at(0)` injects no array/string polyfill.
 new Uint8Array(8).byteOffset.toFixed(2);
+new Uint8Array(8).byteOffset.at(0);

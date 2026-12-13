@@ -1,10 +1,13 @@
 import "core-js/modules/es.symbol.constructor";
 import "core-js/modules/es.symbol.description";
+import "core-js/modules/es.symbol.has-instance";
 import "core-js/modules/es.symbol.iterator";
+import "core-js/modules/es.object.from-entries";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
+import "core-js/modules/es.function.has-instance";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
@@ -21,6 +24,6 @@ const {
 };
 const [hop1] = [globalThis];
 const [hop2] = [hop1];
-export const r1 = arrayWrap.Array.from([1]);
-export const r2 = objectWrap.Symbol.iterator;
+export const r1 = arrayWrap.Object.fromEntries([]);
+export const r2 = objectWrap.Symbol.hasInstance;
 export const r3 = hop2.Array.of(2);

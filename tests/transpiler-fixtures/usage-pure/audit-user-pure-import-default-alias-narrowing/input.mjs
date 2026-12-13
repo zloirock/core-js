@@ -1,5 +1,5 @@
-// User imports the pure `array/from` polyfill under a custom name; the plugin must dedup against it.
-// The user's binding must seed alias-chain narrowing so `arr.at` picks the array-specific polyfill.
+// A user pure import under a custom binding name seeds alias-chain narrowing
+// so `arr.at` picks the array-specific helper.
 import MyArrayFrom from '@core-js/pure/actual/array/from';
 const arr = MyArrayFrom('hi');
 arr.at(-1);

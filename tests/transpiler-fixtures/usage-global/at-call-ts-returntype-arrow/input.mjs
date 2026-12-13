@@ -1,4 +1,6 @@
-const getItems = (): number[] => [1, 2, 3];
+// ReturnType<typeof getItems> reads the arrow `: number[]` return annotation over an opaque body.
+declare const raw: any;
+const getItems = (): number[] => raw;
 function foo(x: ReturnType<typeof getItems>) {
   x.at(-1);
 }

@@ -1,5 +1,5 @@
-// `globalThis ||= ...` logical-assignment shadowing the global: the read in the LHS
-// still resolves to the polyfill receiver before the write.
+// Shadowed `const globalThis` in a logical assignment `globalThis.Map ||= {}`:
+// the local binding shadows the global, so neither `globalThis` nor `Map` is rewritten.
 const globalThis = {
   Map: {}
 };

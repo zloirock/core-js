@@ -5,7 +5,12 @@ import {
   planNestedDefaultHop,
   shouldMirrorNestedDestructureDefault,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure-plan.js';
-import { decidedRunningOperandPath, pairedDefaultArm, typedNavClaimShape } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
+import {
+  decidedRunningOperandPath,
+  destructurePropLeafMeta,
+  pairedDefaultArm,
+  typedNavClaimShape,
+} from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import { toHint } from '../../packages/core-js-polyfill-provider/resolve-node-type/base.js';
 import { identifier } from '../../packages/core-js-polyfill-provider/render.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -203,6 +208,63 @@ for (const [setup, expected] of [
 ]) runBoth('slot delivering undefined', setup, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
   check(label, pairedDefaultArm(path.node.init, { ...context(parser), path, scope: path.scope }), expected);
+});
+
+// Usage-global defers string parameter defaults to the type resolver so callers can override them,
+// while direct variable string destructuring keeps its narrow string prototype metadata.
+for (const [name, source, expectedObject, expectedPlacement] of [
+  ['plain param default', 'export function read({ at } = "abc") { return at; }', null, null],
+  ['computed param default', 'const K = "at"; export function read({ [K]: at } = "abc") { return at; }', null, null],
+  ['nested object param default', 'export function read({ row: { at } } = { row: "abc" }) { return at; }', null, null],
+  ['nested array param default', 'export function read([{ at }] = ["abc"]) { return at; }', null, null],
+  ['conditional param default', 'export function read({ at } = cond ? "a" : "b") { return at; }', null, null],
+  ['declarator string init', 'const { at } = "abc"; export { at };', 'string', 'prototype'],
+]) runBoth(`global string destructure/${ name }`, source, (parser, program, label) => {
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });
+  const propPath = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => {
+    return item.parentPath?.node?.type === 'ObjectPattern'
+      && item.node.value?.type === 'Identifier'
+      && item.node.value.name === 'at';
+  });
+  const { meta } = destructurePropLeafMeta({
+    prop: propPath.node,
+    objectPattern: propPath.parentPath,
+    scope: propPath.scope,
+    path: propPath,
+    adapter,
+  });
+  check(`${ label }/kind`, meta?.kind, 'property');
+  check(`${ label }/key`, meta?.key, 'at');
+  check(`${ label }/object`, meta?.object, expectedObject);
+  check(`${ label }/placement`, meta?.placement, expectedPlacement);
+});
+
+// Typed parameter destructuring patterns with defaults fold both the annotation and default arms
+// (and closed caller sites) through the parameter receiver resolver instead of stopping at the annotation.
+for (const [name, source, expectedType, expectedHints] of [
+  ['open Pick<string[], "at"> = "abc"', 'export function read({ at }: Pick<string[], "at"> = "abc") { return at; }', null, 'array,string'],
+  ['open Pick | undefined = "abc"', 'export function read({ at }: Pick<string[], "at"> | undefined = "abc") { return at; }', null, 'array,string'],
+  ['open string = "abc"', 'export function read({ at }: string = "abc") { return at; }', 'string', 'string'],
+  ['closed Pick = "abc" omitted arg', 'function read({ at }: Pick<string[], "at"> = "abc") { return at; } read();', 'string', 'string'],
+  [
+    'closed Pick = "abc" Map#get arg',
+    'function read({ at }: Pick<string[], "at"> = "abc") { return at; }'
+      + ' export function run(x: Map<string, string[]>) { return read(x.get("x")); }',
+    null,
+    null,
+  ],
+  ['closed Record = "abc" array arg', 'function read({ at }: Record<"at", String["at"]> = "abc") { return at; } read(["a"]);', 'Array', 'array'],
+]) runBoth(`typed param default/${ name }`, source, (parser, program, label) => {
+  const propPath = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => {
+    return item.parentPath?.node?.type === 'ObjectPattern'
+      && item.node.value?.type === 'Identifier'
+      && item.node.value.name === 'at';
+  });
+  const resolver = parser.makeResolver();
+  const type = resolver.resolvePropertyObjectType(propPath);
+  const hints = resolver.resolvePropertyUnionHints(propPath);
+  check(`${ label }/type`, type?.constructor ?? type?.type ?? null, expectedType);
+  check(`${ label }/hints`, hints ? [...hints].sort().join(',') : null, expectedHints);
 });
 
 finish();

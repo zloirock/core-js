@@ -1,4 +1,4 @@
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.keys";
-import "core-js/modules/web.dom-collections.keys";
-arr.keys();
+// Known Array literal emits only `es.array.keys` (no `web.dom-collections.keys`).
+[].keys();

@@ -4,6 +4,7 @@ import "core-js/modules/es.symbol.iterator";
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
 // A destructured parameter can replace a slot inside the captured array element.
@@ -13,13 +14,13 @@ const source = [{
 }];
 function install([held]) {
   held.w = {
-    from: x => x
+    of: x => x
   };
 }
 install(source);
 const [{
   w: {
-    from
+    of
   }
 }] = source;
-use(from([1]));
+use(of(1));

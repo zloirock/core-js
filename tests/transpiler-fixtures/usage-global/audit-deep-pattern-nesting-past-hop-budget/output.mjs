@@ -7,6 +7,7 @@ import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
 // Pattern nesting past the retired 32-hop budget is legal source that generated code reaches, so both
@@ -15,9 +16,9 @@ import "core-js/modules/web.dom-collections.iterator";
 // usage-global rescue of a global written through a destructure leaf. usage-pure leaves that leaf raw by
 // design - a frozen import cannot be written - so it is the negative control here.
 export function deepParam([[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[{
-  from
+  of
 } = Array]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) {
-  return from([1]);
+  return of(1);
 }
 var arr;
 [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[Promise]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] = arr;

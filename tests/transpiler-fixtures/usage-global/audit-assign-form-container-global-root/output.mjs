@@ -9,6 +9,7 @@ import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.promise.any";
 import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.from-async";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.global-this";
@@ -23,7 +24,7 @@ let objectBox;
 } = {
   k: globalThis
 });
-export const r1 = arrayBox.Array.from([1]);
+export const r1 = arrayBox.Array.fromAsync([1]);
 export const r2 = objectBox.Array.of(2);
 class C extends arrayBox.Promise {
   static m() {

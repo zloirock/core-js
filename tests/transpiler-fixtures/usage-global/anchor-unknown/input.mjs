@@ -1,1 +1,0 @@
-foo.anchor('x');

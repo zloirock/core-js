@@ -7,4 +7,4 @@ M = M;
 export const viaObject = M.groupBy(list, fn);
 let [A] = [globalThis.Array];
 A = A;
-export const viaArray = A.from([1]);
+export const viaArray = A.of(1);

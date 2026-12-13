@@ -12,8 +12,9 @@ import "core-js/modules/es.set.is-subset-of";
 import "core-js/modules/es.set.is-superset-of";
 import "core-js/modules/es.set.symmetric-difference";
 import "core-js/modules/es.set.union";
+import "core-js/modules/es.string.includes";
 import "core-js/modules/es.string.iterator";
-import "core-js/modules/es.string.trim-end";
 import "core-js/modules/web.dom-collections.iterator";
+// `Set#add().values().toArray()` preserves `string` element type so `.at(0).includes` injects only `es.string.includes`.
 const s: Set<string> = new Set();
-s.add('x').values().toArray().at(0).trimEnd();
+s.add('x').values().toArray().at(0)?.includes('x');

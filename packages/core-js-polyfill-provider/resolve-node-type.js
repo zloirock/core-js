@@ -3898,6 +3898,9 @@ function createResolveNodeType(babelNodeType, t, {
   const primedParameterFunctions = new WeakSet();
   function resolveParameterReceiver(objectPattern) {
     if (parameterReceiverFacts.has(objectPattern.node)) return parameterReceiverFacts.get(objectPattern.node);
+    if (objectPattern.node.typeAnnotation
+      && !(objectPattern.parentPath?.node?.type === 'AssignmentPattern'
+        && objectPattern.parentPath.node.left === objectPattern.node)) return null;
     let parameter = objectPattern;
     const defaults = [];
     while (PATTERN_WRAPPERS.has(babelNodeType(parameter.parentPath?.node))) {
@@ -3987,6 +3990,7 @@ function createResolveNodeType(babelNodeType, t, {
       ...levels[0]?.depth === 0 ? project(null) : [],
     ] : [...project(null), { source: rootDefault, keys: keyPath, type: rootDefaultType }];
     let hints = new Set();
+    let opaqueOpenDefault = false;
     for (const receiver of receivers) {
       const type = receiver?.type;
       if (type) {
@@ -3996,12 +4000,14 @@ function createResolveNodeType(babelNodeType, t, {
       } else {
         const inner = receiver && read(receiver.source, receiver.keys, true, receiver.supplied);
         if (!inner) {
+          if (!sites?.length && objectPattern.node.typeAnnotation && !receiver?.supplied) opaqueOpenDefault = true;
           hints = null;
           break;
         }
         for (const hint of inner) hints.add(hint);
       }
     }
+    if (opaqueOpenDefault) return null;
     const fact = { type: foldUnionTypes(receivers, receiver => receiver?.type ?? null), hints };
     parameterReceiverFacts.set(objectPattern.node, fact);
     // One mirror can replace a whole caller container. Prime its sibling patterns from
@@ -4037,13 +4043,13 @@ function createResolveNodeType(babelNodeType, t, {
     if (!t.isObjectProperty(path.node)) return null;
     const objectPattern = path.parentPath;
     if (!t.isObjectPattern(objectPattern?.node)) return null;
-    if (objectPattern.node.typeAnnotation) {
-      return resolveTypeAnnotation(objectPattern.node.typeAnnotation, objectPattern.scope);
-    }
     const parameter = resolveParameterReceiver(objectPattern);
     if (parameter) {
       verdict.perIteration = false;
       return parameter.type;
+    }
+    if (objectPattern.node.typeAnnotation) {
+      return resolveTypeAnnotation(objectPattern.node.typeAnnotation, objectPattern.scope);
     }
     const parent = objectPattern.parentPath;
     // a DEFAULT between this pattern and its slot makes the receiver a two-armed value: the slot's
@@ -4155,12 +4161,12 @@ function createResolveNodeType(babelNodeType, t, {
     } else if (t.isObjectProperty(path.node)) {
       const objectPattern = path.parentPath;
       if (!t.isObjectPattern(objectPattern?.node)) return null;
+      const parameter = resolveParameterReceiver(objectPattern);
+      if (parameter) return parameter.hints?.size ? parameter.hints : null;
       if (objectPattern.node.typeAnnotation) {
         const annotation = unwrapTypeAnnotation(objectPattern.node.typeAnnotation);
         if (isUnionType(annotation)) hints = annotationUnionHints(annotation, objectPattern.scope);
       } else {
-        const parameter = resolveParameterReceiver(objectPattern);
-        if (parameter) return parameter.hints?.size ? parameter.hints : null;
         const initPath = getPatternInit(objectPattern.parentPath);
         if (initPath?.node) hints = unionReceiverHints(initPath, 0);
         else hints = nestedReceiverUnionHints(objectPattern, path);

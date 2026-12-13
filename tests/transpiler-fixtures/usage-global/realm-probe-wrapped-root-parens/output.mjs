@@ -1,8 +1,8 @@
 import "core-js/modules/es.object.entries";
 import "core-js/modules/es.global-this";
 import "core-js/modules/web.self";
-// A retained realm read keeps its receiver, short circuit and source effects.
-// Local names and computed keys must not change the polyfill or exception.
+// A parenthesized realm root `(globalThis).window?.self.Object` retains its short-circuit guard
+// and mirrors `entries` while keeping `other` lazy on the captured receiver.
 export function read() {
   return (({
     entries,

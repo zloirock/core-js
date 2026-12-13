@@ -901,7 +901,7 @@ const D_HOSTS = [
   // both legs: the sole slot, hops below it, a neighbour, a spread ahead of it, the bodyless slot,
   // the loop head, the catch param, both export shapes, and the assignment host that stays native
   // the FOR-OF HEAD is not a row of this table YET. what it serves is real and locked in
-  // `usage-pure/audit-for-x-head-relocated-binding`, `usage-pure/audit-for-x-head-mirrors-every-element`
+  // `usage-pure/audit-for-x-head-relocated-binding`, `usage-pure/for-of-head-realm-elements-static-of`
   // and their positional twins: the relocated record's own type, an instance claim off the element, a
   // static off a constructor the source spells, a nested leaf beside a sibling or under a default,
   // and - since what the head destructures is an ELEMENT of the iterated literal - every static claim

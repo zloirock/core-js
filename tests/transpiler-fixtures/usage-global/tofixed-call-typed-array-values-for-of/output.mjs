@@ -45,6 +45,8 @@ import "core-js/modules/es.typed-array.to-string-tag";
 import "core-js/modules/es.typed-array.values";
 import "core-js/modules/es.typed-array.with";
 import "core-js/modules/web.dom-collections.iterator";
+// `for-of` over `Int32Array#values()` narrows element `n` to number, so `n.at(0)` injects no array/string polyfill.
 for (const n of new Int32Array(10).values()) {
   n.toFixed(2);
+  n.at(0);
 }

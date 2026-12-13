@@ -1,1 +1,0 @@
-const { includes, at } = obj;

@@ -4,7 +4,7 @@
 let M = Map;
 const arr = [Array];
 [M] = arr;
-const readM = () => { M.from([1, 2]); M.groupBy?.([], (x) => x); };
+const readM = () => { M.fromAsync([1, 2]); M.groupBy?.([], (x) => x); };
 readM();
 
 let N = Map;

@@ -1,9 +1,9 @@
-// class private field name (`#x`) is not a runtime polyfill candidate even if it
-// shares spelling with a polyfillable identifier - the access must be left as-is.
+// A class private field sharing spelling with a polyfillable method (`#at`) is not a
+// polyfill candidate and must stay untouched.
 class C {
-  #foo = 42;
+  #at = 42;
   read() {
-    return this.#foo;
+    return this.#at;
   }
 }
 new C().read();

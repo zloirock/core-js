@@ -1,10 +1,9 @@
-// `typeof Helper` resolves to the class declaration itself, so
-// ReturnType<typeof Helper.factory> can reach the static method's return type (number[]).
-// The result narrows to Array and `.at(0)` emits the Array variant.
+// `typeof Helper` resolves to the class declaration so `ReturnType<typeof Helper.factory>`
+// narrows a declared binding to Array (`_atMaybeArray`) without initializer masking.
 class Helper {
   static factory(): number[] {
     return [1, 2, 3];
   }
 }
-const r: ReturnType<typeof Helper.factory> = [];
+declare const r: ReturnType<typeof Helper.factory>;
 r.at(0);

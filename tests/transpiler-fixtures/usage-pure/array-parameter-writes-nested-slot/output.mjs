@@ -5,13 +5,13 @@ const source = [{
 }];
 function install([held]) {
   held.w = {
-    from: x => x
+    of: x => x
   };
 }
 install(source);
 const [{
   w: {
-    from
+    of
   }
 }] = source;
-use(from([1]));
+use(of(1));

@@ -7,21 +7,17 @@ import _Object$assign from "@core-js/pure/actual/object/assign";
 const out = [];
 switch (out.length) {
   default:
-    {
-      const item = {
-        w: Object
-      };
-      const viaSwitchCase = _Object$assign;
-      _pushMaybeArray(out).call(out, viaSwitchCase);
-    }
+    const item = {
+      w: Object
+    };
+    const viaSwitchCase = _Object$assign;
+    _pushMaybeArray(out).call(out, viaSwitchCase);
 }
 switch (out.length) {
   default:
-    {
-      const item = {
-        w: Array
-      };
-      item.w = _Map;
-    }
+    const item = {
+      w: Array
+    };
+    item.w = _Map;
 }
 export { out };

@@ -7,4 +7,5 @@ import "core-js/modules/es.promise.resolve";
 import "core-js/modules/es.async-disposable-stack.constructor";
 import "core-js/modules/es.async-iterator.async-dispose";
 import "core-js/modules/es.iterator.dispose";
-new AsyncDisposableStack().move().move();
+// `AsyncDisposableStack#move()` returns an `AsyncDisposableStack`, so chained `.at(0)` injects no array/string polyfill.
+new AsyncDisposableStack().move().at(0);

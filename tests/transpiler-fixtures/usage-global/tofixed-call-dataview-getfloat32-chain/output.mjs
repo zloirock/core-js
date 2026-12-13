@@ -12,4 +12,6 @@ import "core-js/modules/es.data-view.get-float16";
 import "core-js/modules/es.data-view.set-float16";
 import "core-js/modules/es.data-view.to-string-tag";
 import "core-js/modules/es.number.to-fixed";
+// `DataView#getFloat32()` narrows to number, so chained `.at(0)` injects no array/string polyfill.
 new DataView(new ArrayBuffer(8)).getFloat32(0).toFixed(2);
+new DataView(new ArrayBuffer(8)).getFloat32(0).at(0);

@@ -5,3 +5,5 @@
 enum Num { A = 1, B = 2 }
 declare const e: typeof Num;
 e.A.toExponential(2);
+// @ts-expect-error negative probe asserting narrowed number omits generic at
+e.A.at(0);

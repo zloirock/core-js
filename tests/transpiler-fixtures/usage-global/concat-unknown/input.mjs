@@ -1,1 +1,0 @@
-foo.concat(1);

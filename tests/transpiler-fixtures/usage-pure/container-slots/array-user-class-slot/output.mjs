@@ -1,14 +1,15 @@
-// A user class held in an array slot retains its own static method.
+// A user class held in an array slot retains its own static method even when it shares
+// the built-in static name `from`.
 const classInSlotStaysNative = function () {
   const {
     0: {
-      make
+      from
     }
   } = [class Holder {
-    static make() {
+    static from() {
       return 1;
     }
   }];
-  return make;
+  return from;
 }();
 export { classInSlotStaysNative };

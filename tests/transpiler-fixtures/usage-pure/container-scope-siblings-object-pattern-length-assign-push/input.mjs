@@ -3,16 +3,14 @@
 // a loop head (for-of, for-in, a for-init declarator), a block, a switch case and a catch parameter shadowing the name alike.
 const out = [];
 switch (out.length) {
-  default: {
+  default:
     const item = { w: Object };
     const { assign: viaSwitchCase } = item.w;
     out.push(viaSwitchCase);
-  }
 }
 switch (out.length) {
-  default: {
+  default:
     const item = { w: Array };
     item.w = Map;
-  }
 }
 export { out };

@@ -1,7 +1,7 @@
-import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
+import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 // A canonical string index selects the same array element as its numeric spelling.
 const stringSpelling = function () {
-  const flat = _flatMaybeArray([3, [4]]);
-  return flat;
+  const at = _atMaybeArray([3, [4]]);
+  return at;
 }();
 export { stringSpelling };

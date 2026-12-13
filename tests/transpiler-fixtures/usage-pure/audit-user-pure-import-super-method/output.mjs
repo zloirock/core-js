@@ -1,5 +1,5 @@
-// user already imported a pure Promise under a custom name and extends it -
-// super.try(...) inside the subclass must still route to the Promise.try polyfill
+// User already imported the full pure Promise entry under a custom name and extends it -
+// `@core-js/pure/actual/promise` already includes `Promise.try`, so `super.try(...)` stays native.
 import MyPromise from '@core-js/pure/actual/promise';
 class C extends MyPromise {
   static m() {

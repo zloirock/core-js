@@ -6,13 +6,13 @@
         "method": "usage-global",
         "version": "4.0",
         "targets": {
-          "ie": 11
+          "chrome": 95
         },
         "include": [
           "es.string.at"
         ],
         "exclude": [
-          "es.array.includes"
+          "es.array.to-reversed"
         ]
       }
     ]
