@@ -59,7 +59,7 @@ engine            | how to run tests | base data inherits from    | mandatory ch
 `opera`           | browser runner   | `chrome`                   |                  | if inconsistent (!= `chrome` - 17)
 `opera-android`   | browser runner   | `opera`, `chrome-android`  |                  | required
 `phantom`         | browser runner   | `safari`                   |                  |
-`quest`           | browser runner   | `chrome-android`           |                  | if inconsistent (!= `chrome`)
+`quest`           | browser runner   | `chrome-android`           |                  | required
 `react-native`    | hermes runner    | `hermes`                   | required         |
 `rhino`           | rhino runner     |                            | required         |
 `safari`          | browser runner   |                            | required         |

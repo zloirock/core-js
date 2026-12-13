@@ -4,16 +4,26 @@ import mapping from 'core-js-compat/src/mapping.mjs';
 const { coerce, cmp } = semver;
 let updated = true;
 
-async function getJSON(path, ...slice) {
+async function get(path, type = 'json') {
   const result = await fetch(path);
-  const text = await result.text();
-  return JSON.parse(text.slice(...slice));
+  if (!result.ok) throw new Error(`${ path }: ${ result.status }`);
+  return result[type]();
+}
+
+async function getDenoChromeVersion() {
+  // Deno can update V8 in a patch release, which MDN doesn't track.
+  const tag = (await get('https://dl.deno.land/release-latest.txt', 'text')).trim();
+  const lock = await get(`https://raw.githubusercontent.com/denoland/deno/${ tag }/Cargo.lock`, 'text');
+  // The v8 crate uses the Chromium major version.
+  const match = /^name = "v8"\nversion = "(?<major>[1-9]\d*)\./m.exec(lock);
+  if (!match) throw new Error(`Missing v8 version in Deno ${ tag } Cargo.lock`);
+  return Number(match.groups.major);
 }
 
 async function getFromMDN(name, branch = 'mdn/browser-compat-data/main') {
   const {
     browsers: { [name]: { releases } },
-  } = await getJSON(`https://raw.githubusercontent.com/${ branch }/browsers/${ name }.json`);
+  } = await get(`https://raw.githubusercontent.com/${ branch }/browsers/${ name }.json`);
   return releases;
 }
 
@@ -31,7 +41,7 @@ async function getLatestFromMDN(name, branch) {
 async function getLatestFromBaselineBrowserMapping(name) {
   const {
     [name]: releases,
-  } = await getJSON('https://web-platform-dx.github.io/baseline-browser-mapping/with_downstream/all_versions_object.json');
+  } = await get('https://web-platform-dx.github.io/baseline-browser-mapping/with_downstream/all_versions_object.json');
   return getLatest(releases);
 }
 
@@ -63,9 +73,9 @@ const [
   samsung,
   yandexAndroid,
 ] = await Promise.all([
-  getJSON('https://nodejs.org/dist/index.json'),
-  getJSON('https://raw.githubusercontent.com/Kilian/electron-to-chromium/main/chromium-versions.js', 17, -1),
-  getLatestFromMDN('deno'),
+  get('https://nodejs.org/dist/index.json'),
+  get('https://releases.electronjs.org/releases.json'),
+  getDenoChromeVersion(),
   getLatestFromMDN('oculus'),
   getLatestFromMDN('opera'),
   getLatestFromMDN('opera_android'),
@@ -76,10 +86,9 @@ const [
 ]);
 
 assert(modernV8ToChrome(node.find(({ v8 }) => v8).v8) <= latest(mapping.ChromeToNode)[0], 'NodeJS');
-assert(latest(Object.entries(electron))[0] <= latest(mapping.ChromeToElectron)[0], 'Electron');
-assert(modernV8ToChrome(deno.engine) <= latest(mapping.ChromeToDeno)[0], 'Deno');
-// Quest Browser after 42 follows the Chromium version, so the build derives it without the mapping
-assert(oculus.engine <= latest(mapping.ChromeAndroidToQuest)[0] || coerce(oculus.version).major === Number(oculus.engine), 'Meta Quest');
+assert(electron.length && electron.every(({ chrome }) => coerce(chrome).major <= latest(mapping.ChromeToElectron)[0]), 'Electron');
+assert(deno <= latest(mapping.ChromeToDeno)[0], 'Deno');
+assert(oculus.engine <= latest(mapping.ChromeAndroidToQuest)[0], 'Meta Quest');
 assert(opera.version === String(mapping.ChromeToOpera(opera.engine)), 'Opera');
 assert(operaAndroid.engine <= latest(mapping.ChromeAndroidToOperaAndroid)[0], 'Opera for Android');
 assert(safari[ios.version]?.engine_version === ios.engine, 'iOS Safari');

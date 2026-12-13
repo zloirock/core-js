@@ -1,4 +1,5 @@
 export default {
+  // https://nodejs.org/en/download/archive/current
   // https://nodejs.org/dist/index.json
   ChromeToNode: [
     [3, '0.0.3'],
@@ -73,6 +74,7 @@ export default {
     [146, '26.0'],
     [156, '27.0'],
   ],
+  // For V8 upgrades in patch releases, check the v8 crate in the release tag's Cargo.lock.
   // https://github.com/denoland/deno/releases
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/deno.json
   ChromeToDeno: [
@@ -130,7 +132,10 @@ export default {
     [149, '2.8.0'],
     [149, '2.9.0'],
     [150, '2.9.4'],
+    [158, '2.9.9'],
   ],
+  // The schedule lists planned Chromium versions. Check published builds for prereleases.
+  // https://releases.electronjs.org/schedule
   // https://releases.electronjs.org/
   // https://github.com/electron/electron/releases
   // https://github.com/Kilian/electron-to-chromium/blob/main/chromium-versions.js
@@ -201,8 +206,9 @@ export default {
     [152, '44.0'],
     [156, '45.0'],
     [160, '46.0'],
-    [160, '47.0'],
+    [161, '47.0'],
   ],
+  // https://blogs.opera.com/desktop/category/stable-2/
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/opera.json
   // Opera 120 is Chromium 135 and Opera 121 is Chromium 137:
   // https://blogs.opera.com/desktop/2025/07/opera-120/
@@ -215,6 +221,7 @@ export default {
          : chrome <= 156 ? chrome - 16
          : chrome - 17;
   },
+  // https://github.com/mdn/browser-compat-data/blob/main/browsers/webview_android.json
   ChromeToAndroid: [
     [9, '3.0'],
     [12, '4.0'],
@@ -226,10 +233,11 @@ export default {
   ChromeToChromeAndroid(chrome) {
     return chrome <= 18 ? 18 : Math.max(chrome, 25);
   },
+  // https://developer.samsung.com/browser/user-agent-string-format.html
   // https://developer.samsung.com/browser/release-note/windows-release-note.html
   // https://medium.com/samsung-internet-dev
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/samsunginternet_android.json
-  // https://en.wikipedia.org/wiki/Samsung_Internet#History
+  // https://en.wikipedia.org/wiki/Samsung_Browser#Version_history
   // https://github.com/mdn/browser-compat-data/blob/main/docs/matching-browser-releases/README.md#samsung-browser
   ChromeAndroidToSamsung: [
     [18, '1.0'],
@@ -266,7 +274,8 @@ export default {
     [143, '30.0'],
     [148, '31.0'],
   ],
-  // Yandex Browser for Android (YaBrowser).
+  // Yandex Browser for Android (YaBrowser) is listed under ya_android.
+  // https://github.com/web-platform-dx/baseline-browser-mapping/blob/main/src/data/downstream-browsers.json
   // https://github.com/web-platform-dx/baseline-browser-mapping#list-of-downstream-browsers
   // https://web-platform-dx.github.io/baseline-browser-mapping/with_downstream/all_versions_object.json
   // Omit 1.5: Yandex documented Chromium 22 for the desktop release, six months before the Android launch.
@@ -436,11 +445,11 @@ export default {
     [154, 103],
     [156, 104],
   ],
-  // https://developers.meta.com/horizon/release-notes/web/
+  // https://developers.meta.com/vr/release-notes/?search_key=browser
   // https://www.meta.com/experiences/browser/1916519981771802/
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/oculus.json
   // https://whatmyuseragent.com/browser/browser-oculus-browser
-  // Quest Browser after 42 uses a similar version to Chromium
+  // Quest Browser follows Chromium major versions after 42, but skips some releases.
   ChromeAndroidToQuest: [
     [57, '3.0'],
     [61, '4.0'],
@@ -482,20 +491,27 @@ export default {
     [138, '40.0'],
     [140, '41.0'],
     [142, '42.0'],
+    [144, '144'],
+    [146, '146'],
+    [149, '149.1'],
+    [150, '150.1'],
+    [152, '152.1'],
+    [154, '154'],
+    [156, '156'],
+    [157, '157'],
   ],
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/firefox_android.json
   FirefoxToFirefoxAndroid(firefox) {
     return Math.max(firefox, 4);
   },
   // https://github.com/oven-sh/bun/releases
-  // This is the base data. Since it have no direct Safari equals by the
-  // WebKit / JavaScriptCore version, don't use mapping for future releases.
+  // Bun's WebKit builds don't correspond to Safari releases, so don't extend this mapping.
   // https://github.com/oven-sh/bun/issues/396
   SafariToBun: [
     ['16.0', '0.1.1'],
   ],
+  // https://github.com/mdn/browser-compat-data/blob/main/browsers/safari.json
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/safari_ios.json
-  // https://en.wikipedia.org/wiki/Safari_version_history
   // iOS 15+ uses similar to the desktop Safari versioning
   SafariToIOS: [
     ['3.0', '1.0'],
@@ -526,8 +542,8 @@ export default {
     ['4.1', '1.9'],
     ['6.0', '2.0'],
   ],
-  // This is the base data. Since it have no direct Hermes version equals,
-  // don't use mapping for future releases.
+  // React Native bundles its own Hermes builds starting with 0.69, so don't extend this mapping.
+  // https://reactnative.dev/architecture/bundled-hermes
   HermesToReactNative: [
     ['0.11', '0.69'],
   ],

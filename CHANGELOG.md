@@ -455,8 +455,10 @@
       - Opera 24 instead of 12 for `Object.{ defineProperty, defineProperties }`
     - Fixed [Opera 120](https://blogs.opera.com/desktop/2025/07/opera-120/) compat data mapping: `RegExp.escape`, `SuppressedError`, `DisposableStack`, `AsyncDisposableStack` and `Iterator.prototype[@@dispose]` are no longer marked as supported
     - Added Opera for Android [103](https://forums.opera.com/topic/89817/opera-for-android-103) and [104](https://forums.opera.com/topic/90033/opera-for-android-104) compat data mapping
-    - [Updated Electron 46 and added 47](https://releases.electronjs.org/) compat data mapping
+    - Updated [Electron 46](https://releases.electronjs.org/) and added [Electron 47 nightly](https://releases.electronjs.org/release/v47.0.0-nightly.20261207) compat data mapping
     - Fixed Electron [0.21](https://github.com/electron/electron/blob/v0.21.0/atom/common/chrome_version.h), [0.30](https://github.com/electron/electron/blob/v0.30.0/atom/common/chrome_version.h), [0.31](https://github.com/electron/electron/blob/v0.31.0/atom/common/chrome_version.h) and [1.4](https://github.com/electron/electron/blob/v1.4.0/atom/common/chrome_version.h) compat data mapping
+    - Added [Deno 2.9.9](https://github.com/denoland/deno/releases/tag/v2.9.9) compat data mapping for `Iterator.prototype.{ includes, join }`, `Iterator.{ zip, zipKeyed }`, `JSON.parse`, `Math.sumPrecise`, `Object.{ freeze, isFrozen }` and `Promise.try`
+    - Fixed [Meta Quest Browser](https://developers.meta.com/vr/release-notes/?search_key=browser) compat data mapping for skipped and odd-numbered releases. `Iterator.prototype.{ drop, take }` are marked as supported from 150.1. Removed the assumption that Quest Browser 158 will support `Math.sumPrecise`
     - Fixed [Deno 1.1.1](https://github.com/denoland/deno/releases/tag/v1.1.1) compat data mapping: `AggregateError`, `Promise.any` and `String.prototype.replaceAll` are available from this version
     - Fixed [Opera for Android 14](https://web.archive.org/web/20150130172538/https://dev.opera.com/blog/opera-14-for-android-is-out/) compat data mapping: `Array.prototype.{ every, forEach, join, some }`, `Date.prototype.{ toISOString, toJSON }`, `Number.{ isFinite, isNaN }`, `Object.is`, `String.prototype.{ anchor, fontcolor, fontsize, link }` and `%TypedArray%.prototype.subarray` are available from this version
 
