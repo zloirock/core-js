@@ -3620,7 +3620,7 @@ export const data = {
     ladybird: '2026.47.7',
     // https://github.com/nodejs/node/issues/41450
     node: '17.5', // '16.0',
-    opera: '10.5',
+    opera: '10.50',
     safari: '3.0',
   },
   'web.clear-immediate': {

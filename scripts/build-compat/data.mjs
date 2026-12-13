@@ -47,13 +47,11 @@ for (const scope of [data, external]) {
       // https://github.com/mdn/browser-compat-data/blob/main/docs/matching-browser-releases/README.md#version-numbers-for-features-in-android-webview
       module.android = String(Math.max(module['chrome-android'], 37));
     }
-    if (!has(module, 'opera-android') && module.opera <= 42) {
-      // Opera for Android 15 - 42 match desktop Opera versions, but Opera for Android 14
-      // has no desktop counterpart: it's Chromium 26, older than the first Chromium-based Opera 15
-      module['opera-android'] = module.opera === '15' && module['chrome-android'] <= 26 ? '14' : module.opera;
-    } else {
-      map('ChromeAndroidToOperaAndroid');
+    // Only count Presto support if it survived the switch to Chromium 26 in Opera for Android 14
+    if (module['chrome-android'] && module['chrome-android'] <= 26) {
+      map('OperaToOperaAndroid');
     }
+    map('ChromeAndroidToOperaAndroid');
     // TODO: Remove from `core-js@4`
     if (has(module, 'opera-android')) {
       module.opera_mobile = module['opera-android'];

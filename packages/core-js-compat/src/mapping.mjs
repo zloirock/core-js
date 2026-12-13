@@ -380,9 +380,45 @@ export default {
     [154, '26.11'],
     [156, '26.12'],
   ],
+  // Match desktop and mobile Opera by Presto version. Browserslist also targets op_mob 10, before Android support.
+  // https://help.opera.com/en/operas-archived-history/
+  // https://github.com/operasoftware/devopera/blob/master/src/blog/_posts/2010-11-09-opera-mobile-10-1-beta-for-android-is-here.md
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/opera_android.json
+  OperaToOperaAndroid: [
+    [10, 10],
+    ['10.50', '10.1'],
+    [11, 11],
+    ['11.10', '11.1'],
+    ['11.50', '11.5'],
+    [12, 12],
+  ],
+  // https://get.geo.opera.com/pub/opera/android/
+  // https://forums.opera.com/topic/26208/missing-android-apks-for-opera-for-android
   // https://forums.opera.com/category/20/opera-for-android
   ChromeAndroidToOperaAndroid: [
+    [26, 14],
+    [28, 15],
+    [29, 16],
+    [31, 18],
+    [32, 19],
+    [33, 20],
+    [34, 21],
+    [35, 22],
+    [37, 24],
+    [38, 25],
+    [39, 26],
+    [40, 27],
+    [41, 28],
+    [42, 29],
+    [43, 30],
+    [45, 32],
+    [46, 33],
+    [47, 34],
+    [48, 35],
+    [49, 36],
+    [50, 37],
+    [54, 41],
+    [55, 42],
     [59, 43],
     [60, 44],
     [61, 45],

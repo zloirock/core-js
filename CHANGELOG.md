@@ -446,6 +446,7 @@
       - 0.11.2 for `Math.imul`
       - 0.11.4 for `ArrayBuffer.prototype.slice` and `%TypedArray%.prototype.subarray`
       - 10.9 for array iterators (`es.array.iterator`)
+    - Fixed the minimum Opera version for `btoa` from `10.5` to `10.50` so Opera 10.10 gets the polyfill
     - Corrected Rhino compat data
       - 1.7.13 and later for `Error.prototype.toString`, `ArrayBuffer.isView` and `%TypedArray%.prototype.subarray`
       - 1.7.15 and later for `String.prototype.at`
@@ -468,7 +469,10 @@
     - Added [Deno 2.9.9](https://github.com/denoland/deno/releases/tag/v2.9.9) compat data mapping for `Iterator.prototype.{ includes, join }`, `Iterator.{ zip, zipKeyed }`, `JSON.parse`, `Math.sumPrecise`, `Object.{ freeze, isFrozen }` and `Promise.try`
     - Fixed [Meta Quest Browser](https://developers.meta.com/vr/release-notes/?search_key=browser) compat data mapping for skipped and odd-numbered releases. `Iterator.prototype.{ drop, take }` are marked as supported from 150.1. Removed the assumption that Quest Browser 158 will support `Math.sumPrecise`
     - Fixed Deno [1.1.1](https://github.com/denoland/deno/releases/tag/v1.1.1), [1.2.3](https://github.com/denoland/deno/releases/tag/v1.2.3), [1.5.4](https://github.com/denoland/deno/releases/tag/v1.5.4), [1.7.3](https://github.com/denoland/deno/blob/v1.7.3/Releases.md#173--20210212), [1.22.1](https://github.com/denoland/deno/releases/tag/v1.22.1), [1.25.4](https://github.com/denoland/deno/releases/tag/v1.25.4) and [2.2.5](https://github.com/denoland/deno/releases/tag/v2.2.5) compat data mapping. `AggregateError`, `Promise.any` and `String.prototype.replaceAll` are available from Deno 1.1.1, and `Reflect[@@toStringTag]` is available from Deno 1.2.3
-    - Fixed [Opera for Android 14](https://web.archive.org/web/20150130172538/https://dev.opera.com/blog/opera-14-for-android-is-out/) compat data mapping: `Array.prototype.{ every, forEach, join, some }`, `Date.prototype.{ toISOString, toJSON }`, `Number.{ isFinite, isNaN }`, `Object.is`, `String.prototype.{ anchor, fontcolor, fontsize, link }` and `%TypedArray%.prototype.subarray` are available from this version
+    - Fixed Opera for Android compat data mapping:
+      - Targeting [Opera Mobile 10.1](https://github.com/operasoftware/devopera/blob/master/src/blog/_posts/2010-11-09-opera-mobile-10-1-beta-for-android-is-here.md) no longer adds polyfills for `Array.isArray`, `Array.prototype.reverse`, `Date.now`, `Date.prototype.toString`, `Function.prototype.name`, `Object.prototype.__proto__`, `String.prototype.{ big, blink, bold, fixed, italics, small, strike, sub, sup }` and `btoa`
+      - [Opera for Android 14](https://github.com/operasoftware/devopera/blob/master/src/blog/_posts/2013-05-21-opera-14-for-android-is-out.md) supports `Array.prototype.{ every, forEach, join, some }`, `Date.prototype.{ toISOString, toJSON }`, `Number.{ isFinite, isNaN }`, `Object.is`, `String.prototype.{ anchor, fontcolor, fontsize, link }` and `%TypedArray%.prototype.subarray`
+      - The mapping now accounts for [skipped releases](https://forums.opera.com/topic/26208/missing-android-apks-for-opera-for-android), including the jumps from 30 to 32 and from 37 to 41
 
 ### [3.51.0 - 2026.10.19](https://github.com/zloirock/core-js/releases/tag/v3.51.0)
 - Changes [v3.50.0...v3.51.0](https://github.com/zloirock/core-js/compare/v3.50.0...v3.51.0) (62 commits)
