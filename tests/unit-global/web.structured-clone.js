@@ -302,6 +302,12 @@ QUnit.module('structuredClone', () => {
           assert.arrayEqual(new Int8Array(orig.buffer), new Int8Array(clone.buffer));
         });
 
+        const copy = structuredClone({ buffer: array.buffer, view: new DataView(array.buffer, 1, 2), bytes: array });
+        assert.notSame(copy.buffer, array.buffer, 'buffer copied');
+        assert.same(copy.view.buffer, copy.buffer, 'DataView shares the cloned buffer');
+        assert.same(copy.bytes.buffer, copy.buffer, 'typed array shares the cloned buffer');
+        assert.same(copy.view.getUint8(1), 3, 'DataView offset preserved');
+
         // in Firefox 15 only a fully polyfilled `DataView` exposes getters for shadowed fields
         // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
         if (FIREFOX_VERSION === 15 && !fromSource('Object.getOwnPropertyDescriptor(DataView.prototype, "byteOffset").get')) {
@@ -382,6 +388,18 @@ QUnit.module('structuredClone', () => {
         }
       });
 
+      QUnit.test('Resizable ArrayBuffer views with shadowed properties', assert => {
+        for (const C of [DataView, Uint8Array]) {
+          const view = new C(new ArrayBuffer(4, { maxByteLength: 8 }), 1, 2);
+          for (const key of ['buffer', 'byteOffset', 'byteLength', 'length']) {
+            defineProperty(view, key, { get: () => assert.avoid(key) });
+          }
+          const copy = structuredClone(view);
+          assert.same(copy.byteOffset, 1, 'offset preserved');
+          assert.same(copy.byteLength, 2, 'length preserved');
+        }
+      });
+
       QUnit.test('Out-of-bounds resizable ArrayBuffer views', assert => {
         for (const C of [Uint8Array, Uint16Array, DataView]) {
           const bytes = C.BYTES_PER_ELEMENT || 1;
@@ -392,7 +410,13 @@ QUnit.module('structuredClone', () => {
             new C(buffer, 8),
             new C(buffer, 16, 0),
           ];
+          const inBounds = [new C(buffer, 0, 0), new C(buffer, 4), new C(buffer, 4, 0)];
           buffer.resize(4);
+          for (const view of inBounds) {
+            const copy = structuredClone(view);
+            assert.same(copy.byteOffset, view.byteOffset, 'empty view offset preserved');
+            assert.same(copy.byteLength, 0, 'empty view remains in bounds');
+          }
           for (const view of views) {
             assert.throws(() => structuredClone(view), error => error.name === 'DataCloneError', 'out-of-bounds view');
             assert.throws(() => structuredClone({ buffer, view }), error => error.name === 'DataCloneError', 'buffer cloned first');
@@ -407,8 +431,11 @@ QUnit.module('structuredClone', () => {
           const buffer = new ArrayBuffer(8, { maxByteLength: 16 });
           const tracking = new C(buffer);
           const fixed = new C(buffer, 0, 8 / (C.BYTES_PER_ELEMENT || 1));
+          new Uint8Array(buffer)[1] = 123;
           const copy = structuredClone({ buffer, tracking, fixed }, { transfer: [buffer] });
           assert.same(buffer.byteLength, 0, 'source buffer detached');
+          assert.same(copy.buffer.maxByteLength, 16, 'maximum length preserved');
+          assert.same(new Uint8Array(copy.buffer)[1], 123, 'transferred byte preserved');
           assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the transferred buffer');
           assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the transferred buffer');
           copy.buffer.resize(16);
