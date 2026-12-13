@@ -1836,23 +1836,23 @@ const legacyNodeBuiltIns = {
   'unicorn/prefer-event-target': OFF,
 };
 
+const restrictedWebGlobals = [
+  ...base['no-restricted-globals'],
+  'atob',
+  'btoa',
+  'clearImmediate',
+  'DOMException',
+  'queueMicrotask',
+  'setImmediate',
+  'structuredClone',
+  'URL',
+  'URLSearchParams',
+];
+
 const polyfills = {
   ...legacyNodeBuiltIns,
   // disallow direct references to polyfillable web globals
-  'no-restricted-globals': [
-    ...base['no-restricted-globals'],
-    'atob',
-    'btoa',
-    'clearImmediate',
-    'DOMException',
-    'queueMicrotask',
-    'setImmediate',
-    'setInterval',
-    'setTimeout',
-    'structuredClone',
-    'URL',
-    'URLSearchParams',
-  ],
+  'no-restricted-globals': [...restrictedWebGlobals, 'setInterval', 'setTimeout'],
   // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
   'no-restricted-syntax': [ERROR, {
     selector: 'Literal[raw=/[^\\x00-\\x7F]/]',
@@ -1873,11 +1873,10 @@ const polyfills = {
   'unicorn/no-instanceof-builtins': OFF,
 };
 
-const transpiledAndPolyfilled = {
+const transpiled = {
   ...noAsyncAwait,
   ...forbidSomeES2025Syntax,
-  // allow RegExp syntax handled by Babel
-  'es/no-regexp-duplicate-named-capturing-groups': OFF,
+  // allow RegExp modifiers handled by Babel
   'es/no-regexp-modifiers': OFF,
   // disallow RegExp literal flags that Babel leaves unchanged
   // es-x also rejects constructors used by polyfill tests and has no option to check only literals
@@ -1896,6 +1895,18 @@ const transpiledAndPolyfilled = {
   'es/no-async-iteration': ERROR,
   // disallow top-level `await`
   'es/no-top-level-await': ERROR,
+  // prefer lookarounds over capturing group that do not replace
+  'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
+  // enforce using named capture group in regular expression
+  'regexp/prefer-named-capture-group': OFF,
+  // cloning a Date directly can lose milliseconds on older engines
+  'unicorn/consistent-date-clone': OFF,
+};
+
+const transpiledAndPolyfilled = {
+  ...transpiled,
+  // Babel's wrapper for duplicate named groups requires global WeakMap and Symbol.replace
+  'es/no-regexp-duplicate-named-capturing-groups': OFF,
   // unpolyfillable es2015 builtins
   'es/no-proxy': ERROR,
   'es/no-string-prototype-normalize': ERROR,
@@ -1906,12 +1917,6 @@ const transpiledAndPolyfilled = {
   'es/no-bigint': ERROR,
   // unpolyfillable es2021 builtins
   'es/no-weakrefs': ERROR,
-  // prefer lookarounds over capturing group that do not replace
-  'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
-  // enforce using named capture group in regular expression
-  'regexp/prefer-named-capture-group': OFF,
-  // cloning a Date directly can lose milliseconds on older engines
-  'unicorn/consistent-date-clone': OFF,
   // prefer `BigInt` literals over the constructor
   'unicorn/prefer-bigint-literals': OFF,
   ...forbidCompletelyNonExistentBuiltIns,
@@ -2035,6 +2040,13 @@ const tests = {
   'unicorn/prefer-includes': OFF,
   // ReDoS vulnerability check
   'redos/no-vulnerable': OFF,
+};
+
+const pureTests = {
+  ...transpiled,
+  ...forbidModernBuiltIns,
+  // Tests use the host timers for timeouts and scheduling.
+  'no-restricted-globals': restrictedWebGlobals,
 };
 
 const qunit = {
@@ -2517,7 +2529,6 @@ export default [
   {
     files: [
       `packages/core-js?(-pure)/**/${ jsFile }`,
-      `tests/@(helpers|unit-pure|wpt-url-resources)/**/${ jsFile }`,
       'tests/compat/*-runner.js',
       'tests/unit-browser/*.js',
     ],
@@ -2553,12 +2564,22 @@ export default [
   },
   {
     files: [
-      `tests/@(helpers|unit-@(global|pure)|wpt-url-resources)/**/${ jsFile }`,
+      `tests/unit-global/**/${ jsFile }`,
     ],
     languageOptions: {
       sourceType: 'module',
     },
     rules: transpiledAndPolyfilled,
+  },
+  {
+    files: [
+      `tests/@(helpers|unit-pure|wpt-url-resources)/**/${ jsFile }`,
+    ],
+    ignores: ['**/*.md/**'],
+    languageOptions: {
+      sourceType: 'module',
+    },
+    rules: pureTests,
   },
   {
     files: ['tests/compat/tests.js', `tests/unit-global/**/${ jsFile }`],
