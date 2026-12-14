@@ -304,8 +304,8 @@
   - Improve some more [`document.all` (falsy callable)](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot) cases handling
   - Stopped detecting Ladybird as V8 or WebKit from its user agent string, keeping native `Array.fromAsync` and real feature detections there
   - Stopped detecting Bun as V8 from the V8 version it reports for compatibility with NodeJS, running real feature detections there
-  - Avoided invalidating V8 protectors when loading `core-js` in Cloudflare Workers
-  - Applied the workarounds for V8 bugs in `Array.fromAsync` and `Array.prototype.toSorted` in Cloudflare Workers
+  - Avoided invalidating V8 protectors when loading `core-js` in Cloudflare Workers and reduced protector invalidations in Google Apps Script
+  - Applied the workarounds for V8 bugs in `Array.fromAsync` and `Array.prototype.toSorted` in Cloudflare Workers and Google Apps Script
   - Used the native `queueMicrotask` in Cloudflare Workers to preserve microtask order and report exceptions correctly
   - Fixed the `useNative` option in `core-js/configurator` preventing installation of missing `Promise`, `Map`, `Set`, `WeakMap` and `WeakSet` constructors
   - Fixed replacement of built-in methods like `Array.prototype.push` making them enumerable in IE8-

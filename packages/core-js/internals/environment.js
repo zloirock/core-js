@@ -17,5 +17,6 @@ module.exports = (function () {
   if (globalThis.Deno && typeof Deno.version == 'object') return 'DENO';
   if (classof(globalThis.process) === 'process') return 'NODE';
   if (globalThis.window && globalThis.document) return 'BROWSER';
+  if ('ScriptApp' in globalThis && 'Utilities' in globalThis) return 'GAS';
   return 'REST';
 })();

@@ -1,7 +1,7 @@
 'use strict';
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
-var ENVIRONMENT = require('../internals/environment');
+var IS_CLOUDFLARE_OR_GAS = require('../internals/environment-is-cloudflare-or-gas');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var SPECIES = wellKnownSymbol('species');
@@ -10,7 +10,7 @@ module.exports = function (METHOD_NAME) {
   // We can't use this feature detection in V8 since it causes
   // deoptimization and serious performance degradation
   // https://github.com/zloirock/core-js/issues/677
-  return (V8_VERSION ? V8_VERSION >= 51 : ENVIRONMENT === 'CLOUDFLARE') || !fails(function () {
+  return (V8_VERSION ? V8_VERSION >= 51 : IS_CLOUDFLARE_OR_GAS) || !fails(function () {
     var array = [1];
     var constructor = array.constructor = {};
     constructor[SPECIES] = function (length) {

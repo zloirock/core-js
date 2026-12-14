@@ -7,6 +7,7 @@ var inspectSource = require('../internals/inspect-source');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var ENVIRONMENT = require('../internals/environment');
 var IS_PURE = require('../internals/is-pure');
+var IS_CLOUDFLARE_OR_GAS = require('../internals/environment-is-cloudflare-or-gas');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var NativePromisePrototype = NativePromiseConstructor && NativePromiseConstructor.prototype;
@@ -26,7 +27,7 @@ var FORCED_PROMISE_CONSTRUCTOR = !isCallable(NativePromiseConstructor) || isForc
   // We can't use @@species feature detection in V8 since it causes
   // deoptimization and performance degradation
   // https://github.com/zloirock/core-js/issues/679
-  if ((V8_VERSION ? V8_VERSION < 51 : ENVIRONMENT !== 'CLOUDFLARE') || !/native code/.test(PROMISE_CONSTRUCTOR_SOURCE)) {
+  if ((V8_VERSION ? V8_VERSION < 51 : !IS_CLOUDFLARE_OR_GAS) || !/native code/.test(PROMISE_CONSTRUCTOR_SOURCE)) {
     // Detect correctness of subclassing with @@species support
     var promise = new NativePromiseConstructor(function (resolve) { resolve(1); });
     var FakePromise = function (exec) {
