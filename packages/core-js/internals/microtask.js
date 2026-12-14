@@ -1,9 +1,11 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var safeGetBuiltIn = require('../internals/safe-get-built-in');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var bind = require('../internals/function-bind-context');
 var macrotask = require('../internals/task').set;
 var Queue = require('../internals/queue');
+var DESCRIPTORS = require('../internals/descriptors');
+var IS_PURE = require('../internals/is-pure');
 var IS_IOS = require('../internals/environment-is-ios');
 var IS_IOS_PEBBLE = require('../internals/environment-is-ios-pebble');
 var IS_WEBOS_WEBKIT = require('../internals/environment-is-webos-webkit');
@@ -11,13 +13,32 @@ var IS_NODE = require('../internals/environment-is-node');
 
 var MutationObserver = globalThis.MutationObserver || globalThis.WebKitMutationObserver;
 var document = globalThis.document;
+var navigator = globalThis.navigator;
 var process = globalThis.process;
 var Promise = globalThis.Promise;
-var microtask = safeGetBuiltIn('queueMicrotask');
-var notify, toggle, node, promise, then;
+var microtask, notify, toggle, node, promise, then;
 
-// modern engines have queueMicrotask method
-if (!microtask) {
+// React Native installs the native queue lazily. Reading its legacy JS shim
+// would expose it to older copies of core-js that use it to schedule Promise reactions.
+var RN_NATIVE_QUEUE = !IS_NODE && (globalThis.RN$Bridgeless === true || globalThis.RN$enableMicrotasksInReact === true);
+var IS_REACT_NATIVE = RN_NATIVE_QUEUE || !IS_NODE && navigator && navigator.product === 'ReactNative';
+
+if (DESCRIPTORS && !RN_NATIVE_QUEUE) {
+  // Workers inherit `queueMicrotask`. Stop at accessors to avoid the Node.js 11 warning.
+  // eslint-disable-next-line es/no-object-getprototypeof -- safe
+  var getPrototypeOf = Object.getPrototypeOf;
+  var object = globalThis;
+  var descriptor;
+  while (object && object !== Object.prototype) {
+    descriptor = getOwnPropertyDescriptor(object, 'queueMicrotask');
+    if (descriptor || !getPrototypeOf) break;
+    object = getPrototypeOf(object);
+  }
+  microtask = descriptor && descriptor.value;
+} else microtask = globalThis.queueMicrotask;
+
+// React Native's JS shim has a prototype and would recurse if we replaced the global Promise.
+if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype' in microtask) {
   var queue = new Queue();
 
   var flush = function () {
