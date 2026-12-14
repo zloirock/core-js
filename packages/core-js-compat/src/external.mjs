@@ -2,7 +2,7 @@ export default {
   modules: {
     bun: '0.1.1',
     chrome: '61',
-    cloudflare: '0',
+    cloudflare: true,
     deno: '1.0',
     edge: '16',
     firefox: '60',

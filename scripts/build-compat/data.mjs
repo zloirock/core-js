@@ -19,12 +19,12 @@ for (const scope of [data, external]) {
       if (!version || has(module, targetKey)) return;
       const mapping = mappings[mappingKey];
       if (typeof mapping == 'function') {
-        return module[targetKey] = String(mapping(version));
+        return module[targetKey] = mapping(version);
       }
       const source = semver(version);
       for (const [from, to] of mapping) {
         if (compare(source, '<=', from)) {
-          return module[targetKey] = String(to);
+          return module[targetKey] = to;
         }
       }
     }
@@ -78,8 +78,10 @@ for (const scope of [data, external]) {
     map('SafariToPhantom');
     map('HermesToReactNative');
 
+    // Published compat data uses version strings, with '0' for support without a version threshold.
     for (const [engine, version] of Object.entries(module)) {
       if (!version) delete module[engine];
+      else module[engine] = version === true ? '0' : String(version);
     }
 
     scope[key] = sortObjectByKey(module);

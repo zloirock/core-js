@@ -84,6 +84,7 @@ for (var moduleName in tests) {
 
   for (var j = 0; j < environments.length; j++) {
     var environmentVersion = moduleData && moduleData[environments[j]];
+    if (environmentVersion === '0') environmentVersion = 'yes';
     row.appendChild(createElement('td', {
       innerHTML: moduleData ? environmentVersion || 'no' : 'no&nbsp;data',
       className: (moduleData ? !!environmentVersion : 'nodata') + ' data'

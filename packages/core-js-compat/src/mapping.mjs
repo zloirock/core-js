@@ -77,7 +77,7 @@ export default {
   // Use the V8 version from the latest workerd release on npm.
   // https://www.npmjs.com/package/workerd
   ChromeToCloudflare: [
-    [160, '0'],
+    [160, true],
   ],
   // For V8 upgrades in patch releases, check the v8 crate in the release tag's Cargo.lock.
   // https://github.com/denoland/deno/releases
@@ -142,7 +142,7 @@ export default {
   ],
   // Apps Script hides the V8 version. Use the lowest Chrome version matching the ES probes in `npm run compat-gas`.
   ChromeToGas: [
-    [156, '0'],
+    [156, true],
   ],
   // The schedule lists planned Chromium versions. Check published builds for prereleases.
   // https://releases.electronjs.org/schedule

@@ -105,6 +105,7 @@ require('core-js-compat/compat')({ targets, modules, version }); // => { list: A
 require('core-js-compat').compat({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
 
 // full compat data:
+// For Cloudflare Workers and Google Apps Script, '0' means support without a minimum version or date.
 require('core-js-compat/data'); // => { [ModuleName]: { [EngineName]: EngineVersion } }
 // or
 require('core-js-compat').data; // => { [ModuleName]: { [EngineName]: EngineVersion } }
