@@ -2,6 +2,7 @@
 var $ = require('../internals/export');
 var fromAsync = require('../internals/array-from-async');
 var fails = require('../internals/fails');
+var ENVIRONMENT = require('../internals/environment');
 var V8_VERSION = require('../internals/environment-v8-version');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
@@ -10,7 +11,7 @@ var nativeFromAsync = Array.fromAsync;
 // V8 incorrectly closes iterators on step errors and retries failed cleanup.
 // https://issues.chromium.org/issues/511947515
 // This cannot be detected synchronously.
-var FORCED = V8_VERSION || !nativeFromAsync || fails(function () {
+var FORCED = V8_VERSION || ENVIRONMENT === 'CLOUDFLARE' || !nativeFromAsync || fails(function () {
   // https://bugs.webkit.org/show_bug.cgi?id=271703
   var counter = 0;
   nativeFromAsync.call(function () {

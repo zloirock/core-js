@@ -37,6 +37,9 @@ if (!V8_VERSION && USERAGENT && !/Ladybird\//.test(USERAGENT)) {
   }
 }
 
+// Cloudflare Workers run V8 but hide its version.
+var V8_VERSION_HIDDEN = !V8_VERSION && USERAGENT.slice(0, 18) === 'Cloudflare-Workers';
+
 // not `var webkit`: top-level names are globals of the page, and WebKit pages with message handlers have `window.webkit`
 match = !/Ladybird\//.test(USERAGENT) && USERAGENT.match(/AppleWebKit\/(\d+)\./);
 var WEBKIT_VERSION = !!match && +match[1];
@@ -997,7 +1000,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // V8 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
     // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.
     // https://issues.chromium.org/issues/572892457
-    if (V8_VERSION >= 106) return;
+    if (V8_VERSION >= 106 || V8_VERSION_HIDDEN) return;
     return [].toSorted && Array.prototype[Symbol.unscopables].toSorted;
   },
   'es.array.to-spliced': function () {
@@ -1735,7 +1738,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // V8 incorrectly closes iterators on step errors and retries failed cleanup.
     // https://issues.chromium.org/issues/511947515
     // This cannot be detected synchronously.
-    if (V8_VERSION) return;
+    if (V8_VERSION || V8_VERSION_HIDDEN) return;
     // https://bugs.webkit.org/show_bug.cgi?id=271703
     var counter = 0;
     Array.fromAsync.call(function () {

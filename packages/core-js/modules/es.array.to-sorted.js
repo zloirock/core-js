@@ -9,6 +9,7 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var createProperty = require('../internals/create-property');
 var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-method');
 var addToUnscopables = require('../internals/add-to-unscopables');
+var ENVIRONMENT = require('../internals/environment');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var $Array = Array;
@@ -18,7 +19,7 @@ var sort = getBuiltInPrototypeMethod('Array', 'sort');
 // V8 >= 10.6 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
 // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.
 // https://issues.chromium.org/issues/572892457
-var FORCED = V8_VERSION >= 106 && isCallable(nativeToSorted);
+var FORCED = (V8_VERSION ? V8_VERSION >= 106 : ENVIRONMENT === 'CLOUDFLARE') && isCallable(nativeToSorted);
 
 // `Array.prototype.toSorted` method
 // https://tc39.es/ecma262/#sec-array.prototype.tosorted

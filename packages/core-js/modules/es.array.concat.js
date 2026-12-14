@@ -16,6 +16,7 @@ var arraySpeciesCreate = require('../internals/array-species-create');
 var arrayMethodHasSpeciesSupport = require('../internals/array-method-has-species-support');
 var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-positive-length');
 var wellKnownSymbol = require('../internals/well-known-symbol');
+var ENVIRONMENT = require('../internals/environment');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var IS_CONCAT_SPREADABLE = wellKnownSymbol('isConcatSpreadable');
@@ -25,7 +26,7 @@ var nativeConcat = ArrayPrototype.concat;
 // We can't use this feature detection in V8 since it causes
 // deoptimization and serious performance degradation
 // https://github.com/zloirock/core-js/issues/679
-var IS_CONCAT_SPREADABLE_SUPPORT = V8_VERSION >= 51 || !fails(function () {
+var IS_CONCAT_SPREADABLE_SUPPORT = (V8_VERSION ? V8_VERSION >= 51 : ENVIRONMENT === 'CLOUDFLARE') || !fails(function () {
   var array = [];
   array[IS_CONCAT_SPREADABLE] = false;
   return array.concat()[0] !== array;
