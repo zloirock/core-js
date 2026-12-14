@@ -388,14 +388,13 @@ QUnit.test('String#replace with emulated RegExp features', assert => {
       gvyRe = RegExp('(?:)', 'gvy');
     } catch { /* no native v flag */ }
     // Bun 0.6.x and 0.7.0 split surrogate pairs even without the sticky flag.
-    if (gvyRe && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
+    // Earlier tests patch and restore RegExp.prototype.exec, which can also disable the V8 fast path.
+    if (gvyRe && !V8_REPLACE_UNICODE_SETS_BUG && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
       assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'global unicodeSets preserves surrogate pair');
       assert.same('\uD83D\uDE00'.replace(gvyRe, '-'), '-\uD83D\uDE00-', 'global sticky unicodeSets preserves surrogate pair');
-      if (!V8_REPLACE_UNICODE_SETS_BUG) {
-        // Safari 17-18.3 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
-        Object.setPrototypeOf(gvRe, Object.create(RegExp.prototype));
-        assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'unicodeSets with a different prototype');
-      }
+      // Safari 17-18.3 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
+      Object.setPrototypeOf(gvRe, Object.create(RegExp.prototype));
+      assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'unicodeSets with a different prototype');
     }
     if (PROTO) {
       Object.setPrototypeOf(sticky, Object.create(RegExp.prototype));
