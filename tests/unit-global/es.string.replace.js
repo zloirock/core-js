@@ -1,5 +1,13 @@
 /* eslint-disable regexp/no-unused-capturing-group, unicorn/prefer-string-replace-all -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, PROTO, STRICT, V8_REPLACE_UNICODE_SETS_BUG } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  FIREFOX_REPLACE_UNICODE_SETS_BUG,
+  GLOBAL,
+  NATIVE,
+  PROTO,
+  STRICT,
+  V8_REPLACE_UNICODE_SETS_BUG,
+} from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -389,7 +397,8 @@ QUnit.test('String#replace with emulated RegExp features', assert => {
     } catch { /* no native v flag */ }
     // Bun 0.6.x and 0.7.0 split surrogate pairs even without the sticky flag.
     // Earlier tests patch and restore RegExp.prototype.exec, which can also disable the V8 fast path.
-    if (gvyRe && !V8_REPLACE_UNICODE_SETS_BUG && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
+    if (gvyRe && !V8_REPLACE_UNICODE_SETS_BUG && !FIREFOX_REPLACE_UNICODE_SETS_BUG
+      && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
       assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'global unicodeSets preserves surrogate pair');
       assert.same('\uD83D\uDE00'.replace(gvyRe, '-'), '-\uD83D\uDE00-', 'global sticky unicodeSets preserves surrogate pair');
       // Safari 17-18.3 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
