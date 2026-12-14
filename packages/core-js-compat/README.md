@@ -61,6 +61,7 @@ console.log(targets);
   bun: '0.1.2',             // Bun version
   chrome: '38',             // Chrome version
   'chrome-android': '18',   // Chrome for Android version
+  cloudflare: 'latest',     // Cloudflare Workers
   deno: '1.12',             // Deno version
   edge: '13',               // Edge version
   electron: '5.0',          // Electron framework version
@@ -89,6 +90,8 @@ console.log(targets);
   browsers: '> 0.25%',    // Browserslist query or object with target browsers
 });
 ```
+
+For Cloudflare Workers, write the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) with dots, e.g. `{ cloudflare: '2023.7.1' }` for `2023-07-01`, or use `'latest'` for the latest defaults. The date selects Web API defaults. ECMAScript support follows the current Workers runtime. Custom flags and pinned versions of `workerd` can require additional polyfills.
 
 ### Additional API:
 

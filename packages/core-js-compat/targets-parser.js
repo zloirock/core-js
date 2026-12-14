@@ -22,6 +22,7 @@ const validTargets = new Set([
   'bun',
   'chrome',
   'chrome-android',
+  'cloudflare',
   'deno',
   'edge',
   'electron',

@@ -20,6 +20,14 @@ async function getDenoChromeVersion() {
   return Number(match.groups.major);
 }
 
+async function getCloudflareChromeVersion() {
+  const { version } = await get('https://registry.npmjs.org/workerd/latest');
+  const deps = await get(`https://raw.githubusercontent.com/cloudflare/workerd/v${ version }/build/deps/v8.MODULE.bazel`, 'text');
+  const match = /^VERSION = "(?<v8>\d+\.\d+(?:\.\d+)*)"/m.exec(deps);
+  if (!match) throw new Error(`Missing V8 version in workerd ${ version }`);
+  return modernV8ToChrome(match.groups.v8);
+}
+
 async function getFromMDN(name, branch = 'mdn/browser-compat-data/main') {
   const {
     browsers: { [name]: { releases } },
@@ -65,6 +73,7 @@ const [
   node,
   electron,
   deno,
+  cloudflare,
   oculus,
   opera,
   operaAndroid,
@@ -76,6 +85,7 @@ const [
   get('https://nodejs.org/dist/index.json'),
   get('https://releases.electronjs.org/releases.json'),
   getDenoChromeVersion(),
+  getCloudflareChromeVersion(),
   getLatestFromMDN('oculus'),
   getLatestFromMDN('opera'),
   getLatestFromMDN('opera_android'),
@@ -88,6 +98,7 @@ const [
 assert(modernV8ToChrome(node.find(({ v8 }) => v8).v8) <= latest(mapping.ChromeToNode)[0], 'NodeJS');
 assert(electron.length && electron.every(({ chrome }) => coerce(chrome).major <= latest(mapping.ChromeToElectron)[0]), 'Electron');
 assert(deno <= latest(mapping.ChromeToDeno)[0], 'Deno');
+assert(cloudflare <= latest(mapping.ChromeToCloudflare)[0], 'Cloudflare Workers');
 assert(oculus.engine <= latest(mapping.ChromeAndroidToQuest)[0], 'Meta Quest');
 assert(opera.version === String(mapping.ChromeToOpera(opera.engine)), 'Opera');
 assert(operaAndroid.engine <= latest(mapping.ChromeAndroidToOperaAndroid)[0], 'Opera for Android');

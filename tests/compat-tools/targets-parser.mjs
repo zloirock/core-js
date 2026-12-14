@@ -69,6 +69,7 @@ deepEqual(targetsParser({ esmodules: true }), new Map([
   ['bun', '0.1.1'],
   ['chrome', '61'],
   ['chrome-android', '61'],
+  ['cloudflare', '0'],
   ['deno', '1.0'],
   ['edge', '16'],
   ['electron', '2.0'],
@@ -141,6 +142,7 @@ deepEqual(targetsParser({
   ['bun', '0.1.1'],
   ['chrome', '61'],
   ['chrome-android', '56'],
+  ['cloudflare', '0'],
   ['deno', '1.0'],
   ['edge', '16'],
   ['electron', '1'],
@@ -239,6 +241,10 @@ deepEqual(targetsParser({ 'yandex-android': '26.8' }), new Map([
 deepEqual(targetsParser({ ya_android: '26.11' }), new Map([
   ['yandex-android', '26.11'],
 ]), 'ya_android alias');
+
+deepEqual(targetsParser({ cloudflare: 'latest', esmodules: 'intersect' }), new Map([
+  ['cloudflare', '999999999'],
+]), 'Cloudflare Workers target with esmodules intersect');
 
 deepEqual(targetsParser({ ladybird: '2026.47.7' }), new Map([
   ['ladybird', '2026.47.7'],

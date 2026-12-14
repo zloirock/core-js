@@ -190,6 +190,8 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/15821
     // bun: '1.1.39',
     chrome: '134',
+    // Error.isError returns false for DOMException in Cloudflare Workers
+    cloudflare: false,
     firefox: '138',
     hermes: '250829098.0.0',
     ladybird: '2026.47.7',
@@ -3654,6 +3656,7 @@ export const data = {
   },
   'web.clear-immediate': {
     bun: '0.1.7',
+    cloudflare: '2026.8.4',
     deno: '2.4',
     ie: '10',
     node: '0.9.1',
@@ -3661,6 +3664,7 @@ export const data = {
   'web.dom-collections.for-each': {
     bun: '0.1.1',
     chrome: '58',
+    cloudflare: '0',
     deno: '1.0',
     edge: '16',
     firefox: '50',
@@ -3673,6 +3677,7 @@ export const data = {
   'web.dom-collections.iterator': {
     bun: '0.1.1',
     chrome: '66',
+    cloudflare: '0',
     deno: '1.0',
     // no `@@toStringTag` on DOM prototypes before FF78
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1277799
@@ -3686,6 +3691,7 @@ export const data = {
   'web.dom-exception.constructor': {
     bun: '0.1.1',
     chrome: '46',
+    cloudflare: '0',
     deno: '1.7',
     firefox: '37',
     ladybird: '2026.47.7',
@@ -3693,6 +3699,7 @@ export const data = {
     safari: '11.1',
   },
   'web.dom-exception.stack': {
+    cloudflare: '0',
     deno: '1.15',
     firefox: '37',
     ie: '10',
@@ -3703,6 +3710,7 @@ export const data = {
   'web.dom-exception.to-string-tag': {
     bun: '0.1.1',
     chrome: '49',
+    cloudflare: '2024.9.26',
     deno: '1.7',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1277799
     firefox: '78',
@@ -3714,6 +3722,7 @@ export const data = {
   'web.immediate': {
     // https://github.com/oven-sh/bun/issues/1633
     bun: '0.4.0', // '0.1.7',
+    cloudflare: '2026.8.4',
     deno: '2.4',
     ie: '10',
     node: '0.9.1',
@@ -3750,6 +3759,7 @@ export const data = {
   'web.set-immediate': {
     // https://github.com/oven-sh/bun/issues/1633
     bun: '0.4.0', // '0.1.7',
+    cloudflare: '2026.8.4',
     deno: '2.4',
     ie: '10',
     node: '0.9.1',
@@ -3759,6 +3769,7 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/1633
     bun: '0.4.0', // '0.1.1',
     chrome: '1',
+    cloudflare: '0',
     deno: '1.0',
     firefox: '1',
     hermes: '0.1',
@@ -3774,6 +3785,7 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/1633
     bun: '0.4.0', // '0.1.1',
     chrome: '1',
+    cloudflare: '0',
     deno: '1.0',
     firefox: '1',
     hermes: '0.1',
@@ -3797,6 +3809,7 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/1633
     bun: '0.4.0', // '0.1.1',
     chrome: '1',
+    cloudflare: '0',
     deno: '1.0',
     firefox: '1',
     hermes: '0.1',
@@ -3813,6 +3826,7 @@ export const data = {
     bun: '0.1.1',
     // non-special URLs have no host in Chrome 129-
     chrome: '130', // '67',
+    cloudflare: '2022.10.31',
     // Deno 1.1.3 still fails hostname and fragment encoding checks.
     // https://github.com/denoland/deno/releases/tag/v1.2.0
     // forbidden host code points are accepted in Deno 1.25.1-
@@ -3846,6 +3860,7 @@ export const data = {
   'web.url.parse': {
     bun: '1.1.4',
     chrome: '130', // '126', shared URL constructor detection
+    cloudflare: '2022.10.31',
     // The implementation still depends on `this` in Deno 2.9.8.
     // https://github.com/denoland/deno/issues/37104
     // deno: '1.43',
@@ -3860,6 +3875,7 @@ export const data = {
   'web.url.to-json': {
     bun: '0.1.1',
     chrome: '71',
+    cloudflare: '2022.10.31',
     deno: '1.2', // shared URL constructor detection
     firefox: '57',
     // `new URL(url, undefined)` throws in Safari 14.0
@@ -3874,6 +3890,7 @@ export const data = {
   'web.url-search-params.constructor': {
     bun: '0.1.1',
     chrome: '130', // '67', shared URL constructor detection
+    cloudflare: '2022.10.31',
     deno: '1.25.2', // '1.2', shared URL constructor detection
     firefox: '133', // '57', shared URL constructor detection
     ladybird: '2026.47.7',
@@ -3887,6 +3904,7 @@ export const data = {
   'web.url-search-params.delete': {
     bun: '1.0.31',
     chrome: '118',
+    cloudflare: '2023.7.1',
     deno: '1.35',
     firefox: '115',
     ladybird: '2026.47.7',
@@ -3896,6 +3914,7 @@ export const data = {
   'web.url-search-params.has': {
     bun: '1.0.31',
     chrome: '118',
+    cloudflare: '2023.7.1',
     deno: '1.35',
     firefox: '115',
     ladybird: '2026.47.7',
@@ -3905,6 +3924,7 @@ export const data = {
   'web.url-search-params.size': {
     bun: '1.0.2',
     chrome: '113',
+    cloudflare: '2022.10.31',
     deno: '1.32',
     firefox: '112',
     ladybird: '2026.47.7',

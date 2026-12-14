@@ -34,6 +34,7 @@
     "check-v8-protectors": "node --trace-protector-invalidation packages/core-js",
     "codespell": "npm run zxi time tests/codespell/runner.mjs -- --",
     "compat-bun": "bun tests/compat/bun-runner.js",
+    "compat-cloudflare": "npm run zxi tests/compat/cloudflare-adapter.mjs -- --",
     "compat-deno": "deno run --allow-read tests/compat/deno-runner.mjs",
     "compat-hermes": "npm run zxi tests/compat/hermes-adapter.mjs -- --",
     "compat-node": "node tests/compat/node-runner",

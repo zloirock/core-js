@@ -33,6 +33,9 @@ For updating `core-js-compat` data:
 ![compat-table](https://user-images.githubusercontent.com/2213682/217452234-ccdcfc5a-c7d3-40d1-ab3f-86902315b8c3.png)
 
 - If you want to add new data for NodeJS, run `npm run compat-node` with the installed required NodeJS version and you will see the results in the console. Use `npm run compat-node json` if you want to get the result as JSON.
+- For Cloudflare Workers, install the latest [workerd](https://github.com/cloudflare/workerd) on your `PATH` and run `npm run compat-cloudflare` or `npm run -s compat-cloudflare -- json`. The runner uses the compatibility date reported by `workerd --version` and the default flags. No Cloudflare account is required.
+  - `npm run check-mapping` reports when the latest npm release of `workerd` uses a newer V8 than the single ECMAScript mapping in `ChromeToCloudflare`. Run `npm run compat-cloudflare` before updating that row.
+  - For Web APIs, record the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-flags/) when each feature passes by default as `YYYY.M.D` (e.g. `'2023.7.1'`). Use `'0'` for features that pass regardless of the date. The runner checks only the latest defaults.
 - If you want to add new data for Deno, run `npm run compat-deno` with the installed required Deno version and you will see the results in the console. Use `npm run compat-deno json` if you want to get the result as JSON.
 - If you want to add new data for Bun, run `npm run compat-bun` with the installed required Bun version and you will see the results in the console.
 - If you want to add new data for Rhino, pass the JAR paths to `npm run compat-rhino`. For Rhino 1.9.3, run `npm run compat-rhino -- rhino-1.9.3.jar rhino-tools-1.9.3.jar rhino-xml-1.9.3.jar`. For Rhino 1.9.2, run `npm run compat-rhino -- rhino-all-1.9.2.jar`.
@@ -46,6 +49,7 @@ engine            | how to run tests | base data inherits from    | mandatory ch
 `bun`             | bun runner       | `safari` (only ES)         | required         |
 `chrome`          | browser runner   |                            | required         |
 `chrome-android`  | browser runner   | `chrome`                   |                  |
+`cloudflare`      | workerd runner   | `chrome` (only ES)         | non-ES features  | required
 `deno`            | deno runner      | `chrome` (only ES)         | non-ES features  | required
 `edge`            | browser runner   | `ie`, `chrome`             | required (<= 18) |
 `electron`        | browser runner   | `chrome`                   |                  | required

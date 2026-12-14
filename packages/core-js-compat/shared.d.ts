@@ -5,6 +5,7 @@ export type Target =
   | 'bun'
   | 'chrome'
   | 'chrome-android'
+  | 'cloudflare'
   | 'deno'
   | 'edge'
   | 'electron'

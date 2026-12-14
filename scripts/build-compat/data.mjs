@@ -7,7 +7,9 @@ import helpers from 'core-js-compat/helpers.js';
 const { compare, has, semver, sortObjectByKey } = helpers;
 
 for (const scope of [data, external]) {
-  for (const [key, module] of Object.entries(scope)) {
+  for (const [key, entry] of Object.entries(scope)) {
+    // Renamed modules share entries. Keep explicit exclusions until each name has been mapped.
+    const module = { ...entry };
     const { chrome, ie } = module;
 
     function map(mappingKey) {
@@ -28,6 +30,7 @@ for (const scope of [data, external]) {
     }
 
     if (/^(?:es|esnext)\./.test(key)) {
+      map('ChromeToCloudflare');
       map('ChromeToDeno');
       map('ChromeToNode');
     }

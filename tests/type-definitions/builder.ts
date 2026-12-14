@@ -46,6 +46,7 @@ await builder({
     bun: '1',
     chrome: 1,
     'chrome-android': '1',
+    cloudflare: 'latest',
     deno: 1,
     edge: '1',
     electron: 1,

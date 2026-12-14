@@ -2441,7 +2441,7 @@ const nodeDevIgnores = [
   '**/*.md/**',
   // These scripts run in the engines being tested.
   'tests/@(compat|unit-bun|unit-deno)/*.js',
-  'tests/compat/deno-runner.mjs',
+  'tests/compat/@(cloudflare|deno)-runner.mjs',
   'tests/unit-karma/qunit-errors.js',
   'tests/@(helpers|unit-@(browser|global|pure)|wpt-url-resources)/**',
   'website/src/**',

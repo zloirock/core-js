@@ -74,6 +74,11 @@ export default {
     [146, '26.0'],
     [156, '27.0'],
   ],
+  // Use the V8 version from the latest workerd release on npm.
+  // https://www.npmjs.com/package/workerd
+  ChromeToCloudflare: [
+    [160, '0'],
+  ],
   // For V8 upgrades in patch releases, check the v8 crate in the release tag's Cargo.lock.
   // https://github.com/denoland/deno/releases
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/deno.json
