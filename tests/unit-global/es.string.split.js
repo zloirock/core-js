@@ -704,6 +704,16 @@ QUnit.test('RegExp#@@split basic behavior', assert => {
   assert.same(/\s/[Symbol.split]('a b c de f', undefined).length, 5);
   assert.same(/\s/[Symbol.split]('a b c de f', 1).length, 1);
   assert.same(/\s/[Symbol.split]('a b c de f', 10).length, 5);
+
+  // ChakraCore can split surrogate pairs after empty Unicode matches.
+  let unicodeRe;
+  try {
+    // avoid Babel stripping the `u` flag from a regex literal
+    unicodeRe = RegExp('(?:)', 'u');
+  } catch { /* no native u flag */ }
+  if (unicodeRe) {
+    assert.arrayEqual('\uD83D\uDE00'.split(unicodeRe), ['\uD83D\uDE00'], 'advances past surrogate pair on empty unicode split');
+  }
 });
 
 QUnit.test('String#split delegates to @@split', assert => {

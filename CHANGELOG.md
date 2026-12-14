@@ -223,6 +223,8 @@
   - Added a workaround for `String.prototype.matchAll` ignoring `@@match` on ordinary objects in Rhino 1.8.0-1.8.1
   - Fixed the pure version of `String.prototype.replaceAll` treating regexps with `@@match` set to `false` as strings in engines without native `RegExp.prototype[@@replace]`, including IE, NodeJS < 6 and Rhino < 1.9
   - Replaced broken third-party `String.prototype.replaceAll` polyfills that require a global regexp even with `@@match` set to `false` or replace only the first literal match when `@@replace` is `null`
+  - Added workarounds for `match`, `split`, `replace` and the global version of `replaceAll` splitting surrogate pairs after empty matches with the `u` flag in EdgeHTML / ChakraCore
+  - Added workarounds for `replace` and `replaceAll` splitting surrogate pairs after empty `u` matches in [WebKit](https://commits.webkit.org/264365@main) before Safari 16.5 and in Bun before 0.7.1. Empty string replacements remain affected in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
   - Added missed detection of native `String.fromCodePoint` in Rhino that converts each argument to a number twice
   - Fixed an error in `String.prototype.repeat` of an empty string with a huge count in V8 ~ Chrome 41-48

@@ -247,6 +247,18 @@ QUnit.test('RegExp#@@replace delegates to exec', assert => {
   // Does not return an object, should throw
   re.exec = () => 3;
   assert.throws(() => re[Symbol.replace]('abc', 'f'));
+
+  // ChakraCore can read `exec` again through an earlier core-js wrapper, even without `u`.
+  if (GLOBAL.process?.jsEngine === 'chakracore') {
+    let reads = 0;
+    re = /b/g;
+    Object.defineProperty(re, 'exec', { get() {
+      reads++;
+      return RegExp.prototype.exec;
+    } });
+    assert.same('abc'.replace(re, '-'), 'a-c');
+    assert.same(reads, 2, 'one exec lookup per attempt');
+  }
 });
 
 QUnit.test('RegExp#@@replace correctly handles substitutions', assert => {
@@ -304,6 +316,17 @@ QUnit.test('RegExp#@@replace collects custom matches before calling the replacer
 QUnit.test('RegExp#@@replace global+unicode empty match at string end', assert => {
   // eslint-disable-next-line regexp/no-empty-group -- testing
   assert.same('abc'.replace(/(?:)/gu, '-'), '-a-b-c-', 'does not infinite loop on global+unicode empty match');
+  // ChakraCore and JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
+  let unicodeRe;
+  try {
+    // avoid Babel stripping the `u` flag from a regex literal
+    // eslint-disable-next-line regexp/no-empty-group -- testing
+    unicodeRe = RegExp('(?:)', 'gu');
+  } catch { /* no native u flag */ }
+  if (unicodeRe) {
+    assert.same('\uD83D\uDE00'.replace(unicodeRe, '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on string replacement');
+    assert.same('\uD83D\uDE00'.replace(unicodeRe, () => '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on functional replacement');
+  }
 });
 
 QUnit.test('String#replace with emulated RegExp features', assert => {

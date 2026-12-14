@@ -2042,9 +2042,18 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
     re[Symbol.match]('');
 
+    // ChakraCore can split surrogate pairs after empty Unicode matches.
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'gu');
+    } catch (error) { /* no native u flag */ }
+
     // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
     return ''.match(O) === 7
       && execCalled
+      // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
+      && (!unicodeRe || '\uD83D\uDE00'.match(unicodeRe).length === 2)
       && hasNullMethodFallback('match', Symbol.match)
       && hasCorrectSymbolFallback('match', Symbol.match);
   },
@@ -2102,6 +2111,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return result;
     };
 
+    // ChakraCore and JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
+    // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'gu');
+    } catch (error) { /* no native u flag */ }
+
     return ''.replace(O) === 7
       && execCalled
       // eslint-disable-next-line regexp/no-useless-dollar-replacements -- false positive
@@ -2109,6 +2126,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
       && 'a'.replace(/./, '$0') === '$0'
       && /./[Symbol.replace]('a', '$0') === '$0'
+      // https://commits.webkit.org/264365@main
+      && (!unicodeRe || '\uD83D\uDE00'.replace(unicodeRe, '-') === '-\uD83D\uDE00-')
       && hasNullMethodFallback('replace', Symbol.replace);
   },
   'es.string.replace-all': function () {
@@ -2119,7 +2138,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     re[Symbol.match] = false;
     re[Symbol.replace] = null;
     // eslint-disable-next-line regexp/no-missing-g-flag -- `@@match` is false
-    return 'a/a//a/'.replaceAll(re, '') === 'a';
+    if ('a/a//a/'.replaceAll(re, '') !== 'a') return false;
+    // JSC before Safari 16.5 / Bun 0.7.1 splits surrogate pairs after empty Unicode matches.
+    // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
+    // https://commits.webkit.org/264365@main
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'gu');
+    } catch (error) { return true; }
+    return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') === '-\uD83D\uDE00-';
   },
   'es.string.search': function () {
     var O = {};
@@ -2158,11 +2186,19 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     re2.exec = function () { return originalExec.apply(this, arguments); };
     var result = 'ab'.split(re2);
 
+    // ChakraCore can split surrogate pairs after empty Unicode matches.
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'u');
+    } catch (error) { /* no native u flag */ }
+
     return ''.split(O) === 7
       && execCalled
       && result.length === 2
       && result[0] === 'a'
       && result[1] === 'b'
+      && (!unicodeRe || '\uD83D\uDE00'.split(unicodeRe).length === 1)
       && hasNullMethodFallback('split', Symbol.split);
   },
   'es.string.starts-with': createIsRegExpLogicTest('startsWith'),

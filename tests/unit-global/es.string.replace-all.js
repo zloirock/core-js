@@ -74,6 +74,17 @@ QUnit.test('String#replaceAll', assert => {
   const withNull = { toString() { return 'a'; } };
   withNull[Symbol.replace] = null;
   assert.same('aba'.replaceAll(withNull, 'x'), 'xbx', 'null @@replace falls back to string');
+  // JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
+  let unicodeRe;
+  try {
+    // avoid Babel stripping the `u` flag from a regex literal
+    // eslint-disable-next-line regexp/no-empty-group -- required for testing
+    unicodeRe = RegExp('(?:)', 'gu');
+  } catch { /* no native u flag */ }
+  if (unicodeRe) {
+    assert.same('\uD83D\uDE00'.replaceAll(unicodeRe, '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on string replacement');
+    assert.same('\uD83D\uDE00'.replaceAll(unicodeRe, () => '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on functional replacement');
+  }
   const object = {};
   assert.same('[object Object]'.replaceAll(object, 'a'), 'a');
 

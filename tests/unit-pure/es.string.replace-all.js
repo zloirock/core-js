@@ -69,6 +69,18 @@ QUnit.test('String#replaceAll', assert => {
   assert.same(replaceAll('a:/a/g:/a/g', maskedRe, '!'), 'a:!:!', 'regexp with null @@replace coerces to literal string');
   maskedRe[Symbol.match] = false;
   assert.same(replaceAll('a:/a/g:/a/g', maskedRe, '!'), 'a:!:!', 'regexp with false @@match and null @@replace coerces to literal string');
+  // JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
+  let unicodeRe;
+  try {
+    // avoid Babel stripping the `u` flag from a regex literal
+    // eslint-disable-next-line regexp/no-empty-group -- required for testing
+    unicodeRe = RegExp('(?:)', 'gu');
+  } catch { /* no native u flag */ }
+  // Pure delegates to the original @@replace, which is itself broken in ChakraCore.
+  if (unicodeRe && unicodeRe[Symbol.replace] && unicodeRe[Symbol.replace]('\uD83D\uDE00', '-') === '-\uD83D\uDE00-') {
+    assert.same(replaceAll('\uD83D\uDE00', unicodeRe, '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on string replacement');
+    assert.same(replaceAll('\uD83D\uDE00', unicodeRe, () => '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on functional replacement');
+  }
   const object = {};
   assert.same(replaceAll('[object Object]', object, 'a'), 'a');
 

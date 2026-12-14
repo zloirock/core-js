@@ -2394,6 +2394,7 @@ export const data = {
     safari: '9.0',
   },
   'es.string.replace': {
+    bun: '0.7.1', // see Safari below
     // V8 5.0-5.9, Firefox 49 and Safari 10-13 call a null `@@replace`.
     chrome: '64',
     firefox: '78',
@@ -2401,16 +2402,23 @@ export const data = {
     ladybird: '2026.47.7',
     'react-native': '0.71',
     rhino: '1.9.0',
-    safari: '14.0',
+    // Safari < 16.5 and Bun < 0.7.1 split surrogate pairs with non-empty and functional replacements.
+    // https://commits.webkit.org/264365@main
+    // Empty replacements still split pairs in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
+    safari: '16.5', // '14.0',
   },
   'es.string.replace-all': {
+    bun: '0.7.1', // see Safari below
     chrome: '85',
     firefox: '77',
     hermes: '0.7',
     ladybird: '2026.47.7',
     // Rhino 1.7.15-1.8.1 ignores `@@replace` on a RegExp (including null) and `@@match` and `@@replace` on ordinary objects
     rhino: '1.9.0', // '1.7.15', https://github.com/mozilla/rhino/pull/1870
-    safari: '14.0', // '13.1', calls a null `@@replace` instead of treating it as `undefined`
+    // Safari < 16.5 and Bun < 0.7.1 split surrogate pairs with non-empty and functional replacements.
+    // https://commits.webkit.org/264365@main
+    // Empty replacements still split pairs in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
+    safari: '16.5', // '14.0', '13.1' calls a null `@@replace` instead of treating it as `undefined`
   },
   'es.string.search': {
     chrome: '64', // '51', V8 5.0-6.3 calls `null` `@@search` instead of treating it as `undefined`

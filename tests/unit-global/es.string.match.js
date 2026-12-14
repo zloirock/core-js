@@ -236,6 +236,23 @@ QUnit.test('RegExp#@@match delegates to exec', assert => {
   // Does not return an object, should throw
   re.exec = () => 3;
   assert.throws(() => re[Symbol.match]('abc'));
+
+  // The ChakraCore Unicode workaround also handles plain regexps.
+  if (DESCRIPTORS) {
+    let reads = 0;
+    re = /b/g;
+    Object.defineProperty(re, 'exec', { get() {
+      reads++;
+      return RegExp.prototype.exec;
+    } });
+    assert.same('xyz'.match(re), null);
+    assert.same(reads, 1, 'one exec lookup on a miss');
+    if (GLOBAL.process?.jsEngine === 'chakracore') {
+      reads = 0;
+      assert.arrayEqual('abc'.match(re), ['b']);
+      assert.same(reads, 2, 'one exec lookup per attempt');
+    }
+  }
 });
 
 QUnit.test('RegExp#@@match advances after empty custom matches', assert => {
@@ -254,6 +271,16 @@ QUnit.test('RegExp#@@match global+unicode empty match at string end', assert => 
   // eslint-disable-next-line regexp/no-empty-group -- testing
   const result = 'abc'.match(/(?:)/gu);
   assert.arrayEqual(result, ['', '', '', ''], 'does not infinite loop on global+unicode empty match');
+  // ChakraCore can split surrogate pairs after empty Unicode matches.
+  let unicodeRe;
+  try {
+    // avoid Babel stripping the `u` flag from a regex literal
+    // eslint-disable-next-line regexp/no-empty-group -- testing
+    unicodeRe = RegExp('(?:)', 'gu');
+  } catch { /* no native u flag */ }
+  if (unicodeRe) {
+    assert.arrayEqual('\uD83D\uDE00'.match(unicodeRe), ['', ''], 'advances past surrogate pair on empty match');
+  }
 });
 
 QUnit.test('String#match with emulated RegExp features', assert => {

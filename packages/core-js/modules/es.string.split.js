@@ -1,4 +1,5 @@
 'use strict';
+var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
@@ -29,6 +30,8 @@ var min = Math.min;
 var push = uncurryThis([].push);
 var stringSlice = uncurryThis(''.slice);
 var stringIndexOf = uncurryThis(''.indexOf);
+// babel-minify and Closure Compiler can turn RegExp('(?:)', 'u') into /(?:)/u, a SyntaxError in engines without `u`.
+var $RegExp = globalThis.RegExp;
 
 // Chrome 51 has a buggy "split" implementation when RegExp#exec !== nativeExec
 // Weex JS has frozen built-in prototypes, so use try / catch wrapper
@@ -49,6 +52,14 @@ var BUGGY = 'abbc'.split(/(b)*/)[1] === 'c' ||
   // eslint-disable-next-line regexp/no-empty-capturing-group, regexp/no-empty-group -- required for testing
   '.'.split(/()()/).length > 1 ||
   ''.split(/.?/).length;
+
+// ChakraCore ignores the `u` flag in `AdvanceStringIndex` after an empty match
+var BROKEN_UNICODE_ADVANCE = false;
+try {
+  var unicodeRe = $RegExp('(?:)', 'u');
+  BROKEN_UNICODE_ADVANCE = true;
+  BROKEN_UNICODE_ADVANCE = '\uD83D\uDE00'.split(unicodeRe).length !== 1;
+} catch (error) { /* empty */ }
 
 // @@split logic
 fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDelegating) {
@@ -116,6 +127,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       if (
         UNSUPPORTED_Y && legacySplit && isDefaultRegExp(C) && typeof pattern == 'string' &&
         (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's') &&
+        !(BROKEN_UNICODE_ADVANCE && unicodeMatching) &&
         hasDefaultProtoExec()
       ) {
         return call(legacySplit, S, splitter, lim);
@@ -164,4 +176,4 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       return A;
     }
   ];
-}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC);
+}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE);

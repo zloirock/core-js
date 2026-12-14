@@ -28,7 +28,7 @@ function hasCorrectSymbolFallback(method, symbol) {
   return false;
 }
 
-module.exports = function (KEY, exec, FORCED) {
+module.exports = function (KEY, exec, FORCED, STRING_FORCED) {
   var SYMBOL = wellKnownSymbol(KEY);
 
   var DELEGATES_TO_SYMBOL = !fails(function () {
@@ -80,7 +80,7 @@ module.exports = function (KEY, exec, FORCED) {
 
   var SYMBOL_FALLBACK_BUG = !FORCED && (KEY === 'match' || KEY === 'search') && !hasCorrectSymbolFallback(KEY, SYMBOL);
 
-  if (FORCED || NULL_METHOD_BUG || SYMBOL_FALLBACK_BUG) {
+  if (FORCED || STRING_FORCED || NULL_METHOD_BUG || SYMBOL_FALLBACK_BUG) {
     var nativeRegExpMethod = /./[SYMBOL];
     var methods = exec(SYMBOL, ''[KEY], function (nativeMethod, regexp, str, arg2) {
       var $exec = regexp.exec;
