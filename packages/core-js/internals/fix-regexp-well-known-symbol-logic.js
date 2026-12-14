@@ -28,7 +28,7 @@ function hasCorrectSymbolFallback(method, symbol) {
   return false;
 }
 
-module.exports = function (KEY, exec, FORCED, STRING_FORCED) {
+module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
   var SYMBOL = wellKnownSymbol(KEY);
 
   var DELEGATES_TO_SYMBOL = !fails(function () {
@@ -80,7 +80,10 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED) {
 
   var SYMBOL_FALLBACK_BUG = !FORCED && (KEY === 'match' || KEY === 'search') && !hasCorrectSymbolFallback(KEY, SYMBOL);
 
-  if (FORCED || STRING_FORCED || NULL_METHOD_BUG || SYMBOL_FALLBACK_BUG) {
+  var REPLACE_STRING = FORCED || STRING_FORCED || NULL_METHOD_BUG || SYMBOL_FALLBACK_BUG;
+  var REPLACE_REGEXP = FORCED || REGEXP_FORCED;
+
+  if (REPLACE_STRING || REPLACE_REGEXP) {
     var nativeRegExpMethod = /./[SYMBOL];
     var methods = exec(SYMBOL, ''[KEY], function (nativeMethod, regexp, str, arg2) {
       var $exec = regexp.exec;
@@ -102,10 +105,10 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED) {
         return { done: true, value: value };
       }
       return { done: false };
-    }, !DELEGATES_TO_SYMBOL);
+    }, !DELEGATES_TO_SYMBOL, !REPLACE_REGEXP && !NULL_METHOD_BUG && !SYMBOL_FALLBACK_BUG, DELEGATES_TO_EXEC);
 
-    defineBuiltIn(String.prototype, KEY, methods[0]);
-    // a broken String fallback does not require replacing a working RegExp method
-    if (FORCED) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1]);
+    // Keep the working half of the protocol when only one method is broken.
+    if (REPLACE_STRING) defineBuiltIn(String.prototype, KEY, methods[0]);
+    if (REPLACE_REGEXP) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1]);
   }
 };

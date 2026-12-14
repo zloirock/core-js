@@ -225,6 +225,9 @@
   - Replaced broken third-party `String.prototype.replaceAll` polyfills that require a global regexp even with `@@match` set to `false` or replace only the first literal match when `@@replace` is `null`
   - Added workarounds for `match`, `split`, `replace` and the global version of `replaceAll` splitting surrogate pairs after empty matches with the `u` flag in EdgeHTML / ChakraCore
   - Added workarounds for `replace` and `replaceAll` splitting surrogate pairs after empty `u` matches in [WebKit](https://commits.webkit.org/264365@main) before Safari 16.5 and in Bun before 0.7.1. Empty string replacements remain affected in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
+  - Added a workaround for `String.prototype.replace` ignoring `lastIndex` on non-global sticky regular expressions in [Safari](https://bugs.webkit.org/show_bug.cgi?id=297193) and [Bun before 1.4.0](https://github.com/oven-sh/WebKit/pull/299)
+  - Added a workaround for `RegExp.prototype[@@replace]` starting global sticky matches at `lastIndex` instead of 0 in Rhino 1.9.1-1.9.3
+  - Fixed the order of property reads and conversion of match lengths and captures in `RegExp.prototype[@@replace]` with a custom `exec`
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
   - Added missed detection of native `String.fromCodePoint` in Rhino that converts each argument to a number twice
   - Fixed an error in `String.prototype.repeat` of an empty string with a huge count in V8 ~ Chrome 41-48
@@ -434,6 +437,7 @@
     - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because of the `U+180E` fix above
     - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 and Safari 10.1 instead of 11.0 because of the changes above
     - `String.prototype.repeat` marked as properly supported from Chrome 49 instead of 41 because of the bug above
+    - `String.prototype.replace` marked as properly supported from Bun 1.4.0 instead of 0.1.1 and no longer marked as supported in Safari and iOS because of the sticky regexp bug above
     - Aligned the `String.fromCodePoint` probe with the module arity check; marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29
   - Engine-specific data corrections
     - Corrected minimum Firefox versions
@@ -461,7 +465,7 @@
       - [1.8.0](https://github.com/mozilla/rhino/commit/db117290720838a54126f6a27da117097f539353) and later for `%TypedArray%.prototype.{ copyWithin, every, filter, find, findIndex, forEach, includes, indexOf, join, lastIndexOf, map, reduce, reduceRight, reverse, some, sort, toLocaleString }`
       - [1.9.0](https://github.com/mozilla/rhino/pull/1980) and later for `Promise.withResolvers`
       - [1.9.0](https://github.com/mozilla/rhino/pull/1870) and later for `String.prototype.{ matchAll, replaceAll }`
-      - Marked `Array.fromAsync`, `String.fromCodePoint`, `String.prototype.{ endsWith, includes, startsWith }` and `%TypedArray%.prototype.with` as unsupported
+      - Marked `Array.fromAsync`, `String.fromCodePoint`, `String.prototype.{ endsWith, includes, replace, startsWith }` and `%TypedArray%.prototype.with` as unsupported
       - Include the array, string, `Map` and `Set` iterator polyfills so their native iterators inherit the iterator helpers
   - Version mappings and data inheritance
     - Mapped Safari 14.1.1 to iOS 14.6 and Safari 14.1.2 to iOS 14.7

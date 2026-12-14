@@ -2394,18 +2394,23 @@ export const data = {
     safari: '9.0',
   },
   'es.string.replace': {
-    bun: '0.7.1', // see Safari below
+    // https://github.com/oven-sh/WebKit/pull/299
+    bun: '1.4.0', // '0.7.1', see Safari below
     // V8 5.0-5.9, Firefox 49 and Safari 10-13 call a null `@@replace`.
     chrome: '64',
     firefox: '78',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.71',
-    rhino: '1.9.0',
+    // Rhino 1.9.1-1.9.3 does not reset lastIndex before a global sticky replacement.
+    // rhino: '1.9.0',
     // Safari < 16.5 and Bun < 0.7.1 split surrogate pairs with non-empty and functional replacements.
     // https://commits.webkit.org/264365@main
     // Empty replacements still split pairs in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
-    safari: '16.5', // '14.0',
+    // Safari and Bun < 1.4.0 ignore lastIndex for non-global sticky replacements.
+    // https://bugs.webkit.org/show_bug.cgi?id=297193
+    // https://github.com/WebKit/WebKit/pull/49197
+    // safari: '16.5', // '14.0',
   },
   'es.string.replace-all': {
     bun: '0.7.1', // see Safari below

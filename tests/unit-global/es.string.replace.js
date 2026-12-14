@@ -1,5 +1,5 @@
 /* eslint-disable regexp/no-unused-capturing-group, unicorn/prefer-string-replace-all -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, PROTO, STRICT, V8_REPLACE_UNICODE_SETS_BUG } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -298,6 +298,28 @@ QUnit.test('RegExp#@@replace correctly handles substitutions', assert => {
   assert.deepEqual(args, ['23', '7', 1, '1234', { '!!!': '7' }]);
 });
 
+if (DESCRIPTORS) QUnit.test('RegExp#@@replace reads the length of a custom match before its captures', assert => {
+  // Rhino 1.9.1-1.9.3 uses the polyfill for global sticky regexps.
+  // eslint-disable-next-line sonarjs/stateful-regex -- testing
+  const re = RegExp('a', 'gy');
+  const reads = [];
+  let match = { 0: 'a', 2: 'c' };
+  Object.defineProperties(match, {
+    length: { get() { reads.push('length'); return 2.5; } },
+    index: { get() { reads.push('index'); return 0; } },
+    1: { get() { reads.push('capture'); return 'b'; } },
+  });
+  re.exec = () => {
+    const result = match;
+    match = null;
+    return result;
+  };
+  assert.same(re[Symbol.replace]('a', '[$1|$2]'), '[b|$2]');
+  assert.arrayEqual(reads, ['length', 'index', 'capture']);
+  match = ['a', Symbol('capture')];
+  assert.throws(() => re[Symbol.replace]('a', 'x'), TypeError, 'a symbol capture cannot be converted to a string');
+});
+
 QUnit.test('RegExp#@@replace collects custom matches before calling the replacer', assert => {
   const re = /x/g;
   let calls = 0;
@@ -335,6 +357,52 @@ QUnit.test('String#replace with emulated RegExp features', assert => {
     assert.same('a\nb a\nb'.replace(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll, global');
     assert.same('bab'.replace(Object.freeze(RegExp('a.', 's')), 'X'), 'bX', 'dotAll, frozen');
     assert.same('ba'.replace(RegExp('a', 'y'), 'X'), 'ba', 'sticky');
+    // Safari and Bun < 1.4.0 ignore lastIndex for non-global sticky replacements.
+    const sticky = RegExp('a', 'y');
+    sticky.lastIndex = 1;
+    assert.same('aa'.replace(sticky, 'b'), 'ab', 'non-global sticky respects lastIndex');
+    assert.same(sticky.lastIndex, 2, 'non-global sticky updates lastIndex on hit');
+    sticky.lastIndex = 1;
+    assert.same('aa'.replace(sticky, () => 'b'), 'ab', 'non-global sticky functional replacer respects lastIndex');
+    assert.same(sticky.lastIndex, 2, 'non-global sticky functional replacer updates lastIndex on hit');
+    sticky.lastIndex = 2;
+    assert.same('aa'.replace(sticky, 'b'), 'aa', 'non-global sticky miss keeps string');
+    assert.same(sticky.lastIndex, 0, 'non-global sticky resets lastIndex on miss');
+    // Rhino 1.9.1-1.9.3 starts global sticky replacements at lastIndex.
+    // eslint-disable-next-line sonarjs/stateful-regex -- testing
+    const gy = RegExp('a', 'gy');
+    gy.lastIndex = 1;
+    assert.same('aa'.replace(gy, 'b'), 'bb', 'global sticky ignores initial lastIndex');
+    assert.same(gy.lastIndex, 0, 'global sticky resets lastIndex');
+    gy.lastIndex = 1;
+    assert.same('aa'.replace(gy, () => 'b'), 'bb', 'global sticky functional replacer ignores initial lastIndex');
+    assert.same(gy.lastIndex, 0, 'global sticky functional replacer resets lastIndex');
+    gy.lastIndex = 1;
+    assert.same(gy[Symbol.replace]('aa', 'b'), 'bb', 'global sticky @@replace ignores initial lastIndex');
+    assert.same(gy.lastIndex, 0, 'global sticky @@replace resets lastIndex');
+    let gvRe, gvyRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- testing
+      gvRe = RegExp('(?:)', 'gv');
+      // eslint-disable-next-line regexp/no-empty-group, sonarjs/stateful-regex -- testing
+      gvyRe = RegExp('(?:)', 'gvy');
+    } catch { /* no native v flag */ }
+    // Bun 0.6.x and 0.7.0 split surrogate pairs even without the sticky flag.
+    if (gvyRe && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
+      assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'global unicodeSets preserves surrogate pair');
+      assert.same('\uD83D\uDE00'.replace(gvyRe, '-'), '-\uD83D\uDE00-', 'global sticky unicodeSets preserves surrogate pair');
+      if (!V8_REPLACE_UNICODE_SETS_BUG) {
+        // Safari 17-18.3 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
+        Object.setPrototypeOf(gvRe, Object.create(RegExp.prototype));
+        assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'unicodeSets with a different prototype');
+      }
+    }
+    if (PROTO) {
+      Object.setPrototypeOf(sticky, Object.create(RegExp.prototype));
+      sticky.lastIndex = 1;
+      assert.same('aa'.replace(sticky, 'b'), 'ab', 'sticky with a different prototype');
+      assert.same(sticky.lastIndex, 2, 'sticky with a different prototype updates lastIndex');
+    }
   }
   const { exec } = RegExp.prototype;
   let calls = 0;

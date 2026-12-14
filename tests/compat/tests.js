@@ -2113,11 +2113,18 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
 
     // ChakraCore and JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
     // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
-    var unicodeRe;
+    var unicodeRe, stickyRe, globalStickyRe;
     try {
       // eslint-disable-next-line regexp/no-empty-group -- required for testing
       unicodeRe = RegExp('(?:)', 'gu');
     } catch (error) { /* no native u flag */ }
+    try {
+      stickyRe = RegExp('a', 'y');
+      stickyRe.lastIndex = 1;
+      // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
+      globalStickyRe = RegExp('a', 'gy');
+      globalStickyRe.lastIndex = 1;
+    } catch (error) { /* no native y flag */ }
 
     return ''.replace(O) === 7
       && execCalled
@@ -2128,6 +2135,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && /./[Symbol.replace]('a', '$0') === '$0'
       // https://commits.webkit.org/264365@main
       && (!unicodeRe || '\uD83D\uDE00'.replace(unicodeRe, '-') === '-\uD83D\uDE00-')
+      // Safari and Bun < 1.4.0 ignore lastIndex on non-global sticky replacements.
+      // https://bugs.webkit.org/show_bug.cgi?id=297193
+      && (!stickyRe || 'aa'.replace(stickyRe, 'b') === 'ab' && stickyRe.lastIndex === 2)
+      // Rhino 1.9.1-1.9.3 starts global sticky replacements at lastIndex.
+      && (!globalStickyRe || globalStickyRe[Symbol.replace]('aa', 'b') === 'bb' && globalStickyRe.lastIndex === 0)
       && hasNullMethodFallback('replace', Symbol.replace);
   },
   'es.string.replace-all': function () {

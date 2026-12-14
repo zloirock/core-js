@@ -3,6 +3,7 @@ var globalThis = require('../internals/global-this');
 var apply = require('../internals/function-apply');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
+var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
 var fails = require('../internals/fails');
 var anObject = require('../internals/an-object');
@@ -16,6 +17,7 @@ var toString = require('../internals/to-string');
 var requireObjectCoercible = require('../internals/require-object-coercible');
 var advanceStringIndex = require('../internals/advance-string-index');
 var getMethod = require('../internals/get-method');
+var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getSubstitution = require('../internals/get-substitution');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var regExpExec = require('../internals/regexp-exec-abstract');
@@ -24,16 +26,16 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 var REPLACE = wellKnownSymbol('replace');
 // babel-minify and Closure Compiler can turn RegExp('(?:)', 'gu') into /(?:)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
-var $String = String;
 var max = Math.max;
 var min = Math.min;
 var concat = uncurryThis([].concat);
 var push = uncurryThis([].push);
 var stringIndexOf = uncurryThis(''.indexOf);
+var stringLastIndexOf = uncurryThis(''.lastIndexOf);
 var stringSlice = uncurryThis(''.slice);
 
 var maybeToString = function (it) {
-  return it === undefined ? it : $String(it);
+  return it === undefined ? it : toString(it);
 };
 
 // IE <= 11 replaces $0 with the whole match, as if it was $&
@@ -76,8 +78,27 @@ var UNICODE_REPLACE_BUG = UNICODE_STRING_BUG && fails(function () {
   return unicodeRe[REPLACE]('\uD83D\uDE00', '-') !== '-\uD83D\uDE00-';
 });
 
+// Safari and Bun < 1.4.0 ignore lastIndex for a non-global sticky RegExp in String#replace.
+// https://bugs.webkit.org/show_bug.cgi?id=297193
+var stickyRe, globalStickyRe;
+if (!UNICODE_REPLACE_BUG) try {
+  stickyRe = $RegExp('a', 'y');
+  globalStickyRe = $RegExp('a', 'gy');
+} catch (error) { /* no native y flag */ }
+var STICKY_STRING_BUG = stickyRe && fails(function () {
+  stickyRe.lastIndex = 1;
+  return 'aa'.replace(stickyRe, 'b') !== 'ab' || stickyRe.lastIndex !== 2;
+});
+var REPLACE_BUGS = !REPLACE_SUPPORTS_NAMED_GROUPS || !REPLACE_KEEPS_$0 ||
+  REGEXP_REPLACE_SUBSTITUTES_UNDEFINED_CAPTURE || UNICODE_REPLACE_BUG;
+// Rhino 1.9.1-1.9.3 starts a global sticky replacement at lastIndex instead of 0.
+var STICKY_REPLACE_BUG = !REPLACE_BUGS && globalStickyRe && fails(function () {
+  globalStickyRe.lastIndex = 1;
+  return globalStickyRe[REPLACE]('aa', 'b') !== 'bb' || globalStickyRe.lastIndex !== 0;
+});
+
 // @@replace logic
-fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNative, nonDelegating) {
+fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNative, nonDelegating, onlyStringForced, delegatesToExec) {
   // IE, EdgeHTML, V8 < 5.0, Firefox < 49 and Safari < 10 handle RegExp
   // without `@@replace`, even when an older core-js adds symbol delegation.
   var FALLBACK_TO_REGEXP = nonDelegating || !fails(function () {
@@ -86,6 +107,13 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
     return call(nativeReplace, 'a', re, 'b') !== 'b';
   });
   var UNSAFE_SUBSTITUTE = REGEXP_REPLACE_SUBSTITUTES_UNDEFINED_CAPTURE ? '$' : '$0';
+  var ObjectPrototype = Object.prototype;
+  var RegExpPrototype = $RegExp.prototype;
+  var nativeRegExpReplace = RegExpPrototype[REPLACE];
+  var toSource = RegExpPrototype.toSource;
+  var $nativeReplace = uncurryThis(nativeReplace);
+  var getGlobal = uncurryThisAccessor(RegExpPrototype, 'global', 'get');
+  var getSticky = uncurryThisAccessor(RegExpPrototype, 'sticky', 'get');
 
   return [
     // `String.prototype.replace` method
@@ -93,6 +121,15 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
     function replace(searchValue, replaceValue) {
       var O = requireObjectCoercible(this);
       var isObjectSearch = isObject(searchValue);
+      // Older JSC also needs the Unicode workaround, even if coercion changes the flags.
+      if (onlyStringForced && !UNICODE_STRING_BUG && getGlobal && getSticky) {
+        var buggy = false;
+        if (isObjectSearch) try {
+          // Avoid throwing on plain objects, but include RegExp subclasses.
+          buggy = getPrototypeOf(searchValue) !== ObjectPrototype && getSticky(searchValue) && !getGlobal(searchValue);
+        } catch (error) { /* non-RegExp or Proxy without internal slot */ }
+        if (!buggy) return $nativeReplace(this, searchValue, replaceValue);
+      }
       var replacer = isObjectSearch ? getMethod(searchValue, REPLACE) : undefined;
       if (replacer !== undefined) return call(replacer, searchValue, O, replaceValue);
       var S = toString(O);
@@ -113,11 +150,23 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
 
       var functionalReplace = isCallable(replaceValue);
       if (!functionalReplace) replaceValue = toString(replaceValue);
+      // Keep Rhino's native handling of negative lastIndex outside gy. Its toSource
+      // exposes the matcher's flags without invoking the flags getter twice.
+      if (STICKY_REPLACE_BUG && delegatesToExec && isCallable(toSource)) {
+        var literal;
+        try {
+          literal = call(toSource, rx);
+        } catch (error) { /* generic receiver */ }
+        var start = literal ? stringLastIndexOf(literal, '/') + 1 : 0;
+        if (!literal || !~stringIndexOf(literal, 'g', start) || !~stringIndexOf(literal, 'y', start)) {
+          return call(nativeRegExpReplace, rx, S, replaceValue);
+        }
+      }
       var flags = toString(getRegExpFlags(rx));
 
       if (
         // On ChakraCore a previous core-js wrapper would read `exec` again, even without `u`.
-        !UNICODE_REPLACE_BUG &&
+        !UNICODE_REPLACE_BUG && !STICKY_REPLACE_BUG &&
         typeof replaceValue == 'string' &&
         !~stringIndexOf(replaceValue, UNSAFE_SUBSTITUTE) &&
         !~stringIndexOf(replaceValue, '$<') &&
@@ -152,6 +201,7 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
       for (var i = 0; i < results.length; i++) {
         result = results[i];
 
+        var resultLength = toLength(result.length);
         var matched = toString(result[0]);
         var position = max(min(toIntegerOrInfinity(result.index), S.length), 0);
         var captures = [];
@@ -161,7 +211,7 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
         // but for some reason `nativeSlice.call(result, 1, result.length)` (called in
         // the slice polyfill when slicing native arrays) "doesn't work" in safari 9 and
         // causes a crash (https://pastebin.com/N21QzeQA) when trying to debug it.
-        for (var j = 1; j < result.length; j++) push(captures, maybeToString(result[j]));
+        for (var j = 1; j < resultLength; j++) push(captures, maybeToString(result[j]));
         var namedCaptures = result.groups;
         if (functionalReplace) {
           var replacerArgs = concat([matched], captures, position, S);
@@ -179,5 +229,4 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
       return accumulatedResult + stringSlice(S, nextSourcePosition);
     }
   ];
-}, !REPLACE_SUPPORTS_NAMED_GROUPS || !REPLACE_KEEPS_$0 || REGEXP_REPLACE_SUBSTITUTES_UNDEFINED_CAPTURE ||
-  UNICODE_REPLACE_BUG, UNICODE_STRING_BUG);
+}, REPLACE_BUGS, UNICODE_STRING_BUG || STICKY_STRING_BUG, STICKY_REPLACE_BUG);
