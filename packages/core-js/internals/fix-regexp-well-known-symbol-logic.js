@@ -3,6 +3,7 @@
 require('../modules/es.regexp.exec');
 var call = require('../internals/function-call');
 var defineBuiltIn = require('../internals/define-built-in');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var hasOwn = require('../internals/has-own-property');
 var hasInternalState = require('../internals/internal-state').has;
 var isSharedLegacyExec = require('../internals/regexp-exec-abstract').isSharedLegacyExec;
@@ -109,6 +110,9 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
 
     // Keep the working half of the protocol when only one method is broken.
     if (REPLACE_STRING) defineBuiltIn(String.prototype, KEY, methods[0]);
-    if (REPLACE_REGEXP) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1]);
+    if (REPLACE_REGEXP) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1], {
+      // In Rhino 1.7.13-1.9.3, redefining a symbol method with defineProperty can prevent later assignments.
+      unsafe: REGEXP_FORCED && (getOwnPropertyDescriptor(RegExpPrototype, SYMBOL) || {}).writable
+    });
   }
 };

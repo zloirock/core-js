@@ -2426,12 +2426,24 @@ export const data = {
     safari: '16.5', // '14.0', '13.1' calls a null `@@replace` instead of treating it as `undefined`
   },
   'es.string.search': {
+    bun: '1.2.18', // see Safari below
     chrome: '64', // '51', V8 5.0-6.3 calls `null` `@@search` instead of treating it as `undefined`
-    firefox: '53', // '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
-    hermes: '0.1',
+    // FF 49-52 accepts a symbol argument, https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
+    // FF 49-54 always writes `lastIndex`, https://bugzilla.mozilla.org/show_bug.cgi?id=1317397
+    firefox: '55', // '49'
+    // Hermes always writes `lastIndex`.
+    // https://github.com/meta/hermes/blob/a16ff0731543/utils/testsuite/testsuite_skiplist.py#L816-L817
+    // https://github.com/meta/hermes/issues/2143 (withdrawn by the reporter)
+    // hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.9.0',
-    safari: '10.0',
+    // Rhino 1.9.0-1.9.3 treats -0 as +0 for `lastIndex`
+    // https://github.com/mozilla/rhino/blob/0af1528cc32fe3b623f279b07107f4896508ebd6/tests/testsrc/test262.properties#L1675-L1678
+    // rhino: '1.9.0',
+    // Safari 10.0-10.1 throws on read-only +0, https://bugs.webkit.org/show_bug.cgi?id=173227
+    // Safari 11-13 treats -0 as +0, https://bugs.webkit.org/show_bug.cgi?id=173226
+    // Safari < 26.0 and Bun < 1.2.18 fail to throw on read-only -0.
+    // https://bugs.webkit.org/show_bug.cgi?id=288832
+    safari: '26.0', // '10.0'
   },
   'es.string.split': {
     chrome: '60', // '54', V8 5.0-5.9 calls `null` `@@split` instead of treating it as `undefined`

@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -149,6 +149,82 @@ QUnit.test('RegExp#@@search restores negative zero after custom exec', assert =>
   };
   assert.same('abc'.search(re), 42);
   assert.same(re.lastIndex, -0);
+  re.exec = () => null;
+  assert.same(re[Symbol.search]('abc'), -1);
+  assert.same(re.lastIndex, -0, 'restore -0 even when exec leaves lastIndex at +0');
+  // V8 5.1-5.4 and ChakraCore read lastIndex only once and write it even when it stays at +0.
+  // https://github.com/chakra-core/ChakraCore/issues/5388 (consolidated into #6390)
+  // https://github.com/chakra-core/ChakraCore/issues/6612
+  if (DESCRIPTORS) {
+    let reads = 0;
+    let writes = 0;
+    const receiver = { exec() { return null; } };
+    Object.defineProperty(receiver, 'lastIndex', {
+      get() {
+        reads++;
+        return 0;
+      },
+      set() {
+        writes++;
+      },
+    });
+    re[Symbol.search].call(receiver, 'a');
+    assert.same(reads, 2, 'read lastIndex before and after exec');
+    assert.same(writes, 0, 'skip both writes when lastIndex stays at +0');
+  }
+});
+
+if (DESCRIPTORS) QUnit.test('RegExp#@@search with a non-writable lastIndex', assert => {
+  const frozen = /b/;
+  Object.defineProperty(frozen, 'lastIndex', { writable: false });
+  // Propagate errors from native exec. FF 49-54 and Hermes < 0.3 reset lastIndex on a miss even without g or y.
+  // https://bugzilla.mozilla.org/show_bug.cgi?id=1317397
+  // https://github.com/meta/hermes/blob/v0.2.1/lib/VM/JSLib/RegExp.cpp#L418-L427
+  let execHitWorks = false;
+  let execMissWorks = false;
+  try {
+    frozen.exec('abc');
+    execHitWorks = true;
+  } catch { /* native exec throws on non-writable lastIndex */ }
+  try {
+    frozen.exec('ac');
+    execMissWorks = true;
+  } catch { /* native exec throws on non-writable lastIndex miss */ }
+  if (execHitWorks) assert.same('abc'.search(frozen), 1, 'non-writable lastIndex hit');
+  else assert.throws(() => 'abc'.search(frozen), TypeError, 'propagate exec error on hit');
+  if (execMissWorks) assert.same('ac'.search(frozen), -1, 'non-writable lastIndex miss');
+  else assert.throws(() => 'ac'.search(frozen), TypeError, 'propagate exec error on miss');
+  frozen.exec = () => null;
+  assert.same(frozen[Symbol.search]('abc'), -1, 'no write when lastIndex stays at +0');
+  // IE9 lacks strict mode and Rhino can silently ignore writes even in strict mode.
+  if (STRICT && !RHINO) {
+    const receiver = { exec() { return null; } };
+    Object.defineProperty(receiver, 'lastIndex', { value: -0, writable: false });
+    assert.throws(() => frozen[Symbol.search].call(receiver, 'a'), TypeError, 'non-writable -0 on a generic receiver');
+  }
+  // IE11 and ChakraCore keep lastIndex writable even after defineProperty.
+  // https://github.com/chakra-core/ChakraCore/issues/238
+  if (STRICT && !RHINO && !Object.getOwnPropertyDescriptor(frozen, 'lastIndex').writable) {
+    const frozenNegZero = /a/;
+    frozenNegZero.lastIndex = -0;
+    Object.defineProperty(frozenNegZero, 'lastIndex', { writable: false });
+    assert.throws(() => 'a'.search(frozenNegZero), TypeError, 'non-writable -0 lastIndex throws');
+  }
+});
+
+// In Rhino 1.7.13-1.9.3, defineProperty can break later assignments to a writable symbol method.
+QUnit.test('RegExp#@@search remains writable', assert => {
+  const original = RegExp.prototype[Symbol.search];
+  let result;
+  try {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype[Symbol.search] = () => 29;
+    result = 'a'.search(/a/);
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype[Symbol.search] = original;
+  }
+  assert.same(result, 29);
 });
 
 QUnit.test('String#search with emulated RegExp features', assert => {

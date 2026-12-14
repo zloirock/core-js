@@ -2168,16 +2168,30 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var O = {};
     O[Symbol.search] = function () { return 7; };
 
-    var execCalled = false;
     var re = /a/;
+    var seen;
+    re.lastIndex = -0;
     re.exec = function () {
-      execCalled = true;
+      seen = this.lastIndex;
       return null;
     };
-    re[Symbol.search]('');
+    // A miss in native @@search crashes Rhino 1.7.13, even inside try/catch.
+    // https://github.com/mozilla/rhino/pull/927
+    re[Symbol.search]('a');
+    if (1 / seen !== Infinity || 1 / re.lastIndex !== -Infinity) return false;
+    re.lastIndex = 0;
+    Object.defineProperty(re, 'lastIndex', { writable: false });
+    re[Symbol.search]('a');
+    // https://bugs.webkit.org/show_bug.cgi?id=288832
+    var frozen = /a/;
+    frozen.lastIndex = -0;
+    Object.defineProperty(frozen, 'lastIndex', { writable: false });
+    try {
+      frozen[Symbol.search]('a');
+      return false;
+    } catch (error) { /* empty */ }
 
     return ''.search(O) === 7
-      && execCalled
       && hasNullMethodFallback('search', Symbol.search)
       && hasCorrectSymbolFallback('search', Symbol.search);
   },
