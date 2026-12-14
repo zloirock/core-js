@@ -38,6 +38,8 @@ For updating `core-js-compat` data:
   - For Web APIs, record the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-flags/) when each feature passes by default as `YYYY.M.D` (e.g. `'2023.7.1'`). Use `'0'` for features that pass regardless of the date. The runner checks only the latest defaults.
 - If you want to add new data for Deno, run `npm run compat-deno` with the installed required Deno version and you will see the results in the console. Use `npm run compat-deno json` if you want to get the result as JSON.
 - If you want to add new data for Bun, run `npm run compat-bun` with the installed required Bun version and you will see the results in the console.
+- For Google Apps Script, [set up the CLI](./tests/compat/gas-adapter.mjs) and run `npm run compat-gas -- update` initially and whenever the probes change. Repeat with `npm run compat-gas` or `npm run -s compat-gas -- json`. You can also [run the probes in Google Sheets](./tests/compat/gas-runner.gs).
+  - Before a release, set `ChromeToGas` to the lowest matching Chrome version reported by the CLI. If none matches, inspect the ES differences. Check Web APIs separately.
 - If you want to add new data for Rhino, pass the JAR paths to `npm run compat-rhino`. For Rhino 1.9.3, run `npm run compat-rhino -- rhino-1.9.3.jar rhino-tools-1.9.3.jar rhino-xml-1.9.3.jar`. For Rhino 1.9.2, run `npm run compat-rhino -- rhino-all-1.9.2.jar`.
 - If you want to add new data for Hermes (incl. shipped with React Native), run `npm run compat-hermes YOUR_PATH_TO_HERMES` and you will see the results in the console.
 - After getting this data, add it to [`packages/core-js-compat/src/data.mjs`](./packages/core-js-compat/src/data.mjs).
@@ -55,6 +57,7 @@ engine            | how to run tests | base data inherits from    | mandatory ch
 `electron`        | browser runner   | `chrome`                   |                  | required
 `firefox`         | browser runner   |                            | required         |
 `firefox-android` | browser runner   | `firefox`                  |                  |
+`gas`             | GAS runner       | `chrome` (only ES)         | non-ES features  | required
 `hermes`          | hermes runner    |                            | required         |
 `ie`              | browser runner   |                            | required         |
 `ios`             | browser runner   | `safari`                   |                  | if inconsistent (!= `safari`)

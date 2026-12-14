@@ -32,6 +32,7 @@ for (const scope of [data, external]) {
     if (/^(?:es|esnext)\./.test(key)) {
       map('ChromeToCloudflare');
       map('ChromeToDeno');
+      map('ChromeToGas');
       map('ChromeToNode');
     }
     // Edge switched to Chromium at 79, so only infer Edge 12 support if Chrome 79 supports the feature too

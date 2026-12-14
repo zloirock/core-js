@@ -2,7 +2,8 @@ import './tests.js';
 import './compat-data.js';
 import './common-runner.js';
 
-const { tests, results, data, showResults } = globalThis;
+const { tests, data, runTests, showResults } = globalThis;
+const results = runTests();
 const names = Object.keys(tests);
 if (!names.length || names.length !== Object.keys(results).length
   || names.some(name => typeof results[name] !== 'boolean' || !Object.hasOwn(data, name))) {
@@ -11,7 +12,7 @@ if (!names.length || names.length !== Object.keys(results).length
 
 export default {
   test() {
-    showResults('cloudflare', console.log);
+    showResults('cloudflare', console.log, results);
   },
 };
 

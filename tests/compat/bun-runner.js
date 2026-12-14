@@ -3,6 +3,6 @@ require('./tests');
 require('./compat-data');
 require('./common-runner');
 
-/* global showResults -- safe */
+/* global runTests, showResults -- safe */
 // eslint-disable-next-line no-console -- output
-showResults('bun', console.log);
+showResults('bun', console.log, runTests());

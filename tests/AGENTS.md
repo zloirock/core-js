@@ -14,7 +14,7 @@ Compat probes run directly on the engine under test. QUnit sources use modern sy
 | `unit-node/`, `unit-karma/`, `unit-bun/`, [unit-deno/](unit-deno/AGENTS.md), `unit-browser/` | the runners above | Node, Karma browsers, Bun, Deno and the static HTML pages |
 | [saucelabs/](saucelabs/AGENTS.md) | `npm run test-saucelabs -- <URL of a branch directory> [commit]`, `test-saucelabs-runner` | the global and pure browser pages on Sauce Labs. CI serves the triggering commit's build through Sauce Connect. The runner tests run locally without a session |
 | [workflows/](workflows/AGENTS.md) | `npm run test-workflows` | rules shared by GitHub Actions workflows |
-| `compat/` | `npm run compat-node`, `compat-bun`, `compat-cloudflare`, `compat-deno`, `compat-hermes`, `compat-rhino` | runtime feature probes, with runners for individual engines and a browser page |
+| `compat/` | `npm run compat-node`, `compat-bun`, `compat-cloudflare`, `compat-deno`, `compat-gas`, `compat-hermes`, `compat-rhino` | runtime feature probes, with runners for individual engines and a browser page |
 | `compat-data/`, `compat-tools/` | `npm run test-compat-data`, `test-compat-tools` | module and probe coverage, version data and the `core-js-compat` query API |
 | `entries/` | `npm run test-entries` | public entry points and the modules each entry loads against the compat data |
 | `type-definitions/` | `npm run test-type-definitions` | TypeScript declarations for `core-js-builder` and `core-js-compat` |

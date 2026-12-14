@@ -1,26 +1,30 @@
 'use strict';
 var GLOBAL = typeof global != 'undefined' ? global : Function('return this')();
-// eslint-disable-next-line es/no-object-create -- available in all engines using this runner
-var results = GLOBAL.results = Object.create(null);
-var data = GLOBAL.data;
-var tests = GLOBAL.tests;
 
-for (var testName in tests) {
-  var test = tests[testName];
-  try {
-    results[testName] = typeof test == 'function' ? !!test() : test.every(function (subTest) {
-      return subTest();
-    });
-  } catch (error) {
-    results[testName] = false;
+GLOBAL.runTests = function () {
+  // eslint-disable-next-line es/no-object-create -- available in all engines using this runner
+  var results = Object.create(null);
+  var tests = GLOBAL.tests;
+
+  for (var testName in tests) {
+    var test = tests[testName];
+    try {
+      results[testName] = typeof test == 'function' ? !!test() : test.every(function (subTest) {
+        return subTest();
+      });
+    } catch (error) {
+      results[testName] = false;
+    }
   }
-}
+  return results;
+};
 
-GLOBAL.showResults = function (engine, logger) {
+GLOBAL.showResults = function (engine, logger, results) {
+  var data = GLOBAL.data;
   var difference = false;
 
   function logResults(showDifference) {
-    for (var name in results) {
+    for (var name in GLOBAL.tests) {
       if (data[name]) {
         if (!!data[name][engine] === results[name]) {
           if (showDifference) continue;
