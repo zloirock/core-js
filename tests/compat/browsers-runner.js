@@ -21,6 +21,7 @@ var environments = [
   'electron',
   'firefox',
   'firefox-android',
+  'gas',
   'hermes',
   'ie',
   'ios',

@@ -28,6 +28,7 @@ const validTargets = new Set([
   'electron',
   'firefox',
   'firefox-android',
+  'gas',
   'hermes',
   'ie',
   'ios',

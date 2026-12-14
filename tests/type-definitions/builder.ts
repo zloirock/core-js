@@ -52,6 +52,7 @@ await builder({
     electron: 1,
     firefox: '1',
     'firefox-android': 1,
+    gas: 'latest',
     hermes: '1',
     ie: 1,
     ios: '1',

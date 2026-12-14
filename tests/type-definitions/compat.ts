@@ -8,6 +8,7 @@ compat.getModulesListForTargetVersion('3.0');
 compat.data['es.array.push'].android
 compat.data['es.array.push'].firefox
 compat.data['es.array.push'].cloudflare
+compat.data['es.array.push'].gas
 compat.data['es.array.push'].ladybird
 
 if (typeof compat.modules[0] !== 'string') {
@@ -35,6 +36,7 @@ compat({ targets: ['defaults', 'last 5 versions'] });
 compat({ targets: { esmodules: true, node: 'current', browsers: ['> 1%'] } });
 compat({ targets: { chrome: '26', firefox: 4 } });
 compat({ targets: { cloudflare: 'latest' } });
+compat({ targets: { gas: 'latest' } });
 compat({ targets: { ladybird: '2026.47.7' } });
 compat({ targets: { browsers: { chrome: '26', firefox: 4 } } });
 compat({ targets: { and_chr: 80, and_ff: 68, ie_mob: 11, ios_saf: '12.2', op_mob: 40 } });
@@ -60,6 +62,7 @@ compat.compat({ targets: ['defaults', 'last 5 versions'] });
 compat.compat({ targets: { esmodules: true, node: 'current', browsers: ['> 1%'] } });
 compat.compat({ targets: { chrome: '26', firefox: 4 } });
 compat.compat({ targets: { cloudflare: 'latest' } });
+compat.compat({ targets: { gas: 'latest' } });
 compat.compat({ targets: { ladybird: '2026.47.7' } });
 compat.compat({ targets: { browsers: { chrome: '26', firefox: 4 } } });
 compat.compat({ targets: { and_chr: 80, and_ff: 68, ie_mob: 11, ios_saf: '12.2', op_mob: 40 } });
@@ -85,6 +88,7 @@ compat2({ targets: ['defaults', 'last 5 versions'] });
 compat2({ targets: { esmodules: true, node: 'current', browsers: ['> 1%'] } });
 compat2({ targets: { chrome: '26', firefox: 4 } });
 compat2({ targets: { cloudflare: 'latest' } });
+compat2({ targets: { gas: 'latest' } });
 compat2({ targets: { ladybird: '2026.47.7' } });
 compat2({ targets: { browsers: { chrome: '26', firefox: 4 } } });
 compat2({ targets: { and_chr: 80, and_ff: 68, ie_mob: 11, ios_saf: '12.2', op_mob: 40 } });

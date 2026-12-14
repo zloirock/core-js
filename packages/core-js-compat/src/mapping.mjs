@@ -140,6 +140,10 @@ export default {
     [150, '2.9.4'],
     [158, '2.9.9'],
   ],
+  // Apps Script hides the V8 version. Use the lowest Chrome version matching the ES probes in `npm run compat-gas`.
+  ChromeToGas: [
+    [156, '0'],
+  ],
   // The schedule lists planned Chromium versions. Check published builds for prereleases.
   // https://releases.electronjs.org/schedule
   // https://releases.electronjs.org/

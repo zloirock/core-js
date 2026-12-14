@@ -347,6 +347,7 @@
   - Fixed the reported size of bundles containing non-ASCII characters in `core-js-builder` and `bundle-package`; the `core-js-builder` summary comment no longer labels the bundle size `w/o comments`, since it counts the comments of the bundled code
 - Compat data improvements:
   - **Added [Cloudflare Workers](https://developers.cloudflare.com/workers/) compat data** and the `cloudflare` target in `core-js-compat` / `core-js-builder` (including `esmodules`)
+  - **Added [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime) compat data** and the `gas` target in `core-js-compat` / `core-js-builder` for the V8 runtime
   - **Added [Ladybird](https://ladybird.org/) 2026.47.7+ compat data**, allowed `ladybird` target in `core-js-compat` / `core-js-builder` (including `esmodules`)
   - **Added Safari 27.3 compat data**:
     - Shipped [Explicit Resource Management](https://github.com/tc39/proposal-explicit-resource-management) features

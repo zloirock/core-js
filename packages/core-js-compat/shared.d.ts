@@ -11,6 +11,7 @@ export type Target =
   | 'electron'
   | 'firefox'
   | 'firefox-android'
+  | 'gas'
   | 'hermes'
   | 'ie'
   | 'ios'

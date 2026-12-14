@@ -37,9 +37,6 @@ if (!V8_VERSION && USERAGENT && !/Ladybird\//.test(USERAGENT)) {
   }
 }
 
-// Cloudflare Workers run V8 but hide its version.
-var V8_VERSION_HIDDEN = !V8_VERSION && USERAGENT.slice(0, 18) === 'Cloudflare-Workers';
-
 // not `var webkit`: top-level names are globals of the page, and WebKit pages with message handlers have `window.webkit`
 match = !/Ladybird\//.test(USERAGENT) && USERAGENT.match(/AppleWebKit\/(\d+)\./);
 var WEBKIT_VERSION = !!match && +match[1];
@@ -48,6 +45,12 @@ var IS_BROWSER = typeof window == 'object' && typeof Deno != 'object';
 var IS_DENO = typeof Deno == 'object' && Deno && typeof Deno.version == 'object';
 
 var IS_NODE = !IS_BUN && !IS_DENO && Object.prototype.toString.call(process) === '[object process]';
+
+// Cloudflare Workers and Google Apps Script run V8 but hide its version.
+var V8_VERSION_HIDDEN = !V8_VERSION && (
+  USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
+  || !IS_BROWSER && !IS_BUN && !IS_DENO && !IS_NODE && 'ScriptApp' in GLOBAL && 'Utilities' in GLOBAL
+);
 
 // do not probe the allocation failure: these NodeJS versions crash instead of throwing
 var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node);

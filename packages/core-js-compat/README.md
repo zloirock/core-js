@@ -67,6 +67,7 @@ console.log(targets);
   electron: '5.0',          // Electron framework version
   firefox: '15',            // Firefox version
   'firefox-android': '4',   // Firefox for Android version
+  gas: 'latest',            // Google Apps Script (V8)
   hermes: '0.11',           // Hermes version
   ie: '8',                  // Internet Explorer version
   ios: '13.0',              // iOS Safari version
@@ -92,6 +93,8 @@ console.log(targets);
 ```
 
 For Cloudflare Workers, write the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) with dots, e.g. `{ cloudflare: '2023.7.1' }` for `2023-07-01`, or use `'latest'` for the latest defaults. The date selects Web API defaults. ECMAScript support follows the current Workers runtime. Custom flags and pinned versions of `workerd` can require additional polyfills.
+
+For [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime), use `{ gas: 'latest' }`. This target covers a single snapshot of the V8 runtime. Apps Script does not support ES modules, so `esmodules: 'intersect'` excludes it.
 
 ### Additional API:
 

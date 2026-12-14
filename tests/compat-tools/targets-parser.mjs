@@ -246,6 +246,14 @@ deepEqual(targetsParser({ cloudflare: 'latest', esmodules: 'intersect' }), new M
   ['cloudflare', '999999999'],
 ]), 'Cloudflare Workers target with esmodules intersect');
 
+deepEqual(targetsParser({ gas: 'latest' }), new Map([
+  ['gas', '999999999'],
+]), 'Google Apps Script target');
+
+deepEqual(targetsParser({ gas: 'latest', chrome: 100, esmodules: 'intersect' }), new Map([
+  ['chrome', '100'],
+]), 'esmodules intersect excludes Google Apps Script');
+
 deepEqual(targetsParser({ ladybird: '2026.47.7' }), new Map([
   ['ladybird', '2026.47.7'],
 ]), 'ladybird target');

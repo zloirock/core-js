@@ -36,6 +36,7 @@
     "compat-bun": "bun tests/compat/bun-runner.js",
     "compat-cloudflare": "npm run zxi tests/compat/cloudflare-adapter.mjs -- --",
     "compat-deno": "deno run --allow-read tests/compat/deno-runner.mjs",
+    "compat-gas": "node tests/compat/gas-adapter.mjs",
     "compat-hermes": "npm run zxi tests/compat/hermes-adapter.mjs -- --",
     "compat-node": "node tests/compat/node-runner",
     "compat-rhino": "npm run zxi tests/compat/rhino-adapter.mjs -- --",
