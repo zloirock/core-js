@@ -46,11 +46,9 @@ var IS_DENO = typeof Deno == 'object' && Deno && typeof Deno.version == 'object'
 
 var IS_NODE = !IS_BUN && !IS_DENO && Object.prototype.toString.call(process) === '[object process]';
 
-// Cloudflare Workers and Google Apps Script run V8 but hide its version.
-var V8_VERSION_HIDDEN = !V8_VERSION && (
-  USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
-  || !IS_BROWSER && !IS_BUN && !IS_DENO && !IS_NODE && 'ScriptApp' in GLOBAL && 'Utilities' in GLOBAL
-);
+// Cloudflare Workers and Google Apps Script run V8 but may not expose its version.
+var IS_CLOUDFLARE_OR_GAS = USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
+  || !IS_BROWSER && !IS_BUN && !IS_DENO && !IS_NODE && 'ScriptApp' in GLOBAL && 'Utilities' in GLOBAL;
 
 // do not probe the allocation failure: these NodeJS versions crash instead of throwing
 var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node);
@@ -1003,7 +1001,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // V8 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
     // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.
     // https://issues.chromium.org/issues/572892457
-    if (V8_VERSION >= 106 || V8_VERSION_HIDDEN) return;
+    if (V8_VERSION ? V8_VERSION >= 106 : IS_CLOUDFLARE_OR_GAS) return;
     return [].toSorted && Array.prototype[Symbol.unscopables].toSorted;
   },
   'es.array.to-spliced': function () {
@@ -1741,7 +1739,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // V8 incorrectly closes iterators on step errors and retries failed cleanup.
     // https://issues.chromium.org/issues/511947515
     // This cannot be detected synchronously.
-    if (V8_VERSION || V8_VERSION_HIDDEN) return;
+    if (V8_VERSION || IS_CLOUDFLARE_OR_GAS) return;
     // https://bugs.webkit.org/show_bug.cgi?id=271703
     var counter = 0;
     Array.fromAsync.call(function () {
