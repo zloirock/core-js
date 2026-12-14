@@ -42,6 +42,7 @@
   - Fixed `URL#href` and `URL#search` ignoring changes of `URL#searchParams` in engines without property descriptor support
 - `structuredClone`
   - Fixed `structuredClone` with getters that modify the source: `Map` / `Set` entries are snapshotted before recursive cloning, and deleted own properties of objects and arrays are skipped
+  - Added a workaround for Cloudflare Workers failing to clone `File` objects and accepting duplicate buffers in the `structuredClone` transfer list
   - Fixed `structuredClone` cloning `URL` and `URLSearchParams` as empty objects instead of throwing a `DataCloneError`: polyfilled instances and native ones in NodeJS <= 20 and Deno <= 2.8
   - Fixed the `structuredClone` polyfill cloning `RawJSON` objects as ordinary objects instead of throwing a `DataCloneError`
   - Fixed the native fallback in `structuredClone` returning empty objects for some polyfilled types instead of throwing a `DataCloneError`

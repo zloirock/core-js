@@ -3085,8 +3085,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
 
     var buffer = new ArrayBuffer(8);
+    // Cloudflare Workers accept duplicate transfers and cannot clone files.
+    try {
+      structuredClone(buffer, { transfer: [buffer, buffer] });
+      return false;
+    } catch (error) {
+      if (error.name !== 'DataCloneError' || buffer.byteLength !== 8) return false;
+    }
     var clone = structuredClone(buffer, { transfer: [buffer] });
     return buffer.byteLength === 0 && clone.byteLength === 8
+      && (typeof File != 'function' || structuredClone(new File([], 'test')) instanceof File)
       && checkErrorsCloning(structuredClone, Error)
       && checkErrorsCloning(structuredClone, DOMException)
       && checkNewErrorsCloningSemantic(structuredClone);

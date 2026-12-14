@@ -133,6 +133,9 @@ var PROPER_TRANSFER_VALIDATION = PROPER_TRANSFER && !fails(function () {
 });
 
 var FORCED_REPLACEMENT = IS_PURE
+  // Cloudflare Workers cannot clone files and accept duplicate buffers in the transfer list.
+  // A direct test with a duplicate buffer detaches it and can invalidate a V8 protector.
+  || ENVIRONMENT === 'CLOUDFLARE'
   || !nativeRestrictedStructuredClone
   || !checkErrorsCloning(nativeStructuredClone, Error)
   || !checkErrorsCloning(nativeStructuredClone, DOMException)
