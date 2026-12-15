@@ -513,8 +513,8 @@ const base = {
   'import/no-amd': ERROR,
   // forbid cycle dependencies
   'import/no-cycle': [ERROR, { commonjs: true }],
-  // disallow importing from the same path more than once
-  'import/no-duplicates': ERROR,
+  // disallow duplicate imports and duplicate named re-exports from the same path
+  'import/no-duplicates': [ERROR, { considerReexports: true }],
   // forbid `require()` calls with expressions
   'import/no-dynamic-require': ERROR,
   // forbid empty named import blocks
