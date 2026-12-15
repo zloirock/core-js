@@ -11,6 +11,7 @@ var toObject = require('../internals/to-object');
 var arraySlice = require('../internals/array-slice');
 var defineProperty = require('../internals/object-define-property').f;
 var fails = require('../internals/fails');
+var IS_NODE = require('../internals/environment-is-node');
 
 var RangeError = globalThis.RangeError;
 var TypeError = globalThis.TypeError;
@@ -43,6 +44,9 @@ var getLength = nativeGetter('length');
 var MAX_CHUNK_SIZE = 0x10000;
 
 var WORKS_WITH_OBJECTS_AND_GENERIC_ON_TYPED_ARRAYS = !fails(function () {
+  // NodeJS 0.11.4 and 0.11.5 can hang on views of the same buffer, even in the overlap test below.
+  var process = IS_NODE && globalThis.process;
+  if (process && process.versions && /^0\.11\.[45]$/.test(process.versions.node)) return true;
   // eslint-disable-next-line es/no-typed-arrays -- required for testing
   var array = new Uint8ClampedArray(2);
   call($set, array, { length: 1, 0: 3 }, 1);

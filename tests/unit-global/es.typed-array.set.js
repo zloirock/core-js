@@ -2,7 +2,6 @@ import {
   DESCRIPTORS,
   GLOBAL,
   NATIVE,
-  NODE_TYPED_ARRAY_SET_NUMBER_BUG,
   TYPED_ARRAYS,
   V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG,
 } from '../helpers/constants.js';
@@ -38,7 +37,7 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
     assert.arrayEqual(array3, [1, 2], 'set array-like #2');
     assert.notThrows(() => array3.set('34'), 'set string #1');
     assert.arrayEqual(array3, [3, 4], 'set string #2');
-    (NODE_TYPED_ARRAY_SET_NUMBER_BUG ? assert.skip : assert).notThrows(() => array3.set(1), 'set number #1');
+    assert.notThrows(() => array3.set(1), 'set number #1');
     assert.arrayEqual(array3, [3, 4], 'set number #2');
     assert.throws(() => set.call([1, 2, 3], [1]), "isn't generic");
   }
@@ -55,6 +54,13 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
   const signed = new Int8Array([0, 1, 0]);
   signed.set(new Uint8Array(signed.buffer, 0, 2), 1);
   assert.arrayEqual(signed, [0, 0, 1], 'overlapping signed and unsigned views of an ArrayBuffer');
+
+  signed.set(new Uint8Array(signed.buffer, 2, 1), 1);
+  assert.arrayEqual(signed, [0, 1, 1], 'adjacent source after the destination in the same buffer');
+  signed.set(new Uint8Array(signed.buffer, 1, 0), 1);
+  assert.arrayEqual(signed, [0, 1, 1], 'empty source in the same buffer');
+  signed.set(new Uint8Array(signed.buffer, 0, 1), 1);
+  assert.arrayEqual(signed, [0, 0, 1], 'adjacent source before the destination in the same buffer');
 
   const bits = new Uint32Array([0x7FDF0033, 0, 0]);
   const floats = new Float32Array(bits.buffer);

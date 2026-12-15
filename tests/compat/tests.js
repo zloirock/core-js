@@ -2444,6 +2444,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       target.set(source, 1);
       return target[3] !== 1;
     }
+    // NodeJS 0.11.4 and 0.11.5 throw on a number and hang on the overlap test.
+    var array = new Uint8ClampedArray(3);
+    array.set(1);
+    array.set('2', 1);
+    Int8Array.prototype.set.call(array, { length: 1, 0: 3 }, 2);
+    if (array[0] !== 0 || array[1] !== 2 || array[2] !== 3) return false;
     var buffer = new ArrayBuffer(4);
     if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
     // V8 < 6.2 reads properties of views of different types instead of their internal slots
@@ -2475,11 +2481,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       memory.grow(1);
       if (corruptsOverlap(new Uint16Array(buffer), new Uint8Array(memory.buffer, 0, 3))) return false;
     }
-    var array = new Uint8ClampedArray(3);
-    array.set(1);
-    array.set('2', 1);
-    Int8Array.prototype.set.call(array, { length: 1, 0: 3 }, 2);
-    return array[0] === 0 && array[1] === 2 && array[2] === 3;
+    return true;
   }],
   'es.typed-array.slice': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     var array = new Int8Array(1);

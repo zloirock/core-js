@@ -179,6 +179,7 @@
   - Added missed detection of native `%TypedArray%.prototype.slice` returning a view on the source buffer instead of a copy in [Rhino 1.8](https://github.com/mozilla/rhino/pull/1905)
   - Fixed the `%TypedArray%.prototype.set` polyfill overwriting source elements when copying between overlapping views of the same buffer
   - Added workarounds for `%TypedArray%.prototype.set` corrupting data when copying between overlapping views in [WebKit before Safari 15.4](https://bugs.webkit.org/show_bug.cgi?id=233905), between views of different wrappers of the same shared memory in [JavaScriptCore](https://bugs.webkit.org/show_bug.cgi?id=333763), and on shared memory in [V8](https://issues.chromium.org/issues/592152487), including growable `SharedArrayBuffer`s
+  - Added a workaround for native `%TypedArray%.prototype.set` hanging when copying between views of different types on the same buffer in NodeJS 0.11.4 and 0.11.5
   - Added a workaround for native `%TypedArray%.prototype.set` reading redefined `BYTES_PER_ELEMENT`, `length` and `byteOffset` properties of views instead of their internal slots in V8 ~ Chrome 50 - 61 and NodeJS 6.0 - 8.9
   - Added missed detection of native `%TypedArray%.prototype.with` converting the value with `ToNumber` instead of `ToBigInt` on `BigInt` arrays in [Rhino 1.9](https://github.com/mozilla/rhino/pull/2467)
   - Fixed polyfilled typed array methods theoretically rejecting native `Float16Array` instances, including `%TypedArray%.prototype.with`

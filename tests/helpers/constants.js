@@ -99,8 +99,6 @@ const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 // NodeJS 0.11.0-0.11.3 has its own implementation of buffers and views:
 // a native `DataView` can't be created on an empty buffer or at the end of a buffer.
 export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeVersion[1] < 11 || nodeVersion[1] === '11' && nodeVersion[2] < 4);
-// NodeJS 0.11.4 (V8 3.20.2): `%TypedArray%.prototype.set` throws on a number.
-export const NODE_TYPED_ARRAY_SET_NUMBER_BUG = NODE && GLOBAL.process.versions.node === '0.11.4';
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
 // V8 3.11 can enumerate dictionary keys in hash order instead of insertion order.
