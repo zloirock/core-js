@@ -1,7 +1,7 @@
 // Some tests adopted from Test262 project and governed by the BSD license.
 // Copyright (c) 2012 Ecma International. All rights reserved.
 /* eslint-disable es/no-proxy, unicorn/escape-case -- testing */
-import { DESCRIPTORS, FREEZING, GLOBAL, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, REDEFINABLE_PROTO, RHINO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZING, GLOBAL, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, REDEFINABLE_PROTO, RHINO, V8_PROTO_READ_BUG, V8_UNORDERED_KEYS } from '../helpers/constants.js';
 import parse from 'core-js-pure/es/json/parse';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
@@ -21,7 +21,7 @@ QUnit.test('JSON.parse', assert => {
     const nested = parse('{"__proto__":{"x":1},"a":2}', (key, value) => value);
     assert.same(getOwnPropertyDescriptor(nested, '__proto__')?.value.x, 1, 'own object value');
     assert.same(nested.x, undefined, 'the object value is not inherited');
-    assert.deepEqual(keys(nested), ['__proto__', 'a'], 'identity reviver preserves key order');
+    if (!V8_UNORDERED_KEYS) assert.deepEqual(keys(nested), ['__proto__', 'a'], 'identity reviver preserves key order');
     const replaced = parse('{"__proto__":1,"__proto__":3}', (key, value, context) => {
       if (key !== '__proto__') return value;
       assert.same(value, 3, 'reviver receives the last value');

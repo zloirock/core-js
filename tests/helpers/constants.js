@@ -100,9 +100,11 @@ export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeV
 export const NODE_TYPED_ARRAY_SET_NUMBER_BUG = NODE && GLOBAL.process.versions.node === '0.11.4';
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
-// Chrome < 28 and NodeJS 0.10 read the prototype for `__proto__`.
+// V8 3.11 can enumerate dictionary keys in hash order instead of insertion order.
+export const V8_UNORDERED_KEYS = /^3\.11\./.test(v8Version);
+// Chrome < 28 and NodeJS 0.8-0.10 read the prototype for `__proto__`.
 // Chrome 25-27 also forbids defining an own data property with that name.
-export const V8_PROTO_READ_BUG = /^3\.14\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 28;
+export const V8_PROTO_READ_BUG = /^3\.1[1-4]\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 28;
 // V8 11.1-11.3 (Chrome 111-113, NodeJS 20): a length-tracking view can't be created on a resizable buffer
 // with a byte length that is not a multiple of the element size, https://github.com/v8/v8/commit/b21c7b097995
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;
