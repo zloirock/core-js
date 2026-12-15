@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, NODE, DENO_VERSION, DENO_DOM_EXCEPTION_STACK_NAME_BUG } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NODE, DENO_VERSION, DENO_DOM_EXCEPTION_STACK_NAME_BUG, NODE_EAGER_ERROR_STACK } from '../helpers/constants.js';
 
 const errors = {
   IndexSizeError: { s: 'INDEX_SIZE_ERR', c: 1, m: 1 },
@@ -59,7 +59,8 @@ QUnit.test('DOMException', assert => {
   const stack = readStack(message);
   if (typeof stack == 'string' && typeof probe.stack == 'string' && probe.stack.indexOf('Error: probe') === 0) {
     assert.notSame(stack.indexOf(message), -1, 'stack keeps the multiline message');
-    if (!DENO_DOM_EXCEPTION_STACK_NAME_BUG) assert.same(stack.indexOf('DataError: '), 0, 'stack uses the exception name');
+    if (NODE_EAGER_ERROR_STACK) assert.true(/^(?:Data)?Error: /.test(stack), 'stack starts with DataError or Error');
+    else if (!DENO_DOM_EXCEPTION_STACK_NAME_BUG) assert.same(stack.indexOf('DataError: '), 0, 'stack uses the exception name');
     // eslint-disable-next-line es/no-nonstandard-error-properties -- custom formatters control the stack frames
     if (!Error.prepareStackTrace) assert.same(stack.split('\n')[3], readStack('wrapped:').split('\n')[1], 'same first frame with a multiline message');
   }

@@ -106,6 +106,13 @@ export const BUN = typeof Bun != 'undefined' && Object.prototype.toString.call(G
 export const NODE_CHAKRACORE_GLOBAL_WRAPPER = NODE && GLOBAL.process.jsEngine === 'chakracore';
 
 const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
+// NodeJS 0.11.0-0.11.14 and 7.0-8.6 can format the stack header before DOMException sets the error name.
+// https://github.com/nodejs/node/blob/v0.11.15/deps/v8/src/messages.js#L1126
+// https://github.com/nodejs/node/blob/v8.7.0/deps/v8/src/builtins/builtins-error.cc#L61-L76
+export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER && (
+  nodeVersion[0] === '0' && nodeVersion[1] === '11' && nodeVersion[2] < 15
+  || nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7
+);
 // NodeJS 0.11.0-0.11.3 has its own implementation of buffers and views:
 // a native `DataView` can't be created on an empty buffer or at the end of a buffer.
 export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeVersion[1] < 11 || nodeVersion[1] === '11' && nodeVersion[2] < 4);
