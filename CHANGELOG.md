@@ -49,6 +49,7 @@
   - Fixed the native fallback in `structuredClone` returning empty objects for some polyfilled types instead of throwing a `DataCloneError`
   - Fixed `structuredClone` handling of `ImageData` pixel buffers, including float16, and cloning of DOM points and quads in Deno
   - Improved performance of cloning large resizable `ArrayBuffer`s in the `structuredClone` polyfill
+  - Fixed the `structuredClone` polyfill losing shared references or copying the same bytes twice when cloning an `ArrayBuffer` together with its views in Safari 7.1 - 9.1
   - Fixed `structuredClone` reading shadowed properties of buffers and views, such as `byteLength` and `byteOffset`
   - Fixed `structuredClone` with `ArrayBuffer`, `DataView` and `Uint8Array` polyfills loaded after it. The `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills now also use `Uint8Array.prototype.set` when it is installed later
   - The `structuredClone` polyfill now preserves length tracking for views of resizable `ArrayBuffer`s and growable `SharedArrayBuffer`s when the engine can clone them with that mode intact. The fallback creates fixed-length views

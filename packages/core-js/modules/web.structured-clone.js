@@ -210,11 +210,19 @@ var isOutOfBoundsDataView = function (prototype, view) {
   }
 };
 
+// In Safari 7.1 - 9.1 views of a new or sliced ArrayBuffer expose a different wrapper for the same memory.
+// Keep both wrappers distinct while sharing a single copy of the bytes.
+// https://bugs.webkit.org/show_bug.cgi?id=154982
+var INCORRECT_VIEW_BUFFER = FORCED_REPLACEMENT && !fails(function () {
+  var buffer = new globalThis.ArrayBuffer(1);
+  return new globalThis.DataView(buffer).buffer === buffer;
+});
+
 var cloneBuffer = function (value, map, $type) {
   if (mapHas(map, value)) return mapGet(map, value);
 
   var type = $type || classof(value);
-  var clone;
+  var clone, source, target, exposed;
 
   if (type === 'SharedArrayBuffer') {
     if (nativeRestrictedStructuredClone) try {
@@ -237,6 +245,16 @@ var cloneBuffer = function (value, map, $type) {
     if (!ArrayBuffer) throwUnpolyfillable(type);
     var prototype = ArrayBuffer.prototype;
     var resizable = getBufferOption(prototype, 'resizable', value);
+    if (INCORRECT_VIEW_BUFFER) {
+      // cloneView already passes the buffer exposed by a view.
+      if ($type) source = new globalThis.DataView(value);
+      exposed = source ? source.buffer : value;
+      if (exposed !== value && mapHas(map, exposed)) {
+        clone = mapGet(map, mapGet(map, exposed));
+        if (clone !== exposed && classof(clone) === type) return clone;
+        exposed = null;
+      }
+    }
     var slice = !resizable && prototype.slice;
     // native `slice` reads the source constructor and can allocate in another realm
     if (isCallable(slice) && !hasOwn(value, 'constructor') && getPrototypeOf(value) === prototype) {
@@ -255,14 +273,23 @@ var cloneBuffer = function (value, map, $type) {
         // https://github.com/nodejs/node/blob/v20.0.0/deps/v8/src/builtins/builtins-arraybuffer.cc#L72-L84
         copyBytes(value, clone, length);
       } else {
-        var source = new DataView(value);
-        var target = new DataView(clone);
+        if (!source) source = new DataView(value);
+        target = new DataView(clone);
         // in NodeJS 0.11.0-0.11.3 the `DataView` polyfill copies these methods from an instance to the prototype
         var getUint8 = DataView.prototype.getUint8;
         var setUint8 = DataView.prototype.setUint8;
         for (var i = 0; i < length; i++) {
           call(setUint8, target, i, call(getUint8, source, i));
         }
+      }
+    }
+    if (exposed) {
+      var viewBuffer = (target || new globalThis.DataView(clone)).buffer;
+      if (exposed !== value) mapSet(map, exposed, viewBuffer);
+      else {
+        // The view was cloned first. Keep the original wrapper of the copy for a later buffer reference.
+        mapSet(map, viewBuffer, clone);
+        clone = viewBuffer;
       }
     }
   }

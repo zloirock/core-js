@@ -322,6 +322,31 @@ QUnit.module('structuredClone', () => {
           assert.same(copy.bytes.buffer, copy.buffer, 'typed array shares the cloned buffer');
           assert.same(copy.view.getUint8(1), 3, 'DataView offset preserved');
 
+          // Clone the view first and bypass ArrayBuffer#slice.
+          array.buffer.constructor = ArrayBuffer;
+          const reversed = structuredClone({ view, bytes: array, buffer: array.buffer });
+          assert.same(reversed.view.buffer, reversed.buffer, 'view cloned first');
+          assert.same(reversed.bytes.buffer, reversed.buffer, 'typed array shares the same copy');
+          reversed.view.setUint8(0, 42);
+          assert.same(reversed.bytes[0], 42, 'write visible through the other view');
+          assert.same(array[0], 1, 'source unchanged');
+
+          const buffer = new ArrayBuffer(4);
+          const data = new DataView(buffer);
+          const buffers = new Map();
+          buffers.set(buffer, 1);
+          buffers.set(data.buffer, 2);
+          for (const bufferFirst of [true, false]) {
+            const pair = structuredClone(bufferFirst ? { buffer, data, buffers } : { data, buffer, buffers });
+            assert.same(pair.buffer === pair.data.buffer, buffer === data.buffer, 'buffer identity preserved');
+            assert.same(pair.buffers.size, buffers.size, 'distinct buffer keys preserved');
+            assert.same(pair.buffers.get(pair.buffer), buffers.get(buffer), 'buffer key');
+            assert.same(pair.buffers.get(pair.data.buffer), 2, 'view buffer key');
+            pair.data.setUint8(0, 42);
+            assert.same(new Uint8Array(pair.buffer)[0], 42, 'view writes to the cloned buffer');
+            assert.same(data.getUint8(0), 0, 'original buffer unchanged');
+          }
+
           // in Firefox 15 only a fully polyfilled `DataView` exposes getters for shadowed fields
           // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
           if (FIREFOX_VERSION === 15 && !fromSource('Object.getOwnPropertyDescriptor(DataView.prototype, "byteOffset").get')) {
