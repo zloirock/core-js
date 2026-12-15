@@ -824,8 +824,11 @@ QUnit.test('destructuring parameter: native array slots remain beside the method
     },
   });
   try {
+    // eslint-disable-next-line no-proto -- read the prototype before the at getter changes it
     function prefix({ __proto__: prototype, at } = [1, 2]) { return [prototype === original, at === own]; }
+    // eslint-disable-next-line no-proto -- read the prototype after the at getter changes it
     function around({ length, at, __proto__: prototype } = [1, 2]) { return [length, prototype === other, at === own]; }
+    // eslint-disable-next-line no-proto -- read the prototype before at and length
     function reverse({ __proto__: prototype, at, length } = [1, 2]) { return [prototype === original, length, at === own]; }
     assert.deepEqual(prefix(), [true, true]);
     assert.deepEqual(around(), [2, true, true]);

@@ -36,7 +36,6 @@ for await (const [request] of on(parentPort, 'message')) {
     // Failed realm restoration makes subsequent evaluations in this worker unreliable.
     throw new Error(`observation: ${ error?.message ?? error }`, { cause: error });
   }
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- worker_threads accepts a transfer list
   parentPort.postMessage({ id: request.id, key });
 }
 parentPort.close();

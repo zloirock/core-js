@@ -6100,7 +6100,7 @@ export default function createDestructureEmitter({
         adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
       ), scope: parent.scope, adapter, path: parent });
       survivingSiblingsAllConsumed = !!receiverName && objectPattern.node.properties.every(sibling => {
-        return !!resolvePolyfillableStaticProp({ prop: sibling, receiverName, resolvePure, isDisabled });
+        return resolvePolyfillableStaticProp({ prop: sibling, receiverName, resolvePure, isDisabled });
       });
     }
     const effectivelyEmpty = isEmpty || (!hasRest && survivingSiblingsAllConsumed);

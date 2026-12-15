@@ -833,8 +833,7 @@ async function collectDeltaPaths({ refA, refB, scope, readBefore, readAfter }) {
       if (!/\.m?js$/u.test(file)) continue;
       if (claimedBefore.has(file)) {
         paths.set(file, null);
-      } else if (deleted.has(file)) {
-        deleted.delete(file);
+      } else if (deleted.delete(file)) {
         paths.set(file, file);
       } else {
         unmatchedAdded.add(file);

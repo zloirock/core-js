@@ -4615,7 +4615,7 @@ export function escapedCtorReferencesReducer({
         }
         // Only nonempty strings contribute enumerable keys among the primitive literals.
         const value = unwrapRuntimeExpr(arg);
-        if (value?.type === 'ObjectExpression') return !!value.properties.length;
+        if (value?.type === 'ObjectExpression') return value.properties.length;
         return !isQuietLiteralOperand(value) || value.type !== 'BigIntLiteral' && typeof value.value === 'string' && !!value.value.length;
       });
       return { args: kept.length < args.length ? kept : args, remaining, assignTarget };
@@ -9491,7 +9491,7 @@ export function escapedCtorReferencesReducer({
     if (!finalized) {
       // The completed walk includes nested require calls. Without a source entry, no
       // alias can name a pure import; do not expand ordinary bindings to prove it again.
-      hasPureImports ??= hasRequireName && callNodes.some(node => !!pureImportSubpath(requireCallSource(node), packages));
+      hasPureImports ??= hasRequireName && callNodes.some(node => pureImportSubpath(requireCallSource(node), packages));
       // Scope chains and their declarations are complete before any reducer publishes its result.
       ALIAS_SCOPE_FACTS.get(aliasInit).bindingKeys = new WeakMap();
       finalized = true;

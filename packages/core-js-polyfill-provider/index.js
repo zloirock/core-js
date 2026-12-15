@@ -157,6 +157,7 @@ export function createPolyfillContext({
   // explicit `null` (common in conditional config spreads) skips destructuring defaults -
   // every nullable Options field must use `??=` to mirror the convention "null = same as
   // absent" advertised in `index.d.ts` (`version?: string | null` / `mode?: Mode | null` / ...)
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- null also selects the default mode
   mode ??= 'actual';
   // the published surface: a caller bypassing `initPluginOptions` gets the validator's verdict on
   // a layer that ships nothing, not a context that quietly answers "no polyfill" to every question

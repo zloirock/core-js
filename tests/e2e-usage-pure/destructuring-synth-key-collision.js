@@ -46,9 +46,11 @@ QUnit.test('destructuring: collision-safe mirrors preserve getter order', assert
 QUnit.test('destructuring: mirror passthrough preserves an own proto key', assert => {
   // Primitive value detects a broken `{ __proto__: 17 }` literal (spec ignores non-object __proto__ setters).
   const withOwnProto = Object.defineProperty([7], '__proto__', { value: 17, enumerable: true, configurable: true });
+  // eslint-disable-next-line no-proto -- test an own __proto__ data property
   const [{ at: mirroredAt, __proto__: mirroredOwn } = withOwnProto] = [];
   assert.same(mirroredAt.call([7], 0), 7);
   assert.same(mirroredOwn, 17);
+  // eslint-disable-next-line no-proto -- test the inherited __proto__ accessor
   const [{ at: inheritedAt, __proto__: mirroredInherited } = [7]] = [];
   assert.same(inheritedAt.call([7], 0), 7);
   assert.same(mirroredInherited, Array.prototype);

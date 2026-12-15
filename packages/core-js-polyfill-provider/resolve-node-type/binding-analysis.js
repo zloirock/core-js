@@ -1131,7 +1131,7 @@ export function createBindingAnalysis({
             const held = name && getScopeBinding({ scope: owner.parentPath.scope, name, path: owner });
             if (held && collectBindingReferences(held, owner)?.length === 0 || valueIsDroppedAt(owner)) return false;
           }
-          return !!installedPrototypeValueAt(ref, path => protoSetterCalleeArms(path, nextSeen), undefinedShadowed);
+          return installedPrototypeValueAt(ref, path => protoSetterCalleeArms(path, nextSeen), undefinedShadowed);
         }));
         // A local body's live write may install, but its parameter supplies no proven family.
         const answer = writes ? 'unknown' : null;

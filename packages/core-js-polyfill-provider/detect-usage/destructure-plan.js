@@ -2044,7 +2044,7 @@ function positionalArrayRoot(path, { adapter, resolvePure }) {
         if (!isPropertyNode(item.node)) return false;
         if (!isDestructurePattern(patternSlotTarget(item.node.value))) return claims(item);
         const value = item.get('value');
-        return !!firstPatternProp(value.node.type === 'AssignmentPattern' ? value.get('left') : value, claims);
+        return firstPatternProp(value.node.type === 'AssignmentPattern' ? value.get('left') : value, claims);
       })) return null;
       level = level.get('properties')[pattern.properties.indexOf(prop)].get('value');
       if (defaultValue) {

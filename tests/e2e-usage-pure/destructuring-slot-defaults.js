@@ -11,6 +11,7 @@ QUnit.test('slot defaults: an inherited key holds the prototype member', assert 
 });
 
 QUnit.test('slot defaults: a pattern __proto__ key reads the prototype', assert => {
+  // eslint-disable-next-line no-proto -- test the prototype read before the default initializer
   const { __proto__: P = Array } = {};
   assert.same(P, Object.prototype);
   assert.same(typeof P.of, 'undefined');

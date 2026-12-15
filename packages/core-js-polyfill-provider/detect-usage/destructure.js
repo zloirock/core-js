@@ -1769,7 +1769,7 @@ function receiverProvablyInstanceFree({ objectNode, scope, adapter, path }) {
       path: valuePath,
       usageNode: stableAlias ? alias : valueNode,
     });
-    return !!(objectName && isStaticPlacement(objectName));
+    return objectName && isStaticPlacement(objectName);
   });
 }
 

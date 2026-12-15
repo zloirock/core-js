@@ -12,6 +12,7 @@ export function initPluginOptions(options, { getBabelTargets } = {}) {
   // a `null` options object skips the parameter default (`= {}` fires on undefined only) and
   // would die on a raw un-branded destructure TypeError - degrade it to the branded
   // method-required validation error instead
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- validate null like missing options
   options ??= {};
   // single validation pass: `validateOptions` owns both shape-check and unknown-key
   // detection (via `...unknown` rest in its signature - that destructure is the source

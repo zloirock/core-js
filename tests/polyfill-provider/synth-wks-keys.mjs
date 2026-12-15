@@ -445,7 +445,7 @@ for (const fields of ['[(hit(), "p")]: { all }, z', 'p: { all }, missing = hit()
         resolvePure: meta => meta.object === 'Promise' && meta.key === 'all'
           ? { kind: 'static', entry: 'promise/all', hintName: 'Promise$all' } : null,
       });
-      check(`${ label } no inline call past source effects`, plan?.targets?.some(target => !!target.receiverNode) ?? false, false);
+      check(`${ label } no inline call past source effects`, plan?.targets?.some(target => target.receiverNode) ?? false, false);
     },
   );
 }

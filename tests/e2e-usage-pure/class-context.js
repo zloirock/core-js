@@ -187,6 +187,7 @@ QUnit.test('class: sorted / reversed derived via polyfilled methods', assert => 
 
 QUnit.test('class: setter-style API round-trip through Set/toSorted', assert => {
   class Bag {
+    // eslint-disable-next-line unicorn/prefer-class-fields -- exercise assignment in the constructor
     constructor() { this.itemsStore = []; }
     setItems(xs) { this.itemsStore = Array.from(new Set(xs)).toSorted(); }
     getItems() { return this.itemsStore; }

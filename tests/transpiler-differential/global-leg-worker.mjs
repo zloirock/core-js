@@ -56,7 +56,6 @@ if (workerData.file !== undefined) {
     if (lazyHost[loaded[index]] === true) key = 'WORKER-CRASH|a lazy host global was loaded after the strip';
   }
 }
-// eslint-disable-next-line unicorn/require-post-message-target-origin -- worker_threads postMessage's 2nd arg is a transferList, not a targetOrigin
 parentPort.postMessage(key);
 // close the port so the event loop drains and the thread ends NATURALLY: the main thread
 // awaits this exit instead of calling `terminate()` - forcible isolate disposal at this

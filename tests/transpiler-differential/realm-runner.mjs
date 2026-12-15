@@ -129,7 +129,6 @@ export function createSharedRealm(strip) {
         if (!pending.size) thread.unref();
         resolve(key);
       });
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- Worker uses a transfer list
       thread.postMessage({ id, file, nativeAlias });
     });
   }
@@ -141,7 +140,6 @@ export function createSharedRealm(strip) {
     if (busy) {
       terminateWorker(thread);
     } else {
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- Worker uses a transfer list
       thread.postMessage(null);
       const guard = setTimeout(() => terminateWorker(thread), 2000);
       guard.unref();

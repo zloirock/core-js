@@ -207,6 +207,7 @@ QUnit.test('inner default: quoted passthrough getters run after their key and pr
 });
 
 QUnit.test('inner default: a prototype key is an own mirror property', assert => {
+  // eslint-disable-next-line no-proto -- read the prototype alongside the nested binding
   const [{ Array: { of }, __proto__: prototype } = globalThis] = [];
   assert.same(prototype, Reflect.get(globalThis, '__proto__'));
   assert.deepEqual(of(13), [13]);
