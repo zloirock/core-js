@@ -1,7 +1,7 @@
 # Changelog
 ### Unreleased
 - `URL` and `URLSearchParams` improvements and fixes:
-  - **Raised the bar for native `URL` and `URLSearchParams`. Older native implementations have bugs in host validation and parsing, IPv4 addresses, non-special URLs, percent-encoding and IDNA processing, and can lose `URLSearchParams` data. Some fail hundreds of [WPT URL tests](https://github.com/web-platform-tests/wpt/blob/master/url/resources/urltestdata.json). Integration with native APIs and improved Unicode support now make it practical to replace these implementations with the polyfills (see below). Modern engines keep their native implementations for performance despite some remaining bugs**
+  - **Raised the bar for native `URL` and `URLSearchParams`.** Older versions mishandle host validation and parsing, IPv4 addresses, non-special URLs, percent-encoding and IDNA, or lose `URLSearchParams` data. Some fail hundreds of [WPT URL tests](https://github.com/web-platform-tests/wpt/blob/792c7512e35133a4481f267dbd6417fdedd0df2c/url/resources/urltestdata.json). Improved Unicode support and integration with native APIs make these replacements practical. Modern engines keep their native implementations for performance despite some remaining bugs
   - Integration with native APIs:
     - Added integration of polyfilled `URL` with NodeJS, Deno and Bun APIs that accept only native `URL` objects, like `Deno.readFile`, `Bun.file`, `node:fs` and `node:http` methods: instances of the `URL` polyfill are native `URL` objects there
     - Added integration of polyfilled `URLSearchParams` with native APIs that accept only native `URLSearchParams` objects, like `fetch`, `Request`, `Response` and APIs of another realm, including the pure version: where the engine has a usable native `URLSearchParams`, instances of the polyfill are native objects, and `fetch` and `Request` are no longer wrapped where they take such instances
@@ -14,7 +14,7 @@
     - Fixed mapping of mathematical Latin letters and digits in `URL` domains, [#1223](https://github.com/zloirock/core-js/issues/1223)
     - Fixed `URL` domain case folding for Greek, Cherokee, historic Cyrillic, and Deseret letters
     - Fixed `URL` polyfill domain case mapping for Georgian, Osage, Old Hungarian, Warang Citi, and Adlam capitals, `U+0130`, and `U+018E` in old engines
-    - Added validation of `URL` polyfill domains against the Unicode 18 IDNA mapping table: a domain with an unassigned, disallowed, or unmapped code point is rejected instead of being converted to another host
+    - Added validation of `URL` polyfill domains against the [Unicode 18 IDNA mapping table](https://www.unicode.org/Public/18.0.0/idna/IdnaMappingTable.txt). A domain with an unassigned, disallowed, or unmapped code point is rejected instead of being converted to another host
     - Fixed rejection of disallowed Unicode format controls, tags, ideographic description characters, and compatibility characters containing label separators in `URL` domains
     - Fixed removal of ignored shorthand and musical format controls in `URL` domains
     - Fixed `URL` polyfill accepting domain labels that begin with a combining mark
@@ -30,24 +30,24 @@
   - Fixed failed `URL#href` assignments corrupting the URL and its `searchParams`, and URL parsing depending on replaced string iterator methods
   - Added a workaround for [`URL.parse` depending on its receiver in Deno](https://github.com/denoland/deno/issues/37104)
   - Fixed pure `URL` static polyfills mutating the global `URL` constructor; pure constructor wrappers now preserve native static properties and arity, with a fix of the incorrect native `Symbol` arity in FF37-42
-  - Fixed enumerability of `URL.{ canParse, parse, createObjectURL, revokeObjectURL }` polyfills and replaced non-enumerable native `URL.parse` in NodeJS 22.1-22.4 and `URL.canParse` in Deno 1.33-1.37.1
+  - Fixed enumerability of `URL.{ canParse, parse, createObjectURL, revokeObjectURL }` polyfills and replaced non-enumerable native `URL.parse` in [NodeJS 22.1-22.4](https://github.com/nodejs/node/pull/53720) and `URL.canParse` in Deno 1.33-1.37.1
   - Fixed the element conversion order and pair length validation in the `URLSearchParams` sequence initializer
   - Fixed `URLSearchParams` losing the `__proto__` record key in Deno 1.25.2-1.43 with the `Object.prototype.__proto__` polyfill
   - Fixed record key enumeration in the `URLSearchParams` polyfill, including symbol keys and properties changed during conversion
   - Fixed argument conversion order in the `URLSearchParams.prototype.delete` and `URLSearchParams.prototype.has` patches
   - Avoided rebuilding unaffected parameters and redundant native `delete` calls in the `URLSearchParams.prototype.delete(name, value)` patch for old engines
-  - Fixed the `URLSearchParams.prototype.delete(name, value)` patch losing trailing spaces in opaque URL paths when query parameters remain. [A similar native bug in NodeJS 20.12-20.20, 21.7, 22 and 23](https://github.com/nodejs/node/pull/51520) is not fixed to avoid forcing the polyfill in quite fresh versions
+  - Fixed the `URLSearchParams.prototype.delete(name, value)` patch losing trailing spaces in opaque URL paths when query parameters remain. A [similar native bug](https://github.com/nodejs/node/pull/51520) in NodeJS 20.12-20.20, 21.7, 22 and 23 remains unfixed to avoid forcing the polyfill in recent NodeJS releases
   - Made duplicate removal in the `URLSearchParams` polyfill's `delete` and `set` methods linear
   - Fixed `URLSearchParams` polyfill iterators ignoring new entries after returning `done: true`
   - Fixed the size of URL-bound `URLSearchParams` in engines without property descriptor support
   - Fixed `URL#href` and `URL#search` ignoring changes of `URL#searchParams` in engines without property descriptor support
 - `structuredClone`
   - Fixed `structuredClone` with getters that modify the source: `Map` / `Set` entries are snapshotted before recursive cloning, and deleted own properties of objects and arrays are skipped
-  - Added a workaround for Cloudflare Workers failing to clone `File` objects and accepting duplicate buffers in the `structuredClone` transfer list
+  - Added a workaround for Cloudflare Workers [failing to clone `File` objects](https://github.com/cloudflare/workerd/blob/v1.20261211.1/src/wpt/html/webappapis/structured-clone-test.ts#L34-L35) and [accepting duplicate buffers](https://github.com/cloudflare/workerd/blob/v1.20261211.1/src/tests/structured-clone/cloning.js#L90) in the `structuredClone` transfer list
   - Fixed `structuredClone` cloning `URL` and `URLSearchParams` as empty objects instead of throwing a `DataCloneError`: polyfilled instances and native ones in NodeJS <= 20 and Deno <= 2.8
   - Fixed the `structuredClone` polyfill cloning `RawJSON` objects as ordinary objects instead of throwing a `DataCloneError`
   - Fixed the native fallback in `structuredClone` returning empty objects for some polyfilled types instead of throwing a `DataCloneError`
-  - Fixed `structuredClone` handling of `ImageData` pixel buffers, including float16, and cloning of DOM points and quads in Deno
+  - Fixed `structuredClone` handling of `ImageData` pixel buffers, including float16, and [cloning of DOM points and quads in Deno](https://github.com/denoland/deno/issues/37106)
   - Improved performance of cloning large resizable `ArrayBuffer`s in the `structuredClone` polyfill
   - Fixed the `structuredClone` polyfill losing shared references or copying the same bytes twice when cloning an `ArrayBuffer` together with its views in Safari 7.1 - 9.1
   - Fixed `structuredClone` reading shadowed properties of buffers and views, such as `byteLength` and `byteOffset`
@@ -57,6 +57,7 @@
   - Fixed the `structuredClone` polyfill throwing a `DataCloneError` on `SharedArrayBuffer` in Deno 1.11 instead of returning the original buffer
   - Fixed `structuredClone` replacing buffer and view cloning errors with unrelated `DataCloneError` exceptions, and accepting detached views when their buffers had already been cloned
   - Fixed lost error messages in the `structuredClone` polyfill in old Firefox
+  - The `structuredClone` polyfill now observes changes to the transfer list during iteration and leaves the iterator open when an entry is not an object
   - Fixed `structuredClone` transferring platform objects before validating the transfer list and cloning the value, and processing mixed transfer lists out of order
   - Fixed the `structuredClone` polyfill rejecting an already detached `ArrayBuffer` in the transfer list before running the cloned object's getters
   - Fixed `structuredClone` and `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills relying on a non-native `structuredClone` installed before `core-js` in modern engines: `ArrayBuffer`s were left attached, and `structuredClone` accepted invalid transfer lists and returned untransferred platform objects
@@ -79,21 +80,21 @@
   - Fixed `Object.{ assign, entries, values }` polyfills ignoring properties that become enumerable during iteration, except in old V8 where collecting all keys breaks property order
   - Reduced redundant proxy traps in `Object.{ assign, entries, values }` polyfills
   - Fixed `Object.assign` ignoring numeric keys of null-prototype objects in IE10
-  - Added a workaround in `ToPropertyKey` for native `Object.defineProperty` duplicating dense array indices passed as concatenated strings in [Rhino 1.7.14-1.9.2](https://github.com/mozilla/rhino/issues/2600)
+  - Added a workaround in `ToPropertyKey` for native `Object.defineProperty` duplicating dense array indices passed as concatenated strings in [Rhino 1.7.14-1.9.3](https://github.com/mozilla/rhino/issues/2600)
   - Fixed defining unpolyfillable `Object.setPrototypeOf` as `undefined` in IE10-
   - Added detection of native `Object.isFrozen` reporting sealed arrays, functions and some other objects as frozen and native `Object.freeze` leaving them writable in [V8 ~ Chrome 61-153](https://issues.chromium.org/issues/541491578)
   - Added detection of native `Object.isFrozen` and `Object.isSealed` ignoring own symbol properties in V8 < 4.7 and Rhino < 1.7.14
   - Fixed the `Object.keys` polyfill and its consumers (including `structuredClone`) in engines without property descriptors (IE8-) when `Object.keys` was already defined by another `core-js` copy or a third-party shim: enumerable internal metadata keys could leak from `Object.keys` and `structuredClone` could overflow the call stack
   - Added missed detection of native `Reflect.construct` ignoring `newTarget.prototype` for built-in constructors in [FF44](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472), fixing transpiled subclassing of constructors like `Array`
   - Fixed the `Reflect.construct` polyfill reading arguments after `newTarget.prototype` and reading the argument list length twice, which could lose arguments
-  - Added detection of native `Reflect.has` missing indexed properties in [Rhino 1.8.0-1.9.2](https://github.com/mozilla/rhino/issues/2599)
+  - Added detection of native `Reflect.has` missing indexed properties in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/issues/2599)
   - Fixed property order of dictionary-mode objects in the `Reflect.ownKeys` polyfill and its consumers (`Object.getOwnPropertyDescriptors`, `URLSearchParams`, `Iterator.zipKeyed`, `Promise.{ allKeyed, allSettledKeyed }`) in V8 < 4.9 (Chrome < 49, NodeJS < 6)
 - `Symbol`
   - Added a workaround for the special `__proto__` property in Chrome < 28 and NodeJS 0.10 that broke repeated calls to `Symbol.for('__proto__')`
   - Added a workaround for the special `__proto__` property in Safari <= 5.1, where the `Symbol` polyfill treated it as a symbol key and `Symbol.for('__proto__')` returned `null`
   - Added a workaround for Babel and SWC rewriting `typeof` checks when transpiling `core-js`, which could break the `Symbol` polyfill and trigger getters on ordinary objects
   - Fixed recognition of well-known symbol keys loaded before the `Symbol` polyfill and of polyfilled symbols across copies of `core-js` and `core-js-pure` that share internal state
-  - Fixed `Function#toString` conversion of `Symbol.for` wrapped by the `Symbol.prototype.description` polyfill
+  - Fixed `Function#toString` conversion of `Symbol.for` wrapped by the `Symbol.prototype.description` polyfill, [#1575](https://github.com/zloirock/core-js/pull/1575)
   - Fixed partially incorrect `Symbol.{ dispose, asyncDispose }` descriptors from transpilers helpers / userland code
   - Fixed property descriptors of `Symbol.prototype[@@toPrimitive]` and `Date.prototype[@@toPrimitive]` polyfills
   - Fixed `Object.getOwnPropertyNames` and `Reflect.ownKeys` losing string keys when the `Symbol` polyfill encountered inherited index setters in old V8
@@ -122,9 +123,14 @@
   - Added a workaround for the special `__proto__` property in Safari <= 5.1, Chrome < 25 and NodeJS 0.10 that caused `Object.groupBy` to throw on that group key
   - Added a workaround for an SWC optimization that rewrites `Array(1)` to `[,]` and hides [the `Array.prototype.includes` bug in Firefox 99-101](https://bugzilla.mozilla.org/show_bug.cgi?id=1767541)
   - Added a workaround for native `%TypedArray%.prototype.{ indexOf, lastIndexOf }` returning `-0` when a search starting at `-0` matches the first element
-  - Added missed detection for `{ Array, %TypedArray% }.prototype.{ includes, indexOf, lastIndexOf }` bugs: [converting `fromIndex` on empty arrays](https://bugs.webkit.org/show_bug.cgi?id=213715) (`Array#indexOf` in Safari < 14, PhantomJS, Hermes < 0.9, Rhino and MuJS; `Array#lastIndexOf` in Hermes < 0.9, Rhino and MuJS; `Array#includes` in shims like `array-includes`; typed-array `indexOf` / `lastIndexOf` in Safari < 14), skipping `fromIndex` conversion for non-numeric `searchElement` on typed arrays (V8 5.4-5.8 for `indexOf` / `lastIndexOf`; Hermes for `includes`, `indexOf` and `lastIndexOf`), throwing without arguments on typed-array `indexOf` / `lastIndexOf` in Safari < 14, treating explicit `undefined` as an omitted `fromIndex` in `lastIndexOf` (`Array` in Safari 5.1 and MuJS; typed arrays in [FF < 53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317311)), and missing 53-bit `ToLength` on array-likes in `Array#{ indexOf, lastIndexOf }` (V8 < 4.8, FF < 50, IE, Edge < 15 for `indexOf`, Edge < 13 for `lastIndexOf`, [Safari < 14](https://bugs.webkit.org/show_bug.cgi?id=211205), Rhino < 1.8 and MuJS)
+  - Added detection of `{ Array, %TypedArray% }.prototype.{ includes, indexOf, lastIndexOf }` bugs
+    - Converting `fromIndex` on empty arrays in `Array#indexOf` (Safari < 14, PhantomJS, Hermes < 0.9, Rhino and MuJS), `Array#lastIndexOf` (Hermes < 0.9, Rhino and MuJS), `Array#includes` (shims like [`array-includes`](https://github.com/es-shims/array-includes/issues/55)) and typed-array `indexOf` and `lastIndexOf` in [Safari < 14](https://bugs.webkit.org/show_bug.cgi?id=213715)
+    - Skipping `fromIndex` conversion for a non-numeric `searchElement` on typed arrays in V8 5.4-5.8 (`indexOf` and `lastIndexOf`) and Hermes (`includes`, `indexOf` and `lastIndexOf`)
+    - Throwing when typed-array `indexOf` or `lastIndexOf` is called without arguments in Safari < 14
+    - Treating an explicit `undefined` as an omitted `fromIndex` in `lastIndexOf` on `Array` in Safari 5.1 and MuJS, and on typed arrays in [FF < 53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317311)
+    - Missing 53-bit `ToLength` on array-likes in `Array#{ indexOf, lastIndexOf }` in V8 < 4.8, FF < 50, IE, [Safari < 14](https://bugs.webkit.org/show_bug.cgi?id=211205), Rhino < 1.8, MuJS and Edge (< 15 for `indexOf`, < 13 for `lastIndexOf`)
   - Fixed the `Array.prototype.slice` polyfill truncating the result when converting the bounds or reading the species constructor shortens the source array
-  - Added a workaround for Rhino 1.9.0-1.9.2, where native `Array.prototype.{ slice, splice }` pass zero to the species constructor before computing the count ([`slice`](https://github.com/mozilla/rhino/blob/ae05f8160ee90d23e67e38fb5d4005771a2ace3f/rhino/src/main/java/org/mozilla/javascript/NativeArray.java#L1560), [`splice`](https://github.com/mozilla/rhino/blob/ae05f8160ee90d23e67e38fb5d4005771a2ace3f/rhino/src/main/java/org/mozilla/javascript/NativeArray.java#L1317-L1335)) and `splice` [discards the species result and skips reading and writing `length` on calls without arguments](https://github.com/mozilla/rhino/issues/2589)
+  - Added a workaround for Rhino 1.9.0-1.9.3, where native `Array.prototype.{ slice, splice }` pass zero to the species constructor before computing the count ([`slice`](https://github.com/mozilla/rhino/blob/ae05f8160ee90d23e67e38fb5d4005771a2ace3f/rhino/src/main/java/org/mozilla/javascript/NativeArray.java#L1560), [`splice`](https://github.com/mozilla/rhino/blob/ae05f8160ee90d23e67e38fb5d4005771a2ace3f/rhino/src/main/java/org/mozilla/javascript/NativeArray.java#L1317-L1335)). In the same versions, `splice` [discards the species result and skips reading and writing `length` when called without arguments](https://github.com/mozilla/rhino/issues/2589)
   - Fixed `Array.prototype.splice` on ordinary array-like objects near the `2 ** 53 - 1` length limit. It could reject a valid replacement or modify the receiver when the new length exceeded the limit ([V8 regression](https://issues.chromium.org/issues/42210878#comment18))
   - Added missed detection of native `Array.prototype.splice` [keeping `-0` from a deletion count that truncates to `-0`](https://issues.chromium.org/issues/42200281) ([earlier species fix](https://issues.chromium.org/issues/42208335)): it is passed to the species constructor in V8 ~ Chrome 51 and 71-81 and set as the `length` of the result in V8 ~ Chrome 51-81; only such calls on arrays with another prototype or an own `constructor` go to the polyfill
   - Added missed detection of native `Array.prototype.slice` [keeping `-0` from an end that truncates to `-0`](https://issues.chromium.org/issues/42200281): it is set as the `length` of the result in V8 ~ Chrome 51-63 and passed to the species constructor in V8 ~ Chrome 64-81; only such calls on arrays with another prototype or an own `constructor` go to the polyfill
@@ -133,32 +139,32 @@
   - Added a workaround for native `Array.prototype.slice` in EdgeHTML, [Firefox < 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) and [Safari < 14](https://bugs.webkit.org/show_bug.cgi?id=211205) [skipping indices of array-likes from `2 ** 32 - 1` up](https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6445-L6446); calls on non-arrays go to the polyfill there
   - Fixed lost elements when inherited index setters intercept writes by native `Array.prototype.slice` in internal copies in sorting, iterators, URL parsing, `Promise.try`, `String.dedent`, arguments of the `setImmediate` polyfill and typed arrays (V8 ~ Chrome < 40 and NodeJS <= 0.12) and in the `Array.prototype.slice` polyfill itself (Chrome 25-39 and NodeJS 0.11-0.12)
   - Fixed internal array copies in sorting and URL parsing unexpectedly reading `Array[@@species]`
-  - Updated `Array.prototype.sort` per [TC39 `ecma262#4103`](https://github.com/tc39/ecma262/pull/4103) to return `ToObject(this)` without accessing indexed properties when `length <= 1`, and added detection for native methods that still access index `0` ([Firefox < 52](https://bugzilla.mozilla.org/show_bug.cgi?id=1304638), [Ladybird < 2026.48.0](https://github.com/LadybirdBrowser/ladybird/issues/15271), Hermes and Rhino)
+  - Updated `Array.prototype.sort` following the proposed change in [TC39 `ecma262#4103`](https://github.com/tc39/ecma262/pull/4103) to return `ToObject(this)` without accessing indexed properties when `length <= 1`, and added detection for native methods that still access index `0` ([Firefox < 52](https://bugzilla.mozilla.org/show_bug.cgi?id=1304638), [Ladybird < 2026.48.0](https://github.com/LadybirdBrowser/ladybird/issues/15271), Hermes and [Rhino](https://github.com/mozilla/rhino/issues/2650))
   - Fixed the `Array.prototype.sort` polyfill invoking inherited index setters or failing on read-only prototype indices on its temporary array (also affecting `Array.prototype.toSorted` when delegating to it)
   - Added a workaround for a Safari 5.1 JIT bug that could duplicate or drop elements in the `Array.prototype.{ sort, toSorted }`, `%TypedArray%.prototype.{ sort, toSorted }` and `URLSearchParams.prototype.sort` polyfills, and produce incorrect Punycode hostnames in the `URL` polyfill
   - Added a workaround for native `Array.prototype.toSorted` [using `SetProperty` instead of `CreateDataPropertyOrThrow` for single-element inputs in V8](https://issues.chromium.org/issues/572892457), which called inherited index `0` setters (returning an empty array) or threw on getter-only / non-writable prototype properties, and updated the polyfill to define own result elements without invoking inherited index setters
-  - Fixed `Array.prototype.toSpliced` returning the wrong length or copying the wrong trailing elements for array-like objects with lengths near `2 ** 53 - 1`. It now throws `RangeError` when the result length equals that limit ([V8 rounding bug](https://issues.chromium.org/issues/587994321), [WebKit exception fix](https://bugs.webkit.org/show_bug.cgi?id=320830))
+  - Fixed `Array.prototype.toSpliced` returning the wrong length or copying the wrong trailing elements for array-like objects with lengths near `2 ** 53 - 1`. It now throws `RangeError` when the result length equals that limit ([V8 rounding bug](https://issues.chromium.org/issues/587994321), [Hermes overflow fix](https://github.com/meta/hermes/commit/b915c736ce7b873c8312f5eb2679e5cf6acf19c1), [WebKit exception fix](https://bugs.webkit.org/show_bug.cgi?id=320830))
   - Added detection of `toSpliced` shims that read elements in the deleted range, including the [Closure Compiler polyfill](https://github.com/google/closure-compiler/blob/4ce366282f1b5f3df4edc726c6b29f720409209b/src/com/google/javascript/jscomp/js/es6/array/tospliced.js#L36-L40)
-  - Added missed detection of native `Array.prototype.unshift` reading the `length` of array-likes without `ToLength` in FF < 55 and IE and moving elements on a call without arguments in IE
+  - Added missed detection of native `Array.prototype.unshift` reading the `length` of array-likes without `ToLength` in [FF < 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) and IE and moving elements on a call without arguments in IE
   - The `Array.prototype.unshift` polyfill passes arrays with arguments to the native method where it handles them properly, which makes it faster by orders of magnitude on large arrays
 - Iterators and iterator helpers
   - Fixed restoring `Iterator.prototype.constructor` when keeping the native `Iterator`
   - Fixed `Iterator.prototype.{ constructor, @@toStringTag }` being writable data properties instead of accessors in the early native `Iterator`, V8 ~ Chrome 117-118
   - Fixed the iterator name correction adding a `name` property to collection prototypes in old engines, a regression since 3.18.0
   - Fixed names and built-in metadata of polyfilled iterator `next` methods
-  - Throw a `TypeError` when a running polyfilled iterator helper is re-entered
+  - Throw a `TypeError` when a running polyfilled iterator helper is re-entered, [#1582](https://github.com/zloirock/core-js/pull/1582)
   - Added detection of [native `Iterator.concat` closing the inner iterator on errors from `next` or getters of the iterator result in V8](https://issues.chromium.org/issues/580293064)
   - Added detection of other native built-ins closing the iterator on errors from iterator steps: `Object.fromEntries` in [V8](https://issues.chromium.org/issues/585348296), `Array.from`, collection constructors and `Promise` statics in V8 ~ Chrome 51-53, all of them except `Promise` in [Rhino](https://github.com/mozilla/rhino/issues/2627), typed array constructors and `%TypedArray%.from` in Hermes / React Native
   - Added detection of native iterable consumers reading `next` on each step instead of once: `Array.from`, `%TypedArray%.from`, typed array and collection constructors and `Promise` statics in V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and EdgeHTML
   - Added detection of native `Array.from` losing an error of the callback when the iterator `return` is not callable in V8 ~ Chrome < 66 and Firefox < 77
-  - The two detections above also replace native `Array.from` of V8 ~ Chrome < 66 and native iterable consumers of EdgeHTML calling `@@iterator` of primitives on wrapper objects
+  - The checks for repeated `next` reads and lost callback errors also replace native methods that call `@@iterator` on wrappers instead of primitives (`Array.from` in V8 ~ Chrome < 66 and iterable consumers in EdgeHTML)
   - Fixed `String` wrapper creation in `Iterator.from`, [#1589](https://github.com/zloirock/core-js/pull/1589)
   - Fixed non-boolean `done` values in results of `AsyncIterator.from` and `Iterator.prototype.toAsync` when adapting sync iterators
   - Fixed the value of `AsyncIterator.prototype[@@toStringTag]`: `Async Iterator` instead of `AsyncIterator`
   - Fixed the writable `@@toStringTag` of objects returned from `Iterator` and `AsyncIterator` helpers
   - Fixed and updated `Iterator.range` (and obsolete `Number.range` and `BigInt.range`): the iterator tag, read-only accessors, validation of `NaN` steps, yielding infinite endpoints and error messages for legacy methods
   - Fixed [`Iterator.range` with equal inclusive endpoints depending on the step direction](https://github.com/tc39/proposal-iterator.range/issues/83), and preserved the sign of an initial zero
-  - Avoided reading the value of a done result in `Iterator.{ zip, zipKeyed }` polyfills, including the `Iterator.zip` padding iterator
+  - Avoided reading the value of a done result in `Iterator.{ zip, zipKeyed }` polyfills, including the `Iterator.zip` padding iterator, [#1583](https://github.com/zloirock/core-js/pull/1583)
   - Fixed `Iterator.zip` closing the input iterator when reading an input result's `value` throws
   - Improved error messages for invalid iterator window sizes, invalid `skippedElements` in `Iterator.prototype.includes` and different iterator lengths in strict `Iterator.{ zip, zipKeyed }` mode
   - Fixed `Iterator.prototype.chunks` polyfill calling `next` and `return` on an exhausted source after yielding the final partial chunk
@@ -167,7 +173,7 @@
   - Fixed an extra read of the iterator method in `Observable.from`
 - Buffers, `DataView` and typed arrays
   - **Fixed a memory leak in `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` and `structuredClone` with `transfer` polyfills in engines without a proper native `structuredClone` transfer**
-  - Fixed detection of detached `ArrayBuffer` in `ArrayBuffer.prototype.detached`, `structuredClone` and `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills
+  - Fixed detection of detached `ArrayBuffer` in `ArrayBuffer.prototype.detached`, `structuredClone` and `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills, [#1579](https://github.com/zloirock/core-js/pull/1579)
   - Fixed detection of detached WebAssembly buffers in [old V8](https://issues.chromium.org/issues/42209506) without `MessageChannel`, including incorrect `structuredClone` errors in NodeJS 8
   - Added missed detection of native `ArrayBuffer.prototype.slice` returning an empty buffer for a detached one instead of throwing in V8 ~ Chrome < 52 and Safari < 14.1, and mishandling [negative fractional indices](https://github.com/mozilla/rhino/issues/2684) in Rhino (which also avoids an [uncatchable error](https://github.com/mozilla/rhino/issues/2683) on detachment during argument conversion)
   - Fixed `ArrayBuffer.prototype.slice` polyfill: the receiver is checked before the conversion of arguments, an own `byteLength` property of a buffer no longer replaces its length, an empty slice no longer throws in old NodeJS, and a buffer detached before the call, during argument conversion, or by the species constructor is rejected instead of returning an empty one
@@ -201,7 +207,7 @@
   - Fixed the `String.prototype[@@iterator]` polyfill accepting `null` and `undefined` as `this`
   - Finished iterators of the `String.prototype.{ @@iterator, matchAll, codePoints }` polyfills no longer keep the source string in memory
   - Fixed `String.dedent` line splitting, CR / CRLF normalization, validation of raw templates with large lengths, and vertical tab escapes in old IE; documented its frozen `raw` requirement
-  - Fixed `String.prototype.{ match, matchAll, search }` polyfills with a non-regex argument: like `RegExpCreate`, they convert it to a string, so a regex-like object is no longer read by its `source`, and the pure version of `matchAll` throws on a symbol
+  - Fixed `String.prototype.{ match, matchAll, search }` polyfills with a non-regex argument: like `RegExpCreate`, they convert it to a string, so a regex-like object is no longer read by its `source`, and the pure version of `matchAll` throws on a symbol, [#1577](https://github.com/zloirock/core-js/pull/1577)
   - Fixed loss of emulated named capturing groups when copying a `RegExp`, including in `matchAll`, `split` and `structuredClone`. `RegExp#toString` preserves the group names and escapes slashes and line terminators. In engines where an own `source` cannot be replaced, direct reads still expose the native pattern
   - Added a workaround for [`RegExp#source` emitting a literal line terminator after a backslash in V8 before Chrome 83](https://github.com/v8/v8/commit/eea168f8afd94955dc306143e0e1d680a96b050d)
   - Added detection of native `RegExp.prototype.toString` ignoring public `source` and `flags` on `RegExp` instances in V8 5.0 (Chrome 50, NodeJS 6.0 - 6.4)
@@ -216,7 +222,7 @@
   - Fixed the `RegExp` `sticky` flag polyfill matching an empty string when `lastIndex` is past the end of the string
   - Fixed the `RegExp` `sticky` flag polyfill ignoring the character before `lastIndex` for `\b` and `\B` and matching at the start of a later line with the `multiline` flag
   - Fixed sticky regexps matching past `lastIndex` in V8 4.9-5.6, Safari 10-11.0 and Rhino 1.7.15-1.8.1, which could also make `String#split` lose parts of the string
-  - Used global search to locate ordinary non-Unicode `RegExp#@@split` separators in V8 4.9-5.6, Safari 10-11.0 and Rhino 1.7.15-1.8.1
+  - Improved performance of `RegExp#@@split` by using global search for ordinary non-Unicode separators in V8 4.9-5.6, Safari 10-11.0 and Rhino 1.7.15-1.8.1
   - Fixed the name of the `RegExp#test` polyfill and its handling of the `dotAll` and `sticky` flags when `exec` is not callable
   - Fixed `RegExp#exec` throwing on a frozen regexp with the polyfilled `dotAll` flag
   - The `RegExp#exec` polyfill now reuses an already-installed compatible `core-js` implementation when multiple copies of `core-js` are loaded
@@ -234,15 +240,15 @@
   - Added a workaround for `String.prototype.{ startsWith, endsWith, includes }` ignoring `@@match` on ordinary objects in Rhino 1.7.15-1.9.3
   - Added a workaround for `String.prototype.matchAll` ignoring `@@match` on ordinary objects in Rhino 1.8.0-1.8.1
   - Fixed the pure version of `String.prototype.replaceAll` treating regexps with `@@match` set to `false` as strings in engines without native `RegExp.prototype[@@replace]`, including IE, NodeJS < 6 and Rhino < 1.9
-  - Replaced broken third-party `String.prototype.replaceAll` polyfills that require a global regexp even with `@@match` set to `false` or replace only the first literal match when `@@replace` is `null`
+  - Replaced broken third-party `String.prototype.replaceAll` polyfills that [require a global regexp even with `@@match` set to `false`](https://github.com/es-shims/String.prototype.replaceAll/issues/14) or replace only the first literal match when `@@replace` is `null`
   - Added workarounds for `match`, `split`, `replace` and the global version of `replaceAll` splitting surrogate pairs after empty matches with the `u` flag in EdgeHTML / ChakraCore
   - Added workarounds for `replace` and `replaceAll` splitting surrogate pairs after empty `u` matches in [WebKit](https://commits.webkit.org/264365@main) before Safari 16.5 and in Bun before 0.7.1. Empty string replacements remain affected in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
   - Added a workaround for `String.prototype.replace` ignoring `lastIndex` on non-global sticky regular expressions in [Safari](https://bugs.webkit.org/show_bug.cgi?id=297193) and [Bun before 1.4.0](https://github.com/oven-sh/WebKit/pull/299)
-  - Added a workaround for `RegExp.prototype[@@replace]` starting global sticky matches at `lastIndex` instead of 0 in Rhino 1.9.1-1.9.3
+  - Added a workaround for `RegExp.prototype[@@replace]` starting global sticky matches at `lastIndex` instead of 0 in [Rhino 1.9.1-1.9.3](https://github.com/mozilla/rhino/issues/2680)
   - Fixed the order of property reads and conversion of match lengths and captures in `RegExp.prototype[@@replace]` with a custom `exec`
-  - Added workarounds for `RegExp.prototype[@@search]` treating [negative zero as positive zero](https://bugs.webkit.org/show_bug.cgi?id=173226) in `lastIndex`, [failing to throw on a read-only `lastIndex`](https://bugs.webkit.org/show_bug.cgi?id=288832) or [writing to it unnecessarily](https://github.com/meta/hermes/blob/a16ff0731543/utils/testsuite/testsuite_skiplist.py#L816-L817) when it is already positive zero
+  - Added workarounds for `RegExp.prototype[@@search]` treating [negative zero as positive zero](https://bugs.webkit.org/show_bug.cgi?id=173226) in `lastIndex`, [failing to throw on a read-only `lastIndex`](https://bugs.webkit.org/show_bug.cgi?id=288832) or writing to it unnecessarily in engines like [WebKit](https://bugs.webkit.org/show_bug.cgi?id=173227) and [Hermes](https://github.com/meta/hermes/blob/a16ff0731543/utils/testsuite/testsuite_skiplist.py#L816-L817) when it is already positive zero
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
-  - Added missed detection of native `String.fromCodePoint` in Rhino that converts each argument to a number twice
+  - Added missed detection of native `String.fromCodePoint` in [Rhino](https://github.com/mozilla/rhino/issues/2630) that converts each argument to a number twice
   - Fixed an error in `String.prototype.repeat` of an empty string with a huge count in V8 ~ Chrome 41-48
   - Fixed `String.prototype.{ padStart, padEnd }` with huge lengths in V8 ~ Chrome 57-69: a wrong short string instead of an error in Chrome 57-63, an error with an empty filler in Chrome 64-69
   - Fixed an error in `String.prototype.{ padStart, padEnd }` polyfills on some huge lengths that do not exceed the maximum string length
@@ -253,7 +259,12 @@
   - **`Number.prototype.{ toExponential, toFixed, toPrecision }` polyfills accept up to 100 digits, [as required since ES2018](https://github.com/tc39/ecma262/pull/857)**, added detection of native methods limited to 20 / 21 digits. The `Number.prototype.toExponential` polyfill no longer throws on 21-100 fraction digits in FF86-, a regression since 3.20.0
   - Fixed `Number.prototype.toExponential` polyfill accuracy with decimals close to a rounding half, values next to powers of ten and big fraction digits - it generates exact digits now, for some decimals it's a regression since 3.49.0
   - Added missed detection of native `Number.prototype.toExponential` incorrectly rounding some decimals in Chakra-based Edge
-  - Fixed `Number.prototype.toPrecision` polyfill - it had no own implementation and could not fix bugs of native methods, now it generates exact digits. Added missed detection of native `Number.prototype.toPrecision` rounding exact integer ties to even in [FF86-](https://bugzilla.mozilla.org/show_bug.cgi?id=944846), incorrectly rounding some decimals in IE and Chakra-based Edge, losing digits of numbers with leading zeros in [Rhino 1.8.1+](https://github.com/mozilla/rhino/issues/2586) and checking the precision range before non-finite values in FF49- and [Safari 10-](https://bugs.webkit.org/show_bug.cgi?id=171197)
+  - The `Number.prototype.toPrecision` polyfill now generates exact digits instead of relying on the native method
+  - Added detection of native `Number.prototype.toPrecision` bugs
+    - Rounding exact integer ties to even in [FF86-](https://bugzilla.mozilla.org/show_bug.cgi?id=944846)
+    - Incorrectly rounding some decimals in IE and Chakra-based Edge
+    - Losing digits of numbers with leading zeros in [Rhino 1.8.1+](https://github.com/mozilla/rhino/issues/2586)
+    - Checking the precision range before non-finite values in FF49- and [Safari 10-](https://bugs.webkit.org/show_bug.cgi?id=171197)
   - Added missed detection of native `Number.prototype.{ toExponential, toFixed, toPrecision }` returning garbage, throwing Java exceptions or hanging on subnormal numbers in Rhino 1.8.0-, the polyfills no longer rely on native methods there
 - Fixed `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` accepting the Mongolian vowel separator (`U+180E`) as a whitespace in old engines, it's not a whitespace since ES2016
 - Fixed `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` polyfills accepting `U+0085` as a whitespace in old engines
@@ -283,7 +294,8 @@
   - Fixed order of `JSON.parse` dependencies loading, a regression since 3.47.0
   - Restored native `JSON.parse` delegation without a callable reviver in engines without native symbols, while preserving symbol conversion and detecting native parsing of numbers with leading zeros in IE
   - Fixed `JSON.parse` polyfill accepting malformed object keys after commas, mishandling rejected reviver property updates, and exposing `context.source` after a zero changes sign
-  - Fixed `JSON.stringify` with an array replacer - the `__proto__` key is no longer lost in [FF < 39](https://bugzilla.mozilla.org/show_bug.cgi?id=837630) and Safari <= 5.1, polyfilled symbols are no longer serialized as objects (both are regressions since 3.50.0), the length of a proxy of an array is converted to an integer, a proxy of an array revoked by `toJSON` of its last element no longer causes an error
+  - Fixed two regressions since 3.50.0 in `JSON.stringify` with an array replacer. The `__proto__` key is no longer lost in [FF < 39](https://bugzilla.mozilla.org/show_bug.cgi?id=837630) and Safari <= 5.1, and polyfilled symbols are no longer serialized as objects, [#1573](https://github.com/zloirock/core-js/pull/1573)
+  - Fixed `JSON.stringify` with an array replacer and proxies. The length of a proxied replacer array is converted to an integer. When serializing a proxied array, its last element's `toJSON` can now revoke the proxy without causing an error
   - Fixed `JSON.stringify` polyfill with a `space` containing quotes or lone surrogates - it no longer throws or corrupts keys in case of raw JSON values or an array replacer with integer-like keys, lone surrogates are no longer escaped in engines without well-formed `JSON.stringify`
   - Fixed `JSON.stringify` polyfill returning a string instead of `undefined` in IE8 for values serialized to `undefined`, for `undefined` and symbols without an array or function replacer it's a regression since 3.47.0
 - Fixed the `Function#name` polyfill returning an empty string when a comment before the name ends with `U+2028` or `U+2029`
@@ -314,7 +326,7 @@
   - Fixed some polyfills depending on global `TypeError`, `isFinite`, `parseInt`, `String` or `Object` replaced after loading `core-js`
   - Fixed `Symbol`, typed array and weak collection polyfills depending on `Array.prototype.concat` or `Array.prototype.push` replaced after loading `core-js`
   - Fixed detections of native `URL`, `URLSearchParams` and `String.prototype.at` replacing correct natives in scripts decoded in a legacy encoding, like a classic script without `charset`: their non-ASCII characters are now escape sequences
-  - Improve some more [`document.all` (falsy callable)](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot) cases handling
+  - Improved handling of the [falsy callable `document.all`](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot)
   - Stopped detecting Ladybird as V8 or WebKit from its user agent string, keeping native `Array.fromAsync` and real feature detections there
   - Stopped detecting Bun as V8 from the V8 version it reports for compatibility with NodeJS, running real feature detections there
   - Avoided invalidating V8 protectors when loading `core-js` in Cloudflare Workers and reduced protector invalidations in Google Apps Script
@@ -343,20 +355,21 @@
   - Removed unneeded dependencies and workarounds from some entries
 - `core-js-compat` and `core-js-builder`
   - Fixed Electron targets being dropped by `esmodules: 'intersect'` and included Electron 2.0 in the `esmodules: true` targets
-  - Fixed missing polyfills and rejected exact versions for mobile `browserslist` targets in `core-js-compat` and `core-js-builder`
-  - Fixed engine names in a `targets.browsers` object being case-sensitive in `core-js-compat` and `core-js-builder`: names like `Chrome` were silently ignored, while top-level `targets` keys are case-insensitive
-  - Fixed a lack of `and_chr`, `and_ff`, `ie_mob`, `ios_saf` and `op_mob` target aliases in `core-js-compat` and `core-js-builder` types
+  - Fixed missing polyfills and rejected exact versions for mobile `browserslist` targets
+  - Fixed case-sensitive engine names in `targets.browsers` objects. Names like `Chrome` were silently ignored even though top-level `targets` keys are case-insensitive
+  - Added missing `and_chr`, `and_ff`, `ie_mob`, `ios_saf` and `op_mob` target aliases to the TypeScript definitions of both packages
   - Fixed `core-js-compat` and `core-js-builder` types requiring `esModuleInterop` in TypeScript < 6: without it, they failed with TS1259 or silently became `any`, even with `import compat = require('core-js-compat')`
-  - Fixed handling of Safari Technology Preview and `latest` targets in `core-js-compat` and `core-js-builder`; invalid non-numeric target versions now throw a `RangeError` naming the engine and value
-  - Fixed empty target sets selecting no polyfills in `core-js-compat` and `core-js-builder`; they now behave like omitted targets
-  - Fixed numeric `0` as the `node` target being ignored in `core-js-compat` and `core-js-builder`
-  - Fixed `exclude` in `core-js-compat` and `core-js-builder` treating stable `es.*` modules and their legacy `esnext.*` aliases inconsistently; excluding either name now excludes both
+  - Fixed handling of Safari Technology Preview and `latest` targets. Invalid non-numeric target versions now throw a `RangeError` naming the engine and value
+  - Empty target sets now behave like omitted targets instead of selecting no polyfills
+  - Fixed numeric `0` as the `node` target being ignored
+  - Fixed `exclude` treating stable `es.*` modules and their legacy `esnext.*` aliases inconsistently. Excluding either name now excludes both
   - Fixed `exclude: null` throwing in `core-js-compat` and `core-js-builder`, and `format: null`, `summary: null`, `summary.comment: null` and `summary.console: null` throwing in `core-js-builder`; they now behave like omitted options
-  - Fixed an empty string in `exclude` excluding all modules in `core-js-compat` and `core-js-builder`; an empty string is now rejected as an invalid module name or pattern, also in `modules` arrays
+  - Fixed an empty string in `exclude` excluding all modules. An empty string is now rejected as an invalid module name or pattern, also in `modules` arrays
   - Fixed an empty `version` string in `core-js-compat` selecting the modules of the latest `core-js` version; any `version` except `null` and `undefined` is now validated like in `getModulesListForTargetVersion`
   - Fixed missing `String.prototype.{ isWellFormed, toWellFormed }` polyfills for `/{ actual, full }/instance/{ is-well-formed, to-well-formed }` entries in `core-js-compat` with `version` from 3.26 to 3.30, a regression since 3.31.0
   - Fixed loading and target parsing of `core-js-compat` on NodeJS 6.4
   - `core-js-builder` now builds bundles in memory without creating a temporary file
+  - Fixed `core-js-builder` generating broken bundles when the installation path of `core-js` contains `!`
   - Fixed the minified `core-js-bundle` on pages in a legacy encoding: non-ASCII characters in its code are now escaped, so the classic script without `charset` no longer replaces correct native `String.prototype.{ trim, trimStart, trimEnd }`, `parseInt`, `parseFloat`, `RegExp.escape`, `URL` and `URLSearchParams` with polyfills broken by the decoding
   - Fixed the source map of the minified `core-js-bundle` pointing to a nonexistent source instead of `index.js` of the package, a regression since 3.9.0
   - Fixed the reported size of bundles containing non-ASCII characters in `core-js-builder` and `bundle-package`; the `core-js-builder` summary comment no longer labels the bundle size `w/o comments`, since it counts the comments of the bundled code
@@ -364,148 +377,181 @@
   - **Added [Cloudflare Workers](https://developers.cloudflare.com/workers/) compat data** and the `cloudflare` target in `core-js-compat` / `core-js-builder` (including `esmodules`)
   - **Added [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime) compat data** and the `gas` target in `core-js-compat` / `core-js-builder` for the V8 runtime
   - **Added [Ladybird](https://ladybird.org/) 2026.47.7+ compat data**, allowed `ladybird` target in `core-js-compat` / `core-js-builder` (including `esmodules`)
-  - **Added Safari 27.3 compat data**:
+  - **Added [Safari 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) compat data**:
     - Shipped [Explicit Resource Management](https://github.com/tc39/proposal-explicit-resource-management) features
     - Shipped [`Iterator.{ zip, zipKeyed }`](https://github.com/tc39/proposal-joint-iteration)
     - Shipped [`Iterator.prototype.{ chunks, windows }`](https://github.com/tc39/proposal-iterator-chunking)
     - Shipped [`Iterator.prototype.includes`](https://github.com/tc39/proposal-iterator-includes)
     - Shipped [`Iterator.prototype.join`](https://github.com/tc39/proposal-iterator-join)
-    - Updated `Promise.try` to use `PromiseResolve` semantics
+    - Fixed [`RegExp.escape`](https://bugs.webkit.org/show_bug.cgi?id=323642) truncating supplementary code points to 16 bits
     - Fixed `Error.isError`
     - Added `DOMException#stack`
-  - **Following [tc39/ecma262/#3883](https://github.com/tc39/ecma262/pull/3883), `Promise.try` properly supported from**:
+  - **`Promise.try` marked as properly supported from the following versions after the switch to `PromiseResolve` semantics in [tc39/ecma262#3883](https://github.com/tc39/ecma262/pull/3883)**:
     - [V8 ~ Chrome 154](https://github.com/v8/v8/commit/5b5d90c5082ed1e6cf293d3008a33b81aae8cfbb)
     - [FF156](https://bugzilla.mozilla.org/show_bug.cgi?id=2062293)
     - Safari 27.3
     - [Bun 1.4.1](https://bun.com/blog/bun-v1.4.1#upgraded-javascriptcore)
   - **`URL` and `URLSearchParams` marked as properly supported from the following versions**:
-    - Chrome 130
-    - Firefox 133
-    - Safari 15.4
-    - iOS 15.4
-    - NodeJS 21.7 (also applies to `URL.canParse`). Builds targeting NodeJS 20.12 and later in the 20.x line include the modules and keep the native implementations
-    - Deno 1.25.2
+    - Chrome 130 and Firefox 133, where non-special URLs like `foo://example.org/` expose the host
+    - [Safari 15.4 and iOS 15.4](https://bugs.webkit.org/show_bug.cgi?id=232034) reject forbidden host code points
+    - NodeJS 21.7 fixes parsing of IPv4 hosts containing percent-encoded digits. Builds targeting NodeJS 18.20.x or 20.12 and later in the 20.x line include the modules but keep the native implementations, including `URL.canParse`
+    - Deno 1.44 preserves the `__proto__` record key in `URLSearchParams` with the polyfilled `Object.prototype.__proto__` setter
   - Other web APIs
-    - `URL.parse` marked as properly supported from NodeJS 22.5 and `URL.canParse` - from Deno 1.37.2 because of the enumerability bugs above
-    - `atob` marked as properly supported from Deno 1.17.3, `btoa` - from Deno 1.11; `atob` no longer marked as supported in Hermes / React Native because of the error handling bugs above
-    - Aligned `atob` / `btoa` probes with module checks for arity, basic encoding / decoding, `btoa(null)` conversion and the error from `atob()` without arguments
-    - `atob` marked as properly supported from NodeJS 18.11 and Safari 14.0 instead of NodeJS 18.0 and Safari 10.1 because of the padding and vertical tab bugs above
-    - `atob` / `btoa` marked as properly supported from Bun 0.5.9 instead of 0.1.1 because of the error handling bugs above
-    - `queueMicrotask` marked as properly supported from Deno 1.24.3 instead of 1.0 because of incorrect arity
-    - Marked `self` as unsupported in [Bun](https://github.com/oven-sh/bun/issues/47793) and [Deno](https://github.com/denoland/deno/issues/37119) because their getters accept invalid receivers
+    - `URL.canParse` marked as properly supported from Chrome 130, FF133, NodeJS 21.7 and Deno 1.44 because it shares the `URL` constructor checks. Deno 1.33-1.37.1 also defined it as non-enumerable
+    - `URL.parse` marked as properly supported from Chrome 130 and FF133 because it shares the `URL` constructor checks, and from [NodeJS 22.5](https://github.com/nodejs/node/pull/53720) because earlier versions made it non-enumerable. No longer marked as supported in [Deno](https://github.com/denoland/deno/issues/37104) because it throws when called without a receiver
+    - `URL.prototype.toJSON` marked as properly supported from Deno 1.2 instead of 1.0, Safari 14.0.1 instead of 14.0 and iOS 14.3 instead of 14.0. Earlier `URL` constructors mishandle hostname and fragment encoding in Deno or [throw on `new URL(url, undefined)`](https://bugs.webkit.org/show_bug.cgi?id=215734) in WebKit
+    - `atob` marked as properly supported from Deno 1.17.3 (missing argument count check), NodeJS 18.11 instead of 18.0 (invalid padding accepted) and Safari 14.0 instead of 10.1 (vertical tabs ignored). No longer marked as supported in Hermes / React Native because invalid input throws the wrong exception
+    - `btoa` marked as properly supported from Deno 1.11 because earlier versions do not check the argument count
+    - Updated `atob` / `btoa` compat checks for arity, basic encoding and decoding, `btoa(null)` and the error thrown by `atob()` without arguments
+    - `atob` / `btoa` marked as properly supported from Bun 0.5.9 instead of 0.1.1 because earlier versions throw the wrong exception for invalid input
+    - `queueMicrotask` marked as properly supported from [Deno 1.24.3](https://github.com/denoland/deno/blob/v1.24.3/core/01_core.js#L213) instead of 1.0 because of incorrect arity
+    - Marked `self` as unsupported in Bun and Deno because the getter accepts invalid receivers
     - `self` marked as properly supported from Edge 87: unlike Chrome 86, Edge 86 has it as a data property
   - `Array` methods
-    - `Array.from` and `%TypedArray%.from` marked as properly supported from Safari 15.0 because of incorrect iterator result validation after warmup (see above)
-    - Marked `Array.fromAsync` as unsupported in [V8 due to incorrect iterator closing](https://issues.chromium.org/issues/511947515), in Firefox due to [incorrect iterator initialization](https://bugzilla.mozilla.org/show_bug.cgi?id=2088041) and [error handling during cleanup](https://bugzilla.mozilla.org/show_bug.cgi?id=2078778), and in [Safari due to incorrect iterator initialization](https://bugs.webkit.org/show_bug.cgi?id=326074). Bun is marked as supported from 1.4.4, which fixed the initialization bug. Corrected Bun detection in compat tests
-    - `Array.isArray` marked as supported from Safari 4.1 and iOS 4.0
+    - `Array.from` and `%TypedArray%.from` marked as properly supported from Safari 15.0 because Safari 14 accepts primitive iterator results after warmup
+    - `Array.fromAsync` no longer marked as supported in [V8](https://issues.chromium.org/issues/511947515) because it closes the iterator on step errors, or in [Firefox](https://bugzilla.mozilla.org/show_bug.cgi?id=2088041) and [Safari](https://bugs.webkit.org/show_bug.cgi?id=326074) because they read `next` after calling the result constructor. Firefox can also [lose the original error during cleanup](https://bugzilla.mozilla.org/show_bug.cgi?id=2078778). The same `next` lookup bug raised the Bun minimum from 1.1.2 to 1.4.4
+    - `Array.isArray` marked as supported from Safari 4.1 instead of 4.0 and iOS 4.0 instead of 3.0 because Safari 4.0.5 and iOS 3.2 lack the method
     - `Array.prototype.{ at, findLast, findLastIndex, toReversed, toSpliced }` no longer marked as supported in Hermes / React Native, and `Array.prototype.at` marked as properly supported from Rhino 1.8.0 instead of 1.7.15, because of missing `Array.prototype[@@unscopables]` entries
-    - `Array.prototype.concat` marked as properly supported from Chrome 62 instead of Chrome 51 because of the bug above
-    - `Array.prototype.fill` marked as properly supported from Chrome 48 instead of Chrome 45 because of the bug above
-    - Because of the bugs above, `Array.prototype.flat` marked as properly supported from Rhino 1.9.0, `Array.prototype.flatMap` no longer marked as supported in Rhino, both no longer marked as supported in Hermes / React Native
-    - `Array.prototype.{ indexOf, lastIndexOf }` marked as properly supported from FF50 instead of FF47, Hermes 0.9 instead of 0.1 and Safari / iOS 14.0 instead of Safari 7.1 / iOS 8.0, `indexOf` from Edge 15 and `lastIndexOf` from Edge 13 instead of Edge 12, and both no longer marked as supported in IE and Rhino, because of the `fromIndex` and `ToLength` bugs above
-    - `Array.prototype.reverse` marked as properly supported from Safari 12.0.1 and iOS 12.1 instead of Safari 12.0.2 and iOS 12.2
-    - `Array.prototype.slice` marked as properly supported from [Chrome and Edge 83](https://issues.chromium.org/issues/42200281) instead of Chrome 51 and Edge 13, [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) instead of 48, and [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205) instead of 10.0, and no longer marked as supported in Rhino, because of the bugs above
-    - `Array.prototype.sort` marked as properly supported from [Firefox 52](https://bugzilla.mozilla.org/show_bug.cgi?id=1304638) instead of 4 and [Ladybird 2026.48.0](https://github.com/LadybirdBrowser/ladybird/issues/15271), and no longer marked as supported in Hermes / React Native and Rhino, because of the length `<= 1` index access bug above
-    - Marked native `Array.prototype.splice` as unsupported in [V8-based engines](https://issues.chromium.org/issues/42210878#comment18) and EdgeHTML, and as supported from [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) and [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205)
-    - Marked native `Array.prototype.toSorted` as unsupported in [V8-based engines](https://issues.chromium.org/issues/572892457) because of the single-element `SetProperty` bug above
-    - Marked native `Array.prototype.toSpliced` as unsupported in V8-based engines, and as supported from Safari / iOS 27.3 and Bun 1.4.3
-    - `Array.prototype.unshift` marked as properly supported from FF55 instead of FF23 and Edge 16 instead of Edge 12 and no longer marked as supported in IE because of the bugs above
+    - `Array.prototype.concat` marked as properly supported from Chrome 62 instead of Chrome 51 because V8 skipped setting `length` on species results, losing trailing holes
+    - `Array.prototype.fill` marked as properly supported from Chrome 48 instead of Chrome 45 because earlier versions read array-like lengths without `ToLength`
+    - `Array.prototype.flat` marked as properly supported from Rhino 1.9.0, where it honors `@@species`. `Array.prototype.flatMap` is no longer marked as supported in Rhino because it keeps holes in arrays returned by the callback. Neither method honors `@@species` in Hermes / React Native, so both are now marked as unsupported there
+    - Updated `Array.prototype.{ indexOf, lastIndexOf }` compat data
+      - FF50 instead of FF47, Edge 15 for `indexOf` and Edge 13 for `lastIndexOf` instead of Edge 12, and no support in IE because earlier implementations truncate array-like lengths to 32 bits
+      - Hermes 0.9 instead of 0.1 and no support in Rhino because both methods convert `fromIndex` on empty arrays
+      - Safari / iOS 14.0 instead of Safari 7.1 / iOS 8.0 because both methods truncate array-like lengths and `indexOf` converts `fromIndex` on empty arrays
+    - `Array.prototype.reverse` marked as properly supported from [Safari 12.0.1](https://bugs.webkit.org/show_bug.cgi?id=188794) and iOS 12.1, which fixed `reverse` mutating other copies of the same array literal. The previous minimums were Safari 12.0.2 and iOS 12.2
+    - Updated `Array.prototype.slice` compat data
+      - [Chrome and Edge 83](https://issues.chromium.org/issues/42200281) instead of Chrome 51 and Edge 13 because V8 passed `-0` to the species constructor and EdgeHTML skipped setting `length` on empty species results
+      - [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) instead of 48 and [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205) instead of 10.0 because earlier versions truncated array-like lengths to 32 bits
+      - No longer marked as supported in Rhino because it passes zero to the species constructor regardless of the slice length
+    - `Array.prototype.sort` marked as properly supported from Firefox 52 instead of 4 and Ladybird 2026.48.0, and no longer marked as supported in Hermes / React Native and Rhino because affected implementations can read index `0` even when `length` is `1`
+    - Marked native `Array.prototype.splice` as unsupported in [V8-based engines](https://issues.chromium.org/issues/42210878#comment18) and EdgeHTML, and as supported from [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) and [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205). These cutoffs account for incorrect length checks near `2 ** 53 - 1`, including rounding in V8 that can reject a valid replacement
+    - Marked native `Array.prototype.toSorted` as unsupported in [V8-based engines](https://issues.chromium.org/issues/572892457) because of `SetProperty` invoking inherited setters on single-element results
+    - Marked native `Array.prototype.toSpliced` as unsupported in [V8-based engines](https://issues.chromium.org/issues/587994321) because rounding near `2 ** 53 - 1` can change the result length or the copied elements. Marked as properly supported from [Safari / iOS 27.3](https://bugs.webkit.org/show_bug.cgi?id=320830) instead of 16.0 and Bun 1.4.3 instead of 0.1.1 because earlier versions throw `TypeError` instead of `RangeError` when the result length equals that limit
+    - `Array.prototype.unshift` marked as properly supported from FF55 instead of FF23 and no longer marked as supported in IE because both mishandle array-like lengths above `2 ** 32 - 1`. IE also moves elements when called without arguments. The minimum is now Edge 16 based on ChakraCore's length handling instead of Edge 12 inherited from IE
   - Buffers, `DataView` and typed arrays
     - `ArrayBuffer` marked as properly supported from Chrome 51, Edge 15, FF51 and NodeJS 6.5 instead of Chrome 28, Edge 14, FF44 and NodeJS 0.11.1 because of missing `ArrayBuffer[@@species]` or `ArrayBuffer.prototype[@@toStringTag]`, and no longer marked as supported in Hermes / React Native and Rhino because of missing `ArrayBuffer[@@species]`
-    - `ArrayBuffer.prototype.slice` marked as properly supported from Chrome 52 and Safari 14.1 instead of Chrome 31 and Safari 12.1 because of the detached buffers bug above, and no longer marked as supported in Rhino because of the negative fractional indices bug above
-    - `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` marked as properly supported from NodeJS 22.4 and Deno 1.44 because of the allocation failure crash (see above)
-    - `DataView` marked as properly supported from Chrome 54 and NodeJS 7.0 instead of Chrome 26 and NodeJS 0.11.0 because of the arguments conversion bug above, and from Edge 15, FF51, Rhino 1.9.0 and Safari 10.0 instead of Edge 12, FF15, Rhino 1.7.13 and Safari 7.1 and no longer marked as supported in IE because of missing `DataView.prototype[@@toStringTag]`
+    - `ArrayBuffer.prototype.slice` marked as properly supported from Chrome 52 and Safari 14.1 instead of Chrome 31 and Safari 12.1 because earlier versions return an empty buffer instead of throwing on detached input, and no longer marked as supported in Rhino because it mishandles negative fractional indices
+    - `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` marked as properly supported from NodeJS 22.4 and Deno 1.44 because allocation failure can crash the engine
+    - Updated `DataView` compat data
+      - Chrome 69 instead of 26, NodeJS 11.0 instead of 0.11.0, FF65 instead of FF15, Safari 14.1 instead of 7.1, iOS 14.5 instead of 8.0 and Hermes 0.3 instead of 0.1 because earlier versions report the wrong `DataView.length`
+      - Edge 79 instead of 12 because EdgeHTML rejects calls to getters and setters with omitted arguments
+      - Rhino 1.9.0 instead of 1.7.13 and no support in IE because of missing `DataView.prototype[@@toStringTag]`
     - `%TypedArray%.prototype.fill` marked as properly supported from Chrome 59 because Chrome 58 converts the value once per element ([V8 fix](https://github.com/v8/v8/commit/2b1b32253bd4f0d6d97ae6c804d8e66eb1bfd07b))
-    - `%TypedArray%.prototype.includes` no longer marked as supported in Hermes / React Native because of the `fromIndex` bug above
-    - `%TypedArray%.prototype.{ indexOf, lastIndexOf }` marked as properly supported from [Chrome 59](https://github.com/v8/v8/blob/5.9.211/src/builtins/builtins-typedarray.cc#L272-L325), NodeJS 8.3 and [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=213715), `indexOf` from [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) and `lastIndexOf` from [Firefox 53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317311), and no longer marked as supported in Hermes / React Native
-    - `%TypedArray%.prototype.set` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the overlapping view bugs above
-    - `%TypedArray%.{ from, of }` no longer marked as supported in Hermes / React Native because of the iterator-closing bug above
-    - `%TypedArray%.prototype.{ sort, toSorted }` marked as properly supported from Deno 2.2.5 because of the `Float16Array` sorting bug above
+    - `%TypedArray%.prototype.includes` no longer marked as supported in Hermes / React Native because it skips `fromIndex` conversion for non-numeric search values
+    - Updated `%TypedArray%.prototype.{ indexOf, lastIndexOf }` compat data
+      - [Chrome 59](https://github.com/v8/v8/blob/5.9.211/src/builtins/builtins-typedarray.cc#L272-L325), NodeJS 8.3 and no support in Hermes / React Native because both methods skip `fromIndex` conversion for non-numeric search values in affected versions
+      - [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=213715) because earlier versions convert `fromIndex` on empty typed arrays and throw when called without arguments
+      - [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) for `indexOf` because it could return `-0` and [Firefox 53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317311) for `lastIndexOf` because it treated an explicit `undefined` as an omitted `fromIndex`
+    - `%TypedArray%.prototype.set` no longer marked as supported in V8-based engines, Safari / iOS and Bun because copying between overlapping views of shared memory can corrupt data
+    - `%TypedArray%.prototype.{ sort, toSorted }` marked as properly supported from Deno 2.2.5 because earlier versions sort `Float16Array` elements by their bit patterns when no comparator is supplied
     - `Uint8Array.prototype.{ toBase64, toHex }` marked as properly supported from Chrome 144 instead of 140 because of failures on views of resizable buffers
-    - `Uint8Array.prototype.setFromBase64` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the decoding bugs above
+    - `Uint8Array.prototype.setFromBase64` no longer marked as supported in V8-based engines, Safari / iOS and Bun because it reads past the last chunk that fits. V8 also omits trailing whitespace from `read` when the target still has room
   - `Number` and `Math`
     - `Number.prototype.{ toExponential, toFixed, toPrecision }`
       - All three methods are marked as properly supported from [V8 ~ Chrome 62](https://github.com/v8/v8/blob/6.2-lkgr/src/builtins/builtins-number.cc), [Safari 13.1](https://bugs.webkit.org/show_bug.cgi?id=199163) and Hermes 0.1.1, where they accept up to 100 digits
       - `toPrecision` is marked as properly supported from FF87 because earlier versions round exact integer ties incorrectly
       - `toExponential` and `toFixed` are marked as properly supported from Rhino 1.8.1 because earlier versions mishandle subnormal numbers
-      - `toExponential` is no longer marked as supported in Edge 18
-      - `toPrecision` is no longer marked as supported in IE, EdgeHTML-based Edge and Rhino
-    - `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` marked as properly supported from Chrome 59, FF52, Safari 12.1 and Rhino 1.8.0, `Number` - from Edge 15, `parseInt` and `parseFloat` no longer marked as supported in IE because of the `U+180E` fix above
-    - Because of the imprecision above, `Math.log2` is marked as properly supported from Chrome 41, FF48 and Rhino 1.9.2, and `Math.log10` from Chrome 44
+      - `toExponential` is no longer marked as supported in Edge 18 because it rounds some decimals incorrectly
+      - `toPrecision` is no longer marked as supported in IE and EdgeHTML because of incorrect decimal rounding, or in Rhino because it mishandles subnormal numbers or [loses digits after leading zeros](https://github.com/mozilla/rhino/issues/2586)
+    - `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` marked as properly supported from Chrome 59, FF52, Safari 12.1 and Rhino 1.8.0, `Number` - from Edge 15, `parseInt` and `parseFloat` no longer marked as supported in IE because older parsers treat `U+180E` as whitespace
+    - `Math.log2` marked as properly supported from Chrome 41, FF48 and Rhino 1.9.2 because earlier versions lose precision on powers of two
+    - `Math.log10` marked as properly supported from Chrome 44 instead of 38 because Chrome < 41 loses precision on powers of ten and Chrome 41-43 returns `0` for `Math.log10(0.9999999999999999)`
     - `Math.{ acosh, asinh }` marked as supported from [Rhino 1.9.2](https://github.com/mozilla/rhino/releases/tag/Rhino1_9_2_Release)
-    - `Math.f16round` and `Math.hypot` marked as properly supported from Rhino 1.9.2 instead of 1.9.0 and 1.7.13, and `Math.clz32` from Rhino 1.7.15 instead of 1.7.13 because of the bugs above
+    - In Rhino, `Math.f16round` is marked as properly supported from 1.9.2 instead of 1.9.0 because of incorrect results for subnormals, `Math.hypot` from 1.9.2 instead of 1.7.13 because of overflow and underflow, and `Math.clz32` from 1.7.15 instead of 1.7.13 because it miscounts leading zeros on some powers of two
     - `Math.cbrt` marked as properly supported from Bun 1.2.6 because earlier glibc builds return `3.0000000000000004` for `Math.cbrt(27)`
-    - `Math.tanh` marked as properly supported from Chrome 48, `Math.{ cosh, sinh }` - from Chrome 53, `Math.atanh` - from Chrome 53 and Rhino 1.9.2, `Math.log1p` - from Chrome 39, `Math.{ acosh, asinh, atanh, expm1, log1p }` - from FF48 because of the bugs above
+    - `Math.tanh` marked as properly supported from Chrome 48 because earlier versions return `NaN` for large arguments and `0` for tiny ones
+    - `Math.{ cosh, sinh }` marked as properly supported from Chrome 53, `Math.atanh` - from Chrome 53 and Rhino 1.9.2, `Math.log1p` - from Chrome 39, `Math.{ acosh, asinh, atanh, expm1, log1p }` - from FF48 because earlier versions lose precision
     - `Math.sumPrecise` marked as properly supported from [V8 ~ Chrome 158](https://github.com/v8/v8/commit/b8851805ce36c5db7c2be14d94bef42b8baf5dbf) where the bug with modified prototypes of array iterators was fixed
-    - `Math.sumPrecise` marked as [properly supported](https://github.com/WebKit/WebKit/pull/65558) from Bun 1.4.5
+    - `Math.sumPrecise` marked as properly supported from Bun 1.4.5 after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
   - Other ECMAScript built-ins
     - `Error.prototype.toString` marked as supported from Safari 7.1 and iOS 8.0 instead of Safari 8.0 and iOS 9.0
-    - `Function.prototype.bind` marked as supported from Safari 5.1.4 and iOS 6.0
-    - `JSON.parse` marked as properly supported from [V8 ~ Chrome 156](https://github.com/v8/v8/commit/93cd21e8254b65c15ff131b2dcadf19beadb559d) and NodeJS 26.12.1 because of the escaped keys bug above. NodeJS 24.22.1 has the fix too, but builds targeting it still include the module and keep the native parser
-    - `Iterator.concat` no longer marked as supported in V8-based engines because of the iterator-closing bug above
-    - `Object.fromEntries` no longer marked as supported in V8-based engines and Rhino because of the iterator-closing bug above
-    - `Array.from`, `WeakMap` and `WeakSet` no longer marked as supported in Rhino because of the iterator-closing bug above
-    - `Map`, `Set`, `WeakMap` and `WeakSet` marked as properly supported from Chrome 65 instead of 51, Firefox 60 instead of 53 and Safari 11 instead of 10, typed array constructors and `%TypedArray%.{ from, of }` from Chrome 65 instead of 54 and Firefox 60 instead of 55, `Array.from` from Chrome 66 instead of 51 and Firefox 77 instead of 53, and all of them no longer marked as supported in EdgeHTML, because of the iterator `next` and `Array.from` callback error bugs above
-    - `Reflect.construct` marked as properly supported from [FF45](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472) instead of FF44 because of the built-in constructor bug above
+    - `Function.prototype.bind` marked as supported from Safari 5.1.4 instead of 5.1 and iOS 6.0 instead of 5.0 because Safari 5.1-5.1.3 and iOS 5 lack the method
+    - `JSON.parse` marked as properly supported from [V8 ~ Chrome 156](https://github.com/v8/v8/commit/93cd21e8254b65c15ff131b2dcadf19beadb559d) and NodeJS 26.12.1 because parsing escaped keys can produce incorrect property names. NodeJS 24.22.1 has the fix too, but builds targeting it still include the module and keep the native parser
+    - `Iterator.concat` no longer marked as supported in V8-based engines because it closes the inner iterator when `next` or a getter on the result throws
+    - `Iterator.prototype.drop` marked as properly supported from Bun 1.4.0 instead of 1.3.15. Bun shipped the [safe integer check for `limit`](https://github.com/tc39/ecma262/pull/3776) in 1.4.0 and never released 1.3.15, so this correction does not change builds for released Bun versions
+    - `Object.{ assign, entries, values }` no longer marked as supported in Hermes / React Native and Rhino because they skip properties that become enumerable during iteration
+    - `Object.freeze` and `Object.isFrozen` marked as properly supported from Chrome 154 instead of 44, Edge 154 instead of 13 and NodeJS 27.0 instead of 3.0. [V8 in Chrome 61-153](https://issues.chromium.org/issues/541491578) can leave sealed arrays and functions writable and report them as frozen. The single minimum for Edge means builds targeting EdgeHTML also include these modules
+    - `Object.isSealed` marked as properly supported from Chrome 47 instead of 44 and NodeJS 6.0 instead of 3.0 because earlier versions ignore own symbol properties
+    - `Object.isFrozen` and `Object.isSealed` marked as properly supported from Rhino 1.7.14 instead of 1.7.13 because earlier versions ignore own symbol properties
+    - `Object.fromEntries` no longer marked as supported in V8-based engines and Rhino because it closes the iterator when an iterator step throws
+    - `Array.from`, `WeakMap` and `WeakSet` no longer marked as supported in Rhino because they close the iterator when an iterator step throws
+    - `Map`, `Set`, `WeakMap` and `WeakSet` marked as properly supported from Chrome 65 instead of 51, Firefox 60 instead of 53 and Safari 11 instead of 10. `Map`, `Set` and `WeakSet` are no longer marked as supported in EdgeHTML. Affected constructors read the iterator's `next` method on every step instead of once
+    - Typed array constructors and `%TypedArray%.{ from, of }` marked as properly supported from Chrome 65 instead of 54 and Firefox 60 instead of 55, and no longer marked as supported in EdgeHTML. The constructors and `from` read `next` on every step. `core-js` replaces `of` along with the constructors
+    - `Array.from` marked as properly supported from Chrome 66 instead of 51 and Firefox 77 instead of 53 because a non-callable iterator `return` can mask a callback error. No longer marked as supported in EdgeHTML because it reads `next` on every step
+    - `Reflect.construct` marked as properly supported from FF45 instead of FF44 because FF44 ignores `newTarget.prototype` for built-in constructors
+    - `Reflect.has` no longer marked as supported in Rhino because it misses indexed properties
     - `Symbol.dispose`, `Symbol.asyncDispose` and `Iterator.prototype[@@dispose]` marked as [shipped in FF141](https://bugzilla.mozilla.org/show_bug.cgi?id=1967744) instead of FF135 - before that, they were available only in Nightly
     - `Function.prototype[@@hasInstance]` marked as supported from Chrome 50 instead of 51
-    - `Promise`, its original methods, `finally` and `allSettled` marked as supported from Deno 1.0 instead of 1.24
+    - `Promise`, its original methods, `finally` and `allSettled` marked as supported from Deno 1.0 instead of 1.24. Replacing the native `Promise` for `unhandledrejection` support broke Web Streams and timers
     - `Map` and `Set` no longer marked as supported in Hermes / React Native because of missing `@@species`
     - `Set.prototype.union` marked as properly supported from [V8 ~ Chrome 133](https://issues.chromium.org/issues/352690887) where it gets the iterator record of a set-like object before cloning `this`
-    - `Set.prototype.difference` marked as properly supported from Chrome 131 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because of the receiver iteration bug above
-    - `Set.prototype.{ intersection, isDisjointFrom, isSubsetOf, isSupersetOf }` marked as properly supported from Chrome 130 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because of the set-like size bug above
-    - `Set.prototype.{ difference, isDisjointFrom, isSupersetOf, symmetricDifference }` marked as properly supported from Safari 27.0 and Bun 1.3.12, and `Set.prototype.intersection` - from Safari 18.4 and Bun 1.1.31, because of the set-like `keys` bugs above
-    - `RegExp.prototype.test` marked as properly supported from Chrome 62, FF78 and Safari 11.1 because of the `dotAll` bug above
+    - `Set.prototype.difference` marked as properly supported from Chrome 131 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because the `has` branch iterated the receiver instead of its copy
+    - `Set.prototype.{ intersection, isDisjointFrom, isSubsetOf, isSupersetOf }` marked as properly supported from Chrome 130 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because earlier versions mishandle set-like objects with finite sizes of `2 ** 31` or more
+    - `Set.prototype.{ difference, isDisjointFrom, isSupersetOf, symmetricDifference }` marked as properly supported from Safari 27.0 and Bun 1.3.12 because they [accepted primitive results from `keys().next()`](https://bugs.webkit.org/show_bug.cgi?id=309961) on set-like objects
+    - `Set.prototype.intersection` marked as properly supported from Safari 18.4 and Bun 1.1.31 because earlier versions [passed an argument to `keys`](https://bugs.webkit.org/show_bug.cgi?id=280952) on set-like objects
+    - `RegExp` constructor marked as properly supported from Chrome 83 instead of 64, Edge 83 instead of 79 and NodeJS 14.5 instead of 10.0 because [V8 left literal line terminators after backslashes in `RegExp#source`](https://github.com/v8/v8/commit/eea168f8afd94955dc306143e0e1d680a96b050d)
+    - `RegExp.prototype.test` marked as properly supported from Chrome 62, FF78 and Safari 11.1 because a non-callable `exec` bypasses the `dotAll` polyfill in native `test`
+    - `RegExp.prototype.toString` marked as properly supported from Chrome 51 instead of 50 and NodeJS 6.5 instead of 6.0 because V8 5.0 ignores the public `source` and `flags` properties on regexps. No longer marked as supported in Rhino because it emits literal line terminators
     - `String.prototype[@@iterator]` marked as properly supported from Chrome 49, Edge 15, FF51 and Safari 10.0 instead of Chrome 41, Edge 13, FF36 and Safari 9.0 because of missing `%StringIteratorPrototype%[@@toStringTag]`
-    - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because of the `U+180E` fix above
-    - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 and Safari 10.1 instead of 11.0 because of the changes above
-    - `String.prototype.repeat` marked as properly supported from Chrome 49 instead of 41 because of the bug above
-    - `String.prototype.replace` marked as properly supported from Bun 1.4.0 instead of 0.1.1 and no longer marked as supported in Safari and iOS because of the sticky regexp bug above
-    - `String.prototype.search` marked as properly supported from Safari and iOS 26.0 and Bun 1.2.18, and no longer marked as supported in Hermes / React Native because of the `lastIndex` bugs above
-    - `String.prototype.split` marked as properly supported from Safari 11.1 because of the sticky regexp bug above
-    - Aligned the `String.fromCodePoint` probe with the module arity check; marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29
+    - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because Safari 12.0 strips `U+180E` as whitespace
+    - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 because huge target lengths can produce short strings or throw with an empty filler, and from Safari 10.1 instead of 11.0 because the [Safari 10.0 workaround](https://github.com/zloirock/core-js/issues/280) no longer applies to 10.1
+    - `String.prototype.repeat` marked as properly supported from Chrome 49 instead of 41 because repeating an empty string with a huge count could throw
+    - `String.prototype.{ match, search }` marked as properly supported from Chrome 64 instead of 51 and NodeJS 10.0 instead of 6.5 because earlier versions try to call `null` values of `@@match` and `@@search`
+    - `String.prototype.matchAll` no longer marked as supported in Hermes / React Native because it loses named groups and ignores `RegExp[@@species]`
+    - `String.prototype.replace` marked as properly supported from Bun 1.4.0 instead of 0.1.1 and no longer marked as supported in Safari and iOS because affected versions ignore `lastIndex` on non-global sticky regexps
+    - `String.prototype.replaceAll` marked as properly supported from Safari 16.5 instead of 13.1, iOS 16.5 instead of 13.4 and Bun 0.7.1 instead of 0.1.1 because [empty `u` matches could split surrogate pairs](https://commits.webkit.org/264365@main) with non-empty string or functional replacements. The fix for empty string replacements shipped later
+    - `String.prototype.search` marked as properly supported from Safari and iOS 26.0 and Bun 1.2.18 because earlier versions fail to throw on a read-only `lastIndex` of `-0`. No longer marked as supported in Hermes / React Native because it writes `lastIndex` even when it is already `+0`
+    - `String.prototype.split` marked as properly supported from Chrome 60 instead of 54, NodeJS 8.3 instead of 7.0 and FF50 instead of FF49 because earlier versions try to call a `null` `@@split`, and from Safari 11.1 and iOS 11.3 instead of 10.0 because sticky matches could search past `lastIndex` with a patched `exec`
+    - `String.fromCodePoint` marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29 because earlier versions have incorrect arity
   - Engine-specific data corrections
     - Corrected minimum Firefox versions
       - [FF6](https://bugzilla.mozilla.org/show_bug.cgi?id=649575) for `Date.prototype.toISOString`
       - FF33 for `Object.getOwnPropertyNames`
       - [FF48](https://bugzilla.mozilla.org/show_bug.cgi?id=1165052) for `Array.prototype.map`
-      - [FF50](https://bugzilla.mozilla.org/show_bug.cgi?id=1054906) for `Symbol.hasInstance`
-      - [FF53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) for `String.prototype.match` and [FF55](https://bugzilla.mozilla.org/show_bug.cgi?id=1317397) for `String.prototype.search` instead of FF49
+      - [FF50](https://bugzilla.mozilla.org/show_bug.cgi?id=1054906) for `Symbol.hasInstance`, missing in FF49
+      - [FF53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) for `String.prototype.match` and [FF55](https://bugzilla.mozilla.org/show_bug.cgi?id=1317397) for `String.prototype.search` instead of FF49. Both accepted symbol arguments through FF52, and `search` wrote `lastIndex` unnecessarily through FF54
       - [FF78](https://bugzilla.mozilla.org/show_bug.cgi?id=1277799) for `DOMException.prototype[@@toStringTag]` and iterable DOM collections because of missing `@@toStringTag`
-      - [FF157](https://bugzilla.mozilla.org/show_bug.cgi?id=2062666) for `Iterator.prototype.{ drop, take }`
+      - [FF157](https://bugzilla.mozilla.org/show_bug.cgi?id=2062666) for `Iterator.prototype.{ drop, take }`, which now reject finite unsafe integer limits
     - Updated Hermes / React Native compat data
       - Hermes 0.1.1 for `globalThis` and 0.10 for `Math.log2` (earlier versions lose precision on powers of two)
       - Hermes 250829098.0.0 / React Native 0.84 for `Symbol.asyncIterator`, `Error.isError`, `Set.prototype.{ difference, intersection, isDisjointFrom, isSubsetOf, isSupersetOf, symmetricDifference, union }` and `String.prototype.{ isWellFormed, toWellFormed }`
-      - Hermes 260318099.0.0 / React Native 0.88 for `Symbol.prototype.description`, `ArrayBuffer.prototype.detached`, `Iterator`, `Iterator.from`, `Iterator.prototype.{ every, filter, find, flatMap, forEach, map, reduce, some, toArray }`, `Map.groupBy`, `Object.groupBy`, `Math.sumPrecise` and `%TypedArray%.{ from, of }`
+      - Hermes 260318099.0.0 / React Native 0.88 for `Symbol.prototype.description`, `ArrayBuffer.prototype.detached`, `Iterator`, `Iterator.from`, `Iterator.prototype.{ every, filter, find, flatMap, forEach, map, reduce, some, toArray }`, `Map.groupBy`, `Object.groupBy` and `Math.sumPrecise`
     - Fixed IE compat data: `%TypedArray%.prototype.subarray` marked as supported from IE11, the `DOMException` `.stack` patch is no longer required in IE10+
     - Corrected minimum NodeJS versions in the compat data
-      - 0.11.0 for `Array.prototype.{ reduce, reduceRight }`
-      - 0.11.2 for `Math.imul`
-      - 0.11.4 for `ArrayBuffer.prototype.slice` and `%TypedArray%.prototype.subarray`
-      - 10.9 for array iterators (`es.array.iterator`)
+      - 0.11.0 for `Array.prototype.{ reduce, reduceRight }` because the Chrome 80-82 regression did not affect NodeJS
+      - 0.11.2 for `Math.imul`, missing in the V8 version used by NodeJS 0.11.1
+      - 0.11.4 for `ArrayBuffer.prototype.slice` and `%TypedArray%.prototype.subarray` because NodeJS switched to V8 typed arrays in that release and earlier versions lack `Uint8ClampedArray`
+      - 10.9 for array iterators (`es.array.iterator`) because `Array.prototype.values` was still disabled in 10.8
     - Fixed the minimum Opera version for `btoa` from `10.5` to `10.50` so Opera 10.10 gets the polyfill
     - Corrected Rhino compat data
       - 1.7.13 and later for `Error.prototype.toString`, `ArrayBuffer.isView` and `%TypedArray%.prototype.subarray`
       - 1.7.15 and later for `String.prototype.at`
       - [1.8.0](https://github.com/mozilla/rhino/commit/db117290720838a54126f6a27da117097f539353) and later for `%TypedArray%.prototype.{ copyWithin, every, filter, find, findIndex, forEach, includes, indexOf, join, lastIndexOf, map, reduce, reduceRight, reverse, some, sort, toLocaleString }`
       - [1.9.0](https://github.com/mozilla/rhino/pull/1980) and later for `Promise.withResolvers`
-      - [1.9.0](https://github.com/mozilla/rhino/pull/1870) and later for `String.prototype.{ matchAll, replaceAll }`
-      - Marked `Array.fromAsync`, `String.fromCodePoint`, `String.prototype.{ endsWith, includes, replace, search, startsWith }` and `%TypedArray%.prototype.with` as unsupported
-      - Include the array, string, `Map` and `Set` iterator polyfills so their native iterators inherit the iterator helpers
+      - [1.9.0](https://github.com/mozilla/rhino/pull/1870) and later for `String.prototype.{ matchAll, replaceAll }` because earlier implementations ignore `@@match` on ordinary objects and `replaceAll` also ignores `@@replace` overrides
+      - Removed the incorrect 1.9.0 entry for `Array.fromAsync`, still absent in Rhino 1.9.3
+      - `String.fromCodePoint` no longer marked as supported because it [converts each argument to a number twice](https://github.com/mozilla/rhino/issues/2630)
+      - `String.prototype.{ endsWith, includes, replace, search, startsWith }` no longer marked as supported
+        - `endsWith`, `includes` and `startsWith` ignore `@@match` on ordinary objects
+        - `replace` [starts global sticky matches at `lastIndex` instead of zero](https://github.com/mozilla/rhino/issues/2680) in Rhino 1.9.1-1.9.3
+        - `search` treats a `lastIndex` of `-0` as `+0`
+      - `%TypedArray%.prototype.with` no longer marked as supported because it uses `ToNumber` instead of `ToBigInt` on `BigInt` arrays
+      - Builds targeting Rhino now include the `Map`, `Set`, array iterator and string iterator polyfills because native iterators lack the shared prototype needed to inherit iterator helpers
   - Version mappings and data inheritance
     - Mapped Safari 14.1.1 to iOS 14.6 and Safari 14.1.2 to iOS 14.7
     - **Added [Yandex Browser for Android](https://github.com/web-platform-dx/baseline-browser-mapping#list-of-downstream-browsers) compat data mapping**, allowed `yandex-android` target in `core-js-compat` / `core-js-builder`, [#1590](https://github.com/zloirock/core-js/pull/1590)
     - Updated Opera 140+ compat data mapping
     - Chromium-based Edge and Opera no longer inherit support from EdgeHTML and Presto where Chrome requires a later version. The resulting minimum versions also affect builds targeting those older engines
-      - Edge 83 instead of 12 for `Array.prototype.{ reduce, reduceRight }`
-      - Opera 21 instead of 10.5 for `atob`
-      - Opera 24 instead of 12 for `Object.{ defineProperty, defineProperties }`
-    - Fixed [Opera 120](https://blogs.opera.com/desktop/2025/07/opera-120/) compat data mapping: `RegExp.escape`, `SuppressedError`, `DisposableStack`, `AsyncDisposableStack` and `Iterator.prototype[@@dispose]` are no longer marked as supported
+      - Edge 83 instead of 12 for `Array.prototype.{ reduce, reduceRight }` because of a [V8 regression](https://issues.chromium.org/issues/40672866) also present in Chromium-based Edge
+      - Opera 21 instead of 10.5 for `atob` because [early Blink versions](https://chromium.googlesource.com/chromium/blink/+/2e24bbd4502fcf96199b455813df9e4d1b5e5c22/Source/wtf/text/Base64.cpp#148) return a non-empty string for `atob(' ')`
+      - Opera 24 instead of 12 for `Object.{ defineProperty, defineProperties }` because early Chromium-based versions [mishandle changes to a function's `prototype`](https://issues.chromium.org/issues/41480541) that also make it non-writable
+    - Fixed [Opera 120](https://blogs.opera.com/desktop/2025/07/opera-120/) compat data mapping to use the engine version actually shipped. `RegExp.escape`, `SuppressedError`, `DisposableStack`, `AsyncDisposableStack` and `Iterator.prototype[@@dispose]` are no longer marked as supported, a regression since 3.46.0
     - Added Opera for Android [103](https://forums.opera.com/topic/89817/opera-for-android-103) and [104](https://forums.opera.com/topic/90033/opera-for-android-104) compat data mapping
     - Updated [Electron 46](https://releases.electronjs.org/) and added [Electron 47 nightly](https://releases.electronjs.org/release/v47.0.0-nightly.20261207) compat data mapping
-    - Fixed Electron [0.21](https://github.com/electron/electron/blob/v0.21.0/atom/common/chrome_version.h), [0.30](https://github.com/electron/electron/blob/v0.30.0/atom/common/chrome_version.h), [0.31](https://github.com/electron/electron/blob/v0.31.0/atom/common/chrome_version.h) and [1.4](https://github.com/electron/electron/blob/v1.4.0/atom/common/chrome_version.h) compat data mapping
+    - Fixed Electron [0.21](https://github.com/electron/electron/blob/v0.21.0/atom/common/chrome_version.h), [0.30](https://github.com/electron/electron/blob/v0.30.0/atom/common/chrome_version.h), [0.31](https://github.com/electron/electron/blob/v0.31.0/atom/common/chrome_version.h) and [1.4](https://github.com/electron/electron/blob/v1.4.0/atom/common/chrome_version.h) compat data mapping to match the older engine versions these releases shipped with
     - Added [Deno 2.9.9](https://github.com/denoland/deno/releases/tag/v2.9.9) compat data mapping for `Iterator.prototype.{ includes, join }`, `Iterator.{ zip, zipKeyed }`, `JSON.parse`, `Math.sumPrecise`, `Object.{ freeze, isFrozen }` and `Promise.try`
-    - Fixed [Meta Quest Browser](https://developers.meta.com/vr/release-notes/?search_key=browser) compat data mapping for skipped and odd-numbered releases. `Iterator.prototype.{ drop, take }` are marked as supported from 150.1. Removed the assumption that Quest Browser 158 will support `Math.sumPrecise`
+    - Fixed [Meta Quest Browser](https://developers.meta.com/vr/release-notes/?search_key=browser) compat data mapping for skipped and odd-numbered releases. `Iterator.prototype.{ drop, take }` are marked as supported from 150.1 instead of 150 to match the first published release in that series. The mapping no longer extrapolates support for `Math.sumPrecise` in Quest Browser 158
     - Fixed Deno [1.1.1](https://github.com/denoland/deno/releases/tag/v1.1.1), [1.2.3](https://github.com/denoland/deno/releases/tag/v1.2.3), [1.5.4](https://github.com/denoland/deno/releases/tag/v1.5.4), [1.7.3](https://github.com/denoland/deno/blob/v1.7.3/Releases.md#173--20210212), [1.22.1](https://github.com/denoland/deno/releases/tag/v1.22.1), [1.25.4](https://github.com/denoland/deno/releases/tag/v1.25.4) and [2.2.5](https://github.com/denoland/deno/releases/tag/v2.2.5) compat data mapping. `AggregateError`, `Promise.any` and `String.prototype.replaceAll` are available from Deno 1.1.1, and `Reflect[@@toStringTag]` is available from Deno 1.2.3
     - Fixed Opera for Android compat data mapping:
       - Targeting [Opera Mobile 10.1](https://github.com/operasoftware/devopera/blob/master/src/blog/_posts/2010-11-09-opera-mobile-10-1-beta-for-android-is-here.md) no longer adds polyfills for `Array.isArray`, `Array.prototype.reverse`, `Date.now`, `Date.prototype.toString`, `Function.prototype.name`, `Object.prototype.__proto__`, `String.prototype.{ big, blink, bold, fixed, italics, small, strike, sub, sup }` and `btoa`
