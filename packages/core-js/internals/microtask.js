@@ -1,6 +1,7 @@
 'use strict';
 var globalThis = require('../internals/global-this');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
+var call = require('../internals/function-call');
 var bind = require('../internals/function-bind-context');
 var macrotask = require('../internals/task').set;
 var Queue = require('../internals/queue');
@@ -16,7 +17,7 @@ var document = globalThis.document;
 var navigator = globalThis.navigator;
 var process = globalThis.process;
 var Promise = globalThis.Promise;
-var microtask, notify, toggle, node, promise, then;
+var microtask, notify, toggle, node, promise, then, $setTimeout;
 
 // React Native installs the native queue lazily. Reading its legacy JS shim
 // would expose it to older copies of core-js that use it to schedule Promise reactions.
@@ -48,7 +49,11 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
       fn();
     } catch (error) {
       if (queue.head) notify();
-      throw error;
+      // Throwing from `flush` would reject the promise returned by `then`.
+      // In React Native, `setImmediate` can put the throw back on this queue.
+      if (typeof $setTimeout != 'function') throw error;
+      call($setTimeout, globalThis, function () { throw error; }, 0);
+      break;
     }
     if (parent) parent.enter();
   };
@@ -64,6 +69,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
     };
   // environments with maybe non-completely correct, but existent Promise
   } else if (!IS_IOS_PEBBLE && Promise && Promise.resolve) {
+    $setTimeout = globalThis.setTimeout;
     // Promise.resolve without an argument throws an error in LG WebOS 2
     promise = Promise.resolve(undefined);
     // workaround of WebKit ~ iOS Safari 10.1 bug
