@@ -1,10 +1,11 @@
 'use strict';
 var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+var lengthOfArrayLike = require('../internals/length-of-array-like');
+var toAbsoluteIndex = require('../internals/to-absolute-index');
 var fails = require('../internals/fails');
-var arraySlice = require('../internals/array-slice');
-var fromSameTypeAndList = require('../internals/typed-array-from-same-type-and-list');
 
 var aTypedArray = ArrayBufferViewCore.aTypedArray;
+var getTypedArrayConstructor = ArrayBufferViewCore.getTypedArrayConstructor;
 var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
 
 var FORCED = fails(function () {
@@ -18,6 +19,12 @@ var FORCED = fails(function () {
 // `%TypedArray%.prototype.slice` method
 // https://tc39.es/ecma262/#sec-%typedarray%.prototype.slice
 exportTypedArrayMethod('slice', function slice(start, end) {
-  // the list goes straight to the helper: in Rhino 1.8, locals assigned after `arraySlice` can be lost once a JS function is called
-  return fromSameTypeAndList(this, arraySlice(aTypedArray(this), start, end));
+  var O = aTypedArray(this);
+  var length = lengthOfArrayLike(O);
+  var first = toAbsoluteIndex(start, length);
+  var last = end === undefined ? length : toAbsoluteIndex(end, length);
+  var C = getTypedArrayConstructor(O);
+  var result = new C(last > first ? last - first : 0);
+  for (var index = 0; first < last; first++, index++) result[index] = O[first];
+  return result;
 }, FORCED);

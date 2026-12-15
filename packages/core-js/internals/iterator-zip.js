@@ -1,12 +1,12 @@
 'use strict';
 var call = require('../internals/function-call');
+var slice = require('../internals/array-slice-simple');
 var uncurryThis = require('../internals/function-uncurry-this');
 var anObject = require('../internals/an-object');
 var createIteratorProxy = require('../internals/iterator-create-proxy');
 var iteratorCloseAll = require('../internals/iterator-close-all');
 
 var $TypeError = TypeError;
-var slice = uncurryThis([].slice);
 var push = uncurryThis([].push);
 var ITERATORS_LENGTH_MISMATCH = 'Iterators have different lengths';
 var THROW = 'throw';
@@ -90,7 +90,7 @@ module.exports = function (iters, mode, padding, finishResults) {
   return new IteratorProxy({
     iters: iters,
     iterCount: iterCount,
-    openIters: slice(iters, 0),
+    openIters: slice(iters),
     openItersCount: iterCount,
     mode: mode,
     padding: padding,

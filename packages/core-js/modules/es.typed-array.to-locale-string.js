@@ -27,6 +27,6 @@ exportTypedArrayMethod('toLocaleString', function toLocaleString() {
   return apply(
     $toLocaleString,
     TO_LOCALE_STRING_BUG ? arraySlice(aTypedArray(this)) : aTypedArray(this),
-    arraySlice(arguments)
+    arguments
   );
 }, FORCED);

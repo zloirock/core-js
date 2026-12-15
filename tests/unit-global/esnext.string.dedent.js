@@ -1,3 +1,4 @@
+import { withIndexSetter } from '../helpers/helpers.js';
 import { DESCRIPTORS, FREEZING, GLOBAL } from '../helpers/constants.js';
 
 const freeze = Object.freeze || Object;
@@ -191,4 +192,23 @@ QUnit.test('String.dedent, large raw length', assert => {
     assert.throws(() => dedent({ raw }), exception => exception === error, 'read first element before allocating the output');
     assert.same(lengthCalls, 1, 'length is read once');
   }
+});
+
+if (DESCRIPTORS) QUnit.test('String.dedent copies tag arguments over inherited setters', assert => {
+  const raw = freeze(['\n  a', 'b\n']);
+  const tag = String.dedent((strings, value) => value);
+  const template = Object.defineProperties({}, {
+    raw: {
+      get() {
+        // The arguments have been copied. NodeJS 0.8 - 0.10 can invoke the setter in Object.isFrozen.
+        delete Object.prototype[1];
+        return raw;
+      },
+    },
+  });
+  const result = withIndexSetter(assert, install => {
+    install();
+    return tag(template, 2);
+  });
+  assert.same(result, 2);
 });

@@ -9,6 +9,7 @@ var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toIndexedObject = require('../internals/to-indexed-object');
 var createProperty = require('../internals/create-property');
+var getOwnPropertyNames = require('../internals/object-get-own-property-names').f;
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
@@ -17,8 +18,15 @@ var arrayMethodHasSpeciesSupport = require('../internals/array-method-has-specie
 var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-positive-length');
 var mayTruncateToNegativeZero = require('../internals/may-truncate-to-negative-zero');
 var nativeSlice = require('../internals/array-slice');
+var V8_VERSION = require('../internals/environment-v8-version');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
+// V8 3.15 - 3.29 can assign elements through inherited setters. Earlier versions can invoke
+// accessors just by listing the names on Object.prototype. In NodeJS, environment-v8-version returns 1 for V8 3.x.
+// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
+var versions = V8_VERSION === 1 && globalThis.process && globalThis.process.versions;
+var CHECK_PROTOTYPES = V8_VERSION >= 25 && V8_VERSION < 40 || versions && /^3\.(?:1[5-9]|2\d)\./.test(versions.v8);
+var ObjectPrototype = Object.prototype;
 var $Array = Array;
 var ArrayPrototype = $Array.prototype;
 var SPECIES = wellKnownSymbol('species');
@@ -30,7 +38,7 @@ var isSimpleBound = function (value) {
   return value === undefined || value === null || type === 'number' || type === 'string' || type === 'boolean';
 };
 
-var HAS_SPECIES_SUPPORT = arrayMethodHasSpeciesSupport('slice');
+var HAS_SPECIES_SUPPORT = !CHECK_PROTOTYPES && arrayMethodHasSpeciesSupport('slice');
 
 // An end that truncates to -0 is kept as -0: V8 5.1 - 6.3 set it as the `length` of the result,
 // V8 6.4 - 8.1 pass it to the species constructor while elements follow the start.
@@ -87,7 +95,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
     // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);
     // primitive bounds cannot shrink the array, and branching on `end === undefined` avoids IE <= 8 treating it as 0
-    if (!HAS_SPECIES_SUPPORT && isArray(this) && isSimpleBound(start) && isSimpleBound(end)
+    if (!CHECK_PROTOTYPES && !HAS_SPECIES_SUPPORT && isArray(this) && isSimpleBound(start) && isSimpleBound(end)
       && ArrayPrototype.constructor === $Array
       && !hasOwn(this, 'constructor') && getPrototypeOf(this) === ArrayPrototype
       && ((Species = $Array[SPECIES]) === $Array || Species === undefined || Species === null)) {
@@ -99,7 +107,12 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     var fin = end === undefined ? length : toAbsoluteIndex(end, length);
     var Constructor = Species !== undefined ? Species : arraySpeciesConstructor(O);
     // Bound or species conversion may have shortened the source.
-    if (NO_PROXY && Constructor === $Array && isArray(O) && fin <= O.length) return nativeSlice(O, k, fin);
+    // Keep sparse arrays fast. Old V8 lists indices first. Check after both conversions, which may add setters.
+    if ((NO_PROXY || CHECK_PROTOTYPES) && Constructor === $Array && isArray(O) && fin <= O.length
+      && (!CHECK_PROTOTYPES || !ArrayPrototype.length && getPrototypeOf(ArrayPrototype) === ObjectPrototype
+        && !(getOwnPropertyNames(ObjectPrototype)[0] >= 0))) {
+      return nativeSlice(O, k, fin);
+    }
     var result = new Constructor(max(fin - k, 0));
     var n;
     for (n = 0; k < fin; k++, n++) if (hasIndex(O, k)) createProperty(result, n, O[k]);

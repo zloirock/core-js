@@ -218,7 +218,6 @@ var patchXMLHttpRequest = function () {
     var nativeOpen = XHRPrototype.open;
     var nativeSetRequestHeader = XHRPrototype.setRequestHeader;
     var nativeSend = XHRPrototype.send;
-    var slice = uncurryThis([].slice);
     var enforceState = InternalStateModule.enforce;
 
     $({ target: 'XMLHttpRequest', proto: true, enumerable: true, forced: true }, {
@@ -226,7 +225,7 @@ var patchXMLHttpRequest = function () {
         var state = enforceState(this);
         var previous;
         var xhr = {};
-        var args = arguments.length > 1 ? [method, url] : slice(arguments);
+        var args = arguments.length > 1 ? [method, url] : arguments.length ? [method] : [];
         for (var i = 2; i < arguments.length; i++) push(args, arguments[i]);
         if (args.length) args[0] = {
           toString: function () {

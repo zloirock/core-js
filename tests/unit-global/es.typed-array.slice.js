@@ -1,3 +1,4 @@
+import { withIndexSetter } from '../helpers/helpers.js';
 import { DESCRIPTORS, TYPED_ARRAYS } from '../helpers/constants.js';
 
 if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.slice', assert => {
@@ -18,6 +19,14 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.slice', assert => {
     assert.arrayEqual(array.slice(1, -1), [2, 3, 4]);
     assert.arrayEqual(array.slice(-2, -1), [4]);
     assert.arrayEqual(array.slice(-2, -3), []);
+    const start = { valueOf() { return -4; } };
+    // A fully polyfilled buffer can trigger the setter when allocating its bytes.
+    const result = TypedArray.sham ? array.slice(start, -1) : withIndexSetter(assert, install => {
+      install();
+      return array.slice(start, -1);
+    });
+    assert.arrayEqual(result, [2, 3, 4], 'copies the selected range');
+
     assert.throws(() => slice.call([1, 2], 1), "isn't generic");
   }
 });

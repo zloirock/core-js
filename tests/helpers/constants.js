@@ -61,6 +61,10 @@ export const FIREFOX_EMPTY_PROXY_ARRAYS = FIREFOX_VERSION > 0 && FIREFOX_VERSION
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
 export const FIREFOX_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 116 && FIREFOX_VERSION < 132;
 
+// Safari 6.1-11.0, iOS 7-11.2 and PhantomJS 2 use push for Object.getOwnPropertyNames, invoking inherited setters.
+// https://github.com/apple-oss-distributions/JavaScriptCore/blob/JavaScriptCore-7605.1.33.0.2/runtime/ObjectConstructor.cpp#L877
+export const WEBKIT_NAMES_SETTER_BUG = /Version\/(?:6\.[12]|[7-9]|10|11\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:10|11_[0-2]|[7-9])\D|PhantomJS\/2\./.test(GLOBAL.navigator?.userAgent);
+
 // Safari 10-14.0 / iOS 10-14.4 move proxy symbol keys after string keys.
 // https://bugs.webkit.org/show_bug.cgi?id=216227
 export const SAFARI_PROXY_SYMBOL_ORDER = /Version\/(?:1[0-3]|14\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:1[0-3]|14_[0-4])\D/.test(GLOBAL.navigator?.userAgent);
@@ -83,6 +87,9 @@ export const DENO = !!GLOBAL.Deno?.version?.deno;
 const denoVersion = DENO ? GLOBAL.Deno.version.deno.split('.') : [];
 // Major and minor versions: Deno 1.10 -> 110, Deno 2.9 -> 209.
 export const DENO_VERSION = DENO ? denoVersion[0] * 100 + +denoVersion[1] : 0;
+// Deno 1.0.1 - 1.7.5 reads Array[@@species] via Array#map inside the native URL constructor.
+// https://github.com/denoland/deno/blob/v1.0.1/cli/js/web/url.ts#L499-L501
+export const DENO_URL_READS_SPECIES = DENO && DENO_VERSION < 108 && GLOBAL.Deno.version.deno !== '1.0.0';
 // Deno < 1.8 ships V8 built without ICU, rejecting astral ID_Start characters in native identifiers and group names.
 export const DENO_ASTRAL_GROUP_NAME_BUG = DENO && DENO_VERSION < 108;
 // Deno < 1.34 `Error.prepareStackTrace` tries to define `__callSiteEvals` on a sealed `Error` when reading lazy `stack`.
@@ -104,6 +111,9 @@ const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeVersion[1] < 11 || nodeVersion[1] === '11' && nodeVersion[2] < 4);
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
+// Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
+// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
+export const V8_SLICE_SETTER_BUG = /^3\.(?:\d|1[0-4])\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 25;
 // V8 3.11 can enumerate dictionary keys in hash order instead of insertion order.
 export const V8_UNORDERED_KEYS = /^3\.11\./.test(v8Version);
 // Chrome < 28 and NodeJS 0.8-0.10 read the prototype for `__proto__`.
@@ -123,6 +133,16 @@ export const V8_REPLACE_UNICODE_SETS_BUG = /^(?:11|12|13\.[0-6])\./.test(v8Versi
 export const V8_STRING_PAD_BUG = /^(?:5\.[7-9]|6\.)/.test(v8Version) || /Chrome\/(?:5[7-9]|6\d)\.(?!.*Edge\/)/.test(GLOBAL.navigator?.userAgent);
 // Hermes got native named groups together with bytecode 90 (React Native 0.71).
 const HERMES_BYTECODE_VERSION = +(GLOBAL.HermesInternal?.getRuntimeProperties?.()['Bytecode Version'] || 0);
+// Firefox 67-102 and Hermes through 260318099.0.9 sort typed arrays in place.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=1763606
+// https://github.com/facebook/hermes/commit/ea680397665bd0e48de5bb80e61ccc3a42702190
+export const TYPED_ARRAY_SORT_IN_PLACE = FIREFOX_VERSION >= 67 && FIREFOX_VERSION < 103
+  || HERMES_BYTECODE_VERSION > 0 && HERMES_BYTECODE_VERSION <= 99;
+// Safari / iOS 10-17.3 and Bun < 1.0.19 also observe writes made by the comparator.
+// https://github.com/WebKit/WebKit/commit/a09e68d41ee57705c2f983578869cf4d72964372
+export const TYPED_ARRAY_SORT_READS_RECEIVER = TYPED_ARRAY_SORT_IN_PLACE
+  || /Version\/(?:1[0-6]|17\.[0-3])\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:1[0-6]|17_[0-3])\D/.test(GLOBAL.navigator?.userAgent)
+  || BUN && /^(?:0\.|1\.0\.(?:\d|1[0-8])$)/.test(GLOBAL.Bun.version);
 // V8 6.4-9.5 (Chrome 64-95, NodeJS 10.0-17.1), Firefox 78-104, Safari 11.1-13.1 / iOS 11.3-13.7, Hermes (all with them,
 // up to 260318099.0.8) and Ladybird 2026.48 native named groups read `\k` in a character class as `k`.
 // EdgeHTML and Ladybird report a Chrome version in their user agents.

@@ -1,5 +1,11 @@
 import { createTypedArraySortCases } from '../helpers/helpers.js';
-import { DESCRIPTORS, STRICT, TYPED_ARRAYS } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  STRICT,
+  TYPED_ARRAYS,
+  TYPED_ARRAY_SORT_IN_PLACE,
+  TYPED_ARRAY_SORT_READS_RECEIVER,
+} from '../helpers/constants.js';
 
 if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.sort', assert => {
   // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
@@ -20,6 +26,23 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.sort', assert => {
       const array = new TypedArray(input);
       assert.same(array.sort(compare), array, 'returns the receiver');
       assert.arrayEqual(array, expected, label);
+    }
+
+    const short = new TypedArray([3, 1, 2]);
+    let comparisons = 0;
+    assert.throws(() => short.sort((a, b) => {
+      if (++comparisons === 2) throw new RangeError();
+      return a - b;
+    }), RangeError, 'propagates a comparator error');
+    if (!TYPED_ARRAY_SORT_IN_PLACE) assert.arrayEqual(short, [3, 1, 2], 'does not write back a partial sort');
+
+    if (!TYPED_ARRAY_SORT_READS_RECEIVER) {
+      const long = new TypedArray([8, 7, 6, 5, 4, 3, 2, 1]);
+      long.sort((a, b) => {
+        long[7] = 9;
+        return a - b;
+      });
+      assert.arrayEqual(long, [1, 2, 3, 4, 5, 6, 7, 8], 'collects all values before comparing');
     }
 
     assert.throws(() => sort.call([0], () => { /* empty */ }), "isn't generic");

@@ -1,4 +1,5 @@
-import { includes } from '../helpers/helpers.js';
+import { DESCRIPTORS, WEBKIT_NAMES_SETTER_BUG } from '../helpers/constants.js';
+import { includes, withIndexSetter } from '../helpers/helpers.js';
 
 QUnit.test('Object.getOwnPropertyNames', assert => {
   const { freeze, getOwnPropertyNames } = Object;
@@ -7,6 +8,14 @@ QUnit.test('Object.getOwnPropertyNames', assert => {
   assert.name(getOwnPropertyNames, 'getOwnPropertyNames');
   assert.looksNative(getOwnPropertyNames);
   assert.nonEnumerable(Object, 'getOwnPropertyNames');
+  if (DESCRIPTORS && !WEBKIT_NAMES_SETTER_BUG) {
+    const keys = withIndexSetter(assert, install => {
+      install();
+      return getOwnPropertyNames({ a: 1, b: 2 });
+    });
+    assert.true(includes(keys, 'a'), 'keeps the first name');
+    assert.true(includes(keys, 'b'), 'keeps the second name');
+  }
   function F1() {
     this.w = 1;
   }

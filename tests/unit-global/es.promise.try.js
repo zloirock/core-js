@@ -1,3 +1,6 @@
+import { DESCRIPTORS } from '../helpers/constants.js';
+import { withIndexSetter } from '../helpers/helpers.js';
+
 QUnit.test('Promise.try', assert => {
   assert.isFunction(Promise.try);
   assert.arity(Promise.try, 1);
@@ -64,4 +67,16 @@ QUnit.test('Promise.try, without constructor context', assert => {
   const { try: promiseTry } = Promise;
   assert.throws(() => promiseTry(() => 42), TypeError, 'Throws if called without a constructor context');
   assert.throws(() => promiseTry.call(null, () => 42), TypeError, 'Throws if called with null as this');
+});
+
+if (DESCRIPTORS) QUnit.test('Promise.try copies arguments over inherited setters', assert => {
+  const result = withIndexSetter(assert, install => {
+    install();
+    return Promise.try((a, b) => {
+      // Only observe the argument copy, not the task queue used to resolve the promise.
+      delete Object.prototype[1];
+      return a + b;
+    }, 1, 2);
+  });
+  return result.then(value => assert.same(value, 3));
 });

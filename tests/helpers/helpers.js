@@ -74,6 +74,42 @@ export function createSpeciesShrinkingArray() {
   return array;
 }
 
+// The caller chooses when to install the setter so it only observes the copy.
+export function withIndexSetter(assert, run) {
+  let writes = 0;
+  let result;
+  try {
+    result = run(() => defineProperty(Object.prototype, 1, {
+      configurable: true,
+      set() { writes++; },
+    }));
+  } finally {
+    delete Object.prototype[1];
+  }
+  assert.same(writes, 0, 'does not invoke an inherited index setter');
+  return result;
+}
+
+export function checkNoArraySpecies(assert, run) {
+  if (!DESCRIPTORS) return;
+  const species = getOwnPropertyDescriptor(Array, Symbol.species);
+  if (!species || !species.configurable) return;
+  let reads = 0;
+  try {
+    defineProperty(Array, Symbol.species, {
+      configurable: true,
+      get() {
+        reads++;
+        return Array;
+      },
+    });
+    run();
+  } finally {
+    defineProperty(Array, Symbol.species, species);
+  }
+  assert.same(reads, 0, 'does not read Array[@@species]');
+}
+
 export function createIterator(elements, methods) {
   let index = 0;
   const iterator = {

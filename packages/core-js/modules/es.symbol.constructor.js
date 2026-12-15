@@ -149,12 +149,17 @@ var $getOwnPropertyDescriptor = function getOwnPropertyDescriptor(O, P) {
 
 var $getOwnPropertyNames = function getOwnPropertyNames(O) {
   var names = nativeGetOwnPropertyNames(toIndexedObject(O));
-  var result = [];
+  // Reuse the fresh array so inherited setters cannot intercept the filtered names.
+  var count = 0;
   $forEach(names, function (key) {
     // Safari <= 5.1 reports `__proto__` as own on both AllSymbols and hiddenKeys.
-    if (key === '__proto__' || !hasOwn(AllSymbols, key) && !hasOwn(hiddenKeys, key)) push(result, key);
+    if (key === '__proto__' || !hasOwn(AllSymbols, key) && !hasOwn(hiddenKeys, key)) {
+      names[count] = key;
+      count++;
+    }
   });
-  return result;
+  names.length = count;
+  return names;
 };
 
 var $getOwnPropertySymbols = function (O) {

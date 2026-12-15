@@ -1,5 +1,6 @@
 /* eslint-disable es/no-object-getownpropertydescriptor, unicorn/relative-url-style -- required for testing */
-import { BUN, DENO, DENO_VERSION, DESCRIPTORS, GLOBAL, NODE } from '../helpers/constants.js';
+import { checkNoArraySpecies } from '../helpers/helpers.js';
+import { BUN, DENO, DENO_URL_READS_SPECIES, DENO_VERSION, DESCRIPTORS, GLOBAL, NODE } from '../helpers/constants.js';
 import urlTestData from '../wpt-url-resources/urltestdata.js';
 import javascriptURLTestData from '../wpt-url-resources/urltestdata-javascript-only.js';
 import settersTestData from '../wpt-url-resources/setters.js';
@@ -27,6 +28,8 @@ const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)/.exec(GLOBAL.navigator?.u
 const FIREFOX_122 = /Firefox\/122\./.test(GLOBAL.navigator?.userAgent);
 
 QUnit.test('URL constructor', assert => {
+  if (!DENO_URL_READS_SPECIES) checkNoArraySpecies(assert, () => new URL('c', 'https://a/b/d'));
+
   assert.isFunction(URL);
   assert.arity(URL, 1);
 

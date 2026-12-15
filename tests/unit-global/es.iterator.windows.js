@@ -1,5 +1,5 @@
-import { STRICT } from '../helpers/constants.js';
-import { createIterator, observableReturn } from '../helpers/helpers.js';
+import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
+import { createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
 
 const { from } = Array;
 
@@ -87,4 +87,19 @@ QUnit.test('Iterator#windows with an exhausted source', assert => {
     assert.same(nextCalls, 3, `${ undersized }, does not call next on the exhausted source`);
     assert.same(returnCalls, 0, `${ undersized }, does not call return on the exhausted source`);
   }
+});
+
+if (DESCRIPTORS) QUnit.test('Iterator#windows copies a partial window over inherited setters', assert => {
+  const result = withIndexSetter(assert, install => {
+    let count = 0;
+    const iterator = {
+      next() {
+        if (count < 2) return { value: ++count, done: false };
+        install();
+        return { done: true };
+      },
+    };
+    return Iterator.prototype.windows.call(iterator, 3, 'allow-partial').next().value;
+  });
+  assert.arrayEqual(result, [1, 2]);
 });

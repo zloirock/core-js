@@ -6,14 +6,19 @@ var createIterResultObject = require('../internals/create-iter-result-object');
 var getIteratorDirect = require('../internals/get-iterator-direct');
 var iteratorClose = require('../internals/iterator-close');
 var chunkSizeValidation = require('../internals/iterator-chunk-size-validation');
+var arraySliceSimple = require('../internals/array-slice-simple');
+var V8_VERSION = require('../internals/environment-v8-version');
 var uncurryThis = require('../internals/function-uncurry-this');
 
 var $TypeError = TypeError;
 var push = uncurryThis([].push);
-var slice = uncurryThis([].slice);
+var nativeSlice = uncurryThis([].slice);
+// V8 < 3.30 can lose elements through inherited setters.
+var ASSIGNS_ELEMENTS = V8_VERSION && V8_VERSION < 40;
 var ALLOW_PARTIAL = 'allow-partial';
 
 var IteratorProxy = createIteratorProxy(function () {
+  var slice = ASSIGNS_ELEMENTS ? arraySliceSimple : nativeSlice;
   var iterator = this.iterator;
   var next = this.next;
   var buffer = this.buffer;
@@ -23,12 +28,12 @@ var IteratorProxy = createIteratorProxy(function () {
   while (true) {
     result = anObject(call(next, iterator));
     done = this.done = !!result.done;
-    if (allowPartial && done && buffer.length && buffer.length < windowSize) return createIterResultObject(slice(buffer, 0), false);
+    if (allowPartial && done && buffer.length && buffer.length < windowSize) return createIterResultObject(slice(buffer), false);
     if (done) return createIterResultObject(undefined, true);
 
     if (buffer.length === windowSize) this.buffer = buffer = slice(buffer, 1);
     push(buffer, result.value);
-    if (buffer.length === windowSize) return createIterResultObject(slice(buffer, 0), false);
+    if (buffer.length === windowSize) return createIterResultObject(slice(buffer), false);
   }
 }, false, true);
 

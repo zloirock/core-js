@@ -1,5 +1,5 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
-import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
+import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import create from 'core-js-pure/es/object/create';
@@ -60,6 +60,23 @@ QUnit.test('Array#slice', assert => {
     assert.throws(() => slice([1], Symbol('start')), TypeError, 'symbol start throws TypeError');
     assert.throws(() => slice([1], 0, Symbol('end')), TypeError, 'symbol end throws TypeError');
   }
+});
+
+if (DESCRIPTORS && !V8_SLICE_SETTER_BUG) QUnit.test('Array#slice creates own elements over inherited setters', assert => {
+  const array = [1, 2, 3];
+  const sparse = [1, 2, 3];
+  delete sparse[0];
+  let simple, converted, holey;
+  withIndexSetter(assert, install => {
+    install();
+    simple = slice(array, 0);
+    converted = slice(array, { valueOf() { return 0; } });
+    holey = slice(sparse, 0);
+  });
+  assert.false(0 in holey, 'preserves a hole');
+  assert.same(holey[1], 2, 'copies the element after a hole');
+  assert.deepEqual(simple, [1, 2, 3], 'primitive bound');
+  assert.deepEqual(converted, [1, 2, 3], 'object bound');
 });
 
 QUnit.test('Array#slice snapshots the length before converting start and end', assert => {

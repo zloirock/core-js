@@ -1,3 +1,4 @@
+import { withIndexSetter } from '../helpers/helpers.js';
 import { DESCRIPTORS, TYPED_ARRAYS } from '../helpers/constants.js';
 
 if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.toLocaleString', assert => {
@@ -8,7 +9,13 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.toLocaleString', assert => {
     assert.arity(toLocaleString, 0, `${ name }::toLocaleString arity is 0`);
     assert.name(toLocaleString, 'toLocaleString', `${ name }::toLocaleString name is 'toLocaleString'`);
     assert.looksNative(toLocaleString, `${ name }::toLocaleString looks native`);
-    assert.same(new TypedArray([1, 2, 3]).toLocaleString(), [1, 2, 3].toLocaleString(), 'works');
+    const array = new TypedArray([1, 2, 3]);
+    assert.same(array.toLocaleString(), [1, 2, 3].toLocaleString(), 'works');
+    const result = withIndexSetter(assert, install => {
+      install();
+      return array.toLocaleString('en', {});
+    });
+    assert.same(result, [1, 2, 3].toLocaleString('en', {}), 'with locales and options');
     assert.throws(() => toLocaleString.call([1, 2, 3]), "isn't generic");
   }
 });

@@ -1,5 +1,5 @@
 import { STRICT } from '../helpers/constants.js';
-import { checkArraySortSingleElement } from '../helpers/helpers.js';
+import { checkArraySortSingleElement, checkNoArraySpecies } from '../helpers/helpers.js';
 
 QUnit.test('Array#sort', assert => {
   const { sort } = Array.prototype;
@@ -133,6 +133,7 @@ QUnit.test('Array#sort', assert => {
     assert.throws(() => sort.call(undefined), TypeError, 'ToObject(this)');
   }
 
+  checkNoArraySpecies(assert, () => [8, 7, 6, 5, 4, 3, 2, 1].sort());
   checkArraySortSingleElement(assert, (target, ...args) => sort.apply(target, args));
 });
 

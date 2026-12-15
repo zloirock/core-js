@@ -3,6 +3,7 @@ var globalThis = require('../internals/global-this');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
 var fails = require('../internals/fails');
 var aCallable = require('../internals/a-callable');
+var arraySlice = require('../internals/array-slice-simple');
 var internalSort = require('../internals/array-sort');
 var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
 var FF = require('../internals/environment-ff-version');
@@ -72,5 +73,8 @@ exportTypedArrayMethod('sort', function sort(comparefn) {
   if (comparefn !== undefined) aCallable(comparefn);
   if (STABLE_SORT && !FLOAT16_SORT_BY_BITS) return nativeSort(this, comparefn);
 
-  return internalSort(aTypedArray(this), getSortCompare(comparefn));
+  var array = aTypedArray(this);
+  var list = internalSort(arraySlice(array), getSortCompare(comparefn));
+  for (var index = 0; index < list.length; index++) array[index] = list[index];
+  return array;
 }, !STABLE_SORT || ACCEPT_INCORRECT_ARGUMENTS || FLOAT16_SORT_BY_BITS);

@@ -1,4 +1,4 @@
-import { createIterable, createIterator, observableReturn } from '../helpers/helpers.js';
+import { createIterable, createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
 import { DESCRIPTORS } from '../helpers/constants.js';
 
 QUnit.test('Iterator.zip', assert => {
@@ -296,4 +296,26 @@ QUnit.test('Iterator.zip, closing of iterators', assert => {
 
   assert.throws(() => zipWithPadding(createIterable([1, 2, 3], { return() { throw error; } })), thrown => thrown === error, 'padding `return` error propagates');
   assert.deepEqual(closed, ['b', 'a'], 'iterators are closed on padding `return` error');
+});
+
+if (DESCRIPTORS) QUnit.test('Iterator.zip copies open iterators over inherited setters', assert => {
+  let closed = 0;
+  const inner = createIterable([], {
+    return() {
+      closed++;
+      return { done: true };
+    },
+  });
+  const result = withIndexSetter(assert, install => {
+    let count = 0;
+    return Iterator.zip(createIterable([], {
+      next() {
+        if (count++ < 2) return { value: inner, done: false };
+        install();
+        return { done: true };
+      },
+    }));
+  });
+  result.return();
+  assert.same(closed, 2);
 });

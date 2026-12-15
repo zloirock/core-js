@@ -1,3 +1,5 @@
+import { DESCRIPTORS } from '../helpers/constants.js';
+import { withIndexSetter } from '../helpers/helpers.js';
 import $try from 'core-js-pure/es/promise/try';
 import bind from 'core-js-pure/es/function/bind';
 import Promise from 'core-js-pure/es/promise';
@@ -73,4 +75,16 @@ QUnit.test('Promise.try, method from direct entry, with null context', assert =>
   return $try.call(null, () => 'foo').then(it => {
     assert.same(it, 'foo', 'resolved with a correct value');
   });
+});
+
+if (DESCRIPTORS) QUnit.test('Promise.try copies arguments over inherited setters', assert => {
+  const result = withIndexSetter(assert, install => {
+    install();
+    return Promise.try((a, b) => {
+      // Only observe the argument copy, not the task queue used to resolve the promise.
+      delete Object.prototype[1];
+      return a + b;
+    }, 1, 2);
+  });
+  return result.then(value => assert.same(value, 3));
 });
