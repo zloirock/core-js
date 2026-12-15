@@ -109,7 +109,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
 
 module.exports = {
   enqueue: microtask,
-  // Bun ~ 1.0.30 bug
+  // Bun < 1.4.0 bug
   // https://github.com/oven-sh/bun/issues/9249
   forced: nativeQueueMicrotask !== microtask || nativeQueueMicrotask.length !== 1
 };
