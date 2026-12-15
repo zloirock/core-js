@@ -1,5 +1,5 @@
 /* eslint-disable es/no-shared-array-buffer -- testing */
-import { DESCRIPTORS, NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG, NODE_EMPTY_DATA_VIEW_BUG } from '../helpers/constants.js';
+import { DESCRIPTORS, NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG, NODE_EMPTY_DATA_VIEW_BUG, RHINO } from '../helpers/constants.js';
 import { arrayToBuffer, bufferToArray } from '../helpers/helpers.js';
 
 QUnit.test('ArrayBuffer#slice', assert => {
@@ -19,6 +19,12 @@ QUnit.test('ArrayBuffer#slice', assert => {
   assert.arrayEqual(bufferToArray(buffer.slice(1, undefined)), [2, 3, 4, 5]);
   assert.arrayEqual(bufferToArray(buffer.slice(1, -1)), [2, 3, 4]);
   assert.arrayEqual(bufferToArray(buffer.slice(-2, -1)), [4]);
+  assert.arrayEqual(bufferToArray(buffer.slice(-0.5)), [1, 2, 3, 4, 5], 'negative fractional start above -1');
+  assert.arrayEqual(bufferToArray(buffer.slice(-0.5, undefined)), [1, 2, 3, 4, 5], 'negative fractional start with undefined end');
+  assert.arrayEqual(bufferToArray(buffer.slice(-1.5)), [5], 'negative fractional start');
+  assert.same(buffer.slice(0, -0.5).byteLength, 0, 'negative fractional end above -1');
+  assert.arrayEqual(bufferToArray(buffer.slice(0, -1.5)), [1, 2, 3, 4], 'negative fractional end');
+  assert.arrayEqual(bufferToArray(buffer.slice(-3.5, -1.5)), [3, 4], 'negative fractional start and end');
   // eslint-disable-next-line unicorn/no-unnecessary-slice-end -- testing
   assert.arrayEqual(bufferToArray(buffer.slice(0, Infinity)), [1, 2, 3, 4, 5]);
   // the helper reads a buffer through a `DataView`
@@ -57,7 +63,11 @@ QUnit.test('ArrayBuffer#slice', assert => {
       detach(detachOnEmpty);
       return 4;
     } }, 2), TypeError, 'detached during start conversion on empty range');
-    if (typeof Symbol == 'function' && Symbol.species) {
+    // Native `slice` / `transfer` in Rhino throw uncatchable `StackOverflowError` / `NullPointerException` when
+    // `Symbol.species` detaches the receiver:
+    // https://github.com/mozilla/rhino/issues/2683
+    // https://github.com/mozilla/rhino/issues/2516
+    if (!RHINO && typeof Symbol == 'function' && Symbol.species) {
       let speciesCalled = false;
       let speciesError;
       const detachOnSpecies = new ArrayBuffer(8);
@@ -85,6 +95,31 @@ QUnit.test('ArrayBuffer#slice', assert => {
     } catch { /* empty */ }
     if (shadowed.byteLength === 2 && !NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG) {
       assert.arrayEqual(bufferToArray(shadowed.slice(0, 4)), [1, 2, 3, 4], 'own byteLength does not replace the length');
+    }
+    const shadowedGetter = arrayToBuffer([1, 2, 3, 4]);
+    try {
+      // the length is an own non-configurable property in some old engines
+      Object.defineProperty(shadowedGetter, 'byteLength', { get: () => 2 });
+    } catch { /* empty */ }
+    if (shadowedGetter.byteLength === 2 && !NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG) {
+      assert.arrayEqual(bufferToArray(shadowedGetter.slice(0, 4)), [1, 2, 3, 4], 'own byteLength getter does not replace the length');
+      assert.arrayEqual(bufferToArray(shadowedGetter.slice(-1)), [4], 'own byteLength getter does not affect negative start');
+    }
+    if (typeof Object.setPrototypeOf == 'function' && typeof Symbol == 'function' && Symbol.toStringTag) {
+      const subclassed = arrayToBuffer([1, 2, 3, 4]);
+      const proto = Object.create(ArrayBuffer.prototype);
+      Object.defineProperty(proto, Symbol.toStringTag, {
+        get() {
+          return `Packet(${ this.byteLength })`;
+        },
+      });
+      try {
+        // SpiderMonkey ~ Firefox 20 rejects changing the prototype of an ArrayBuffer
+        Object.setPrototypeOf(subclassed, proto);
+      } catch { /* empty */ }
+      if (Object.getPrototypeOf(subclassed) === proto) {
+        assert.arrayEqual(bufferToArray(subclassed.slice(1, 3)), [2, 3], 'does not invoke prototype @@toStringTag getter');
+      }
     }
   }
 });

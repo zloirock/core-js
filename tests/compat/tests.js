@@ -1082,7 +1082,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return ArrayBuffer.isView;
   }],
   'es.array-buffer.slice': [ARRAY_BUFFER_SUPPORT, function () {
-    return new ArrayBuffer(2).slice(1, undefined).byteLength;
+    // FF < 46, NodeJS 0.11.0-0.11.3 and Safari < 12.1 take `undefined` as 0;
+    // Rhino adds `byteLength` to negative fractional indices before truncating toward zero
+    // https://github.com/mozilla/rhino/issues/2684
+    return new ArrayBuffer(2).slice(-0.5, undefined).byteLength === 2;
   }, function () {
     // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
     if (typeof MessageChannel == 'undefined') return true;

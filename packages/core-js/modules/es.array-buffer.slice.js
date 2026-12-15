@@ -21,7 +21,10 @@ var getUint8 = uncurryThis(DataViewPrototype.getUint8);
 var setUint8 = uncurryThis(DataViewPrototype.setUint8);
 
 var INCORRECT_SLICE = fails(function () {
-  return !new ArrayBuffer(2).slice(1, undefined).byteLength;
+  // FF < 46, NodeJS 0.11.0-0.11.3 and Safari < 12.1 take `undefined` as 0;
+  // Rhino adds `byteLength` to negative fractional indices before truncating toward zero
+  // https://github.com/mozilla/rhino/issues/2684
+  return new ArrayBuffer(2).slice(-0.5, undefined).byteLength !== 2;
 }) || !PROPER_STRUCTURED_CLONE_TRANSFER && !fails(function () {
   // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
   // modern engines are not checked: a buffer detached on loading would invalidate the V8 protector
@@ -51,6 +54,7 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
     }
     notDetached(this);
     result = new ArrayBuffer(toLength(fin - first));
+    if (first >= fin) return result;
     var viewSource = new DataView(this);
     var viewTarget = new DataView(result);
     var index = 0;

@@ -659,7 +659,9 @@ export const data = {
     ie: '11',
     ladybird: '2026.47.7',
     node: '0.11.4',
-    rhino: '1.7.13',
+    // Rhino adds `byteLength` to negative fractional indices before truncating toward zero
+    // https://github.com/mozilla/rhino/issues/2684
+    // rhino: '1.7.13',
     safari: '14.1', // '12.1',
   },
   // TODO: Remove this module from `core-js@4` since it's replaced to module below

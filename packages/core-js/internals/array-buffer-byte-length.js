@@ -7,6 +7,7 @@ var getInternalState = require('../internals/internal-state').get;
 var classof = require('../internals/classof-raw');
 
 var ArrayBuffer = globalThis.ArrayBuffer;
+var DataView = globalThis.DataView;
 var TypeError = globalThis.TypeError;
 var POLYFILLED_ARRAY_BUFFER = !ArrayBuffer || getInternalState(new ArrayBuffer(0)).type === 'ArrayBuffer';
 var byteLength = !POLYFILLED_ARRAY_BUFFER && uncurryThisAccessor(ArrayBuffer.prototype, 'byteLength', 'get');
@@ -23,11 +24,13 @@ module.exports = function (O) {
   var getByteLength = prototype && uncurryThisAccessor(prototype, 'byteLength', 'get');
   if (getByteLength) return getByteLength(O);
   if (classof(O) !== 'ArrayBuffer') throw new TypeError('ArrayBuffer expected');
+  var descriptor = getOwnPropertyDescriptor(O, 'byteLength');
   if (POLYFILLED_ARRAY_BUFFER) {
     // IE10-11 and old Firefox expose byteLength as a non-configurable own data property.
-    var descriptor = getOwnPropertyDescriptor(O, 'byteLength');
     if (!descriptor || descriptor.configurable || !('value' in descriptor)) throw new TypeError('ArrayBuffer expected');
     return descriptor.value;
   }
+  // Rhino 1.7.13-1.7.15.1 allow replacing the non-configurable own `byteLength` with an accessor.
+  if (DataView && descriptor && !('value' in descriptor)) return new DataView(O).byteLength;
   return O.byteLength;
 };

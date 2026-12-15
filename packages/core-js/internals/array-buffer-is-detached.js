@@ -4,6 +4,7 @@ var call = require('../internals/function-call');
 var arrayBufferByteLength = require('../internals/array-buffer-byte-length');
 var getNativePrototype = require('../internals/array-buffer-native-prototype');
 var getInternalState = require('../internals/internal-state').get;
+var isPrototypeOf = require('../internals/object-is-prototype-of');
 var classof = require('../internals/classof-raw');
 var fails = require('../internals/fails');
 var postMessage = require('../internals/message-channel-post');
@@ -41,8 +42,10 @@ module.exports = function (O) {
   // a full polyfill never has a detachable backing store
   if (state.type === 'ArrayBuffer') return false;
   if (NATIVE_UINT8_ARRAY && CHECK_BY_CLONING === false) return throwsOnDetached(O);
-  var prototype = getNativePrototype(O, true);
-  if (prototype && classof(prototype) === 'SharedArrayBuffer') return false;
+  var prototype = NATIVE_UINT8_ARRAY && ArrayBufferPrototype && isPrototypeOf(ArrayBufferPrototype, O)
+    ? ArrayBufferPrototype
+    : getNativePrototype(O, true);
+  if (prototype && prototype !== ArrayBufferPrototype && classof(prototype) === 'SharedArrayBuffer') return false;
   // a polyfill of `slice` installed on this prototype later checks the detachment itself
   var slice = NATIVE_UINT8_ARRAY || prototype === ArrayBufferPrototype ? nativeSlice : prototype && prototype.slice;
   if (CHECK_BY_CLONING === undefined && postMessage) {
