@@ -3194,11 +3194,10 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
 }
 
 // --- buildScopeReassignmentIndex: the target through its wrappers, the shadows the census owns ---
-// a write spelled through a TS wrapper or parens is a write neither tracker records; the census is
-// its only recorder and reads the target through the wrappers. an `export let` in a namespace body
-// shadows like the bare form; a switch discriminant is skipped at the switch's own root (its writes
-// target the OUTER binding, and the root's bindings are the case-level lexicals); in sloppy code a
-// nested function's block-level `function` is that function's own hoist, not a write to the outer
+// a scope tracker may miss a write through a TS wrapper or parens, so the census reads the target
+// through the wrappers. An `export let` in a namespace body shadows like the bare form. A switch
+// discriminant is skipped at the switch's own root because its writes target the outer binding.
+// In sloppy code a nested function's block-level `function` belongs to that function's own scope.
 for (const adapter of adapters) {
   // the index is asked at the owner a binding is hosted by: for these `let`s the body block, which
   // the function-level scan would shadow (a block's own lexicals are not the function's)

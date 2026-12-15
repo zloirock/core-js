@@ -64,6 +64,7 @@ import {
   getTypeArgs,
   heritageClause,
   isCleanDestructureAliasBinding,
+  isForXStatement,
   isGuardedAliasingWrite,
   peelTSParenthesized,
   positionalPathAt,
@@ -386,7 +387,7 @@ export function createCallResolution({
     for (let i = 0; i < MAX_DEPTH && p; i++) {
       const type = babelNodeType(p.node);
       if (type === 'AssignmentExpression') return p;
-      if (type === 'ExpressionStatement' || type === 'Program') return null;
+      if (isForXStatement(p.node) || type === 'ExpressionStatement' || type === 'BlockStatement' || type === 'Program') return null;
       p = p.parentPath;
     }
     return null;

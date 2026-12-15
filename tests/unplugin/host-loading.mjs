@@ -86,9 +86,8 @@ for (const rule of [/lib\.js$/g, [/lib\.js$/g]]) {
   }
 }
 
-// farm's native `warn` takes nothing but a string and aborts the process otherwise. Through
-// unplugin's own farm adapter a parse failure reaches it as one; every other host keeps the
-// context it calls the transform with
+// Farm aborts if its native `warn` receives an Error. Check the message after
+// unplugin's Farm adapter forwards it to the native context.
 const farmWarnings = [];
 const farmStage = unplugin.farm({ method: 'usage-pure', phase: 'post', targets: { ie: 11 } });
 const farmResult = await farmStage.transform.executor({ resolvedPath: '/app/broken.mjs', query: [], content: 'class { method( ' }, {

@@ -13,7 +13,6 @@ core-js/modules/es.iterator.constructor
 core-js/modules/es.iterator.filter
 core-js/modules/es.iterator.for-each
 core-js/modules/es.json.stringify
-core-js/modules/es.number.constructor
 core-js/modules/es.number.is-finite
 core-js/modules/es.object.assign
 core-js/modules/es.object.get-own-property-descriptor
@@ -31,6 +30,7 @@ core-js/modules/es.promise.resolve
 core-js/modules/es.reflect.construct
 core-js/modules/es.regexp.exec
 core-js/modules/es.regexp.test
+core-js/modules/es.regexp.to-string
 core-js/modules/es.string.iterator
 core-js/modules/es.string.sub
 core-js/modules/es.symbol.constructor

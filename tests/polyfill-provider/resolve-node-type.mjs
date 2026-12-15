@@ -9159,25 +9159,70 @@ runBoth(
   },
 );
 
-// a write spelled through a TS wrapper is recorded by NEITHER native tracker, so the canonical scan
-// is its only recorder and the merge decides what the binding's violation list holds. it merges the
+// a write through a TS wrapper may come from the tracker or the canonical scan. the merge must keep the
 // same set the constancy re-derivation drops, or one binding answers "is it written" two ways
-function constancyOf(adapter, prog) {
+function wrappedWriteBinding(adapter, prog) {
   const use = adapter.pickPath(prog, 'MemberExpression', p => p.node.object?.name === 'A');
   const lookup = wrapScopeBindingLookup((scope, name) => scope.getBinding(name));
-  return lookup({ scope: use.scope, name: 'A', path: use })?.constant;
+  return lookup({ scope: use.scope, name: 'A', path: use });
 }
 
 runBoth(
   'a recovered identity self-assign leaves the binding constant',
   'let A = Array;\n(A as any) = A;\nA.from([1]);\n',
-  (adapter, prog, lbl) => checkTruthy(`${ lbl } constant`, constancyOf(adapter, prog)),
+  (adapter, prog, lbl) => checkTruthy(`${ lbl } constant`, wrappedWriteBinding(adapter, prog)?.constant),
 );
 
 runBoth(
   'a recovered write of another value costs the binding its constancy',
   'let A = Array;\n(A as any) = Set;\nA.from([1]);\n',
-  (adapter, prog, lbl) => check(`${ lbl } not constant`, constancyOf(adapter, prog), false),
+  (adapter, prog, lbl) => {
+    const binding = wrappedWriteBinding(adapter, prog);
+    check(`${ lbl } not constant`, binding?.constant, false);
+    check(`${ lbl } assignment path`, binding?.constantViolations[0]?.get?.('right').node.name, 'Set');
+  },
+);
+
+for (const [label, source] of [
+  ['parameter', 'function f(A: any) { (A as any) = Set; A.from([]); }'],
+  ['hoisted declaration', 'function A() {} (A as any) = Set; (A as any).from([]);'],
+  ['destructured target', 'function f(A: any) { [(A as any)] = [Set]; A.from([]); }'],
+  ['loop head', 'function f(A: any) { for ((A as any) of [Set]) {} A.from([]); }'],
+]) runBoth(`wrapped write to ${ label }`, source, (adapter, prog, lbl) => {
+  const use = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'A').at(-1);
+  const lookup = wrapScopeBindingLookup((scope, name) => scope.getBinding(name));
+  const binding = lookup({ scope: use.scope, name: 'A', path: use });
+  check(`${ lbl } write`, binding.constantViolations.length, 1);
+  checkTruthy(`${ lbl } live path`, binding.constantViolations[0]?.parentPath);
+});
+
+runBoth(
+  'a wrapped reassignment invalidates a destructured static',
+  'let { from } = Array; (from as any) = () => "s"; from("x");',
+  (adapter, prog, lbl) => {
+    const call = adapter.pickPath(prog, 'CallExpression');
+    check(lbl, isCleanDestructureAliasBinding(call.scope.getBinding('from')), false);
+  },
+);
+
+for (const [label, body] of [
+  ['assigned closure', 'let g; g = () => { for ((a as any) of [[1]]) {} }; g();'],
+  ['declared closure', 'const g = () => { for ((a as any) of [[1]]) {} }; g();'],
+  ['pattern', 'g(); function g() { [(a as any)] = [[1]]; }'],
+]) runBoth(`captured write through a cast/${ label }`, `let a: any = "s"; ${ body } a.at(0);`, (adapter, prog, lbl) => {
+  const at = adapter.pickPath(prog, 'MemberExpression');
+  check(lbl, adapter.makeResolver().resolveNodeType(at.get('object')), null);
+});
+
+runBoth(
+  'the captured discriminant writes outside the case scope',
+  'let a = "s"; g(1); a.at(0);\n'
+  + '// @ts-expect-error the discriminant changes the receiver family\n'
+  + 'function g(k: number) { switch (a = [10], k) { case 1: let a = 1; break; } }',
+  (adapter, prog, lbl) => {
+    const at = adapter.pickPath(prog, 'MemberExpression');
+    check(lbl, adapter.makeResolver().resolveNodeType(at.get('object')), null);
+  },
 );
 
 // --- the JSX tag-root slot table ---

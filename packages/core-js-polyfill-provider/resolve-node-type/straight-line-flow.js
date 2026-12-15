@@ -9,6 +9,7 @@ import { ASSIGN_LEFT_TYPES, MAX_DEPTH, nodeRangeContains } from './base.js';
 import { nodeAlwaysHardExits, subtreeLeavesThroughExit } from './exit-analysis.js';
 import {
   bindingLoopAnchor,
+  isForXStatement,
   usageCrossesLoopBackEdgeReassign,
   isDeferredContextStep,
   peelTransparentExpr,
@@ -181,7 +182,9 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
     for (let i = 0; i < MAX_DEPTH && p; i++) {
       const type = babelNodeType(p.node);
       if (type === 'AssignmentExpression' || type === 'UpdateExpression' || type === 'VariableDeclarator') return p;
-      if (type === 'ExpressionStatement' || type === 'Program') return null;
+      // A loop head writes on each iteration. An enclosing declarator can own the
+      // closure that runs the loop, but it never supplies the value of the head.
+      if (isForXStatement(p.node) || type === 'ExpressionStatement' || type === 'BlockStatement' || type === 'Program') return null;
       p = p.parentPath;
     }
     return null;
@@ -331,14 +334,15 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
   }
 
   function computeViolationRunsDeferred(v, bindingScope, stop) {
+    // Without a parent chain, source order cannot rule out a call before the read.
+    if (v.canonicalRecovered) return true;
     let deferred = false;
     for (let p = v.parentPath, child = v; p?.node && p.node !== stop && !deferred; child = p, p = p.parentPath) {
       if (isDeferredContextStep(p.node, child)) deferred = true;
     }
     if (!deferred) return false;
     const ap = violationToAssignment(v);
-    if (!ap) return false;
-    return !liftThroughIIFEs(ap, writeHostTypes(ap), bindingScope);
+    return !ap || !liftThroughIIFEs(ap, writeHostTypes(ap), bindingScope);
   }
 
   // the READ-side mirror: a use captured in a closure BELOW the binding's scope re-runs on every

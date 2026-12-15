@@ -403,7 +403,7 @@ function parseSource(id, code, lang, sourceType, showSemanticErrors = false) {
   if (oxc.rawTransferSupported?.() && code.isWellFormed()) {
     try {
       // eslint-disable-next-line node/no-sync -- the transform consumes the tree synchronously
-      return oxc.parseSync(id, code, { lang, sourceType, showSemanticErrors, experimentalRawTransfer: true });
+      return oxc.parseSync(id, code, { lang, sourceType, showSemanticErrors, rawTransfer: true });
     } catch { /* The runtime may refuse the transfer buffer even on a supported platform. */ }
   }
   // eslint-disable-next-line node/no-sync -- the fallback has the same synchronous contract
@@ -627,8 +627,7 @@ export default function createPlugin(options) {
   function runTransform(code, id, pass = 'single', environment = '', hostOptions = {}) {
     try {
       // thread the host's context through to runTransformInner so a warning reaches the
-      // bundler's diagnostic channel. only its `warn` is read - esbuild and farm get one that
-      // carries nothing else (host-loading.js).
+      // bundler's diagnostic channel. Only `warn` is required (see esbuildSetup in host-loading.js).
       // injector save/restore happens INSIDE runTransformInner so early-returns before
       // its installation point don't disturb a re-entrant outer transform's slot
       return runTransformInner.call(this, code, id, pass, environment, hostOptions);

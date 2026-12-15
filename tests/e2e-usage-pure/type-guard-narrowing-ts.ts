@@ -300,3 +300,67 @@ QUnit.test('type-guard-ts: a replaced static predicate does not select a family'
     Number.isFinite = previous;
   }
 });
+
+QUnit.test('type-guard-ts: a write through a cast replaces the narrowed parameter', assert => {
+  function hasPart(value: unknown) {
+    if (typeof value !== 'string') return false;
+    (value as any) = value.split(',');
+    return value.includes('b');
+  }
+  assert.true(hasPart('a,b'));
+  assert.false(hasPart('ab,c'));
+});
+
+QUnit.test('type-guard-ts: a loop head writes the captured binding, not the enclosing function', assert => {
+  let value = ['initial'];
+  const replace = () => {
+    for ((value as any) of ['abc']) {
+      // Only the assignment in the loop head matters.
+    }
+  };
+  replace();
+  assert.same(value.at(0), 'a');
+});
+
+QUnit.test('type-guard-ts: a destructuring write can run before its source position', assert => {
+  let value = 'initial';
+  replace();
+  assert.same(value.at(0), 10);
+  function replace() {
+    [(value as any)] = [[10]];
+  }
+});
+
+QUnit.test('type-guard-ts: an assigned closure writes a string through its loop head', assert => {
+  let value: any = ['initial'];
+  let replace;
+  replace = () => {
+    for ((value as any) of ['abc']) {
+      // Only the assignment in the loop head matters.
+    }
+  };
+  replace();
+  assert.same(value.at(0), 'a');
+});
+
+QUnit.test('type-guard-ts: replacing a destructured static changes the result type', assert => {
+  const replacement: any = () => 'abc';
+  let { from } = Array;
+  (from as any) = replacement;
+  assert.same(from('x').at(0), 'a');
+});
+
+QUnit.test('type-guard-ts: the switch discriminant writes outside the case scope', assert => {
+  let value = 'initial';
+  replace(1);
+  assert.same(value.at(0), 10);
+  function replace(key: number) {
+    // @ts-expect-error The assignment deliberately changes the receiver family.
+    switch (value = [10], key) { // eslint-disable-line no-useless-assignment -- the caller reads the outer binding
+      case 1:
+        // eslint-disable-next-line no-case-declarations -- the binding must belong to the switch scope
+        const value = 'inner';
+        return value;
+    }
+  }
+});

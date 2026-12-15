@@ -164,7 +164,7 @@ import {
   statementListOf,
   syntheticNodeAncestry,
   PARAMETER_STATIC_SOURCES,
-  WRAPPED_UPDATE_NAMES,
+  WRAPPED_WRITE_NAMES,
   parameterStaticSource,
   paramReturnsTheValue,
   pathOfNode,
@@ -3899,7 +3899,7 @@ export function escapedCtorReferencesReducer({
   const nameWriteTargets = [];
   // Numeric updates consume the claim budget without adding constructor or key values.
   const updateTargets = [];
-  const wrappedUpdateNames = new Set();
+  const wrappedWriteNames = new Set();
   const realmSlotTargets = new WeakSet();
   // ... and the names an export specifier hands out, which only the finished declarations tell from a type
   const exportedSpecifierLocals = [];
@@ -6297,7 +6297,10 @@ export function escapedCtorReferencesReducer({
         && (node.left?.type !== 'VariableDeclaration' || node.left.kind === 'var')) {
       const writeScopes = type === 'ForOfStatement' || type === 'ForInStatement'
         ? [...frame?.scopes ?? [], node] : frame?.scopes ?? [];
-      walkWrittenIdentifiers(node, id => pushMultimap(reassignedCallableWrites ??= new Map(), id.name, { id, scopes: writeScopes }));
+      walkWrittenIdentifiers(node, (id, depth, wrapped) => {
+        if (wrapped) wrappedWriteNames.add(id.name);
+        pushMultimap(reassignedCallableWrites ??= new Map(), id.name, { id, scopes: writeScopes });
+      });
     } else if (type === 'VariableDeclarator' && frame?.parentNode?.kind === 'var' && isDestructurePattern(node.id)) {
       const writeScopes = frame?.scopes ?? [];
       walkPatternIdentifiers(node.id, id => pushMultimap(reassignedCallableWrites ??= new Map(), id.name, { id, scopes: writeScopes }));
@@ -6871,7 +6874,6 @@ export function escapedCtorReferencesReducer({
           guardedAliasTargets.push({ name: target.name, scopes });
           referenceScopes.set(target, scopes);
           updateTargets.push(target);
-          if (target !== node.argument) wrappedUpdateNames.add(target.name);
         } else fileSlotWrite(node.argument, null, frame);
         break;
       }
@@ -9588,7 +9590,7 @@ export function escapedCtorReferencesReducer({
   }
   // eslint-disable-next-line max-statements -- finalize the shared tables before publishing name and receiver facts
   function result() {
-    if (programNode) WRAPPED_UPDATE_NAMES.set(programNode, wrappedUpdateNames);
+    if (programNode) WRAPPED_WRITE_NAMES.set(programNode, wrappedWriteNames);
     const callees = finalize();
     if (updateTargets.length) {
       const updates = new Map();

@@ -27,7 +27,6 @@ core-js/modules/es.map.constructor
 core-js/modules/es.map.get-or-insert
 core-js/modules/es.map.get-or-insert-computed
 core-js/modules/es.map.species
-core-js/modules/es.number.constructor
 core-js/modules/es.object.entries
 core-js/modules/es.object.from-entries
 core-js/modules/es.object.get-own-property-descriptor

@@ -7,6 +7,7 @@ import {
   classStaticSlotMember,
   collectFileCensus,
   completeBranchWritesBefore,
+  WRAPPED_WRITE_NAMES,
   isForXWriteTarget,
   isGuardedAliasingWrite,
   isTopLevelThisContext,
@@ -901,6 +902,14 @@ for (const parser of adapters) {
         });
       }
     }
+  }
+
+  // Mark only wrapped targets. A plain loop or sibling in a pattern must not
+  // trigger a scope scan for every unrelated parameter with the same name.
+  {
+    const program = parser.parseAndScope('let x, y, z, w; for (x in {}) {} for (y of []) {} [z, (w as any)] = [1, 2];');
+    collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+    checkDeep(`${ parser.name }/wrapped targets only`, [...WRAPPED_WRITE_NAMES.get(program.node)], ['w']);
   }
 
   // An ordinary expression cannot introduce a this owner, regardless of its width.

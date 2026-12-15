@@ -4019,11 +4019,10 @@ export function buildScopeReassignmentIndex(ownerNode, sloppy = false) {
   return scanner.index;
 }
 
-// the names a write the scan records writes: the written TARGET, through the wrappers a write may
-// spell around it (`a! = v`, `(a as any) = v`, `(a)++`) - neither native tracker records those as
-// writes, and this scan is their only recorder - a pattern's leaves, or a for-of / for-in head: a
-// bare-Identifier / destructuring-pattern target (`for (name of ...)`, `for ([name] of ...)`) or a
-// `var` head (`for (var name in ...)`). The identifier projection keeps those same source targets.
+// The scan follows assignment targets through wrappers a scope tracker may miss
+// (`a! = v`, `(a as any) = v`, `(a)++`), pattern leaves and for-of / for-in heads,
+// including `for ([name] of ...)` and `for (var name in ...)`. The identifier
+// projection keeps those same source targets.
 export function writtenNames(node, { identifierNodes = false } = {}) {
   const names = [];
   walkWrittenIdentifiers(node, id => names.push(identifierNodes ? id : id.name));
@@ -4031,11 +4030,12 @@ export function writtenNames(node, { identifierNodes = false } = {}) {
 }
 
 // Visit the target identifiers without materializing their names. A whole-owner scan asks
-// this of every node, including non-writes; the array projection above is only for its readers.
+// this of every node, including non-writes. The third callback argument marks a
+// wrapped leaf so a plain sibling does not enter the file-wide set.
 export function walkWrittenIdentifiers(node, add) {
-  const target = node.type === 'AssignmentExpression' ? unwrapRuntimeExpr(node.left)
-    : node.type === 'UpdateExpression' ? unwrapRuntimeExpr(node.argument) : null;
-  if (target?.type === 'Identifier') add(target);
+  const operand = node.type === 'AssignmentExpression' ? node.left : node.type === 'UpdateExpression' ? node.argument : null;
+  const target = unwrapRuntimeExpr(operand);
+  if (target?.type === 'Identifier') add(target, 0, target !== operand);
   else if (target && isDestructurePattern(target)) walkPatternIdentifiers(target, add);
   else if (isForXStatement(node) && node.left?.type === 'VariableDeclaration') {
     for (const d of node.left.declarations) walkPatternIdentifiers(d.id, add);
@@ -4364,17 +4364,22 @@ export function writesPastCeiling(writes) {
   return (writes?.length ?? 0) > MAX_FOLLOWED_WRITES;
 }
 
-// Names of bindings updated through a wrapper, collected by the file census or by a standalone scope lookup.
-export const WRAPPED_UPDATE_NAMES = new WeakMap();
+// The file census marks only wrapped identifiers, including individual pattern leaves.
+// A plain loop target must not trigger scans of unrelated scopes with the same name.
+export const WRAPPED_WRITE_NAMES = new WeakMap();
 
-function isWrappedUpdate(node) {
-  return node.type === 'UpdateExpression' && isUpdateOperandWrapper(node.argument);
+// Once a scope has been scanned, recover a live path for an indirect write
+// missing from the native list, including writes inside patterns and loop heads.
+function isIndirectWrite(node) {
+  if (node.type === 'UpdateExpression') return isUpdateOperandWrapper(node.argument);
+  if (isForXStatement(node)) return node.left.type !== 'VariableDeclaration';
+  return node.type === 'AssignmentExpression' && (TRANSPARENT_EXPR_WRAPPER_TYPES.has(node.left.type) || isDestructurePattern(node.left));
 }
 
-function mayHaveWrappedParameterUpdate(scope, name) {
+function mayHaveIndirectWrite(scope, name) {
   const owner = scope?.path;
   if (!owner?.node) return false;
-  let names = WRAPPED_UPDATE_NAMES.get(rootProgramOf(owner)) ?? WRAPPED_UPDATE_NAMES.get(scope);
+  let names = WRAPPED_WRITE_NAMES.get(rootProgramOf(owner)) ?? WRAPPED_WRITE_NAMES.get(scope);
   if (!names) {
     // Standalone lookups have no census. Plain formal identifiers contain no runtime writes;
     // the scope already records their paths, so a body read need not walk the parameter list.
@@ -4382,8 +4387,8 @@ function mayHaveWrappedParameterUpdate(scope, name) {
       && binding.path?.listKey === 'params' && binding.path.node.type === 'Identifier' && !binding.path.node.decorators?.length);
     const scan = simple.length === owner.node.params?.length && owner.node.body ? owner.get('body') : owner;
     names = new Set();
-    for (const [key, writes] of scopeReassignmentIndexFor(scan)) if (writes.some(isWrappedUpdate)) names.add(key);
-    WRAPPED_UPDATE_NAMES.set(scope, names);
+    for (const [key, writes] of scopeReassignmentIndexFor(scan)) if (writes.some(isIndirectWrite)) names.add(key);
+    WRAPPED_WRITE_NAMES.set(scope, names);
   }
   return names.has(name);
 }
@@ -4393,19 +4398,18 @@ function mayHaveWrappedParameterUpdate(scope, name) {
 // inside the case-block scope, so a discriminant write of a name that a case-level lexical
 // shadows lands on the INNER binding; estree-toolkit drops cross-boundary let writes) - the
 // canonical AST scan is the source of truth for the SET. native entries stay PATHS (their
-// parent-chain carries deferred/captured precision). A wrapped update needs that same live
-// path to distinguish an unconditional write from a skipped or deferred one. Other extras
-// are conservative `{ node, canonicalRecovered: true }` markers.
+// parent-chain carries deferred/captured precision). Recover the same path for a write through
+// a wrapper, pattern or loop head when a tracker misses it. Other extras stay conservative markers.
 // dedupe by containment: a native entry may record the assignment itself or just its target
 // identifier, both sit inside the canonical node's range
 export function withCanonicalViolations(binding, name) {
   const kind = binding?.kind;
   if (!binding?.path || !name) return binding;
   let canonical;
-  if (kind === 'param') {
-    if (!mayHaveWrappedParameterUpdate(binding.scope, name)) return binding;
+  if (kind === 'param' || kind === 'hoisted') {
+    if (!mayHaveIndirectWrite(binding.scope, name)) return binding;
     canonical = collectScopeReassignmentNodes(binding.scope.path, name);
-    if (!canonical.some(isWrappedUpdate)) return binding;
+    if (!canonical.some(isIndirectWrite)) return binding;
   } else {
     if (kind !== 'var' && kind !== 'let' && kind !== 'const') return binding;
     canonical = scannedWrites(writeScanOwner({ kind, bindingPath: binding.path, anchorPath: binding.path, name }), name);
@@ -4431,7 +4435,7 @@ export function withCanonicalViolations(binding, name) {
     .filter(node => node.start !== undefined && node.end !== undefined)
     .filter(node => known.every(k => !(k === node
       || (k.start !== undefined && k.start >= node.start && k.end <= node.end))))
-    .map(node => (isWrappedUpdate(node) && pathOfNode(binding.path, node)) || { node, canonicalRecovered: true });
+    .map(node => (isIndirectWrite(node) && pathOfNode(binding.path, node)) || { node, canonicalRecovered: true });
   if (!extras.length) return binding;
   // recovered extras prove the binding IS reassigned - the spread must not carry the
   // native `.constant: true` verdict along (a `.constant`-gated consumer would then read
@@ -9980,7 +9984,7 @@ export function isCleanDestructureAliasBinding(binding) {
     ? scannedWrites(findVarOwnerDeclaring(binding.path, aliasName), aliasName)
       .filter(node => isRealReassignment(node, own, aliasName)).length
     : 0;
-  const writes = cleanDestructureAliasWrites(binding);
+  const writes = cleanDestructureAliasWrites(withCanonicalViolations(binding, aliasName));
   const total = Math.max(writes.length, canonicalWrites);
   return total === 0 || (total === 1 && !own?.init);
 }
@@ -17619,7 +17623,9 @@ export function walkPatternIdentifiers(node, visit, depth = 0) {
   // (`[Promise!] = arr`, `[(Map as unknown)] = arr`); binding-position patterns cannot parse
   // them, so the peel only ever fires on assignment-target patterns
   if (TRANSPARENT_EXPR_WRAPPER_TYPES.has(node.type)) {
-    walkPatternIdentifiers(node.expression, visit, depth);
+    const target = peelTransparentExpr(node);
+    if (target?.type === 'Identifier') visit(target, depth, true);
+    else walkPatternIdentifiers(target, visit, depth);
     return;
   }
   switch (node.type) {

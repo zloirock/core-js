@@ -25,7 +25,7 @@ import {
   withTraversalCaches,
   invalidateScopeVarIndex,
   nodeSpan,
-  WRAPPED_UPDATE_NAMES,
+  WRAPPED_WRITE_NAMES,
   memberKeyName,
   memberKeyNamesReducer,
   nestedTSRuntimeDeclarationsReducer,
@@ -2952,7 +2952,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         }
         // A sibling lowering can replace a user loop as well as add helpers. Its removed
         // binding paths cannot answer the late walk; no crawl is needed without new nodes.
-        WRAPPED_UPDATE_NAMES.delete(path.node);
+        WRAPPED_WRITE_NAMES.delete(path.node);
         path.scope.crawl();
         // The late escape census runs on the first introduced global. A preceding helper can
         // trigger it before we visit a later helper's `typeof Symbol === "function" ? Symbol : {}`.

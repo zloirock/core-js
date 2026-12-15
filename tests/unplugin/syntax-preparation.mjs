@@ -25,7 +25,7 @@ globalThis.observePreparationTree = program => {
 };
 globalThis.observePreparationTransport = options => {
   if (!refused) return;
-  const raw = options.experimentalRawTransfer === true;
+  const raw = options.rawTransfer === true;
   refused.push([options.lang, options.sourceType, raw]);
   if (raw) throw new RangeError('Raw transfer buffer unavailable');
 };
@@ -122,7 +122,7 @@ try {
   const modes = oxc.rawTransferSupported?.() ? [true, false] : [false];
   const attempts = ['module', 'script'].flatMap(goal => modes.map(raw => ['jsx', goal, raw]));
   checkDeep('transfer fallback preserves each parse goal', refused, attempts);
-  // Both transports accept literal lone surrogates but return different literal values.
+  // Both transports accept literal lone surrogates but return different raw spellings.
   for (const surrogate of ['\uD800', '\uDFFF']) {
     const input = `export const text = "${ surrogate }"; Array.from(text);`;
     refused = [];
