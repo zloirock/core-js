@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { bindingLoopAnchor, lookupReadPath, pathOfNode } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createBabelAdapter, createUsageVisitors } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
@@ -270,6 +271,7 @@ const CASES = [
     'let f, a, g, r, h;\n({ from: (f) } = Array);\n({ at: (a) } = arr);\n({ of: (g), ...r } = Array);\n({ [(e(), "from")]: (h) } = Array);',
   ],
   ['parenthesized cast member target of a static claim', 'const sink: any = {};\n({ from: ((sink.f as any)) } = Array);', ['typescript']],
+  ['parenthesized global write target', '(Promise) = replacement;'],
   ['parenthesized logical patch target', '(Array.prototype.flatMap) ||= shim;'],
   ['cast logical patch target', '((Array.prototype.flatMap as any)) ??= shim;', ['typescript']],
   ['non-null logical patch target', '(Array.prototype.flatMap!) ||= shim;', ['typescript']],
@@ -301,6 +303,25 @@ for (const method of ['usage-pure', 'usage-global']) {
     check(`${ method }: one program, both paren dialects: ${ label }`, structure(node, parserPlugins), structure(flag, parserPlugins));
     check(`${ method }: same import set in both dialects: ${ label }`, imports(node), imports(flag));
   }
+}
+
+// Count claims before import deduplication can hide a second visit on older Babel.
+for (const createParenthesizedExpressions of [false, true]) {
+  const ast = await parseAsync('(Map) = x; [(Promise)] = xs;', {
+    configFile: false,
+    babelrc: false,
+    parserOpts: { createParenthesizedExpressions },
+  });
+  const globals = [];
+  const method = 'usage-global';
+  requireBabel('@babel/traverse').default(ast, createUsageVisitors({
+    adapter: createBabelAdapter({ method }),
+    method,
+    onUsage(meta) {
+      if (meta.kind === 'global') globals.push(meta.name);
+    },
+  }));
+  check(`global writes visited once, explicit parens: ${ createParenthesizedExpressions }`, globals.join(','), 'Map,Promise');
 }
 
 // Reusing one source tree in another File keeps node identity, not the earlier File's scope.

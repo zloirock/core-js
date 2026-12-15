@@ -3172,14 +3172,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             // Program scope and misses nested TS-runtime bindings
             if (adapter.hasBinding({ scope: idPath.scope, name: idPath.node.name, path: idPath })) return;
             if (isExportSpecifierLocal(idPath)) return;
-            // skip a global at a write position - UpdateExpression operand (`Map++`), for-of /
-            // for-in head bare-Identifier LHS (`for (Map of arr)`), or assignment LHS (`Map = x`,
-            // `Map ||= x`). for usage-pure a frozen import binding cannot occupy that slot, so this is
-            // required; for usage-global it is harmless - the primary pass over-injects at writes, but
-            // a sibling never INTRODUCES a write-position global (the introduced shapes are all reads),
-            // and a global being overwritten needs no polyfill anyway. a TS-non-null / paren wrapper
-            // (`Map! ||= x`, `for (Map! of arr)`) keeps `isReferencedIdentifier` true, so the for-x /
-            // assignment checks peel transparent ancestors first
+            // Sibling transforms introduce reads. The primary pass already handles writes
+            // in usage-global, and usage-pure cannot write to an import binding. Older Babel
+            // versions also report wrapped assignments as references.
             if (isInUpdateOperand(idPath.parentPath) || isAssignOrForXWriteTargetPath(idPath)) return;
             // same predicate as the primary visitor - skip disabled / type-annotation /
             // delete-target positions so this sweep doesn't overrule their exclusions

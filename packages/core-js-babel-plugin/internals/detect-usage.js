@@ -23,6 +23,7 @@ import {
   isSloppyAtPath,
   isAmbientBinding,
   bareAssignmentPatternLeafPath,
+  peelTransparentExprAncestorPath,
   isAssignOrForXWriteTargetPath,
   isInUpdateOperand,
   isMemberWriteOnlyContext,
@@ -911,9 +912,9 @@ export function createUsageVisitors({
     // usage-pure cannot rewrite a global at a write position to a frozen import binding (the
     // write would TypeError): UpdateExpression operand (`Map++`, `--Map`, `(Map)++`), an
     // assignment LHS (`Map = x`, `Map ||= x`), or a for-of / for-in head bare-Identifier LHS
-    // (`for (Map of arr)`). a TS-non-null / paren wrapper (`Map! ||= x`, `for (Map! of arr)`)
-    // keeps `isReferencedIdentifier` true so the read reaches here; both checks peel transparent
-    // ancestors before testing the write shapes
+    // (`for (Map of arr)`). Babel still treats wrapped loop heads and updates as references.
+    // Before 8.1.8 it also did so for wrapped assignment targets (`Map! ||= x`). Both checks
+    // peel transparent ancestors before testing the write shapes.
     if (skipUpdateTargets && (isInUpdateOperand(path.parentPath) || isAssignOrForXWriteTargetPath(path))) return;
     // adapter.hasBinding folds in two filters: skips type-only TSImportEquals (elided by
     // tsc - runtime resolves to global) and recognises plugin-managed bindings (pure-import
@@ -996,14 +997,17 @@ export function createUsageVisitors({
       ...core.annotationDeclVisitors,
     } : null,
     ReferencedIdentifier: handleIdentifier,
-    // Babel excludes bare write targets from references. Only usage-global installs
-    // their bindings; the pure visitor has no work on these identifiers.
+    // Strict writes need a global binding even for plain `=`. Since Babel 8.1.8
+    // ReferencedIdentifier skips wrapped assignment targets too. Older versions
+    // already visit those as references, so leave them to that visitor.
     ...!skipUpdateTargets && {
       Identifier(path) {
         if (!core.mayEmitGlobalUsage(path.node?.name)) return;
-        const { parent } = path;
-        if (parent && (parent.type === 'AssignmentExpression' && parent.left === path.node
-          || bareAssignmentPatternLeafPath(path))) handleIdentifier(path);
+        const target = peelTransparentExprAncestorPath(path);
+        const { parent } = target;
+        const assigned = parent?.type === 'AssignmentExpression' && parent.left === target.node;
+        if ((assigned || bareAssignmentPatternLeafPath(target))
+          && (target === path || !path.isReferencedIdentifier())) handleIdentifier(path);
       },
     },
     'MemberExpression|OptionalMemberExpression': handleMemberExpression,

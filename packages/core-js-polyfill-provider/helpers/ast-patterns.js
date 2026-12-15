@@ -15432,10 +15432,10 @@ export function bareAssignmentPatternLeafPath(path) {
 
 // usage-pure: a global at an assignment / for-x-head LHS cannot be rewritten to a frozen
 // import binding (the write TypeErrors at runtime). a transparent wrapper (`Map! = x`,
-// `(Map) ||= x`, `for (Map! of arr)`) keeps the identifier in a read-looking position so
-// the adapter's `isReferenced` stays true; peel transparent ancestors before testing the
-// LHS shapes. plain `=` and every compound form (`||=`, `+=`, ...) write the LHS, so any
-// AssignmentExpression carrying the peeled node as `.left` qualifies
+// `(Map) ||= x`, `for (Map! of arr)`) can make a write look like a read to the adapter.
+// Peel transparent ancestors before testing the LHS. Plain `=` and every compound
+// assignment (`||=`, `+=`, ...) write the target, so any AssignmentExpression carrying
+// the peeled node as `.left` qualifies
 export function isAssignOrForXWriteTargetPath(path) {
   const anchor = peelTransparentExprAncestorPath(path);
   const parent = anchor?.parentPath?.node;

@@ -103,9 +103,9 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
 }
 
 // Use Babel's real virtual visitor dispatch. It classifies Map as a read before the
-// callback runs; only global mode also needs the bare and destructured write targets.
+// callback runs; only global mode also needs bare, destructured and wrapped writes.
 for (const method of ['usage-global', 'usage-pure']) {
-  const program = babelAdapter.parseAndScope('Map; Set ||= fallback; [WeakMap] = slots; box.WeakSet;');
+  const program = babelAdapter.parseAndScope('Map; Set ||= fallback; [WeakMap] = slots; (Promise as any) = 123; box.WeakSet;');
   const mapRead = babelAdapter.pickPath(program, 'ReferencedIdentifier', path => path.node.name === 'Map');
   const { isReferencedIdentifier } = mapRead;
   let repeated = 0;
@@ -127,7 +127,7 @@ for (const method of ['usage-global', 'usage-pure']) {
     return isReferencedIdentifier.apply(this, args);
   }, () => program.traverse(visitors));
   check(`identifier dispatch/${ method }/reference already classified`, repeated, 0);
-  checkDeep(`identifier dispatch/${ method }/reads and writes`, globals, method === 'usage-pure' ? ['Map'] : ['Map', 'Set', 'WeakMap']);
+  checkDeep(`identifier dispatch/${ method }/reads and writes`, globals, method === 'usage-pure' ? ['Map'] : ['Map', 'Set', 'WeakMap', 'Promise']);
 }
 
 const nav = `globalThis${ '.self'.repeat(16) }.Map`;

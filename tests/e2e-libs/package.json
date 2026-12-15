@@ -6,8 +6,8 @@
     "node": "^22.18.0 || >=24.11.0"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.7",
-    "@babel/plugin-transform-typescript": "^8.1.7",
+    "@babel/core": "^8.1.8",
+    "@babel/plugin-transform-typescript": "^8.1.8",
     "@babel/preset-env": "^8.1.5",
     "@codemirror/state": "^6.7.6",
     "@lezer/common": "^1.5.7",
