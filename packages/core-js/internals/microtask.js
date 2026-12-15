@@ -3,6 +3,7 @@ var globalThis = require('../internals/global-this');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var call = require('../internals/function-call');
 var bind = require('../internals/function-bind-context');
+var isCallable = require('../internals/is-callable');
 var macrotask = require('../internals/task').set;
 var Queue = require('../internals/queue');
 var DESCRIPTORS = require('../internals/descriptors');
@@ -15,7 +16,8 @@ var IS_NODE = require('../internals/environment-is-node');
 var MutationObserver = globalThis.MutationObserver || globalThis.WebKitMutationObserver;
 var document = globalThis.document;
 var navigator = globalThis.navigator;
-var process = globalThis.process;
+// A context can have `navigator` of NodeJS without its `process`, like a `vm` context
+var process = IS_NODE && globalThis.process;
 var Promise = globalThis.Promise;
 var microtask, notify, toggle, node, promise, then, $setTimeout;
 
@@ -44,7 +46,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
 
   var flush = function () {
     var parent, fn;
-    if (IS_NODE && (parent = process.domain)) parent.exit();
+    if (process && (parent = process.domain)) parent.exit();
     while (fn = queue.get()) try {
       fn();
     } catch (error) {
@@ -79,7 +81,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
       then(flush);
     };
   // Node.js without promises
-  } else if (IS_NODE) {
+  } else if (process && isCallable(process.nextTick)) {
     notify = function () {
       process.nextTick(flush);
     };

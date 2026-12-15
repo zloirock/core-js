@@ -14,7 +14,8 @@ var IS_NODE = require('../internals/environment-is-node');
 
 var set = globalThis.setImmediate;
 var clear = globalThis.clearImmediate;
-var process = globalThis.process;
+// A context can have `navigator` of NodeJS without its `process`, like a `vm` context
+var process = IS_NODE && globalThis.process;
 var Dispatch = globalThis.Dispatch;
 var Function = globalThis.Function;
 var MessageChannel = globalThis.MessageChannel;
@@ -68,7 +69,7 @@ if (!set || !clear) {
     delete queue[id];
   };
   // Node.js 0.8-
-  if (IS_NODE) {
+  if (process && isCallable(process.nextTick)) {
     defer = function (id) {
       process.nextTick(runner(id));
     };
@@ -79,7 +80,8 @@ if (!set || !clear) {
     };
   // Browsers with MessageChannel, includes WebWorkers
   // except iOS - https://github.com/zloirock/core-js/issues/624
-  } else if (MessageChannel && !IS_IOS) {
+  // and NodeJS, where an active port keeps the process alive
+  } else if (MessageChannel && !IS_IOS && !IS_NODE) {
     channel = new MessageChannel();
     port = channel.port2;
     channel.port1.onmessage = eventListener;

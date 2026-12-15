@@ -297,7 +297,7 @@
   - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Added a workaround for webpack 4 property getters that prevented browser bundles containing the NodeJS `MessageChannel` fallback from loading in IE8-
   - Fixed loading of `core-js` with [`node --disable-proto=throw`](https://nodejs.org/api/cli.html#--disable-protomode)
-  - Fixed loading of `core-js` in contexts with `navigator` of Bun, but without the global `Bun` object, like a `vm` context, a regression since 3.38.0
+  - Fixed loading of `core-js` in contexts with `navigator` of Bun, but without the global `Bun` object, and `setImmediate`, `queueMicrotask` and `Promise` polyfills in contexts with `navigator` of NodeJS, but without the global `process` object, like a `vm` context, a regression since 3.38.0
   - Fixed loading of `core-js` when a polyfilled property already contains `null` or a value of an incompatible type
   - Fixed some polyfills depending on global `TypeError`, `isFinite`, `parseInt`, `String` or `Object` replaced after loading `core-js`
   - Fixed `Symbol`, typed array and weak collection polyfills depending on `Array.prototype.concat` or `Array.prototype.push` replaced after loading `core-js`

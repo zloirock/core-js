@@ -35,7 +35,10 @@ var PromiseConstructor = NativePromiseConstructor;
 var PromisePrototype = NativePromisePrototype;
 var TypeError = globalThis.TypeError;
 var document = globalThis.document;
-var process = globalThis.process;
+// A context can have `navigator` of NodeJS without its `process`, like a `vm` context
+// or with its copy without the inherited `emit`
+var process = IS_NODE && globalThis.process;
+var NODE_EVENTS = process && isCallable(process.emit);
 var newPromiseCapability = newPromiseCapabilityModule.f;
 var newGenericPromiseCapability = newPromiseCapability;
 
@@ -126,12 +129,12 @@ var onUnhandled = function (state) {
     var result;
     if (IS_UNHANDLED) {
       result = perform(function () {
-        if (IS_NODE) {
+        if (NODE_EVENTS) {
           process.emit('unhandledRejection', value, promise);
         } else dispatchEvent(UNHANDLED_REJECTION, promise, value);
       });
       // Browsers should not trigger `rejectionHandled` event if it was handled here, NodeJS - should
-      state.rejection = IS_NODE || isUnhandled(state) ? UNHANDLED : HANDLED;
+      state.rejection = NODE_EVENTS || isUnhandled(state) ? UNHANDLED : HANDLED;
       if (result.error) throw result.value;
     }
   });
@@ -144,7 +147,7 @@ var isUnhandled = function (state) {
 var onHandleUnhandled = function (state) {
   call(task, globalThis, function () {
     var promise = state.facade;
-    if (IS_NODE) {
+    if (NODE_EVENTS) {
       process.emit('rejectionHandled', promise);
     } else dispatchEvent(REJECTION_HANDLED, promise, state.value);
   });
@@ -235,7 +238,7 @@ if (FORCED_PROMISE_CONSTRUCTOR) {
     state.parent = true;
     reaction.ok = isCallable(onFulfilled) ? onFulfilled : true;
     reaction.fail = isCallable(onRejected) && onRejected;
-    reaction.domain = IS_NODE ? process.domain : undefined;
+    reaction.domain = process ? process.domain : undefined;
     if (state.state === PENDING) state.reactions.add(reaction);
     else microtask(function () {
       callReaction(reaction, state);
