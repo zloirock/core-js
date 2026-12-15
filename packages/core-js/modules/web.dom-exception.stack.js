@@ -14,7 +14,7 @@ var DESCRIPTORS = require('../internals/descriptors');
 var IS_PURE = require('../internals/is-pure');
 
 var DOM_EXCEPTION = 'DOMException';
-var Error = getBuiltIn('Error');
+var Error = clearErrorStack.UnwrappedError || getBuiltIn('Error');
 var NativeDOMException = getBuiltIn(DOM_EXCEPTION);
 
 var $DOMException = function DOMException() {
@@ -24,8 +24,8 @@ var $DOMException = function DOMException() {
   var name = normalizeStringArgument(argumentsLength < 2 ? undefined : arguments[1], 'Error');
   var that = new NativeDOMException(message, name);
   var error = new Error(message);
-  error.name = DOM_EXCEPTION;
-  defineProperty(that, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1)));
+  error.name = name;
+  defineProperty(that, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1, name + message)));
   inheritIfRequired(that, this, $DOMException);
   return that;
 };

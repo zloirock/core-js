@@ -22,7 +22,7 @@ var IS_PURE = require('../internals/is-pure');
 var DOM_EXCEPTION = 'DOMException';
 var DATA_CLONE_ERR = 'DATA_CLONE_ERR';
 var DATA_CLONE_ERROR = 'DataCloneError';
-var Error = getBuiltIn('Error');
+var Error = clearErrorStack.UnwrappedError || getBuiltIn('Error');
 // NodeJS < 17.0 does not expose `DOMException` to global
 var NativeDOMException = getBuiltIn(DOM_EXCEPTION) || (function () {
   try {
@@ -61,8 +61,8 @@ var $DOMException = function DOMException() {
   }
   if (HAS_STACK) {
     var error = new Error(message);
-    error.name = DOM_EXCEPTION;
-    defineProperty(this, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1)));
+    error.name = name;
+    defineProperty(this, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1, name + message)));
   }
 };
 

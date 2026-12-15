@@ -87,6 +87,9 @@ export const DENO_VERSION = DENO ? denoVersion[0] * 100 + +denoVersion[1] : 0;
 export const DENO_ASTRAL_GROUP_NAME_BUG = DENO && DENO_VERSION < 108;
 // Deno < 1.34 `Error.prepareStackTrace` tries to define `__callSiteEvals` on a sealed `Error` when reading lazy `stack`.
 export const DENO_SEALED_ERROR_STACK_BUG = DENO && DENO_VERSION < 134;
+// Deno 1.15.0-1.44.0 uses "DOMException" instead of the exception name in native stacks.
+// https://github.com/denoland/deno/pull/23986
+export const DENO_DOM_EXCEPTION_STACK_NAME_BUG = DENO_VERSION >= 115 && (DENO_VERSION < 144 || GLOBAL.Deno.version.deno === '1.44.0');
 
 export const NODE = typeof Bun == 'undefined' && Object.prototype.toString.call(GLOBAL.process).slice(8, -1) === 'process';
 
