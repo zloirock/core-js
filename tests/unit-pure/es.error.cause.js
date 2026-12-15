@@ -1,5 +1,6 @@
 /* eslint-disable sonarjs/inconsistent-function-call -- required for testing */
 import { PROTO } from '../helpers/constants.js';
+import { checkErrorStack } from '../helpers/helpers.js';
 
 import path from 'core-js-pure/es/error';
 import create from 'core-js-pure/es/object/create';
@@ -9,6 +10,8 @@ function runErrorTestCase($Error, ERROR_NAME, WEB_ASSEMBLY) {
     assert.isFunction($Error);
     assert.arity($Error, 1);
     assert.name($Error, ERROR_NAME);
+
+    checkErrorStack(assert, () => new $Error(1, { cause: 7 }));
 
     if (PROTO && $Error !== path.Error) {
       // eslint-disable-next-line no-prototype-builtins -- safe

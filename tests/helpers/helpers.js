@@ -10,6 +10,36 @@ import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
 import { DESCRIPTORS, FREEZES_ARRAY_LENGTH, FREEZING, GLOBAL, RHINO, STRICT } from './constants.js';
 
+/* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
+export function checkErrorStack(assert, createError) {
+  if (typeof Error.captureStackTrace != 'function') return;
+  const hadOwn = hasOwn(Error, 'prepareStackTrace');
+  const original = Error.prepareStackTrace;
+  let calls = 0;
+  let before, first, second;
+  try {
+    Error.prepareStackTrace = () => ++calls;
+    // Check native lazy formatting independently of the constructor under test.
+    const probe = {};
+    Error.captureStackTrace(probe);
+    if (calls || probe.stack !== 1) return;
+
+    calls = 0;
+    const error = createError();
+    before = calls;
+    first = error.stack;
+    second = error.stack;
+  } finally {
+    if (hadOwn) Error.prepareStackTrace = original;
+    else delete Error.prepareStackTrace;
+  }
+  assert.same(before, 0, 'does not format the stack during construction');
+  assert.same(first, 1, 'formats the stack on first access');
+  assert.same(second, 1, 'reuses the formatted stack');
+  assert.same(calls, 1, 'calls prepareStackTrace only once');
+}
+/* eslint-enable es/no-nonstandard-error-properties -- end of V8 stack checks */
+
 export function is(a, b) {
   // eslint-disable-next-line no-self-compare -- NaN check
   return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b;

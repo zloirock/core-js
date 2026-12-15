@@ -1,4 +1,6 @@
 /* eslint-disable unicorn/throw-new-error -- testing */
+import { checkErrorStack } from '../helpers/helpers.js';
+
 QUnit.test('SuppressedError', assert => {
   assert.isFunction(SuppressedError);
   assert.arity(SuppressedError, 3);
@@ -8,6 +10,8 @@ QUnit.test('SuppressedError', assert => {
   assert.true(new SuppressedError() instanceof Error);
   assert.true(SuppressedError() instanceof SuppressedError);
   assert.true(SuppressedError() instanceof Error);
+
+  checkErrorStack(assert, () => new SuppressedError(1, 2));
 
   assert.same(SuppressedError().error, undefined);
   assert.same(SuppressedError().suppressed, undefined);

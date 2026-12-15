@@ -1,5 +1,6 @@
 /* eslint-disable sonarjs/inconsistent-function-call -- required for testing */
 import { GLOBAL, PROTO } from '../helpers/constants.js';
+import { checkErrorStack } from '../helpers/helpers.js';
 
 const { create } = Object;
 
@@ -9,6 +10,8 @@ function runErrorTestCase($Error, ERROR_NAME) {
     assert.arity($Error, 1);
     assert.name($Error, ERROR_NAME);
     assert.looksNative($Error);
+
+    checkErrorStack(assert, () => new $Error(1, { cause: 7 }));
 
     if (PROTO && $Error !== Error) {
       // eslint-disable-next-line no-prototype-builtins -- safe

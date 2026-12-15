@@ -1,4 +1,6 @@
 /* eslint-disable unicorn/throw-new-error, sonarjs/inconsistent-function-call -- required for testing */
+import { checkErrorStack } from '../helpers/helpers.js';
+
 import AggregateError from 'core-js-pure/es/aggregate-error';
 import Symbol from 'core-js-pure/es/symbol';
 import toString from 'core-js-pure/es/object/to-string';
@@ -18,6 +20,8 @@ QUnit.test('AggregateError', assert => {
   assert.deepEqual(AggregateError([1, 2, 3]).errors, [1, 2, 3]);
   assert.throws(() => AggregateError([1], Symbol()), 'throws on symbol as a message');
   assert.same(toString(AggregateError([1])), '[object Error]', 'Object#toString');
+
+  checkErrorStack(assert, () => new AggregateError([]));
 
   assert.true(AggregateError([1], 1) instanceof AggregateError, 'no cause, without new');
   assert.true(new AggregateError([1], 1) instanceof AggregateError, 'no cause, with new');

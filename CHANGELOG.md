@@ -280,6 +280,7 @@
   - Fixed `JSON.stringify` polyfill returning a string instead of `undefined` in IE8 for values serialized to `undefined`, for `undefined` and symbols without an array or function replacer it's a regression since 3.47.0
 - Fixed the `Function#name` polyfill returning an empty string when a comment before the name ends with `U+2028` or `U+2029`
 - Fixed the name of `Date.prototype.toUTCString` when polyfilling `Date.prototype.toGMTString`
+- Stopped polyfilled error constructors from formatting `stack` eagerly in V8, which could trigger `Error.prepareStackTrace` during construction or cause infinite recursion in old V8 versions
 - Stopped replacing the native `Promise` in [Deno < 1.24](https://github.com/denoland/deno/pull/15211) solely for `unhandledrejection` support, fixing broken Web Streams and timers; this emulation remains available in the pure version
 - Added detection of [native `Set.prototype.difference` iterating the receiver instead of its copy in the `has` branch in V8 ~ Chrome < 131](https://issues.chromium.org/issues/364871808)
 - Added detection of [native `Set.prototype.{ difference, intersection, isDisjointFrom, isSubsetOf, isSupersetOf }` mishandling set-like objects with a finite size of `2 ** 31` or more in V8 ~ Chrome < 130](https://issues.chromium.org/issues/365705851)
