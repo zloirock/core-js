@@ -1,20 +1,17 @@
 // An unclaimed hop retains its source default, getters and throws. Foreign setup runs
 // after imports; transformed source cannot mistake these runtime values for mutation facts.
 import { createRequire } from 'node:module';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
-import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, nodePath, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const runChild = promisify(execFile);
 const { check, finish } = createChecker('anchor-activation-runtime');
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, exclude: ['self'] };
 const TMP = path.join(import.meta.dirname, '../transpiler-differential/tmp');
@@ -239,7 +236,7 @@ const foreign = { Map: ctor }; globalThis.window = { self: foreign };
 ${ output }`);
     const script = `${ host === 'native' ? '' : 'delete Function.prototype.name;' }
 const result = await import(${ JSON.stringify(pathToFileURL(file).href) }); process.stdout.write(JSON.stringify(result.r));`;
-    const { stdout } = await runChild(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+    const { stdout } = await $({ quiet: true, timeout: 60_000 })`${ nodePath } --input-type=module -e ${ script }`;
     check(`surviving/${ host }/missing native name`, stdout, '["OldMap",true]');
   }
   // No self alias is installed for either transformed leg. Promise is stripped too, so

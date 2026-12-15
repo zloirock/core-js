@@ -95,11 +95,12 @@ strictEqual(await plainBabel.transform.handler.call(babelContext, 'var x = 1;', 
 strictEqual(babelCache.has(global), false);
 
 // `deadline-exercise.mjs` exits cleanly with code 1 instead of looping if IPC closes before reporting.
+const disconnectSignal = AbortSignal.timeout(60_000);
 const disconnectedChild = fork(new URL('./deadline-exercise.mjs', import.meta.url), {
+  signal: disconnectSignal,
   execArgv: [],
   stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
 });
-const disconnectSignal = AbortSignal.timeout(10_000);
 const childReady = once(disconnectedChild, 'message', { signal: disconnectSignal });
 try {
   // With `disconnect` removed, `send()`'s callback exits on `ERR_IPC_CHANNEL_CLOSED`; baseline loops.

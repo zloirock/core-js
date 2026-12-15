@@ -8,11 +8,9 @@
 // The measurement needs `--expose-gc`, which the suite orchestrator does not carry, so the
 // module re-execs itself as a plain node child and reads back one JSON line. The child stays
 // zx-free on purpose - only the parent half reports through the shared checker.
-import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import corejsPlugin from '../../packages/core-js-babel-plugin/index.js';
 
 const { BABEL_REQUIRE_FROM } = process.env;
@@ -159,13 +157,16 @@ async function measure() {
 if (process.env.PER_FILE_TEARDOWN_CHILD === '1' && typeof globalThis.gc === 'function') {
   console.log(RESULT_PREFIX + JSON.stringify(await measure()));
 } else {
-  const { createChecker } = await import('../polyfill-provider/harness.mjs');
+  const { createChecker, nodePath } = await import('../polyfill-provider/harness.mjs');
   const { check, checkTruthy, finish } = createChecker('per-file-teardown');
-  // Pass paths directly to Node; preserve the cwd for a relative BABEL_REQUIRE_FROM.
-  const { stdout } = await promisify(execFile)(process.execPath, ['--expose-gc', import.meta.filename], {
+  // Keep the caller's cwd for a relative BABEL_REQUIRE_FROM.
+  const file = import.meta.filename.replaceAll(path.sep, '/');
+  const { stdout } = await $({
+    quiet: true,
     cwd: process.cwd(),
+    timeout: 120_000,
     env: { ...process.env, PER_FILE_TEARDOWN_CHILD: '1' },
-  });
+  })`${ nodePath } --expose-gc ${ file }`;
   const line = stdout.split('\n').find(row => row.startsWith(RESULT_PREFIX));
   checkTruthy('child measurement produced a result', !!line);
   if (line) {

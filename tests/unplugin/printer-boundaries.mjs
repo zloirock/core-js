@@ -5,21 +5,19 @@ import { parse } from 'oxc-parser';
 import { runInNewContext } from 'node:vm';
 import { mock } from 'node:test';
 import { createRequire } from 'node:module';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { LEAST_UPPER_BOUND, TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { rolldown } from 'rolldown';
 import { transform } from 'rolldown/experimental';
 import { printProgram } from '../../packages/core-js-unplugin/internals/print.js';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker, parseChecked } from '../polyfill-provider/harness.mjs';
+import { createChecker, nodePath, parseChecked } from '../polyfill-provider/harness.mjs';
 import { commentSignature, strip } from './structural.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const { check, checkDeep, checkTruthy, fail, finish } = createChecker('printer-boundaries');
 const require = createRequire(import.meta.url);
 const options = { version: '4.0', targets: { ie: 11 } };
-const execute = promisify(execFile);
+const execute = $({ quiet: true, timeout: 60_000 });
 const typed = [
   ['type-import-options', 'export type Value = typeof import("pkg", { with: { "resolution-mode": "import" } }).default;'],
   ['enum-key', 'enum Kind { [`value`] = 2 }'],
@@ -675,7 +673,12 @@ try {
   await fs.writeFile(path.join(directory, 'lazy.mjs'), 'globalThis.phaseLog.push("loaded"); export const value = 7;');
   await fs.writeFile(path.join(directory, 'empty.wasm'), new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
   for (const [phase, flags] of [['defer', ['--js-defer-import-eval']], ['source', []]]) {
-    try { await execute(process.execPath, [...flags, '--input-type=module', '-e', `const read = () => import.${ phase }("unused");`]); } catch {
+    try {
+      const probe = `const read = () => import.${ phase }("unused");`;
+      await execute`${ nodePath } ${ flags } --input-type=module -e ${ probe }`;
+    } catch (error) {
+      // Node rejects unsupported syntax with 1 and unknown flags with 9.
+      if (error.exitCode !== 1 && error.exitCode !== 9) throw error;
       echo(`printer-boundaries: Node ${ process.versions.node } does not execute import.${ phase }; AST checks remain mandatory`);
       continue;
     }
@@ -696,7 +699,7 @@ try {
           const file = path.join(directory, `phase-${ serial++ }.mjs`);
           await fs.writeFile(file, code);
           try {
-            const { stdout } = await execute(process.execPath, [...flags, file]);
+            const { stdout } = await execute`${ nodePath } ${ flags } ${ file.replaceAll(path.sep, '/') }`;
             check(`${ phase }/${ dynamic }/${ method }/${ stage }/evaluation`, stdout.trim(), want);
           } catch (error) { fail(`${ phase }/${ dynamic }/${ method }/${ stage }/evaluation`, error.message); }
         }

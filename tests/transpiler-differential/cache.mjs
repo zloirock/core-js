@@ -679,7 +679,7 @@ async function runShard({ cache = '', audit = '0', legs = 'full', emitter = 'bot
     DIFF_CACHE: cache,
     DIFF_AUDIT_EVERY: audit,
   };
-  const child = spawn(process.execPath, ['shard.mjs'], { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['shard.mjs'], { cwd: HERE, env, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] });
   let diagnostics = '';
   child.stderr.setEncoding('utf8').on('data', data => { diagnostics += data; });
   try {
@@ -697,7 +697,7 @@ const split = packet.indexOf(Buffer.from(markerValue)) + 1;
 const emitPacket = `const b = Buffer.from('${ packet.toString('base64') }','base64');
   process.stdout.write(b.subarray(0,${ split })); setImmediate(() => process.stdout.write(b.subarray(${ split })))`;
 function protocolChild(action) {
-  return readShardResult(spawn(process.execPath, ['-e', action], { stdio: ['ignore', 'pipe', 'inherit'] }), 0);
+  return readShardResult(spawn(process.execPath, ['-e', action], { stdio: ['ignore', 'pipe', 'inherit'], timeout: 60_000 }), 0);
 }
 checkDeep('split UTF-8 and Unicode line separators survive transport', await protocolChild(emitPacket), { value: markerValue });
 await rejects(protocolChild(`${ emitPacket }; process.exitCode = 4;`), /exit code 4/u);
@@ -716,9 +716,9 @@ try {
   exitedShard.emit('close', 4, null);
 }
 
-await rejects(readShardResult(spawn(join(TMP, 'missing-shard-executable'), { stdio: 'pipe' }), 3), { code: 'ENOENT' });
+await rejects(readShardResult(spawn(join(TMP, 'missing-shard-executable'), { stdio: 'pipe', timeout: 60_000 }), 3), { code: 'ENOENT' });
 
-const departed = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+const departed = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', timeout: 60_000 });
 await once(departed, 'close');
 const sweep = join(TMP, 'sweep');
 for (const name of [`run-${ departed.pid }`, `run-${ process.pid }`, 'fixture-contracts-live', 'run-999999999999']) await ensureDir(join(sweep, name));
@@ -729,7 +729,7 @@ checkDeep(
   ['fixture-contracts-live', `run-${ process.pid }`, 'run-999999999999'].sort(),
 );
 if (process.platform !== 'win32' && process.getuid?.() !== 0) {
-  const departedSecond = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+  const departedSecond = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', timeout: 60_000 });
   await once(departedSecond, 'close');
   const blockedSweep = join(TMP, 'sweep-blocked');
   const locked = join(blockedSweep, `run-${ departed.pid }`);

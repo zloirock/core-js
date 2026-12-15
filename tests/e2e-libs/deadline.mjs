@@ -32,6 +32,8 @@ export class ChildExerciseError extends Error {
 // The child is killed after a success too: it can leave timers or handles behind.
 export async function runWithDeadline(module, method, args, { ms, what }) {
   const child = fork(new URL('./deadline-exercise.mjs', import.meta.url), {
+    // Keep the per-phase diagnostics below ahead of the overall process limit.
+    timeout: STARTUP_TIMEOUT_MS + ms + CHILD_STOP_TIMEOUT_MS,
     execArgv: [],
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });

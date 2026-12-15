@@ -133,6 +133,7 @@ const children = [];
 function runChunk(chunk) {
   // execArgv: [] so the shard (a file module) does not inherit a loader / --input-type flag
   const child = fork(join(HERE, 'shard.mjs'), [], {
+    timeout: 30 * 60_000,
     execArgv: [],
     env: {
       ...process.env,

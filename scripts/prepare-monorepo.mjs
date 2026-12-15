@@ -41,6 +41,6 @@ for await (const source of glob('packages/*/package.tpl.json')) {
   console.log(`${ styleText('cyan', source) } ${ styleText('green', 'copied to') } ${ styleText('cyan', target) }`);
 }
 
-await exec(UPDATE_DEPENDENCIES ? 'npm i' : 'npm ci');
+await exec(UPDATE_DEPENDENCIES ? 'npm i' : 'npm ci', { timeout: 30 * 60_000 });
 
 console.log(styleText('green', 'dependencies installed'));

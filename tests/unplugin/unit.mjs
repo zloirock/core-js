@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { inspect, isDeepStrictEqual, promisify } from 'node:util';
+import { inspect, isDeepStrictEqual } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { parseSync } from 'oxc-parser';
-import { parseChecked } from '../polyfill-provider/harness.mjs';
+import { nodePath, parseChecked } from '../polyfill-provider/harness.mjs';
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import './per-file-teardown.mjs';
 import './import-handoff.mjs';
@@ -7957,7 +7956,7 @@ for (const [source, typed] of [
     ${ code }
     Object.defineProperty(Array.prototype, Symbol.iterator, native);
     process.stdout.write(JSON.stringify(module.exports));`;
-  const { stdout } = await promisify(execFile)(process.execPath, ['-e', program]);
+  const { stdout } = await $({ quiet: true, timeout: 60_000 })`${ nodePath } -e ${ program }`;
   checkDeep('nested iterator assignment/standalone fallback and single read', JSON.parse(stdout), [23, 7, 1]);
 }
 

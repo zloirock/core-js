@@ -3,6 +3,7 @@
 // `estree-toolkit`) into the same `{ parseAndScope, collectPaths, pickPath,
 // makeResolver }` shape so each test scenario runs through BOTH parsers and
 // dispatch-shape regressions in either adapter surface immediately
+import { sep } from 'node:path';
 import { parse as babelParse } from '@babel/parser';
 import babelTraverseModule from '@babel/traverse';
 import * as babelTypes from '@babel/types';
@@ -11,6 +12,9 @@ import { traverse as estreeTraverse } from 'estree-toolkit';
 import { createResolveNodeType } from '../../packages/core-js-polyfill-provider/resolve-node-type.js';
 import { nodeType as estreeNodeType, types as estreeTypes } from '../../packages/core-js-unplugin/internals/estree-compat.js';
 import { neutralizeUnwalkedParamPatterns } from '../../packages/core-js-unplugin/internals/plugin.js';
+
+// Keep the runner's Node binary even when zx prefers local tools. Bash on Windows needs forward slashes.
+export const nodePath = process.execPath.replaceAll(sep, '/');
 
 export function parseChecked(id, source, options) {
   // eslint-disable-next-line node/no-sync -- the callers traverse this program synchronously

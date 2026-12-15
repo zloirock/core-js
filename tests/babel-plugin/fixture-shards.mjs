@@ -133,6 +133,8 @@ export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
   const runs = Array.from({ length: shards }, (_, index) => new Promise((resolve, reject) => {
     const spec = `${ index }/${ shards }`;
     const child = fork(cli, [script], {
+      // Allow six times a ten-minute fixture shard on a slow runner.
+      timeout: 60 * 60_000,
       execArgv: [],
       env: { ...process.env, ...extraEnv, FIXTURE_SHARD: spec, FIXTURE_SHARD_INPUT: fixtures ? 'stdin' : '', FORCE_COLOR: '1' },
       stdio: [fixtures ? 'pipe' : 'ignore', 'pipe', 'inherit', 'ipc'],

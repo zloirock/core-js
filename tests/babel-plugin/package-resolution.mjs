@@ -1,12 +1,10 @@
 // Project-local packages supply both version metadata and emitted import paths. Run in a
 // child so changing the working directory cannot disturb concurrently loaded test suites.
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import { normalizeCoreJSVersion } from '../../packages/core-js-compat/helpers.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
@@ -176,9 +174,10 @@ async function runProjects() {
 if (process.argv.includes('--child')) {
   console.log(JSON.stringify(await runProjects()));
 } else {
-  const { createChecker } = await import('../polyfill-provider/harness.mjs');
+  const { createChecker, nodePath } = await import('../polyfill-provider/harness.mjs');
   const { check, finish } = createChecker('package-resolution');
-  const { stdout } = await promisify(execFile)(process.execPath, [import.meta.filename, '--child'], { cwd: ROOT });
+  const file = import.meta.filename.replaceAll(path.sep, '/');
+  const { stdout } = await $({ cwd: ROOT, quiet: true, timeout: 60_000 })`${ nodePath } ${ file } --child`;
   const rows = JSON.parse(stdout);
   check('complete project matrix', rows.length, 238);
   for (const { label, got, want } of rows) check(label, got, want);

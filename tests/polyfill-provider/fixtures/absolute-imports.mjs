@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
 // eslint-disable-next-line node/no-unsupported-features/node-builtins -- exercise a strict resolver in this child process
 import { createRequire, registerHooks } from 'node:module';
 import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import { parse } from '@babel/parser';
 import 'zx/globals';
 import babelPlugin from '../../../packages/core-js-babel-plugin/index.js';
@@ -13,6 +11,7 @@ import { absoluteImportsForHost, resolveImportPath } from '../../../packages/cor
 import createUnplugin from '../../../packages/core-js-unplugin/internals/plugin.js';
 import { transformBabel, transformUnplugin } from '../../transpiler-differential/harness.mjs';
 
+const nodePath = process.execPath.replaceAll(sep, '/');
 const project = process.cwd();
 const pkg = join(project, 'node_modules', 'entry-test');
 const requireFromProject = createRequire(join(project, 'input.cjs'));
@@ -135,7 +134,7 @@ for (const [host, transform] of [['babel', transformBabel], ['unplugin', transfo
       const output = join(project, `${ host }-effects-${ style }-${ use }.mjs`);
       await writeFile(output, prelude + code);
       const run = 'globalThis.loads = []; const { default: value } = await import(process.argv[1]); console.log(JSON.stringify([value, loads]));';
-      const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', run, pathToFileURL(output).href]);
+      const { stdout } = await $({ quiet: true, timeout: 60_000 })`${ nodePath } --input-type=module -e ${ run } ${ pathToFileURL(output).href }`;
       const expected = esm ? [use && style, 'require', 'relative'] : ['import', 'relative', use && style];
       assert.deepEqual(JSON.parse(stdout), [4, expected.filter(Boolean)]);
     }
@@ -171,7 +170,7 @@ for (const [host, transform] of [['babel', transformBabel], ['unplugin', transfo
   const output = join(project, `${ host }-side-effect.mjs`);
   await writeFile(output, code);
   const runSideEffect = 'globalThis.loads = []; const { default: value } = await import(process.argv[1]); console.log(JSON.stringify([value, loads]));';
-  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', runSideEffect, pathToFileURL(output).href]);
+  const { stdout } = await $({ quiet: true, timeout: 60_000 })`${ nodePath } --input-type=module -e ${ runSideEffect } ${ pathToFileURL(output).href }`;
   const [value, recorded] = JSON.parse(stdout);
   assert.equal(value, 1);
   assert.deepEqual(recorded.toSorted(), ['', `#${ host }`]);

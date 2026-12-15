@@ -562,6 +562,8 @@ const base = {
   'node/prefer-import/assert-strict': ERROR,
   // enforce using `process.getBuiltinModule()` to load Node built-in modules
   'node/prefer-process-get-builtin-module': ERROR,
+  // require a timeout or an AbortSignal for child processes
+  'node/require-child-process-timeout': ERROR,
 
   // array-func:
   // avoid reversing the array and running a method on it if there is an equivalent of the method operating on the array from the other end

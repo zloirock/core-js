@@ -1,4 +1,4 @@
-import './structured-clone.mjs';
+await $`node tests/unit-node/structured-clone.mjs`;
 
 await Promise.all([
   ['packages/core-js/full/index', 'tests/bundles/unit-global'],

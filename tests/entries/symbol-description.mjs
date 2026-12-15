@@ -1,9 +1,7 @@
 // Isolated processes exercise missing and broken native accessors before any core-js import.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, sep } from 'node:path';
-import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { restoreProperty } from '../helpers/restore-property.cjs';
 
@@ -18,8 +16,10 @@ const modes = {
 };
 
 if (process.argv[2] !== '--symbol-realm') {
+  const nodePath = process.execPath.replaceAll(sep, '/');
+  const file = import.meta.filename.replaceAll(sep, '/');
   for (const mode of Object.keys(modes)) for (const flavor of ['global', 'pure']) {
-    await promisify(execFile)(process.execPath, [import.meta.filename, '--symbol-realm', mode, flavor]);
+    await $({ quiet: true, timeout: 60_000 })`${ nodePath } ${ file } --symbol-realm ${ mode } ${ flavor }`;
   }
 } else {
   const [mode, flavor] = process.argv.slice(3);

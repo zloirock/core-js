@@ -1,11 +1,9 @@
 // A write through a returned value keeps the return's scope and invoker pairing on every pass.
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { transformAsync, transformFromAstAsync } from '@babel/core';
 import { parse as babelParse } from '@babel/parser';
 import * as babelTypes from '@babel/types';
 import spreadPlugin from '@babel/plugin-transform-spread';
-import { createChecker } from './harness.mjs';
+import { createChecker, nodePath } from './harness.mjs';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -541,7 +539,7 @@ for (const [emitter, transform] of transforms) {
         for (const [copy, expected] of copies) {
           const setup = `${ native } globalThis.patched = function () { return this === Array ? 71 : 0; }; globalThis.unknownObj = ${ copy };`;
           const args = ['--import', `data:text/javascript,${ encodeURIComponent(setup) }`, '--input-type=module', '--eval', run];
-          const { stdout } = await promisify(execFile)(process.execPath, args, { cwd: import.meta.dirname });
+          const { stdout } = await $({ cwd: import.meta.dirname, quiet: true, timeout: 60_000 })`${ nodePath } ${ args }`;
           check(`${ emitter }: ${ label } (${ stage }, ${ state }, ${ copy })`, JSON.parse(stdout), expected);
         }
       }

@@ -34,9 +34,11 @@ export async function hasDocs(version, execDir) {
   const target = version.branch ? `origin/${ version.branch }` : version.tag;
   console.log(`Checking if docs exist in "${ target }"...`);
   try {
-    const { stdout } = await execFile('git', ['ls-tree', '-r', '--name-only', target, 'docs/web/docs/'], { cwd: execDir });
+    const { stdout } = await execFile('git', ['ls-tree', '-r', '--name-only', target, 'docs/web/docs/'], { cwd: execDir, timeout: 60_000 });
     if (stdout) return;
-  } catch { /* a missing ref */ }
+  } catch (error) {
+    if (error.killed) throw error;
+  }
   throw new Error(`Docs not found in "${ target }".`);
 }
 
@@ -45,7 +47,7 @@ export async function installDependencies(execDir, reinstall = false) {
   console.time('Installed dependencies');
   const nodeModulesPath = join(execDir, 'node_modules');
   if (reinstall || !await isExists(nodeModulesPath)) {
-    await exec('npm ci', { cwd: execDir });
+    await exec('npm ci', { cwd: execDir, timeout: 30 * 60_000 });
   }
   console.timeEnd('Installed dependencies');
 }
@@ -135,7 +137,7 @@ async function cacheBundles(fromDir, toDir) {
 
 export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, checkout = false) {
   async function bundlePackage(esModules) {
-    await exec(`npm run bundle-package${ esModules ? ' esmodules' : '' }`, { cwd: srcDir });
+    await exec(`npm run bundle-package${ esModules ? ' esmodules' : '' }`, { cwd: srcDir, timeout: 15 * 60_000 });
     const bundleName = esModules ? ESMODULES_BUNDLE_NAME : BUNDLE_NAME;
     const srcPath = join(srcDir, 'packages/core-js-bundle/minified.js');
     const destPath = join(destBundleDir, bundleName);
@@ -149,7 +151,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   async function isCached() {
     // `Build bundles` uploads only branches with such names, for others there is nothing to wait for
     if (!version.branch || !/^[\w\-./]+$/.test(version.branch)) return hasCachedBundles(targetBundlePath);
-    const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir });
+    const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir, timeout: 60_000 });
     const commit = stdout.trim();
     const hadCache = await hasCachedBundles(targetBundlePath);
     for (let waited = 0; waited < BUNDLES_TIMEOUT; waited += BUNDLES_POLL) {
@@ -200,7 +202,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
 }
 
 export async function checkoutVersion(version, execDir) {
-  await execFile('git', ['checkout', version.branch ? `origin/${ version.branch }` : version.tag], { cwd: execDir });
+  await execFile('git', ['checkout', version.branch ? `origin/${ version.branch }` : version.tag], { cwd: execDir, timeout: 10 * 60_000 });
 }
 
 export async function buildWeb(branch, execDir) {
@@ -208,7 +210,7 @@ export async function buildWeb(branch, execDir) {
   console.time('Built web');
   const args = ['run', 'build-website'];
   if (branch) args.push(`branch=${ branch }`);
-  const stdout = await execFile('npm', args, { cwd: execDir });
+  const stdout = await execFile('npm', args, { cwd: execDir, timeout: 15 * 60_000 });
   console.timeEnd('Built web');
   return stdout;
 }
@@ -216,7 +218,7 @@ export async function buildWeb(branch, execDir) {
 export async function getCurrentBranch(execDir) {
   console.log('Getting current branch...');
   console.time('Got current branch');
-  const { stdout } = await exec('git rev-parse --abbrev-ref HEAD', { cwd: execDir });
+  const { stdout } = await exec('git rev-parse --abbrev-ref HEAD', { cwd: execDir, timeout: 60_000 });
   console.timeEnd('Got current branch');
   return stdout.trim();
 }

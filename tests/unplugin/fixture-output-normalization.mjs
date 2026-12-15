@@ -1,7 +1,5 @@
 import { deepEqual, equal, notEqual, ok, throws } from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { commentSignature, fixtureOutputsAgree, strip } from './structural.mjs';
 import { phaseImportVerdict, coreJSImports, importSources, moduleSpecifierEntries, transformPrePost } from './phase-imports.mjs';
@@ -562,21 +560,17 @@ ok(bindingSites > 0 && bindingSites <= 256);
     }));
     const fixturesRoot = path.resolve(import.meta.dirname, '../transpiler-fixtures');
     const relSubtree = path.relative(fixturesRoot, tempDir);
-    const req = createRequire(import.meta.url);
-    const zxPkg = req('zx/package.json');
-    const zxCli = path.join(path.dirname(req.resolve('zx/package.json')), typeof zxPkg.bin === 'string' ? zxPkg.bin : zxPkg.bin.zx);
-    const runFile = promisify(execFile);
+    const nodePath = process.execPath.replaceAll(path.sep, '/');
+    const zxCli = fileURLToPath(import.meta.resolve('zx/cli')).replaceAll(path.sep, '/');
+    const evaluate = `argv._.splice(0, argv._.length, ${ JSON.stringify(relSubtree) }); await import('./index.mjs');`;
     // Strip shard env vars so an inherited FIXTURE_SHARD cannot bypass the temporary subtree and overwrite repo fixtures.
     const baseEnv = { ...process.env };
     delete baseEnv.FIXTURE_SHARD;
     delete baseEnv.FIXTURE_SUBTREE;
     delete baseEnv.FIXTURE_SHARD_INPUT;
     function runIndex(extraEnv) {
-      return runFile(
-        process.execPath,
-        [zxCli, '--eval', `argv._.splice(0, argv._.length, ${ JSON.stringify(relSubtree) }); await import('./index.mjs');`],
-        { cwd: import.meta.dirname, env: { ...baseEnv, ...extraEnv } },
-      );
+      const env = { ...baseEnv, ...extraEnv };
+      return $({ cwd: import.meta.dirname, env, quiet: true, timeout: 120_000 })`${ nodePath } ${ zxCli } --eval ${ evaluate }`;
     }
     await runIndex({ OVERWRITE: '1' });
     const variantFile = path.join(fixtureDir, 'warnings-unplugin.txt');

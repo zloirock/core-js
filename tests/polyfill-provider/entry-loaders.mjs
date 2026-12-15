@@ -1,12 +1,10 @@
 // Exercise the loader and the binding the emitted program actually calls.
 import { strict as assert } from 'node:assert';
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { transformSync } from '@babel/core';
 import transformModules from '@babel/plugin-transform-modules-commonjs';
@@ -14,7 +12,7 @@ import transformTypeScript from '@babel/plugin-transform-typescript';
 import { parse } from '@babel/parser';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker, scenarioSource } from './harness.mjs';
+import { createChecker, nodePath, scenarioSource } from './harness.mjs';
 
 const { check, checkDeep, finish } = createChecker('entry-loaders');
 const entry = 'core-js/actual/array/at';
@@ -342,6 +340,7 @@ for (const [host, transform] of hosts) {
 // whose path needs URL encoding, switching styles in the same process.
 const root = await realpath(await mkdtemp(join(tmpdir(), 'core-js-entry-')));
 const project = join(root, 'project #%');
+const childOptions = { cwd: project, quiet: true, timeout: 60_000 };
 try {
   await mkdir(join(project, 'node_modules', '@core-js'), { recursive: true });
   await symlink(
@@ -363,7 +362,7 @@ try {
     for (const [ext, load] of [['mjs', `import '${ localEntry }'`], ['mjs', `await import('${ localEntry }')`], ['cjs', `require('${ localEntry }')`]]) {
       const filename = join(project, `${ host }-local.${ ext }`);
       await writeFile(filename, transform(load, filename, { method: 'entry-global', version: '4.0', targets: { ie: 11 } }));
-      const { stdout } = await promisify(execFile)(process.execPath, [filename]);
+      const { stdout } = await $({ quiet: true, timeout: 60_000 })`${ nodePath } ${ filename.replaceAll(path.sep, '/') }`;
       check(`${ host }/load author file/${ load }`, stdout.trim(), 'author');
     }
     const late = `events.push('before'); queueMicrotask(() => events.push('tick'));
@@ -379,7 +378,7 @@ try {
       const run = `globalThis.events = []; globalThis.fail = ${ JSON.stringify(fail) };
         try { await import('./${ host }-late.mjs'); } catch (error) { events.push(error.name); }
         console.log(JSON.stringify(events));`;
-      const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', run], { cwd: project });
+      const { stdout } = await $(childOptions)`${ nodePath } --input-type=module -e ${ run }`;
       checkDeep(`${ host }/late await/${ exclude }/${ fail }`, JSON.parse(stdout), ['before', 'tick', ...expected]);
     }
     const source = `const picked = require?.('${ pony }');
@@ -394,7 +393,7 @@ try {
     ]) {
       await writeFile(file, `import { createRequire } from 'node:module'; const require = ${ loader };\n${ code }`);
       const run = `delete Array.from; console.log(JSON.stringify((await import('./${ host }-optional.mjs')).default));`;
-      const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', run], { cwd: project });
+      const { stdout } = await $(childOptions)`${ nodePath } --input-type=module -e ${ run }`;
       checkDeep(`${ host }/optional provider/${ loader }`, JSON.parse(stdout), expected);
     }
     const main = `${ host }-cycle.mjs`;
@@ -414,7 +413,7 @@ try {
       await writeFile(output, transform(moduleSource, output, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }));
       const run = `import { createRequire } from 'node:module'; globalThis.require = createRequire(import.meta.url);
         delete Array.from; const result = await import('./${ main }'); console.log(JSON.stringify([globalThis.early, result.default]));`;
-      const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', run], { cwd: project });
+      const { stdout } = await $(childOptions)`${ nodePath } --input-type=module -e ${ run }`;
       checkDeep(`${ host }/ESM cycle/${ moduleSource }`, JSON.parse(stdout), [3, 4]);
     }
     // The early polyfill and the author's default binding share one evaluated ESM dependency.
@@ -422,7 +421,7 @@ try {
       export function read() { return [prior([1])[0], Array.from([2])[0]]; }`;
     await writeFile(join(project, main), transform(shared, join(project, main), { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }));
     const run = `delete Array.from; await import('./${ main }'); console.log(JSON.stringify(globalThis.early));`;
-    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', run], { cwd: project });
+    const { stdout } = await $(childOptions)`${ nodePath } --input-type=module -e ${ run }`;
     checkDeep(`${ host }/ESM cycle shares the initialized default`, JSON.parse(stdout), [1, 2]);
     for (const [shadow, available] of [['first', 'second'], ['second', 'first'], ['unrelated', 'first']]) {
       const aliases = `import './${ dep }'; import first, { default as second } from '${ pony }';
@@ -434,7 +433,7 @@ try {
       check(`${ host }/available default beside ${ shadow }`, output.includes(`${ available }([3])`), true);
       await writeFile(join(project, main), output);
       const executeAliases = `delete Array.from; const { result } = await import('./${ main }'); console.log(JSON.stringify(result));`;
-      const result = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', executeAliases], { cwd: project });
+      const result = await $(childOptions)`${ nodePath } --input-type=module -e ${ executeAliases }`;
       checkDeep(`${ host }/shadowed default value/${ shadow }`, JSON.parse(result.stdout), [3, 23]);
     }
     const instance = '@core-js/pure/actual/array/instance/includes';
@@ -452,7 +451,7 @@ try {
       await writeFile(join(project, main), output);
       const executePattern = `delete Array.prototype.includes; const m = await import('./${ main }');
         const result = [globalThis.early]; if (m.top) result.push(m.top.call([1], 1)); console.log(JSON.stringify(result));`;
-      const result = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', executePattern], { cwd: project });
+      const result = await $(childOptions)`${ nodePath } --input-type=module -e ${ executePattern }`;
       checkDeep(`${ host }/ESM cycle/destructured method/${ site }`, JSON.parse(result.stdout), expected);
     }
   }
@@ -532,10 +531,10 @@ try {
     [['--preserve_symlinks', '--no_addons'], '', 17],
   ]) {
     for (const flag of resolverFlags) {
-      const { stdout } = await promisify(execFile)(process.execPath, [flag, ...args, '--input-type=module', '-e', compareConditions], {
-        cwd: project,
+      const { stdout } = await $({
+        ...childOptions,
         env: { ...process.env, NODE_OPTIONS: nodeOptions, NODE_PRESERVE_SYMLINKS: preserveSymlinks },
-      });
+      })`${ nodePath } ${ flag } ${ args } --input-type=module -e ${ compareConditions }`;
       check(
         `native and absolute exports ${ JSON.stringify([flag, args, nodeOptions, preserveSymlinks]) }`,
         stdout.trim(),
@@ -545,10 +544,12 @@ try {
   }
   const worker = fileURLToPath(new URL('./fixtures/absolute-imports.mjs', import.meta.url));
   for (const flag of resolverFlags) {
-    const { stdout } = await promisify(execFile)(process.execPath, [flag, worker], {
-      cwd: project,
+    const { stdout } = await $({
+      ...childOptions,
+      // Two hosts each run five one-minute probes in sequence, plus the transforms.
+      timeout: 12 * 60_000,
       env: { ...process.env, NODE_OPTIONS: '' },
-    });
+    })`${ nodePath } ${ flag } ${ worker.replaceAll(path.sep, '/') }`;
     check(`execute absolute imports ${ flag }`, stdout.trim(), 'ok');
   }
 } finally {

@@ -63,9 +63,7 @@ async function cloneRepo() {
   console.time('Cloned core-js repository');
   await exec(`git clone ${ REPO } ${ SRC_DIR }`, { cwd: BUILD_DIR, timeout: 15 * 60_000 });
   // the clone takes half a minute, and the bundles of a push that came meanwhile may be in the cache already
-  try {
-    await promisify(childProcess.execFile)('git', ['fetch'], { cwd: BUILD_SRC_DIR, timeout: 10 * 60_000 });
-  } catch { /* the clone is usable even if the refresh fails */ }
+  await exec('git fetch || true', { cwd: BUILD_SRC_DIR, timeout: 5 * 60_000 });
   console.timeEnd('Cloned core-js repository');
 }
 
@@ -92,10 +90,10 @@ async function clearBuildDir() {
   console.timeEnd(`Cleared build directories ${ BUILD_SRC_DIR } and ${ BUILD_DOCS_DIR }`);
 }
 
-async function copyDocs(from, to) {
+async function copyDocs(from, to, recursive = true) {
   console.log(`Copying docs from "${ from }" to "${ to }"`);
   console.time(`Copied docs from "${ from }" to "${ to }"`);
-  await cp(from, to, { recursive: true });
+  await cp(from, to, { recursive });
   console.timeEnd(`Copied docs from "${ from }" to "${ to }"`);
 }
 
