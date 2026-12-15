@@ -1,8 +1,12 @@
 'use strict';
 /* eslint-disable regexp/no-empty-capturing-group, regexp/no-empty-group, regexp/no-lazy-ends -- testing */
 /* eslint-disable regexp/no-useless-quantifier -- testing */
+var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
+var classof = require('../internals/classof-raw');
+var fails = require('../internals/fails');
+var toLength = require('../internals/to-length');
 var toString = require('../internals/to-string');
 var regexpFlags = require('../internals/regexp-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
@@ -57,6 +61,13 @@ var nativeExecState = getInternalState(nativeExec);
 
 // reuse an already-installed compatible core-js wrapper; upgrade an older core-js wrapper even if feature probes pass
 if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
+  // V8 4.9-5.6 and Rhino 1.7.15-1.8.1 can skip ahead with `$`, Safari 10-11.0 with alternatives of different lengths.
+  var BROKEN_STICKY_POSITION = !UNSUPPORTED_Y && fails(function () {
+    var $RegExp = globalThis.RegExp;
+    return call(nativeExec, $RegExp('$', 'y'), 'ab') !== null ||
+      call(nativeExec, $RegExp('a|bc', 'y'), 'xa') !== null;
+  });
+
   // Keep the original RegExp receiver check across copies of core-js.
   shared('native-regexp-exec', nativeExec);
   // returns `false` (instead of `null`) when an unanchored search exhausted the remainder of the string
@@ -64,7 +75,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
     var state = getInternalState(re);
     var str = toString(string);
     var raw = state.raw;
-    var result, reCopy, lastIndex;
+    var result, reCopy, lastIndex, source, prev;
 
     if (raw) {
       raw.lastIndex = re.lastIndex;
@@ -78,11 +89,8 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       return result;
     }
 
-    var groups = state.groups;
     var sticky = UNSUPPORTED_Y && re.sticky;
     var flags = call(regexpFlags, re);
-    var source;
-    var charsAdded = 0;
     var strCopy = str;
 
     if (sticky || NPCG_INCLUDED) source = getRegExpSource(re);
@@ -99,11 +107,10 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       strCopy = stringSlice(str, re.lastIndex);
       // the previous character keeps the left context of the position for `^`, `\b` and `\B`
       if (re.lastIndex > 0) {
-        var prev = charAt(str, re.lastIndex - 1);
+        prev = charAt(str, re.lastIndex - 1);
         source = '[\\s\\S](?:' + source + ')';
         // replace a leading surrogate so it does not pair with a trailing one at `lastIndex` under the `u` flag
         strCopy = (prev >= '\uD800' && prev <= '\uDBFF' ? ' ' : prev) + strCopy;
-        charsAdded++;
       }
       // ^(? + rx + ) is needed, in combination with some str slicing, to
       // simulate the 'y' flag.
@@ -113,16 +120,27 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
     if (NPCG_INCLUDED) {
       reCopy = new RegExp('^' + source + '$(?!\\s)', flags);
     }
-    if (UPDATES_LAST_INDEX_WRONG) lastIndex = re.lastIndex;
+    var checkPosition = BROKEN_STICKY_POSITION && indexOf(flags, 'y') !== -1;
+    if (checkPosition) {
+      // Convert an object only once, before the native exec reads lastIndex.
+      var rawLastIndex = re.lastIndex;
+      lastIndex = toLength(rawLastIndex);
+      if (lastIndex !== rawLastIndex && classof(re) === 'RegExp') re.lastIndex = lastIndex;
+    } else if (UPDATES_LAST_INDEX_WRONG) lastIndex = re.lastIndex;
 
     var match = call(nativeExec, sticky ? reCopy : re, strCopy);
 
+    // Under `u`, a match can start before lastIndex if it points into a surrogate pair.
+    if (checkPosition && match && match.index > lastIndex) {
+      re.lastIndex = 0;
+      return null;
+    }
     if (sticky) {
       // with the `m` flag, the leading `^` matches also at the start of later lines
       if (match && match.index > 0) match = null;
       if (match) {
         match.input = str;
-        match[0] = stringSlice(match[0], charsAdded);
+        match[0] = stringSlice(match[0], prev ? 1 : 0);
         match.index = re.lastIndex;
         re.lastIndex += match[0].length;
       } else re.lastIndex = 0;
@@ -139,14 +157,16 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       });
     }
 
-    if (match && groups) setGroups(match, groups);
+    if (match && state.groups) setGroups(match, state.groups);
 
     return match || (UNSUPPORTED_Y && !sticky ? false : null);
   };
   patchedExec = function exec(string) {
     return execInternal(this, string) || null;
   };
-  enforceInternalState(patchedExec).patchedRegExpExec = execInternal;
+  var execState = enforceInternalState(patchedExec);
+  execState.patchedRegExpExec = execInternal;
+  execState.skipsLastIndex = BROKEN_STICKY_POSITION;
 }
 
 module.exports = patchedExec;

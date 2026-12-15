@@ -1,8 +1,10 @@
 /* eslint-disable regexp/no-empty-group, regexp/no-empty-capturing-group -- required for testing */
 /* eslint-disable regexp/optimal-lookaround-quantifier, regexp/no-lazy-ends -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT, V8_STICKY_END_ANCHOR_BUG } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
+// In Safari 11.1-13.1, even a restored RegExp prototype can disable the native split fast path.
+const splitLines = 'a\r\nb\nc'.split(/\n|\r\n/);
 
 QUnit.test('String#split regression', assert => {
   assert.isFunction(''.split);
@@ -712,6 +714,9 @@ QUnit.test('RegExp#@@split basic behavior', assert => {
     unicodeRe = RegExp('(?:)', 'u');
   } catch { /* no native u flag */ }
   if (unicodeRe) {
+    const boundary = RegExp('\\B', 'u');
+    boundary.exec = function (string) { return RegExp.prototype.exec.call(this, string); };
+    assert.arrayEqual('a\uD83D\uDE00b1\uD83D\uDE00'.split(boundary), ['a\uD83D\uDE00b', '1\uD83D\uDE00'], 'no boundary inside a surrogate pair');
     assert.arrayEqual('\uD83D\uDE00'.split(unicodeRe), ['\uD83D\uDE00'], 'advances past surrogate pair on empty unicode split');
   }
 });
@@ -767,6 +772,45 @@ QUnit.test('String#split delegates to @@split', assert => {
   };
   assert.arrayEqual('abc'.split(orderedSep, orderedLimit), [], 'null @@split with zero limit returns empty array');
   assert.arrayEqual(order, ['lim', 'sep'], 'null @@split coerces limit before separator');
+});
+
+if (DESCRIPTORS) QUnit.test('RegExp#@@split observes patched exec without reading @@match after limit coercion', assert => {
+  const matchDescriptor = Object.getOwnPropertyDescriptor(RegExp.prototype, Symbol.match);
+  const { exec } = RegExp.prototype;
+  const positions = [];
+  let reads = 0;
+  try {
+    'a1b2c'.split(/\d/, {
+      valueOf() {
+        // eslint-disable-next-line no-extend-native -- required for testing
+        Object.defineProperty(RegExp.prototype, Symbol.match, {
+          configurable: true,
+          get() {
+            reads++;
+            return matchDescriptor.value;
+          },
+        });
+        return 5;
+      },
+    });
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    Object.defineProperty(RegExp.prototype, Symbol.match, matchDescriptor);
+  }
+  assert.same(reads, 0, 'does not read @@match after limit coercion');
+
+  try {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype.exec = function () {
+      positions.push(this.lastIndex);
+      return null;
+    };
+    'a1b2c'.split(/\d/);
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype.exec = exec;
+  }
+  assert.deepEqual(positions, [0, 1, 2, 3, 4], 'calls a patched exec at every position');
 });
 
 QUnit.test('RegExp#@@split delegates to exec', assert => {
@@ -846,13 +890,13 @@ if (DESCRIPTORS) QUnit.test('RegExp#@@split preserves named groups in the splitt
 QUnit.test('RegExp#@@split applies the limit to captures returned by the splitter', assert => {
   const re = /(,)/;
   let calls = 0;
-  let expectedCalls = 2;
+  let sticky;
   re.exec = () => assert.avoid('the original regexp should not be executed');
   re.constructor = {
     // eslint-disable-next-line object-shorthand -- constructor
     [Symbol.species]: function (source, flags) {
       // without native sticky, the polyfill passes 'g' and accepts the first match directly without a duplicate exec
-      if (flags.indexOf('y') === -1) expectedCalls = 1;
+      sticky = flags.indexOf('y') !== -1;
       const splitter = new RegExp(source, flags);
       splitter.exec = function (string) {
         calls++;
@@ -864,7 +908,15 @@ QUnit.test('RegExp#@@split applies the limit to captures returned by the splitte
     },
   };
   assert.deepEqual('a,b,c'.split(re, 2), ['a', 'capture']);
-  assert.same(calls, expectedCalls, 'stops executing the splitter at the limit');
+  assert.same(calls, sticky ? 2 : 1, 'stops executing the splitter at the limit');
+
+  // Safari 10-11.0 can pick the second alternative in a global search but the first in a sticky match.
+  if (sticky) {
+    // eslint-disable-next-line regexp/no-dupe-disjunctions -- both alternatives must match at the same position
+    const alternatives = /(a)+|a+x|^z/;
+    alternatives.exec = () => assert.avoid('the original regexp should not be executed');
+    assert.deepEqual('xaax'.split(alternatives), ['x', 'a', 'x'], 'captures come from the sticky match');
+  }
 });
 
 /* eslint-disable regexp/no-useless-flag -- required to test flag combinations in the fallback loop */
@@ -878,23 +930,25 @@ QUnit.test('RegExp#@@split preserves left context and full-string exec without n
   assert.deepEqual('x\nab'.split(/a/m, '10'), ['x\n', 'b'], 'multiline match on next line');
   assert.deepEqual('a\n,b'.split(/,/m, '10'), ['a\n', 'b'], 'multiline comma on next line');
   assert.deepEqual('ab'.split(/\b/, '10'), ['ab'], 'boundary at end does not append an empty entry');
-  if (!V8_STICKY_END_ANCHOR_BUG) {
-    assert.deepEqual('ab'.split(/$/, '10'), ['ab'], 'end anchor does not append an empty entry');
+  assert.deepEqual('a,b,'.split(/,$/), ['a,b', ''], 'comma at the end');
+  assert.deepEqual('a1b2c'.split(/\d/), ['a', 'b', 'c'], 'digits after non-digits');
+  assert.deepEqual(splitLines, ['a', 'b', 'c'], 'alternatives of different lengths');
+  assert.deepEqual('ab'.split(/$/, '10'), ['ab'], 'end anchor does not append an empty entry');
 
-    let saved;
-    const endMatch = /x|$/;
-    endMatch.constructor = {
-      // eslint-disable-next-line object-shorthand -- constructor
-      [Symbol.species]: function (source, flags) {
-        saved = new RegExp(source, flags);
-        return saved;
-      },
-    };
-    assert.deepEqual('abc'.split(endMatch), ['abc'], 'end-of-string alternation match returns whole string');
-    assert.same(saved.lastIndex, 0, 'resets splitter lastIndex after discarded end-of-string match');
-    const next = saved.exec('x');
-    assert.same(next && next[0], 'x', 'saved splitter matches again after split');
-  }
+  let saved;
+  const endMatch = /x|$/;
+  endMatch.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function (source, flags) {
+      saved = new RegExp(source, flags);
+      return saved;
+    },
+  };
+  assert.deepEqual('abc'.split(endMatch), ['abc'], 'end-of-string alternation match returns whole string');
+  assert.same(saved.lastIndex, 0, 'resets splitter lastIndex after discarded end-of-string match');
+  const next = saved.exec('x');
+  assert.same(next && next[0], 'x', 'saved splitter matches again after split');
+
   let repeatedYFlags;
   RegExp.prototype[Symbol.split].call({
     source: 'a',
@@ -916,6 +970,10 @@ QUnit.test('RegExp#@@split preserves left context and full-string exec without n
     assert.deepEqual('a\na'.split(RegExp('^a', 's')), ['', '\na'], 'dotAll with start anchor');
     assert.deepEqual('ba\n'.split(RegExp('a.', 'sy')), ['b', ''], 'dotAll with sticky');
     assert.deepEqual('hello world'.split(RegExp('\\b', 'sy')), ['hello', ' ', 'world'], 'dotAll and sticky word boundary');
+
+    assert.deepEqual('a1b2c'.split(RegExp('\\d', 'y')), ['a', 'b', 'c'], 'sticky separator');
+    // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
+    assert.deepEqual('a1b2c'.split(RegExp('\\d', 'gy')), ['a', 'b', 'c'], 'global sticky separator');
 
     const stickySpecies = /a/;
     stickySpecies.constructor = {

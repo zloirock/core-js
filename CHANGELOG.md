@@ -211,6 +211,9 @@
   - Fixed `String.prototype.{ match, replace, replaceAll, search }` ignoring the `sticky` flag, the polyfilled `dotAll` flag and named capturing groups, and a patched `RegExp.prototype.exec`, in IE9-11, Safari 9-, Firefox 48- and Chrome 50-
   - Fixed the `RegExp` `sticky` flag polyfill matching an empty string when `lastIndex` is past the end of the string
   - Fixed the `RegExp` `sticky` flag polyfill ignoring the character before `lastIndex` for `\b` and `\B` and matching at the start of a later line with the `multiline` flag
+  - Fixed sticky regexps matching past `lastIndex` in V8 4.9-5.6, Safari 10-11.0 and Rhino 1.7.15-1.8.1, which could also make `String#split` lose parts of the string
+  - Used global search to locate ordinary non-Unicode `RegExp#@@split` separators in V8 4.9-5.6, Safari 10-11.0 and Rhino 1.7.15-1.8.1
+  - Fixed the name of the `RegExp#test` polyfill and its handling of the `dotAll` and `sticky` flags when `exec` is not callable
   - Fixed `RegExp#exec` throwing on a frozen regexp with the polyfilled `dotAll` flag
   - The `RegExp#exec` polyfill now reuses an already-installed compatible `core-js` implementation when multiple copies of `core-js` are loaded
   - Fixed the `String.prototype.{ replace, replaceAll }` polyfills with a replacement template calling a patched `RegExp.prototype.exec` and overwriting the legacy static `RegExp` properties, like `RegExp.lastMatch`
@@ -448,12 +451,14 @@
     - `Set.prototype.difference` marked as properly supported from Chrome 131 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because of the receiver iteration bug above
     - `Set.prototype.{ intersection, isDisjointFrom, isSubsetOf, isSupersetOf }` marked as properly supported from Chrome 130 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because of the set-like size bug above
     - `Set.prototype.{ difference, isDisjointFrom, isSupersetOf, symmetricDifference }` marked as properly supported from Safari 27.0 and Bun 1.3.12, and `Set.prototype.intersection` - from Safari 18.4 and Bun 1.1.31, because of the set-like `keys` bugs above
+    - `RegExp.prototype.test` marked as properly supported from Chrome 62, FF78 and Safari 11.1 because of the `dotAll` bug above
     - `String.prototype[@@iterator]` marked as properly supported from Chrome 49, Edge 15, FF51 and Safari 10.0 instead of Chrome 41, Edge 13, FF36 and Safari 9.0 because of missing `%StringIteratorPrototype%[@@toStringTag]`
     - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because of the `U+180E` fix above
     - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 and Safari 10.1 instead of 11.0 because of the changes above
     - `String.prototype.repeat` marked as properly supported from Chrome 49 instead of 41 because of the bug above
     - `String.prototype.replace` marked as properly supported from Bun 1.4.0 instead of 0.1.1 and no longer marked as supported in Safari and iOS because of the sticky regexp bug above
     - `String.prototype.search` marked as properly supported from Safari and iOS 26.0 and Bun 1.2.18, and no longer marked as supported in Hermes / React Native because of the `lastIndex` bugs above
+    - `String.prototype.split` marked as properly supported from Safari 11.1 because of the sticky regexp bug above
     - Aligned the `String.fromCodePoint` probe with the module arity check; marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29
   - Engine-specific data corrections
     - Corrected minimum Firefox versions

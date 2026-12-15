@@ -1873,6 +1873,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var re2 = /b*/g;
     var reSticky = new RegExp('a', 'y');
     var reStickyAnchored = new RegExp('^a', 'y');
+    var reStickyEnd = new RegExp('$', 'y');
     re1.exec('a');
     re2.exec('a');
     return re1.lastIndex === 0 && re2.lastIndex === 0
@@ -1884,6 +1885,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && reSticky.exec('bac')[0] === 'a'
       && (reStickyAnchored.lastIndex = 2)
       && reStickyAnchored.exec('cba') === null
+      && reStickyEnd.exec('ab') === null
       && RegExp('.', 's').exec('\n');
   }],
   'es.regexp.flags': function () {
@@ -1932,7 +1934,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       execCalled = true;
       return /./.exec.apply(this, arguments);
     };
-    return re.test('abc') === true && execCalled;
+    var dotAll = RegExp('.', 's');
+    return re.test('abc') === true && execCalled && dotAll.dotAll && dotAll.test('\n') && dotAll.flags === 's';
   },
   'es.regexp.to-string': function () {
     var re = /a/;
@@ -2238,12 +2241,15 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       unicodeRe = RegExp('(?:)', 'u');
     } catch (error) { /* no native u flag */ }
 
+    var sticky = RegExp('a|bc', 'y');
     return ''.split(O) === 7
       && execCalled
       && result.length === 2
       && result[0] === 'a'
       && result[1] === 'b'
       && (!unicodeRe || '\uD83D\uDE00'.split(unicodeRe).length === 1)
+      // A patched exec makes native @@split repeat a forward search at each position in Safari 10-11.0.
+      && (sticky.exec('xa') === null || NCG_SUPPORT())
       && hasNullMethodFallback('split', Symbol.split);
   },
   'es.string.starts-with': createIsRegExpLogicTest('startsWith'),

@@ -118,9 +118,6 @@ export const V8_STRING_ITERATOR_RECEIVER_BUG = /^(?:3\.3|4\.|5\.0)/.test(v8Versi
 // https://issues.chromium.org/issues/42203113
 export const V8_REPLACE_UNICODE_SETS_BUG = /^(?:11|12|13\.[0-6])\./.test(v8Version)
   || CHROME_VERSION > 0 && CHROME_VERSION < 137;
-// V8 4.9-5.6 (Chrome 49-56, NodeJS 6-7; fixed in V8 5.7): native sticky regexps with `$` match past `lastIndex`.
-export const V8_STICKY_END_ANCHOR_BUG = /^(?:4\.9|5\.[0-6])\./.test(v8Version)
-  || CHROME_VERSION > 48 && CHROME_VERSION < 57 && !/Edge\//.test(GLOBAL.navigator?.userAgent);
 // V8 ~ Chrome 57-69 native `String.prototype.{ padStart, padEnd }` are buggy with huge lengths.
 // Test it only there: Edge 15-18 have one of these bugs too, legacy engines and Rhino can run out of memory.
 export const V8_STRING_PAD_BUG = /^(?:5\.[7-9]|6\.)/.test(v8Version) || /Chrome\/(?:5[7-9]|6\d)\.(?!.*Edge\/)/.test(GLOBAL.navigator?.userAgent);

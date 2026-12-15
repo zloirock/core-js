@@ -2077,10 +2077,11 @@ export const data = {
     safari: '10.0',
   },
   'es.regexp.test': {
-    chrome: '51',
-    firefox: '46',
+    // A non-callable exec bypasses the dotAll polyfill in native test.
+    chrome: '62', // '51',
+    firefox: '78', // '46',
     ladybird: '2026.47.7',
-    safari: '10.0',
+    safari: '11.1', // '10.0',
   },
   'es.regexp.to-string': {
     // V8 5.0 skips public `source` and `flags` on RegExp instances
@@ -2454,7 +2455,7 @@ export const data = {
     firefox: '50', // '49', calls `null` `@@split` instead of treating it as `undefined`
     ladybird: '2026.47.7',
     rhino: '1.9.0',
-    safari: '10.0',
+    safari: '11.1', // '10.0', sticky alternatives can search ahead with a patched exec
   },
   'es.string.starts-with': {
     chrome: '51',

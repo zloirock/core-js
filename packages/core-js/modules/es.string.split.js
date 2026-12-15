@@ -25,6 +25,7 @@ var fails = require('../internals/fails');
 
 var isSharedLegacyExec = regExpExec.isSharedLegacyExec;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
+var SKIPS_LAST_INDEX = getInternalState(defaultExec).skipsLastIndex;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
 var push = uncurryThis([].push);
@@ -110,17 +111,17 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       var C = speciesConstructor(rx, RegExp);
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
-      var pattern = rx;
-      if (UNSUPPORTED_Y) {
-        pattern = getRegExpSource(rx);
-        var yIndex = stringIndexOf(flags, 'y');
-        // avoid emulated sticky slicing when split already searches globally; keep duplicate `y` so constructor throws
+      var yIndex = stringIndexOf(flags, 'y');
+      var pattern = UNSUPPORTED_Y ? getRegExpSource(rx) : rx;
+      var globalFlags = flags;
+      if (UNSUPPORTED_Y || SKIPS_LAST_INDEX) {
+        // Keep duplicate y flags so the constructor throws.
         if (~yIndex && !~stringIndexOf(flags, 'y', yIndex + 1)) {
-          flags = stringSlice(flags, 0, yIndex) + stringSlice(flags, yIndex + 1);
+          globalFlags = stringSlice(flags, 0, yIndex) + stringSlice(flags, yIndex + 1);
         }
-        if (!~stringIndexOf(flags, 'g')) flags += 'g';
-      } else if (!~stringIndexOf(flags, 'y')) flags += 'y';
-      var splitter = new C(pattern, flags);
+        if (!~stringIndexOf(globalFlags, 'g')) globalFlags += 'g';
+      }
+      var splitter = new C(pattern, UNSUPPORTED_Y ? globalFlags : ~yIndex ? flags : flags + 'y');
       var lim = limit === undefined ? MAX_UINT32 : limit >>> 0;
       if (lim === 0) return [];
       // ES5 split can execute an ordinary copy directly. A custom species or exec needs the loop.
@@ -133,38 +134,42 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
         return call(legacySplit, S, splitter, lim);
       }
       if (S.length === 0) return regExpExec(splitter, S) === null ? [S] : [];
+      // A broken sticky search can scan the whole suffix at each position. Check exec after
+      // construction and limit coercion. With gu, V8 and Safari can split a surrogate pair.
+      var searcher = SKIPS_LAST_INDEX && !unicodeMatching && isDefaultRegExp(C) && hasDefaultProtoExec() &&
+        new C(getRegExpSource(splitter), globalFlags);
       var p = 0;
       var q = 0;
       var A = [];
       while (q < S.length) {
+        if (searcher) {
+          // Safari 10-11.0 can choose a different alternative with g. Use only its position.
+          searcher.lastIndex = q;
+          var next = regExpExec(searcher, S);
+          if (!next || (q = next.index) >= S.length) break;
+        }
         splitter.lastIndex = q;
         var z = regExpExec(splitter, S, UNSUPPORTED_Y);
         var e, zIndex;
         if (z === false) break;
-        if (z === null) {
+        if (z === null || (UNSUPPORTED_Y && typeof (zIndex = z.index) == 'number' && (zIndex < q || zIndex % 1 !== 0))) {
           q = advanceStringIndex(S, q, unicodeMatching);
           continue;
         }
-        if (UNSUPPORTED_Y && typeof (zIndex = z.index) == 'number' && zIndex !== q) {
-          if (zIndex > q && zIndex % 1 === 0) {
-            if (zIndex >= S.length) {
-              splitter.lastIndex = 0;
-              break;
-            }
-            // global search without `y` preserves the left context; use the match directly
-            q = zIndex;
-          } else {
-            q = advanceStringIndex(S, q, unicodeMatching);
-            continue;
+        if (UNSUPPORTED_Y && typeof zIndex == 'number') {
+          if (zIndex >= S.length) {
+            splitter.lastIndex = 0;
+            break;
           }
+          // Global search without y preserves the left context.
+          q = zIndex;
         }
         if ((e = min(toLength(splitter.lastIndex), S.length)) === p) {
           q = advanceStringIndex(S, q, unicodeMatching);
         } else {
-          var part = stringSlice(S, p, q);
+          push(A, stringSlice(S, p, q));
           // Rhino 1.8 loses these indices if they are updated after collecting the captures.
           q = p = e;
-          push(A, part);
           if (A.length === lim) return A;
           for (var i = 1; i <= z.length - 1; i++) {
             push(A, z[i]);
@@ -176,4 +181,4 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       return A;
     }
   ];
-}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE);
+}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE, false, SKIPS_LAST_INDEX);

@@ -1,3 +1,14 @@
+import { DESCRIPTORS } from '../helpers/constants.js';
+
+QUnit.test('RegExp#test', assert => {
+  const { test } = RegExp.prototype;
+  assert.isFunction(test);
+  assert.arity(test, 1);
+  assert.name(test, 'test');
+  assert.looksNative(test);
+  assert.nonEnumerable(RegExp.prototype, 'test');
+  assert.throws(() => test.call({ exec: null }, 'abc'), TypeError);
+});
 
 QUnit.test('RegExp#test delegates to exec', assert => {
   const exec = function (...args) {
@@ -20,4 +31,16 @@ QUnit.test('RegExp#test delegates to exec', assert => {
   // Does not return an object, should throw
   re.exec = () => 3;
   assert.throws(() => re.test('abc'), '#4');
+
+  if (DESCRIPTORS) {
+    const sticky = RegExp('a$', 'y');
+    sticky.exec = null;
+    assert.false(sticky.test('ba'), 'sticky match must start at lastIndex');
+    sticky.lastIndex = 1;
+    assert.true(sticky.test('ba'), 'sticky match at lastIndex');
+
+    const dotAll = RegExp('.', 's');
+    dotAll.exec = null;
+    assert.true(dotAll.test('\n'), 'dotAll with a non-callable exec');
+  }
 });

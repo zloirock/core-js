@@ -82,6 +82,20 @@ if (DESCRIPTORS) {
     assert.deepEqual(regex2.exec('.\nfoo'), ['foo'], '#5');
     assert.same(regex2.lastIndex, 5, '#6');
 
+    const end = RegExp('a$', 'y');
+    end.lastIndex = 1;
+    assert.same(end.exec('xba'), null, 'end anchor cannot skip ahead');
+    assert.same(end.lastIndex, 0, 'resets lastIndex after a miss');
+    end.lastIndex = 2;
+    assert.deepEqual(end.exec('xba'), ['a'], 'end anchor at lastIndex');
+    assert.same(end.lastIndex, 3, 'advances lastIndex after a match');
+    assert.same(RegExp('$', 'y').exec('ab'), null, 'empty match at the end cannot skip ahead');
+
+    const digit = RegExp('\\d', 'y');
+    assert.same(digit.exec('a1'), null, 'character class cannot skip ahead');
+    digit.lastIndex = 1;
+    assert.deepEqual(digit.exec('a1'), ['1'], 'character class at lastIndex');
+
     // all line terminators should allow ^ to match in multiline+sticky mode
     const regex3 = new RegExp('^bar', 'my');
     regex3.lastIndex = 2;
