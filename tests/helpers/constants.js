@@ -42,6 +42,9 @@ const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1
 // Firefox < 39 skips an own `__proto__` when enumerating objects with a null prototype.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=837630
 export const FIREFOX_HIDDEN_PROTO = FIREFOX_VERSION > 0 && FIREFOX_VERSION < 39;
+// Firefox 17-20 can reuse a custom prototype's constructor on subsequent arrays.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=586842
+export const FIREFOX_ARRAY_CONSTRUCTOR_BUG = FIREFOX_VERSION >= 17 && FIREFOX_VERSION < 21;
 // Firefox 25-32 uses the legacy getOwnPropertyNames proxy trap.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1007334
 export const FIREFOX_LEGACY_PROXY = FIREFOX_VERSION >= 25 && FIREFOX_VERSION < 33;

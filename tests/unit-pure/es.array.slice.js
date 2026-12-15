@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -125,7 +125,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   for (const args of [[0, 0], [0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [-0, -0], [1, 0]]) check([], args);
   // V8 6.4 - 8.1 keep -0 only while elements follow the start, V8 5.1 - 6.3 skip the `length` for an end before it
   for (const args of [[0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [1, -0], [1, 0], [2, 1], [1, 1]]) check([1, 2], args);
-  if (PROTO) {
+  if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }
@@ -133,7 +133,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   assert.same(slice([1, 2], 0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');
   const hasOwn = Object.prototype.hasOwnProperty;
   for (const args of [[1, 0], [0, 0]]) {
-    for (const onPrototype of PROTO ? [false, true] : [false]) {
+    for (const onPrototype of PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
       const sliceWith = createResult => {
         const array = [1, 2];
         function Species() {
