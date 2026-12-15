@@ -38,9 +38,9 @@ const NODE_OPAQUE_PATH_SPACES = NODE_NATIVE && NODE_VERSION >= 2012 && NODE_VERS
 const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)(?!.*Edge\/)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Deno 1.15.0-2.7.14: https://github.com/denoland/deno/pull/12336
 // Fixed in 2.8.0: https://github.com/denoland/deno/pull/34119
-// The polyfill is used below Deno 1.25.2.
-const DENO_RECORD_SYMBOLS = (DENO_VERSION > 125 || DENO_VERSION === 125 && DENO_PATCH > 1) && DENO_VERSION < 208;
-// Native Deno 1.25.2-2.7.14 takes a primitive result of the iterator of an inner pair as an object,
+// The polyfill is used below Deno 1.44.
+const DENO_RECORD_SYMBOLS = DENO_VERSION >= 144 && DENO_VERSION < 208;
+// Native Deno 1.44-2.7.14 takes a primitive result of the iterator of an inner pair as an object,
 // except `undefined` and `null`; fixed in 2.8.0.
 const DENO_ITERATOR_RESULT = DENO_RECORD_SYMBOLS;
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);

@@ -785,7 +785,7 @@ QUnit.test('URL domain combining marks that do not begin a label', assert => {
 // Native Chrome / Edge < 110 remove the joiners, as transitional processing does: https://crbug.com/694157
 // Native Chrome <= 147, Edge <= 110 and Firefox 57-93 accept a joiner without a context; Chrome 150 and Firefox 94 pass.
 // Native Deno 2.0.6 accepts it as well; Deno 2.1.14 passes.
-const JOINERS_BUG = CHROMIUM_VERSION >= 130 && CHROMIUM_VERSION < 148 || DENO_VERSION >= 125 && DENO_VERSION < 201;
+const JOINERS_BUG = CHROMIUM_VERSION >= 130 && CHROMIUM_VERSION < 148 || DENO_VERSION >= 144 && DENO_VERSION < 201;
 
 QUnit[JOINERS_BUG ? 'skip' : 'test']('URL domain joiners', assert => {
   for (const [domain, expected, message] of [

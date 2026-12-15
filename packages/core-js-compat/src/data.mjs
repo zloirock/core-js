@@ -3835,7 +3835,8 @@ export const data = {
     // Deno 1.1.3 still fails hostname and fragment encoding checks.
     // https://github.com/denoland/deno/releases/tag/v1.2.0
     // forbidden host code points are accepted in Deno 1.25.1-
-    deno: '1.25.2', // '1.2',
+    // Deno before 1.44 drops the `__proto__` record key with the polyfilled setter
+    deno: '1.44', // '1.25.2', '1.2',
     // non-special URLs have no host in Firefox 132-
     firefox: '133', // '57',
     ladybird: '2026.47.7',
@@ -3856,7 +3857,7 @@ export const data = {
     bun: '1.1.0', // '1.0.2',
     chrome: '130', // '120', shared URL constructor detection
     // Deno 1.33 - 1.37.1 defines it as non-enumerable
-    deno: '1.37.2', // '1.33.2',
+    deno: '1.44', // '1.37.2', '1.33.2', shared URL constructor detection
     firefox: '133', // '115', shared URL constructor detection
     ladybird: '2026.47.7',
     node: '21.7', // '20.1', shared URL constructor detection
@@ -3896,7 +3897,7 @@ export const data = {
     bun: '0.1.1',
     chrome: '130', // '67', shared URL constructor detection
     cloudflare: '2022.10.31',
-    deno: '1.25.2', // '1.2', shared URL constructor detection
+    deno: '1.44', // '1.25.2', '1.2', shared URL constructor detection
     firefox: '133', // '57', shared URL constructor detection
     ladybird: '2026.47.7',
     node: '21.7', // '20.0', '10.0', shared URL constructor detection

@@ -23,10 +23,10 @@ const USV_STRINGS = [
   ['\uDBFF\uDFFF', '\uDBFF\uDFFF'],
 ];
 
-// Native record conversion is used from Deno 1.35; fixed in 2.8.0.
+// Native record conversion is used from Deno 1.44; fixed in 2.8.0.
 // https://github.com/denoland/deno/pull/34119
-const DENO_RECORD_BUG = DENO_VERSION >= 135 && DENO_VERSION < 208;
-// Native Deno 1.35-2.7.14 takes a primitive result of the iterator of an inner pair as an object,
+const DENO_RECORD_BUG = DENO_VERSION >= 144 && DENO_VERSION < 208;
+// Native Deno 1.44-2.7.14 takes a primitive result of the iterator of an inner pair as an object,
 // except `undefined` and `null`; fixed in 2.8.0.
 const DENO_ITERATOR_RESULT = DENO_RECORD_BUG;
 const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)(?!.*Edge\/)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);

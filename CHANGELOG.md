@@ -32,6 +32,7 @@
   - Fixed pure `URL` static polyfills mutating the global `URL` constructor; pure constructor wrappers now preserve native static properties and arity, with a fix of the incorrect native `Symbol` arity in FF37-42
   - Fixed enumerability of `URL.{ canParse, parse, createObjectURL, revokeObjectURL }` polyfills and replaced non-enumerable native `URL.parse` in NodeJS 22.1-22.4 and `URL.canParse` in Deno 1.33-1.37.1
   - Fixed the element conversion order and pair length validation in the `URLSearchParams` sequence initializer
+  - Fixed `URLSearchParams` losing the `__proto__` record key in Deno 1.25.2-1.43 with the `Object.prototype.__proto__` polyfill
   - Fixed record key enumeration in the `URLSearchParams` polyfill, including symbol keys and properties changed during conversion
   - Fixed argument conversion order in the `URLSearchParams.prototype.delete` and `URLSearchParams.prototype.has` patches
   - Avoided rebuilding unaffected parameters and redundant native `delete` calls in the `URLSearchParams.prototype.delete(name, value)` patch for old engines

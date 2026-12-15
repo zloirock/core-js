@@ -1,9 +1,11 @@
 'use strict';
+var getBuiltIn = require('../internals/get-built-in');
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var DESCRIPTORS = require('../internals/descriptors');
 var IS_PURE = require('../internals/is-pure');
 
+var denoVersion = getBuiltIn('Deno', 'version');
 var ITERATOR = wellKnownSymbol('iterator');
 
 // an invalid URL that the native constructor does not reject
@@ -16,6 +18,9 @@ var accepts = function (input) {
 
 module.exports = !fails(function () {
   /* eslint-disable no-restricted-globals -- required for testing */
+  // Deno 1.25-1.43 drops the `__proto__` record key once the accessor is installed,
+  // even if polyfill is loaded after this check
+  if (denoVersion && /^1\.(?:2[5-9]|3\d|4[0-3])\./.test(denoVersion.deno)) return true;
   // eslint-disable-next-line unicorn/relative-url-style -- required for testing
   var url = new URL('b?a=1&b=2&c=3', 'https://a');
   var params = url.searchParams;

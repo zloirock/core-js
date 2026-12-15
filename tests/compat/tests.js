@@ -214,6 +214,18 @@ var URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY = function () {
 };
 
 var URL_AND_URL_SEARCH_PARAMS_SUPPORT = function () {
+  // Deno before 1.44 loses this record key when `es.object.proto` installs the setter
+  if (IS_DENO) {
+    var key = '__proto__';
+    var missing = !(key in Object.prototype);
+    // eslint-disable-next-line no-extend-native -- emulate the polyfilled setter for this probe only
+    if (missing) Object.defineProperty(Object.prototype, key, { configurable: true, set: function () { /* empty */ } });
+    try {
+      if (new URLSearchParams(JSON.parse('{"__proto__":1}')).get(key) !== '1') return false;
+    } finally {
+      if (missing) delete Object.prototype[key];
+    }
+  }
   return URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY()
     // forbidden host code points are accepted in Safari 15.3-, NodeJS 18.5- and Deno 1.25.1-
     && !ACCEPTS_INVALID_URL('http://a\u0001b')
