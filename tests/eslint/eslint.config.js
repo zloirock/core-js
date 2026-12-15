@@ -1299,6 +1299,8 @@ const base = {
   'regexp/strict': ERROR,
   // enforce consistent usage of unicode escape or unicode codepoint escape
   'regexp/unicode-escape': ERROR,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': ERROR,
   // use the `i` flag if it simplifies the pattern
   'regexp/use-ignore-case': ERROR,
   // ReDoS vulnerability check
@@ -1372,6 +1374,8 @@ const useES5Syntax = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': OFF,
   // cloning a Date directly can lose milliseconds on older engines
   'unicorn/consistent-date-clone': OFF,
   // require or disallow logical assignment operator shorthand
@@ -2056,6 +2060,8 @@ const transpiledAndPolyfilled = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': OFF,
   // cloning a Date directly can lose milliseconds on older engines
   'unicorn/consistent-date-clone': OFF,
   // prefer `BigInt` literals over the constructor
