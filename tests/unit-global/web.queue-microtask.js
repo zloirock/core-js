@@ -1,4 +1,4 @@
-import { NODE, DENO } from '../helpers/constants.js';
+import { NODE, DENO, HAS_FALSY_CALLABLE } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
 // Deno 1.x implements this API in JavaScript without native-looking source strings.
@@ -10,6 +10,7 @@ QUnit.test('queueMicrotask', assert => {
 
   return timeLimitedPromise(3e3, resolve => {
     let called = false;
+    if (HAS_FALSY_CALLABLE) queueMicrotask(document.all);
     queueMicrotask(() => {
       called = true;
       resolve();

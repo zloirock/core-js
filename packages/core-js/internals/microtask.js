@@ -45,10 +45,10 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
   var queue = new Queue();
 
   var flush = function () {
-    var parent, fn;
+    var parent;
     if (process && (parent = process.domain)) parent.exit();
-    while (fn = queue.get()) try {
-      fn();
+    while (queue.head) try {
+      queue.get()();
     } catch (error) {
       if (queue.head) notify();
       // Throwing from `flush` would reject the promise returned by `then`.

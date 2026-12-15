@@ -26,6 +26,18 @@ export const OBJECT_NAMES_ORDER = (() => {
 
 export const GLOBAL = Function('return this')();
 
+// In Ladybird 2026.48.2, document.all is falsy but not callable.
+export const HAS_FALSY_CALLABLE = (() => {
+  const all = GLOBAL.document?.all;
+  if (all === undefined || all) return false;
+  try {
+    all();
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Firefox < 39 skips an own `__proto__` when enumerating objects with a null prototype.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=837630

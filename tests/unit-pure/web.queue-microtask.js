@@ -1,3 +1,4 @@
+import { HAS_FALSY_CALLABLE } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
 import queueMicrotask from 'core-js-pure/full/queue-microtask';
@@ -9,6 +10,7 @@ QUnit.test('queueMicrotask', assert => {
 
   return timeLimitedPromise(3e3, resolve => {
     let called = false;
+    if (HAS_FALSY_CALLABLE) queueMicrotask(document.all);
     queueMicrotask(() => {
       called = true;
       resolve();

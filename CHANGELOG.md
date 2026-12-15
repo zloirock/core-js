@@ -309,6 +309,7 @@
   - Applied the workarounds for V8 bugs in `Array.fromAsync` and `Array.prototype.toSorted` in Cloudflare Workers and Google Apps Script
   - Used the native `queueMicrotask` in Cloudflare Workers, browser workers and React Native's New Architecture to preserve microtask order and report exceptions correctly
   - Fixed the `Promise` fallback for `queueMicrotask` reporting callback errors as unhandled rejections when `setTimeout` is available
+  - Fixed `queueMicrotask(document.all)` stalling the polyfilled microtask queue
   - Fixed the `useNative` option in `core-js/configurator` preventing installation of missing `Promise`, `Map`, `Set`, `WeakMap` and `WeakSet` constructors
   - Fixed replacement of built-in methods like `Array.prototype.push` making them enumerable in IE8-
 - Entries fixes:
