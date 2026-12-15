@@ -40,6 +40,8 @@ if (DESCRIPTORS && !RN_NATIVE_QUEUE) {
   microtask = descriptor && descriptor.value;
 } else microtask = globalThis.queueMicrotask;
 
+var nativeQueueMicrotask = microtask;
+
 // React Native's JS shim has a prototype and would recurse if we replaced the global Promise.
 if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype' in microtask) {
   var queue = new Queue();
@@ -105,4 +107,9 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
   };
 }
 
-module.exports = microtask;
+module.exports = {
+  enqueue: microtask,
+  // Bun ~ 1.0.30 bug
+  // https://github.com/oven-sh/bun/issues/9249
+  forced: nativeQueueMicrotask !== microtask || nativeQueueMicrotask.length !== 1
+};
