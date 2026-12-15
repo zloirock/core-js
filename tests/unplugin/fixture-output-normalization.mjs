@@ -559,10 +559,9 @@ ok(bindingSites > 0 && bindingSites <= 256);
       plugins: [['@core-js', { method: 'usage-global', version: '4.0', targets: { ie: 11 }, bundler: 'unknown-bundler' }]],
     }));
     const fixturesRoot = path.resolve(import.meta.dirname, '../transpiler-fixtures');
-    const relSubtree = path.relative(fixturesRoot, tempDir);
+    const relSubtree = path.relative(fixturesRoot, tempDir).replaceAll(path.sep, '/');
     const nodePath = process.execPath.replaceAll(path.sep, '/');
     const zxCli = fileURLToPath(import.meta.resolve('zx/cli')).replaceAll(path.sep, '/');
-    const evaluate = `argv._.splice(0, argv._.length, ${ JSON.stringify(relSubtree) }); await import('./index.mjs');`;
     // Strip shard env vars so an inherited FIXTURE_SHARD cannot bypass the temporary subtree and overwrite repo fixtures.
     const baseEnv = { ...process.env };
     delete baseEnv.FIXTURE_SHARD;
@@ -570,7 +569,7 @@ ok(bindingSites > 0 && bindingSites <= 256);
     delete baseEnv.FIXTURE_SHARD_INPUT;
     function runIndex(extraEnv) {
       const env = { ...baseEnv, ...extraEnv };
-      return $({ cwd: import.meta.dirname, env, quiet: true, timeout: 120_000 })`${ nodePath } ${ zxCli } --eval ${ evaluate }`;
+      return $({ cwd: import.meta.dirname, env, quiet: true, timeout: 120_000 })`${ nodePath } ${ zxCli } -- ./index.mjs ${ relSubtree }`;
     }
     await runIndex({ OVERWRITE: '1' });
     const variantFile = path.join(fixtureDir, 'warnings-unplugin.txt');
