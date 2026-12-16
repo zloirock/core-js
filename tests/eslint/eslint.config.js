@@ -1,6 +1,5 @@
 import globals from 'globals';
 import confusingBrowserGlobals from 'confusing-browser-globals';
-import * as parserJSONC from 'jsonc-eslint-parser';
 import parserTypeScript from '@typescript-eslint/parser';
 import pluginArrayFunc from 'eslint-plugin-array-func';
 import pluginASCII from 'eslint-plugin-ascii';
@@ -2396,82 +2395,36 @@ const yaml = {
 };
 
 const json = {
+  // share file naming and whitespace conventions with JavaScript
+  'name/match': base['name/match'],
+  'unicorn/filename-case': base['unicorn/filename-case'],
+  'unicode-bom': baseStyle['unicode-bom'],
+  '@stylistic/comma-spacing': baseStyle['@stylistic/comma-spacing'],
+  '@stylistic/eol-last': baseStyle['@stylistic/eol-last'],
+  '@stylistic/linebreak-style': baseStyle['@stylistic/linebreak-style'],
+  '@stylistic/list-style': baseStyle['@stylistic/list-style'],
+  '@stylistic/no-multi-spaces': baseStyle['@stylistic/no-multi-spaces'],
+  '@stylistic/no-multiple-empty-lines': baseStyle['@stylistic/no-multiple-empty-lines'],
+  '@stylistic/no-tabs': baseStyle['@stylistic/no-tabs'],
+  '@stylistic/no-trailing-spaces': baseStyle['@stylistic/no-trailing-spaces'],
   // enforce spacing inside array brackets
   'jsonc/array-bracket-spacing': [ERROR, NEVER],
-  // disallow trailing commas in multiline object literals
-  'jsonc/comma-dangle': [ERROR, NEVER],
   // enforce one true comma style
   'jsonc/comma-style': [ERROR, 'last'],
   // enforce consistent indentation
   'jsonc/indent': [ERROR, 2],
   // enforces spacing between keys and values in object literal properties
   'jsonc/key-spacing': [ERROR, { beforeColon: false, afterColon: true }],
-  // disallow BigInt literals
-  'jsonc/no-bigint-literals': ERROR,
-  // disallow binary expression
-  'jsonc/no-binary-expression': ERROR,
-  // disallow binary numeric literals
-  'jsonc/no-binary-numeric-literals': ERROR,
-  // disallow comments
-  'jsonc/no-comments': ERROR,
   // disallow duplicate keys when creating object literals
   'jsonc/no-dupe-keys': ERROR,
-  // disallow escape sequences in identifiers.
-  'jsonc/no-escape-sequence-in-identifier': ERROR,
-  // disallow leading or trailing decimal points in numeric literals
-  'jsonc/no-floating-decimal': ERROR,
-  // disallow hexadecimal numeric literals
-  'jsonc/no-hexadecimal-numeric-literals': ERROR,
-  // disallow `Infinity`
-  'jsonc/no-infinity': ERROR,
-  // disallow irregular whitespace
-  'jsonc/no-irregular-whitespace': [ERROR, {}],
-  // disallow use of multiline strings
-  'jsonc/no-multi-str': ERROR,
-  // disallow `NaN`
-  'jsonc/no-nan': ERROR,
-  // disallow number property keys
-  'jsonc/no-number-props': ERROR,
-  // disallow numeric separators
-  'jsonc/no-numeric-separators': ERROR,
+  // disallow irregular whitespace even inside strings
+  'jsonc/no-irregular-whitespace': [ERROR, { skipStrings: false }],
   // disallow use of octal escape sequences in string literals, such as var foo = 'Copyright \251';
   'jsonc/no-octal-escape': ERROR,
-  // disallow octal numeric literals
-  'jsonc/no-octal-numeric-literals': ERROR,
-  // disallow legacy octal literals
-  'jsonc/no-octal': ERROR,
-  // disallow parentheses around the expression
-  'jsonc/no-parenthesized': ERROR,
-  // disallow plus sign
-  'jsonc/no-plus-sign': ERROR,
-  // disallow RegExp literals
-  'jsonc/no-regexp-literals': ERROR,
-  // disallow sparse arrays
-  'jsonc/no-sparse-arrays': ERROR,
-  // disallow template literals
-  'jsonc/no-template-literals': ERROR,
-  // disallow `undefined`
-  'jsonc/no-undefined-value': ERROR,
-  // disallow Unicode code point escape sequences.
-  'jsonc/no-unicode-codepoint-escapes': ERROR,
   // disallow unnecessary string escaping
   'jsonc/no-useless-escape': ERROR,
-  // enforce consistent line breaks after opening and before closing braces
-  'jsonc/object-curly-newline': [ERROR, { consistent: true }],
   // enforce spaces inside braces
   'jsonc/object-curly-spacing': [ERROR, ALWAYS],
-  // require or disallow use of quotes around object literal property names
-  'jsonc/quote-props': [ERROR, ALWAYS],
-  // specify whether double or single quotes should be used
-  'jsonc/quotes': [ERROR, 'double'],
-  // require or disallow spaces before/after unary operators
-  'jsonc/space-unary-ops': ERROR,
-  // disallow invalid number for JSON
-  'jsonc/valid-json-number': ERROR,
-  // specify the maximum length of a line in your program
-  '@stylistic/max-len': OFF,
-  // require strict mode directives
-  strict: OFF,
 };
 
 const packageJSON = {
@@ -2600,12 +2553,25 @@ const e2eLibsCorpus = {
 };
 
 const nodeDependencies = {
+  // check declared dependencies against the same restrictions as imports
+  'depend/ban-dependencies': base['depend/ban-dependencies'],
   // enforce the versions of the engines of the dependencies to be compatible
   'node-dependencies/compat-engines': [ERROR, { devDependencies: true }],
   // disallow having dependencies on deprecate packages
   'node-dependencies/no-deprecated': ERROR,
   // enforce versions that is valid as a semantic version
   'node-dependencies/valid-semver': ERROR,
+};
+
+const markdownJSON = {
+  // apply the same checks to ESLint directives as in JavaScript examples
+  'eslint-comments/no-duplicate-disable': base['eslint-comments/no-duplicate-disable'],
+  'eslint-comments/no-unlimited-disable': base['eslint-comments/no-unlimited-disable'],
+  'eslint-comments/no-unused-enable': base['eslint-comments/no-unused-enable'],
+  'eslint-comments/require-description': base['eslint-comments/require-description'],
+  // keep JSON examples free of trailing commas and comments
+  'jsonc/comma-dangle': [ERROR, NEVER],
+  'jsonc/no-comments': ERROR,
 };
 
 const markdown = {
@@ -2697,8 +2663,9 @@ const globalsZX = {
   YAML: READONLY,
 };
 
-// The code pass uses a custom parser for JSON and a processor for Markdown examples.
-const jsFile = '*.{cjs,js,mjs,json,md}';
+// Markdown needs the JavaScript config to run its code block processor.
+const jsFile = '*.{cjs,js,mjs,md}';
+const namedFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
 const e2eUsagePureTSFiles = 'tests/e2e-usage-pure/**/*.ts';
@@ -2733,13 +2700,10 @@ export default [
       es: pluginESX,
       'eslint-comments': pluginESlintComments,
       import: pluginImport,
-      jsonc: pluginJSONC,
       markdown: pluginMarkdown,
       math: pluginMath,
       name: pluginName,
       node: pluginN,
-      'node-dependencies': pluginNodeDependencies,
-      'package-json': pluginPackageJSON,
       playwright: pluginPlaywright,
       promise: pluginPromise,
       qunit: pluginQUnit,
@@ -2758,11 +2722,7 @@ export default [
   {
     files: [
       '**/*.mjs',
-      'packages/core-js-babel-plugin/**',
-      'packages/core-js-polyfill-provider/**',
-      'packages/core-js-unplugin/**',
-      'packages/core-js-builder/**',
-      'packages/core-js-compat/**',
+      `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)/**/${ jsFile }`,
       `tests/eslint/**/${ jsFile }`,
     ],
     languageOptions: {
@@ -3004,24 +2964,6 @@ export default [
     rules: e2eUsagePureTS,
   },
   {
-    files: [
-      `packages/core-js?(-pure)/modules/**/${ jsFile }`,
-    ],
-    rules: {
-      // ensure that filenames match a convention
-      'name/match': [ERROR, /^(?:es|esnext|web)(?:\.[a-z][\d\-a-z]*[\da-z])+$/],
-    },
-  },
-  {
-    files: [
-      `tests/@(unit-@(global|pure))/**/${ jsFile }`,
-    ],
-    rules: {
-      // ensure that filenames match a convention
-      'name/match': [ERROR, /^(?:es|esnext|helpers|web)(?:\.[a-z][\d\-a-z]*[\da-z])+$/],
-    },
-  },
-  {
     files: ['**/*.{yaml,yml}'],
     language: 'yaml/yaml',
     plugins: { yaml: pluginYaml },
@@ -3029,13 +2971,22 @@ export default [
   },
   {
     files: ['**/*.json'],
-    languageOptions: {
-      parser: parserJSONC,
+    language: 'jsonc/json',
+    plugins: {
+      '@stylistic': pluginStylistic,
+      jsonc: pluginJSONC,
+      name: pluginName,
+      unicorn: pluginUnicorn,
     },
     rules: json,
   },
   {
     files: ['**/package.json'],
+    plugins: {
+      depend: pluginDepend,
+      'node-dependencies': pluginNodeDependencies,
+      'package-json': pluginPackageJSON,
+    },
     rules: {
       ...packageJSON,
       ...nodeDependencies,
@@ -3061,6 +3012,24 @@ export default [
     rules: e2eLibsCorpus,
   },
   {
+    files: [
+      `packages/core-js?(-pure)/modules/**/${ namedFile }`,
+    ],
+    rules: {
+      // ensure that filenames match a convention
+      'name/match': [ERROR, /^(?:es|esnext|web)(?:\.[a-z][\d\-a-z]*[\da-z])+$/],
+    },
+  },
+  {
+    files: [
+      `tests/@(unit-@(global|pure))/**/${ namedFile }`,
+    ],
+    rules: {
+      // ensure that filenames match a convention
+      'name/match': [ERROR, /^(?:es|esnext|helpers|web)(?:\.[a-z][\d\-a-z]*[\da-z])+$/],
+    },
+  },
+  {
     files: ['**/*.md'],
     processor: 'markdown/markdown',
   },
@@ -3073,7 +3042,16 @@ export default [
     rules: markdown,
   },
   {
-    files: [`**/*.md/${ jsFile }`],
+    files: ['**/*.md/*.json'],
+    // The Markdown processor prepends ESLint directives as JS comments.
+    language: 'jsonc/jsonc',
+    plugins: {
+      'eslint-comments': pluginESlintComments,
+    },
+    rules: markdownJSON,
+  },
+  {
+    files: [`**/*.md/${ namedFile }`],
     rules: {
       // enforce a case style for filenames
       'unicorn/filename-case': OFF,
