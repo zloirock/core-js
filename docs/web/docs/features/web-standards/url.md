@@ -45,7 +45,7 @@ class URLSearchParams {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/stable|actual|full/url
 { core-js, @core-js/pure }/stable|actual|full/url/can-parse
@@ -57,6 +57,7 @@ class URLSearchParams {
 [`@core-js/types/web/url`](https://github.com/zloirock/core-js/blob/v4/packages/core-js-types/src/base/web/url.d.ts)
 
 ## Examples
+<!-- eslint-disable unicorn/prefer-url-href -- demonstrate URL.prototype.toString -->
 ```js
 URL.canParse('https://login:password@example.com:8080/?a=1&b=2&a=3&c=4#fragment'); // => true
 URL.canParse('https'); // => false

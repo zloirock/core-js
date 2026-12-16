@@ -78,8 +78,8 @@ Array(10)::fill(0).map((a, b) => b * b)::findIndex(it => it && !(it % 8)); // =>
 ## Automatic polyfill injection
 
 `core-js` provides plugins for automatic polyfill injection that analyze your code and add only the polyfills needed for your target environments:
-- [`@core-js/babel-plugin`](#h-core-jsbabel-plugin) - for projects using Babel
-- [`@core-js/unplugin`](#h-core-jsunplugin) - for Vite, Webpack, Rollup, Rolldown, esbuild, Rspack, Rsbuild, Farm, and Bun (no Babel required)
+- [`@core-js/babel-plugin`](#core-jsbabel-plugin) - for projects using Babel
+- [`@core-js/unplugin`](#core-jsunplugin) - for Vite, Webpack, Rollup, Rolldown, esbuild, Rspack, Rsbuild, Farm, and Bun (no Babel required)
 
 ## `@core-js/babel-plugin`
 
@@ -353,10 +353,10 @@ await Bun.build({
 ## `@babel/preset-env`
 
 > [!TIP]
-> [`@core-js/babel-plugin`](#h-core-jsbabel-plugin) is recommended over `@babel/preset-env` for `core-js` polyfill injection.
+> [`@core-js/babel-plugin`](#core-jsbabel-plugin) is recommended over `@babel/preset-env` for `core-js` polyfill injection.
 
 > [!NOTE]
-> `useBuiltIns` and `corejs` options described below are available only in Babel 7; in Babel 8, they were replaced with [`babel-plugin-polyfill-corejs3`](#h-babel-plugin-polyfill-corejs3). These options and `babel-plugin-polyfill-corejs3` are deprecated in favor of [`@core-js/babel-plugin`](#h-core-jsbabel-plugin).
+> `useBuiltIns` and `corejs` options described below are available only in Babel 7; in Babel 8, they were replaced with [`babel-plugin-polyfill-corejs3`](#babel-plugin-polyfill-corejs3). These options and `babel-plugin-polyfill-corejs3` are deprecated in favor of [`@core-js/babel-plugin`](#core-jsbabel-plugin).
 
 Babel 7's [`@babel/preset-env`](https://github.com/babel/babel/tree/master/packages/babel-preset-env) accepts `core-js@2` and `core-js@3` with `useBuiltIns`. For `core-js@3`, specify the installed minor version, for example `corejs: '3.51'`. A bare `3` selects the modules available in 3.0.
 
@@ -431,7 +431,7 @@ By default, `@babel/preset-env` with `useBuiltIns: 'usage'` option only polyfill
 ## `@babel/runtime`
 
 > [!TIP]
-> [`@core-js/babel-plugin`](#h-core-jsbabel-plugin) with `method: 'usage-pure'` is recommended over `@babel/runtime` for `core-js` polyfill injection.
+> [`@core-js/babel-plugin`](#core-jsbabel-plugin) with `method: 'usage-pure'` is recommended over `@babel/runtime` for `core-js` polyfill injection.
 
 Babel 7's [`@babel/plugin-transform-runtime`](https://babeljs.io/docs/babel-plugin-transform-runtime) with `corejs: 3` imports pure helpers from `@babel/runtime-corejs3`. Install that package as a runtime dependency. For `core-js@4`, install `@core-js/pure` and use `["@core-js", { "method": "usage-pure" }]` in Babel's `plugins` array. With Babel 7's runtime plugin, instead of:
 ```ts
@@ -460,7 +460,7 @@ By default, `@babel/plugin-transform-runtime` only polyfills stable features, bu
 ## `babel-plugin-polyfill-corejs3`
 
 > [!WARNING]
-> `babel-plugin-polyfill-corejs3` is deprecated in favor of [`@core-js/babel-plugin`](#h-core-jsbabel-plugin).
+> `babel-plugin-polyfill-corejs3` is deprecated in favor of [`@core-js/babel-plugin`](#core-jsbabel-plugin).
 
 [`babel-plugin-polyfill-corejs3`](https://github.com/babel/babel-polyfills/tree/main/packages/babel-plugin-polyfill-corejs3) is a `babel` plugin for injection of `core-js` polyfills. In Babel 8, `useBuiltIns` and `corejs` options were removed from `@babel/preset-env` and `@babel/plugin-transform-runtime` in favor of this plugin; it also works with Babel 7. It has 3 methods: `entry-global` (like `useBuiltIns: 'entry'`), `usage-global` (like `useBuiltIns: 'usage'`) and `usage-pure` (like `@babel/plugin-transform-runtime` with `corejs: 3` option). Like with `corejs` option, it's recommended to specify the used minor `core-js` version by `version` option, and polyfilling of proposals can be enabled by `proposals: true` option. Example of configuration in `babel.config.json`:
 ```json
@@ -486,7 +486,7 @@ import 'regenerator-runtime/runtime';
 > [!NOTE]
 > SWC's built-in polyfill integration does not yet support `core-js@4`.
 
-Fast JavaScript transpiler `swc` [contains integration with `core-js`](https://swc.rs/docs/configuration/supported-browsers), that optimizes work with the global version of `core-js`. [Like `@babel/preset-env`](#h-babelpreset-env), it has 2 modes: `usage` and `entry`, but `usage` mode still works not so well as in `babel`. Example of configuration in `.swcrc`:
+Fast JavaScript transpiler `swc` [contains integration with `core-js`](https://swc.rs/docs/configuration/supported-browsers), that optimizes work with the global version of `core-js`. [Like `@babel/preset-env`](#babelpreset-env), it has 2 modes: `usage` and `entry`, but `usage` mode still works not so well as in `babel`. Example of configuration in `.swcrc`:
 ```json
 {
   "env": {

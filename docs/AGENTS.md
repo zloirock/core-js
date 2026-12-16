@@ -4,7 +4,7 @@ The content of the documentation site. `website/` renders it - `npm run build-we
 
 ## Target environment
 
-Prose, not executable code. Nothing here runs, and the ESLint config ignores `docs/**` entirely, so snippets are never checked for you.
+ESLint checks Markdown text throughout the docs. Outside blog posts and their translations it also lints fenced JavaScript and JSON examples without running them.
 
 Snippets show the library from the consumer's side, so they use modern syntax - the opposite of the ES5 rule that governs the polyfill sources. Do not carry the implementation style into examples, or the examples into the implementation.
 

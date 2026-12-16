@@ -12,7 +12,7 @@ class Object {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/object-keys-length
 { core-js, @core-js/pure }/full/object/keys-length

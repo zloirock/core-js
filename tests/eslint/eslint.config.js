@@ -27,6 +27,7 @@ import pluginTypeScript from '@typescript-eslint/eslint-plugin';
 import pluginTSDoc from 'eslint-plugin-tsdoc';
 import pluginUnicorn from 'eslint-plugin-unicorn';
 import { yaml as pluginYaml } from 'eslint-yaml';
+import { ignores } from './ignores.js';
 
 const PACKAGES_NODE_VERSIONS = '^22.18.0 || >=24.11.0';
 const DEV_NODE_VERSIONS = '^22.22.2 || >=24.15.0';
@@ -2696,7 +2697,7 @@ const globalsZX = {
   YAML: READONLY,
 };
 
-// JSON and Markdown use ESLint's JavaScript language with a custom parser or processor.
+// The code pass uses a custom parser for JSON and a processor for Markdown examples.
 const jsFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
@@ -2705,25 +2706,8 @@ const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
 const tsFiles = ['packages/core-js-types/src/**/*.d.ts', typeDefinitionsTestsFiles];
 
 export default [
-  {
-    ignores: [
-      '.work/**',
-      'docs/**',
-      'packages/core-js-bundle/*.js',
-      'packages/core-js-compat/!(package).json',
-      'packages/core-js-pure/override/**',
-      'tests/transpiler-fixtures/**/*.mjs',
-      'tests/**/bundles/**',
-      'tests/compat/compat-data.js',
-      'tests/@(unit-@(global|pure)|e2e-usage-pure)/index.js',
-      'tests/e2e-libs/artifacts/**',
-      'tests/transpiler-differential/tmp/**',
-      'tests/type-definitions/tmp/**',
-      'website/dist/**',
-      'website/src/public/*',
-      'website/templates/**',
-    ],
-  },
+  // Check blog posts and translations for Markdown only.
+  { ignores: [...ignores, 'docs/!(AGENTS).md', 'docs/zh_CN/*.md'] },
   {
     files: [`**/${ jsFile }`, ...tsFiles, e2eUsagePureTSFiles],
     languageOptions: {

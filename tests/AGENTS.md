@@ -30,7 +30,7 @@ The full development gate follows the engine requirements of the [root composite
 | `builder/` | `npm run test-builder` | `@core-js/builder` |
 | `promises/` | `npm run test-promises` | the Promises/A+ and ES6 promise conformance suites, in both flavors |
 | `test262/` | `npm run test262` | the official ECMAScript test suite |
-| `eslint/` | `npm run test-eslint` | the flat config itself lives here, in `eslint.config.js` |
+| `eslint/` | `npm run test-eslint` | code and Markdown linting |
 | `codespell/` | `npm run codespell [paths]` | spelling; edit loops scope it with paths, gates run it bare |
 | `publint/` | `npm run test-publint` | packaging metadata of every workspace package |
 | `workflows/` | `npm run test-workflows` | rules shared by GitHub Actions workflows |
