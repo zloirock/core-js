@@ -58,4 +58,3 @@ $({ target: 'Iterator', proto: true, real: true, forced: IS_PURE }, {
     });
   },
 });
-

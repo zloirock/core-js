@@ -65,4 +65,3 @@ $({ target: 'Promise', stat: true }, {
     return capability.promise;
   },
 });
-

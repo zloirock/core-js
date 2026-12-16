@@ -280,4 +280,3 @@ export async function hostBoundaries(run) {
     }
   }, 'core-js-host-');
 }
-

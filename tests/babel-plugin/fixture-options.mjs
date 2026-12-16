@@ -23,4 +23,3 @@ export async function loadBabelOptions(directory) {
   }
   return null;
 }
-

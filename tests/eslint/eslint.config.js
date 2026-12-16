@@ -128,8 +128,8 @@ const baseStyle = {
   '@stylistic/no-mixed-spaces-and-tabs': ERROR,
   // disallow use of multiple spaces
   '@stylistic/no-multi-spaces': [ERROR, { ignoreEOLComments: true }],
-  // disallow multiple empty lines and only one newline at the end
-  '@stylistic/no-multiple-empty-lines': [ERROR, { max: 1, maxEOF: 1 }],
+  // allow one empty line between blocks and none at the end of a file
+  '@stylistic/no-multiple-empty-lines': [ERROR, { max: 1, maxEOF: 0 }],
   // disallow tabs
   '@stylistic/no-tabs': ERROR,
   // disallow trailing whitespace at the end of lines

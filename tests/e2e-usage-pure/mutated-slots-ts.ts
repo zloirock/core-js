@@ -37,4 +37,3 @@ QUnit.test('mutated-slots-ts: as-cast pattern value slot write routes later read
     globalThis[['S', 'et'].join('') as 'Set'] = original;
   }
 });
-

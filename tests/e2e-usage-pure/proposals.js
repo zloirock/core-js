@@ -116,4 +116,3 @@ QUnit.test('esnext: AggregateError with cause option', assert => {
   assert.same(aggregate.errors.length, 2);
   assert.same(aggregate.errors[0], a);
 });
-

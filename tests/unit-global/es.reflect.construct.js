@@ -102,4 +102,3 @@ QUnit.test('Reflect.construct, built-in targets', assert => {
     assert.same(getPrototypeOf(arrayWithNewTarget), F.prototype, 'Array newTarget prototype');
   }
 });
-

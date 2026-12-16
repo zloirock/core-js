@@ -16,4 +16,3 @@ sumPrecise('10');
 Math.sumPrecise('10');
 // @ts-expect-error
 Math.sumPrecise(1, 2);
-
