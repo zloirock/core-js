@@ -663,6 +663,8 @@ const base = {
   'unicorn/no-array-reverse': ERROR,
   // disallow sorting arrays to get the minimum or maximum value
   'unicorn/no-array-sort-for-min-max': ERROR,
+  // disallow async callbacks in synchronous iterator helpers
+  'unicorn/no-async-iterator-callback': ERROR,
   // disallow async functions as `Promise#finally()` callbacks
   'unicorn/no-async-promise-finally': ERROR,
   // disallow using `await` in `Promise` method parameters
@@ -708,6 +710,8 @@ const base = {
   'unicorn/no-immediate-mutation': [ERROR, { checkConditionals: false }],
   // disallow impossible comparisons against `.length` or `.size`
   'unicorn/no-impossible-length-comparison': ERROR,
+  // disallow overriding only one half of an inherited getter and setter pair
+  'unicorn/no-incomplete-accessor-override': ERROR,
   // disallow incorrect `querySelector()` and `querySelectorAll()` usage
   'unicorn/no-incorrect-query-selector': ERROR,
   // disallow incorrect template literal interpolation syntax
@@ -720,8 +724,16 @@ const base = {
   'unicorn/no-invalid-fetch-options': ERROR,
   // disallow invalid `accept` values on file inputs
   'unicorn/no-invalid-file-input-accept': ERROR,
+  // disallow invalid or ignored `Intl` options
+  'unicorn/no-invalid-intl-options': ERROR,
+  // disallow invalid property descriptors and unknown descriptor fields
+  'unicorn/no-invalid-property-descriptor': ERROR,
   // prevent calling `EventTarget#removeEventListener()` with the result of an expression
   'unicorn/no-invalid-remove-event-listener': ERROR,
+  // disallow invalid arithmetic on `Temporal` values
+  'unicorn/no-invalid-temporal-arithmetic': ERROR,
+  // disallow comparing `URL#protocol` with a string that cannot match
+  'unicorn/no-invalid-url-protocol-comparison': ERROR,
   // disallow invalid implementations of well-known symbol methods
   'unicorn/no-invalid-well-known-symbol-methods': ERROR,
   // disallow event-control method calls after the synchronous event dispatch has finished
@@ -730,6 +742,8 @@ const base = {
   'unicorn/no-late-current-target-access': ERROR,
   // disallow `if` statements as the only statement in `if` blocks without `else`
   'unicorn/no-lonely-if': ERROR,
+  // disallow repeating the assignment target in compound assignments like `a += a + b`
+  'unicorn/no-misrefactored-assignment': ERROR,
   // disallow calling `Promise` executor resolver functions more than once on the same execution path
   'unicorn/no-multiple-promise-resolver-calls': ERROR,
   // disallow named usage of default import and export
@@ -801,6 +815,8 @@ const base = {
   'unicorn/no-unused-iterator-helper': ERROR,
   // disallow unused object properties
   'unicorn/no-unused-properties': ERROR,
+  // disallow passing a full URL to `URLSearchParams`
+  'unicorn/no-url-in-search-params': ERROR,
   // disallow unnecessary `Boolean()` casts in array predicate callbacks
   'unicorn/no-useless-boolean-cast': ERROR,
   // disallow useless type coercions of values that are already of the target type
@@ -841,6 +857,8 @@ const base = {
   'unicorn/no-useless-spread': ERROR,
   // disallow useless `case` in `switch` statements
   'unicorn/no-useless-switch-case': ERROR,
+  // disallow returning or exporting resources declared with `using` or `await using`
+  'unicorn/no-using-resource-escape': ERROR,
   // disallow the bitwise XOR operator where exponentiation was likely intended
   'unicorn/no-xor-as-exponentiation': ERROR,
   // require assignment operator shorthand where possible
