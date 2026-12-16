@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url);
 
 // not anchored: a range like `^3.40.0` gives its base version, a browserslist range like `16.6-16.7` its lower bound
 const SEMVER = /(?<major>\d+)(?:\.(?<minor>\d+))?(?:\.(?<patch>\d+))?/;
-const SEMVER_WITH_REQUIRED_MINOR_COMPONENT = /(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?/;
+const SEMVER_WITH_REQUIRED_MINOR_COMPONENT = /(?<!\d)(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?/;
 
 class SemVer {
   constructor(input, requiredMinorComponent) {

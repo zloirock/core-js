@@ -1028,6 +1028,8 @@ const base = {
   'sonarjs/cyclomatic-complexity': [OFF, { threshold: 16 }],
   // expressions should not be too complex
   'sonarjs/expression-complexity': [OFF, { max: 3 }],
+  // disallow hardcoded secrets matching known credential formats
+  'sonarjs/hardcoded-secret-signatures': ERROR,
   // functions should be called consistently with or without `new`
   'sonarjs/inconsistent-function-call': ERROR,
   // `switch` statements should not contain non-case labels
@@ -1046,6 +1048,10 @@ const base = {
   'sonarjs/no-global-this': ERROR,
   // boolean expressions should not be gratuitous
   'sonarjs/no-gratuitous-expressions': ERROR,
+  // disallow hardcoded secrets in variables and properties
+  'sonarjs/no-hardcoded-secrets': ERROR,
+  // do not import dependencies through explicit `node_modules` paths
+  'sonarjs/no-internal-api-use': ERROR,
   // function returns should not be invariant
   'sonarjs/no-invariant-returns': ERROR,
   // literals should not be used as functions
@@ -1062,6 +1068,8 @@ const base = {
   'sonarjs/no-same-line-conditional': ERROR,
   // `switch` statements should have at least 3 `case` clauses
   'sonarjs/no-small-switch': ERROR,
+  // disallow `NOSONAR` comments
+  'sonarjs/no-sonar-comments': ERROR,
   // errors should not be created without being thrown
   'sonarjs/no-unthrown-error': ERROR,
   // collection and array contents should be used
@@ -1082,8 +1090,8 @@ const base = {
   'sonarjs/prefer-single-boolean-return': ERROR,
   // a `while` loop should be used instead of a `for` loop with condition only
   'sonarjs/prefer-while': ERROR,
-  // using slow regular expressions is security-sensitive
-  'sonarjs/slow-regex': ERROR,
+  // disallow hardcoded wallet recovery phrases
+  'sonarjs/review-blockchain-mnemonic': ERROR,
   // regular expressions with the global flag should be used with caution
   'sonarjs/stateful-regex': ERROR,
 
@@ -2113,8 +2121,6 @@ const nodePackages = {
   ...forbidES2027BuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
-  // ReDoS vulnerability check
-  'redos/no-vulnerable': OFF,
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
@@ -2130,6 +2136,12 @@ const nodePackages = {
 const nodeDev = {
   ...nodePackages,
   ...nodeVersionRules({ version: DEV_NODE_VERSIONS }, { ignores: ['fetch'] }),
+};
+
+const nodeScripts = {
+  ...nodeDev,
+  // ReDoS vulnerability check
+  'redos/no-vulnerable': OFF,
 };
 
 const nodeLegacy = {
@@ -2857,9 +2869,13 @@ export default [
     rules: nodePackages,
   },
   {
+    files: [`packages/core-js-compat/src/**/${ jsFile }`],
+    ignores: ['**/*.md/**'],
+    rules: nodeDev,
+  },
+  {
     files: [
       '*.js',
-      `packages/core-js-compat/src/**/${ jsFile }`,
       `scripts/**/${ jsFile }`,
       '@(tests|website)/**/*.{cjs,js,mjs}',
     ],
@@ -2875,7 +2891,7 @@ export default [
       'tests/transpiler-integration/*/src/**',
       'website/src/**',
     ],
-    rules: nodeDev,
+    rules: nodeScripts,
   },
   {
     files: [

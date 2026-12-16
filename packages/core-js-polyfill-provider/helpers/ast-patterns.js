@@ -14055,7 +14055,7 @@ export function staticWriteFlagPrefix(owner, key) {
 export function testsStaticWriteFlag(test, owner, key, { inherited = false } = {}) {
   const flag = test?.operator === '!' && test.argument;
   if (flag?.type !== 'Identifier') return false;
-  const prefix = flag.name.replace(/\d+$/u, '');
+  const prefix = flag.name.replace(/(?<!\d)\d+$/u, '');
   if (prefix === staticWriteFlagPrefix(owner, key)) return true;
   if (!inherited) return false;
   const suffix = `$${ key }Written`;
