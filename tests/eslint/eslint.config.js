@@ -783,8 +783,6 @@ const base = {
   'unicorn/no-negation-in-equality-check': ERROR,
   // enforce the use of `Buffer.from()` and `Buffer.alloc()` instead of the deprecated `new Buffer()`
   'unicorn/no-new-buffer': ERROR,
-  // disallow non-function values with function-style verb prefixes
-  'unicorn/no-non-function-verb-prefix': ERROR,
   // disallow `Object` methods with `Map` or `Set`
   'unicorn/no-object-methods-with-collections': ERROR,
   // disallow optional chaining on undeclared variables
@@ -969,8 +967,6 @@ const base = {
   'unicorn/prefer-iterator-to-array-at-end': ERROR,
   // prefer JSON imports over reading and parsing JSON files
   'unicorn/prefer-json-import': ERROR,
-  // prefer reading a `JSON` file as a buffer
-  'unicorn/prefer-json-parse-buffer': ERROR,
   // prefer using a logical operator over a ternary
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3766
   'unicorn/prefer-logical-operator-over-ternary': OFF,
