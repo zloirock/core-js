@@ -1,4 +1,5 @@
 import pluginMarkdown from '@eslint/markdown';
+import pluginUnicorn from 'eslint-plugin-unicorn';
 import { ignores } from './ignores.js';
 
 const ERROR = 'error';
@@ -18,13 +19,19 @@ const markdownContent = {
   'markdown/no-reversed-media-syntax': ERROR,
   // reject extra cells that GFM drops when rendering a table
   'markdown/table-column-count': ERROR,
+  // disallow empty link text and `javascript:` URLs
+  'unicorn/no-empty-link-text': ERROR,
+  'unicorn/no-javascript-url': ERROR,
 };
 
 export default [
   { ignores },
   {
     files: ['**/*.md'],
-    plugins: { markdown: pluginMarkdown },
+    plugins: {
+      markdown: pluginMarkdown,
+      unicorn: pluginUnicorn,
+    },
     language: 'markdown/gfm',
     rules: markdownContent,
   },
