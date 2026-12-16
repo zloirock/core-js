@@ -80,7 +80,8 @@ function namespaceExportsIndex(programNode) {
       // is the inner block OBJECT, and a for-of over it throws and aborts the file transform.
       // the dotted form's exports live on `X.Y`, not `X`, so treating it as no direct member
       // (the nested decl is not an ExportNamedDeclaration) is also semantically correct
-      for (const stmt of moduleStatements(node) ?? []) {
+      const body = moduleStatements(node);
+      if (body) for (const stmt of body) {
         if (stmt.type === 'ExportNamedDeclaration') statements.push(stmt);
       }
     }
@@ -104,17 +105,21 @@ function namespaceMergeDeclaresStatic({ programNode, descendant, fieldName, clas
 }
 
 function namespaceExportsSlot(programNode, className, fieldName) {
-  for (const stmt of namespaceExportsIndex(programNode).get(className) ?? []) {
+  const statements = namespaceExportsIndex(programNode).get(className);
+  if (!statements) return false;
+  for (const stmt of statements) {
     // specifier form (`function f() {}; export { f };` / `export { f as g }`): the
     // EXPORTED name becomes the runtime static slot
-    for (const spec of stmt.specifiers ?? []) {
+    const { specifiers } = stmt;
+    if (specifiers) for (const spec of specifiers) {
       const exported = spec.exported?.name ?? spec.exported?.value;
       if (exported === fieldName) return true;
     }
     const decl = stmt.declaration;
     if (!decl) continue;
     if (decl.type === 'VariableDeclaration') {
-      for (const d of decl.declarations ?? []) {
+      const { declarations } = decl;
+      if (declarations) for (const d of declarations) {
         // a destructuring export (`export const { list } = src()` / `[list]` / renamed /
         // rest / nested / defaulted) binds the runtime static slot exactly like the
         // identifier form - the shadow census must count every pattern-bound name
@@ -291,7 +296,8 @@ export function createClassFields({
   // shared between class and object external-write phases
   function foldExternalWrites({ fieldName, predicate, bound, program, out }) {
     const index = getModuleFieldIndex(program);
-    for (const writePath of index.writesByField.get(fieldName) ?? []) {
+    const writes = index.writesByField.get(fieldName);
+    if (writes) for (const writePath of writes) {
       // a write nested in a DEFERRED context (a captured function body, or an instance class-field
       // initializer that runs at construction) executes whenever that context runs - its source
       // position says nothing about execution order, so it folds unconditionally; only straight-line
@@ -808,7 +814,8 @@ export function createClassFields({
       if (!fields) {
         fields = new Map();
         byMethod.set(name, fields);
-        for (const write of getModuleFieldIndex(program).writesByField.get(name) ?? []) {
+        const writes = getModuleFieldIndex(program).writesByField.get(name);
+        if (writes) for (const write of writes) {
           const receiver = memberWriteReceiverPath(write);
           if (!receiver?.node) continue;
           const target = resolveRuntimeExpression(receiver);

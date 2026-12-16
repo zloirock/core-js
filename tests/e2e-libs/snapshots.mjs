@@ -67,7 +67,8 @@ export async function compare(cell, lines, origins) {
   // also means "this phase started injecting it" - and the sign is stripped, `origins` keying the bare one.
   function withOrigins(mark, spec) {
     echo(chalk.red(`    ${ mark } "${ chalk.cyan(spec) }"`));
-    for (const where of origins.get(spec.replace(/^[+-]/, '')) ?? []) echo(chalk.red(`        injected into ${ chalk.cyan(where) }`));
+    const locations = origins.get(spec.replace(/^[+-]/, ''));
+    if (locations) for (const where of locations) echo(chalk.red(`        injected into ${ chalk.cyan(where) }`));
   }
   for (const spec of added) withOrigins('+', spec);
   for (const spec of removed) withOrigins('-', spec);

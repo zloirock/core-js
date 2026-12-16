@@ -31,7 +31,8 @@ let key = null;
 if (workerData.strip !== false) {
   const globals = [...workerData.stripGlobals ?? STRIP_GLOBALS];
   const statics = {};
-  for (const feature of workerData.missing ?? []) {
+  const { missing } = workerData;
+  if (missing) for (const feature of missing) {
     const [name, member] = feature.split('.', 2);
     if (member) (statics[name] ??= []).push(member);
     else globals.push(name);

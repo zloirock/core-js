@@ -108,7 +108,8 @@ export function ownOutputTests(injector) {
             break;
           }
           pending.push(cur);
-          for (const name of Object.keys(cur.bindings ?? {})) if (ORPHAN_REF_PATTERN.test(name) && !tests.isOwnPassName(name)) {
+          const { bindings } = cur;
+          if (bindings) for (const name of Object.keys(bindings)) if (ORPHAN_REF_PATTERN.test(name) && !tests.isOwnPassName(name)) {
             may = true;
             break;
           }
@@ -128,7 +129,8 @@ export function ownOutputTests(injector) {
         let may = shapeByProgram.get(rootNode);
         if (may === undefined) {
           may = false;
-          for (const stmt of rootNode?.body ?? []) {
+          const statements = rootNode?.body;
+          if (statements) for (const stmt of statements) {
             // the export wrapper / modifier changes nothing about what the binding holds
             const decl = unwrapExportedDeclaration(stmt);
             if (decl?.type === 'ImportDeclaration' && tests.isPureImportSource(decl.source?.value ?? '')) {

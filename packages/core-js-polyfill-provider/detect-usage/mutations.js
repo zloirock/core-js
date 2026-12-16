@@ -566,7 +566,8 @@ function exportedValues(declaration) {
   if (!declaration) return [];
   if (declaration.type === 'VariableDeclaration') {
     const names = [];
-    for (const declarator of declaration.declarations ?? []) walkPatternIdentifiers(declarator.id, id => names.push(id));
+    const { declarations } = declaration;
+    if (declarations) for (const declarator of declarations) walkPatternIdentifiers(declarator.id, id => names.push(id));
     return names;
   }
   return declaration.id ? [declaration.id] : [declaration];
@@ -948,7 +949,9 @@ function writtenRecordsUnder(written, name) {
     const each = pending.pop();
     const record = written?.get(each);
     if (record) records.push(record);
-    for (const landing of PATH_EDGES.get(written)?.get(each)?.values() ?? []) {
+    const landings = PATH_EDGES.get(written)?.get(each)?.values();
+    if (!landings) continue;
+    for (const landing of landings) {
       for (const names of landing.values()) for (const next of names) if (!seen.has(next)) {
         seen.add(next);
         pending.push(next);
@@ -974,7 +977,8 @@ function writtenGroupsUnder(written, name, keys) {
   const edges = PATH_EDGES.get(written)?.get(name);
   // ... a landing on an unknown key of the path's parent included: it may hold the slot the path names
   const landings = new Set(edges && keys.at(-1) !== '*' ? [edges.get(JSON.stringify([...keys.slice(0, -1), '*']))] : []);
-  for (const item of index.under.get(path) ?? []) {
+  const items = index.under.get(path);
+  if (items) for (const item of items) {
     if (Array.isArray(item)) groups.push(item);
     else landings.add(item);
   }
@@ -1006,11 +1010,13 @@ function writtenPathIndex(written, name) {
       items.add(item);
     }
   }
-  for (const [path, list] of written.get(name) ?? []) {
+  const paths = written.get(name);
+  if (paths) for (const [path, list] of paths) {
     const keys = JSON.parse(path);
     for (let length = 1; length < keys.length; length++) fileUnder(keys, length, list);
   }
-  for (const [prefix, landing] of PATH_EDGES.get(written)?.get(name) ?? []) {
+  const edges = PATH_EDGES.get(written)?.get(name);
+  if (edges) for (const [prefix, landing] of edges) {
     const keys = JSON.parse(prefix);
     for (let length = 1; length <= keys.length; length++) fileUnder(keys, length, landing);
   }
@@ -1059,7 +1065,8 @@ function writtenNameGlobals(written, name) {
   if (!globals) {
     globals = new Set();
     const containers = [];
-    for (const values of written.get(name)?.values() ?? []) for (const value of values) {
+    const lists = written.get(name)?.values();
+    if (lists) for (const values of lists) for (const value of values) {
       if (!slotMayOwn(facts, installedWriteValue(value))) continue;
       for (const global of writtenValueGlobals(facts.scope, value, containers)) globals.add(global);
     }
@@ -1115,9 +1122,12 @@ function containersHolding(written, containers, holds) {
     list.push(container);
   }
   const climbing = [...holding];
-  while (climbing.length) for (const container of above.get(climbing.pop()) ?? []) if (!holding.has(container)) {
-    holding.add(container);
-    climbing.push(container);
+  while (climbing.length) {
+    const parents = above.get(climbing.pop());
+    if (parents) for (const container of parents) if (!holding.has(container)) {
+      holding.add(container);
+      climbing.push(container);
+    }
   }
   return holding;
 }
@@ -1432,7 +1442,8 @@ function drawAliasClasses(written, aliases) {
     const { landedCtor } = storedGlobalFacts(written);
     if (landedCtor.has(name)) return;
     landedCtor.add(name);
-    for (const root of rootsOfName.get(name) ?? []) touch(root, true);
+    const roots = rootsOfName.get(name);
+    if (roots) for (const root of roots) touch(root, true);
   }
   // ... and, of the values a binding holds itself, those whose arms may be containers, with those containers
   const holding = [];
@@ -1628,9 +1639,11 @@ function classCarriesDecorators(node) {
 function handedToDecorators(construct) {
   if (construct.decorators?.length) return true;
   if (construct.type !== 'ClassDeclaration' && construct.type !== 'ClassExpression') return false;
-  for (const member of construct.body?.body ?? []) {
+  const members = construct.body?.body;
+  if (members) for (const member of members) {
     if (member?.decorators?.length) return true;
-    for (const param of member.params ?? member.value?.params ?? []) if (param?.decorators?.length) return true;
+    const params = member.params ?? member.value?.params;
+    if (params) for (const param of params) if (param?.decorators?.length) return true;
   }
   return false;
 }
@@ -1972,7 +1985,8 @@ function collectHeldReceivers({
       if (chain.root?.type === 'Identifier') {
         const binding = aliasBindingKey(aliasInit, chain.root.name, aliasReferenceScopes(aliasInit, chain.root));
         const values = slots.get(binding)?.get(JSON.stringify(chain.keys));
-        for (const value of values ?? []) if (value) {
+        if (values) for (const value of values) {
+          if (!value) continue;
           for (const name of familiesFrom(value).names) families.add(name);
         }
       }
@@ -2063,7 +2077,8 @@ function collectHeldReceivers({
         }
       }
     }
-    for (const name of answeredKeys?.get(readKey) ?? []) {
+    const answeredNames = answeredKeys?.get(readKey);
+    if (answeredNames) for (const name of answeredNames) {
       heldInSlot.add(name);
       if (globalRead) globalOnly.add(name);
     }
@@ -3095,7 +3110,7 @@ function bindingAliasPaths(aliases, root) {
   if (!byBinding.has(key)) {
     const paths = aliasPathsOf(aliases, root.name, scopes);
     const distinct = new Map();
-    for (const path of paths ?? []) {
+    if (paths) for (const path of paths) {
       const spelled = `${ aliasBindingKey(aliases, path.root, aliasReferenceScopes(aliases, path.node)) }\u0000${ JSON.stringify(path.keys) }`;
       if (!distinct.has(spelled)) distinct.set(spelled, path);
     }
@@ -3539,7 +3554,8 @@ function stampEscapingLeaves(node, work, receiverOnly = false, ownStatics = fals
     // A static receiver query observes the value and its base, not namespaces stored in fields.
     if (receiverOnly) return;
     let privateSlots;
-    for (const member of target.body?.body ?? []) {
+    const members = target.body?.body;
+    if (members) for (const member of members) {
       if (!member.type?.startsWith('ClassPrivate') && privateNameSpelling(member.key) === null) continue;
       privateSlots ??= new Set();
       privateSlots.add(member);
@@ -4036,7 +4052,8 @@ export function escapedCtorReferencesReducer({
     if (!byOwner) {
       referencesByName ??= Map.groupBy(nameUses, ref => ref.name);
       byOwner = new Map();
-      for (const ref of referencesByName.get(name) ?? []) {
+      const references = referencesByName.get(name);
+      if (references) for (const ref of references) {
         const refOwner = declarations.resolve(name, referenceScopes.get(ref) ?? []);
         let list = byOwner.get(refOwner);
         if (!list) byOwner.set(refOwner, list = []);
@@ -4197,7 +4214,8 @@ export function escapedCtorReferencesReducer({
           return owner === binding || owner === undefined;
         })) return true;
       }
-      for (const ref of bareReadRefs.get(name) ?? []) {
+      const reads = bareReadRefs.get(name);
+      if (reads) for (const ref of reads) {
         const owner = declarations.resolve(name, referenceScopes.get(ref) ?? []);
         if (owner !== binding && owner !== undefined || isPlainAssignTarget(ref)) continue;
         const alias = ownerAliasReads.get(ref);
@@ -4300,7 +4318,8 @@ export function escapedCtorReferencesReducer({
     if (!carries && isMemberAccessNode(node)) carries = isKnownGlobalName(escapeStampedName(node));
     if (!carries && node.type === 'Identifier' && !activeNames.has(node.name)) {
       activeNames.add(node.name);
-      for (const { value } of aliasInit.get(node.name) ?? []) {
+      const initializers = aliasInit.get(node.name);
+      if (initializers) for (const { value } of initializers) {
         if (carriesKnownCtor(value?.type ? value : value?.opaqueSource ?? value?.source, activeNames)) {
           carries = true;
           break;
@@ -4382,15 +4401,18 @@ export function escapedCtorReferencesReducer({
     if (!hasParams && !hasDefinitionSlots) return;
     const paramRoots = [];
     const defRoots = [];
-    if (hasParams) for (const param of node.params ?? []) {
-      paramRoots.push(param);
-      // Babel TS stores legacy decorators of typed defaulted params on `AssignmentPattern.left`.
-      for (let current = param; current;) {
-        if (current.decorators?.length) defRoots.push(...current.decorators);
-        current = current.type === 'TSParameterProperty' ? current.parameter
-          : current.type === 'AssignmentPattern' ? current.left
-          : current.type === 'RestElement' ? current.argument
-          : null;
+    if (hasParams) {
+      const { params } = node;
+      if (params) for (const param of params) {
+        paramRoots.push(param);
+        // Babel TS stores legacy decorators of typed defaulted params on `AssignmentPattern.left`.
+        for (let current = param; current;) {
+          if (current.decorators?.length) defRoots.push(...current.decorators);
+          current = current.type === 'TSParameterProperty' ? current.parameter
+            : current.type === 'AssignmentPattern' ? current.left
+            : current.type === 'RestElement' ? current.argument
+            : null;
+        }
       }
     }
     // the property gate the path-side climb uses: only a node HOLDING one of those slots can answer
@@ -5254,12 +5276,15 @@ export function escapedCtorReferencesReducer({
     }
     if (uses.inputs) {
       const reachable = new Set([uses]);
-      for (const source of reachable) for (const [input, sites] of source.inputs ?? []) {
-        if (reachable.has(input) || !liveLiteralSites(sites)) continue;
-        const pattern = accessor && input.pattern;
-        if ((pattern && (key === null ? pattern.size : pattern.has(key) || pattern.has(null)))
-          || observed(accessor ? input.reads : input.calls)) return true;
-        reachable.add(input);
+      for (const source of reachable) {
+        const { inputs } = source;
+        if (inputs) for (const [input, sites] of inputs) {
+          if (reachable.has(input) || !liveLiteralSites(sites)) continue;
+          const pattern = accessor && input.pattern;
+          if ((pattern && (key === null ? pattern.size : pattern.has(key) || pattern.has(null)))
+            || observed(accessor ? input.reads : input.calls)) return true;
+          reachable.add(input);
+        }
       }
     }
     return observed(accessor ? uses.reads : uses.calls);
@@ -5381,15 +5406,18 @@ export function escapedCtorReferencesReducer({
         // null is the binding of a top-level var. Only undefined opens every namesake.
         return scopes ? declarations.resolve(name, scopes) : undefined;
       }
-      for (const node of bareReadRefs.get(name) ?? []) {
+      const reads = bareReadRefs.get(name);
+      if (reads) for (const node of reads) {
         const binding = resolved(referenceScopes.get(node));
         const alias = ownerAliasReads.get(node);
         if (alias) openings.aliases.push({ owner: binding, alias });
         else if (binding !== undefined && receiverBorrows.has(node)) pushMultimap(openings.borrows ??= new Map(), binding, node);
         else if (!(applyForwarders && invokingCalls.has(node))) openings.read.add(binding);
       }
-      for (const node of unreadableRefsForName(name) ?? []) openings.read.add(resolved(referenceScopes.get(node)));
-      for (const { scopes } of callablePropertyWrites.get(name) ?? []) openings.write.add(resolved(scopes));
+      const unreadable = unreadableRefsForName(name);
+      if (unreadable) for (const node of unreadable) openings.read.add(resolved(referenceScopes.get(node)));
+      const writes = callablePropertyWrites.get(name);
+      if (writes) for (const { scopes } of writes) openings.write.add(resolved(scopes));
       openingsByName.set(name, openings);
     }
     const owners = openings[kind === 'invoker' ? 'read' : kind];
@@ -5765,17 +5793,19 @@ export function escapedCtorReferencesReducer({
       const fn = calleeFunctionOf(target, localCallables, callableScope);
       if (fn) pushMultimap(prototypeWrites ??= new Map(), fn, site);
     }
-    for (const site of prototypeAssignments ?? []) notePrototype(unwrapRuntimeExpr(site.left).object, site);
+    if (prototypeAssignments) for (const site of prototypeAssignments) notePrototype(unwrapRuntimeExpr(site.left).object, site);
     if (hasPrototypeSetter) for (const call of callNodes) {
       const head = peelToBareExpr(call.callee);
       if (!call.arguments?.length || call.arguments.length === 1 && call.arguments[0].type !== 'SpreadElement' || isMemberAccessNode(head)
         && !['call', 'apply', 'setPrototypeOf'].includes(memberKeyName(head))) continue;
       const pairing = callPairing(call, programNode, invokerOptions);
       const proto = builtinCallee(pairing.callee);
-      if (proto?.method === 'setPrototypeOf' && (proto.namespace === 'Object' || proto.namespace === 'Reflect')) {
-        const first = resolveCallArgument(pairing.args, 0, invokerIsMutated);
-        if (first) notePrototype(first, call);
-        else for (const list of storedArgumentLists(call, mutatorArgumentList(pairing))?.lists ?? []) notePrototype(list[0], call);
+      if (proto?.method !== 'setPrototypeOf' || proto.namespace !== 'Object' && proto.namespace !== 'Reflect') continue;
+      const first = resolveCallArgument(pairing.args, 0, invokerIsMutated);
+      if (first) notePrototype(first, call);
+      else {
+        const lists = storedArgumentLists(call, mutatorArgumentList(pairing))?.lists;
+        if (lists) for (const list of lists) notePrototype(list[0], call);
       }
     }
     // Normalize direct, invoker and tagged calls before deciding which other references
@@ -5902,7 +5932,8 @@ export function escapedCtorReferencesReducer({
         : parameterValuePairs(node, calls, aliasInit, false, thisReaders.has(node) ? skipsParameterArgument : null);
       if (pairs) {
         closedParameterHosts.add(node);
-        for (const writer of waiting.get(node) ?? []) if (!writer.forwarded) {
+        const writers = waiting.get(node);
+        if (writers) for (const writer of writers) if (!writer.forwarded) {
           writer.forwarded = true;
           revisit(writer);
         }
@@ -5915,15 +5946,17 @@ export function escapedCtorReferencesReducer({
         // one escape answered two ways by spelling alone). at EVERY depth: a default one level down
         // (`([{ Set } = globalThis])`) is a value the file spells just as much as the parameter's own
         const paramsScope = declarationScopesOf(node, frame).own;
-        for (const param of node.params ?? []) {
+        const { params } = node;
+        if (params) for (const param of params) {
           for (const { left, right } of patternDefaultPairs(param)) recordPatternAlias(left, right, paramsScope);
         }
         // ... and a host the source INVOKES where it stands takes its arguments from that very call
         // and from nowhere else: the file spells them, so the slots pair with them however the
         // accountability question above was answered
         const invocation = immediateCalls?.get(node);
-        for (const [bound, value] of (invocation
-          ? parameterValuePairs(node, [invocationOf(invocation)], aliasInit, referencesArguments(node)) : null) ?? []) {
+        const paramPairs = invocation
+          ? parameterValuePairs(node, [invocationOf(invocation)], aliasInit, referencesArguments(node)) : null;
+        if (paramPairs) for (const [bound, value] of paramPairs) {
           recordPatternAlias(bound, value, paramsScope);
         }
         continue;
@@ -5959,7 +5992,8 @@ export function escapedCtorReferencesReducer({
   function recordForXHead(node, frame) {
     if (node.left?.type !== 'VariableDeclaration') return;
     const headFrame = { parentNode: node.left, scopes: [...frame?.scopes ?? [], node] };
-    for (const declarator of node.left.declarations ?? []) {
+    const headDeclarations = node.left.declarations;
+    if (headDeclarations) for (const declarator of headDeclarations) {
       unaccountableDeclarations.record(declarator, headFrame);
     }
   }
@@ -6347,7 +6381,8 @@ export function escapedCtorReferencesReducer({
     // Only those containing functions need the body/parameter scan; definition-time keys can
     // make this set wider than that scan, so positive candidates still use its exact answer.
     if (node.name === 'arguments') {
-      for (const scope of frame?.scopes ?? []) {
+      const scopes = frame?.scopes;
+      if (scopes) for (const scope of scopes) {
         if (FUNCTION_LIKE_NODE_TYPES.has(scope.type)) argumentsHosts.add(scope);
       }
     } else if (node.name === 'require') hasRequireName = true;
@@ -6479,7 +6514,7 @@ export function escapedCtorReferencesReducer({
     // the host's level and on each level a literal pairs below it (`{ W: { groupBy } } = { W: M || Object }`),
     // an arm's literal included, which the pairing hands back (`selectionLevels`). a CALL arm reads its slots
     // off what the call returns, as the call alone as the source does (`pick() || Set`)
-    for (const { pattern: level, rhs, inDefault } of selections ?? []) {
+    if (selections) for (const { pattern: level, rhs, inDefault } of selections) {
       for (const arm of flattenBranchingValueNodes([rhs])) {
         if (!isReceiverShapedNode(arm) && !isCallShape(arm) && arm.type !== 'ObjectExpression' && arm.type !== 'ArrayExpression') continue;
         const armLevels = new Map();
@@ -6616,7 +6651,8 @@ export function escapedCtorReferencesReducer({
   // no value
   function recordNamedExport(node, frame) {
     if (node.source || node.exportKind === 'type') return;
-    for (const specifier of node.specifiers ?? []) {
+    const { specifiers } = node;
+    if (specifiers) for (const specifier of specifiers) {
       if (specifier.local?.type !== 'Identifier' || specifier.exportKind === 'type') continue;
       bareRefsForName(specifier.local.name);
       nonCalleeNameUses.add(specifier.local.name);
@@ -6631,7 +6667,8 @@ export function escapedCtorReferencesReducer({
     }
     noteExportedNames(node.declaration);
     if (CENSUS_CONTAINER_TYPES.has(node.declaration?.type)) escaped.add(node.declaration);
-    for (const declarator of node.declaration?.declarations ?? []) {
+    const exportedDeclarations = node.declaration?.declarations;
+    if (exportedDeclarations) for (const declarator of exportedDeclarations) {
       const namedPattern = isDestructurePattern(declarator.id) && patternNamesEverySlot(declarator.id);
       walkPatternIdentifiers(declarator.id, id => {
         bareRefsForName(id.name);
@@ -6679,8 +6716,11 @@ export function escapedCtorReferencesReducer({
     if (!OBJECT_MUTATORS.has(method) && !REFLECT_MUTATORS.has(method)) return;
     const args = store?.args ?? node.arguments;
     if (method === 'assign' || method === 'defineProperties') {
-      for (const arg of args.slice(1)) for (const prop of arg?.properties ?? []) {
-        if (prop.computed) recordIteratorStore(node, prop.key, args[0], null);
+      for (const arg of args.slice(1)) {
+        const properties = arg?.properties;
+        if (properties) for (const prop of properties) {
+          if (prop.computed) recordIteratorStore(node, prop.key, args[0], null);
+        }
       }
     } else recordIteratorStore(node, args[1], mutatorTarget(method, args), null);
   }
@@ -6914,7 +6954,7 @@ export function escapedCtorReferencesReducer({
           recordAliasInit(id.name, entry, headScope, declaration ? null : id);
           if (head === id) (iterationWrites ??= []).push({ head: id, entry });
         });
-        for (const element of elements ?? []) {
+        if (elements) for (const element of elements) {
           recordPatternAlias(head, element, headScope, !declaration, head.type === 'ArrayPattern');
         }
         recordForXHead(node, frame);
@@ -7359,7 +7399,8 @@ export function escapedCtorReferencesReducer({
     let complete = closedParameterHosts.has(fn);
     if (!sites.length && fn.id) {
       complete = readsAreLocal(fn.id.name, scope.sourcePath(fn));
-      for (const reference of bareReadRefs.get(fn.id.name) ?? []) {
+      const reads = bareReadRefs.get(fn.id.name);
+      if (reads) for (const reference of reads) {
         const call = scope.sourcePath(reference)?.parentPath?.node;
         if (callCallees.get(call) === fn) sites.push({ call, pairing: censusCallPairing(call) });
         else complete = false;
@@ -7926,7 +7967,8 @@ export function escapedCtorReferencesReducer({
             pushMultimap(callsByCallee, callee, site);
           }
         }
-        for (const site of callsByCallee.get(owner) ?? []) {
+        const calls = callsByCallee.get(owner);
+        if (calls) for (const site of calls) {
           const arg = site.arguments?.[paramIndex];
           if (arg && site.arguments.slice(0, paramIndex).every(item => item.type !== 'SpreadElement')) {
             argEntries.push({ arg, site });
@@ -8179,7 +8221,8 @@ export function escapedCtorReferencesReducer({
       return entry;
     }
     getOrEnqueue(rootName, rootOwner, true);
-    for (const chainedEntry of chainedLiteralTargets.get(array)?.values() ?? []) {
+    const targets = chainedLiteralTargets.get(array)?.values();
+    if (targets) for (const chainedEntry of targets) {
       const binding = resolveChainedTargetBinding(chainedEntry);
       if (binding !== undefined) getOrEnqueue(chainedEntry.node.name, binding, true);
     }
@@ -8288,7 +8331,8 @@ export function escapedCtorReferencesReducer({
     unchangedArgumentLists ??= new WeakMap();
     if (unchangedArgumentLists.has(array)) return unchangedArgumentLists.get(array);
     const pending = new Set([{ name, owner }]);
-    for (const entry of chainedLiteralTargets.get(array)?.values() ?? []) {
+    const targets = chainedLiteralTargets.get(array)?.values();
+    if (targets) for (const entry of targets) {
       const binding = resolveChainedTargetBinding(entry);
       if (binding === undefined) {
         unchangedArgumentLists.set(array, false);
@@ -9150,7 +9194,8 @@ export function escapedCtorReferencesReducer({
       function binding(target, declaration, scope) {
         if (target?.type !== 'Identifier' || exportedCallableNames.has(target.name)) return false;
         referencesByName ??= Map.groupBy(nameUses, ref => ref.name);
-        for (const ref of referencesByName.get(target.name) ?? []) {
+        const references = referencesByName.get(target.name);
+        if (references) for (const ref of references) {
           const parent = pathOf(ref)?.parentPath?.node;
           if (ref === target || parent?.type === 'AssignmentExpression' && parent.operator === '=' && parent.left === ref) continue;
           const scopes = aliasReferenceScopes(aliasInit, ref);
@@ -9838,7 +9883,7 @@ export function escapedCtorReferencesReducer({
       stampEscapesFrom(programNode, value, { names: heldInSlot, state: heldState, syntheticNames: true });
     }
     // A scoped decision is only needed when the raw union widened one of these constructors.
-    for (const decl of presenceSelections ?? []) {
+    if (presenceSelections) for (const decl of presenceSelections) {
       const { consequent, alternate } = unwrapRuntimeExpr(decl.init);
       const names = [constructorArm(consequent)?.name, constructorArm(alternate)?.name];
       if (names.every(name => !heldInSlot.has(name) && !selectionReads.names.has(name))) presenceSelections.delete(decl);
@@ -10309,7 +10354,7 @@ function literalMethodStores(fn, getter = false) {
   const exact = body?.length === 1 || body?.length === 2 && tail.type === 'ReturnStatement'
     && (!tail.argument || isQuietLiteralOperand(tail.argument));
   let stores;
-  if (exact || getter) for (const statement of body ?? []) {
+  if (body && (exact || getter)) for (const statement of body) {
     const store = statement.expression;
     const target = store?.type === 'AssignmentExpression' && store.operator === '=' && unwrapRuntimeExpr(store.left);
     const key = isMemberAccessNode(target) && target.object.type === 'ThisExpression' ? memberKeyName(target) : null;
@@ -10555,9 +10600,12 @@ function * patternDefaultPairs(node, names = false, depth = 0) {
     yield * patternDefaultPairs(node.left, names, depth + 1);
     return;
   }
-  if (node.type === 'ArrayPattern') for (const element of node.elements ?? []) yield * patternDefaultPairs(element, names, depth + 1);
-  else if (node.type === 'ObjectPattern') {
-    for (const prop of node.properties ?? []) yield * patternDefaultPairs(prop.value ?? prop.argument, names, depth + 1);
+  if (node.type === 'ArrayPattern') {
+    const { elements } = node;
+    if (elements) for (const element of elements) yield * patternDefaultPairs(element, names, depth + 1);
+  } else if (node.type === 'ObjectPattern') {
+    const { properties } = node;
+    if (properties) for (const prop of properties) yield * patternDefaultPairs(prop.value ?? prop.argument, names, depth + 1);
   }
 }
 
@@ -10959,7 +11007,8 @@ function propagateWrapperWrites({ writtenContainerSlots, containers, writtenSlot
   const values = new Set();
   const pending = [];
   for (const { name, prefix, wildcards, inners } of slots) {
-    for (const record of byRoot.get(name) ?? []) if (record.startsWith(prefix) || wildcards.has(record)) {
+    const records = byRoot.get(name);
+    if (records) for (const record of records) if (record.startsWith(prefix) || wildcards.has(record)) {
       for (const value of writtenContainerSlots.get(record)) values.add(value);
       for (const [inner] of inners) pending.push(inner);
     }
@@ -10970,7 +11019,8 @@ function propagateWrapperWrites({ writtenContainerSlots, containers, writtenSlot
     const name = pending.pop();
     if (reached.has(name)) continue;
     reached.add(name);
-    for (const slot of slotsByName.get(name) ?? []) for (const [inner] of slot.inners) pending.push(inner);
+    const namedSlots = slotsByName.get(name);
+    if (namedSlots) for (const slot of namedSlots) for (const [inner] of slot.inners) pending.push(inner);
   }
   for (const name of reached) writtenSlot(`${ name }.*`).push(...values);
 }
@@ -11033,11 +11083,14 @@ function rehomeWrapperRecords({ slot: { name, prefix, wildcards }, byRoot, writt
     const added = values.filter(value => !sink.includes(value));
     if (!existed || added.length) grew = true;
     sink.push(...added);
-    if (!target.endsWith('.*')) for (const write of index.writes.get(record) ?? []) {
-      if (index.writes.get(target)?.includes(write)) continue;
-      writtenSlot(target, write);
-      index.aliasedWrites.add(write);
-      grew = true;
+    if (!target.endsWith('.*')) {
+      const writes = index.writes.get(record);
+      if (writes) for (const write of writes) {
+        if (index.writes.get(target)?.includes(write)) continue;
+        writtenSlot(target, write);
+        index.aliasedWrites.add(write);
+        grew = true;
+      }
     }
   }
   return grew;
@@ -11143,7 +11196,8 @@ function canonicalSlotPaths(plainAliases, name, keys, memo) {
     ...resolved.filter(([root, , terminal]) => !terminal && plainAliases.has(root)).map(([root]) => root),
   ]);
   for (const root of unresolved) {
-    for (const target of plainAliases.get(root) ?? []) unresolved.add(target.root);
+    const aliases = plainAliases.get(root);
+    if (aliases) for (const target of aliases) unresolved.add(target.root);
   }
   // A whole-root fallback subsumes its concrete paths. Keeping both lets a wrapper cycle
   // prepend those redundant prefixes again on every propagation round, exhausting memory.
@@ -11191,7 +11245,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     const read = memberReadKeys.get(name);
     if (!read) return false;
     const own = new Set();
-    for (const member of classNode.body?.body ?? []) {
+    const members = classNode.body?.body;
+    if (members) for (const member of members) {
       if (!member.static) continue;
       const key = foldedPropertyKeyName(member);
       if (key === null) return true;
@@ -11370,7 +11425,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         suppliedCallees.add(id.name);
       });
     } else if (node.type === 'ImportDeclaration') {
-      for (const specifier of node.specifiers ?? []) {
+      const { specifiers } = node;
+      if (specifiers) for (const specifier of specifiers) {
         if (!specifier.local?.name) continue;
         importBound.add(specifier.local.name);
         declare(specifier.local.name);
@@ -11819,8 +11875,9 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         }
         recordAliasSource(pattern.name, names);
         return;
-      case 'ObjectPattern':
-        for (const prop of pattern.properties ?? []) {
+      case 'ObjectPattern': {
+        const { properties } = pattern;
+        if (properties) for (const prop of properties) {
           // The copy is fresh, but a write through one of its members can reach the original value.
           if (prop.type === 'RestElement') {
             recordPatternSlots(prop, null, null, owner);
@@ -11830,6 +11887,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
           recordPatternSlots(prop.value, key === null ? null : [key], null, owner);
         }
         return;
+      }
       case 'ArrayPattern': {
         // a positional slot takes the source's element: an array LITERAL names it exactly, and any
         // other source names whatever its own chain starts from - the resolver could only follow it
@@ -12232,7 +12290,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         // `require`-style aliases already fire via the VariableDeclarator branch (a call
         // init is non-inert)
         if (globalProxyNameFromImportSource(node.source?.value, packages)) {
-          for (const s of node.specifiers ?? []) {
+          const { specifiers } = node;
+          if (specifiers) for (const s of specifiers) {
             if ((bindsModuleDefault(s) || s.type === 'ImportNamespaceSpecifier') && s.local?.name) {
               pendingValueBounds.push({ name: s.local.name, scopes: currentScopes, value: true });
               proxyGlobalBound.add(s.local.name);
@@ -12777,7 +12836,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     }
     for (const { targetNode, key } of entries) {
       recordGuardWrite(key, node);
-      for (const name of supplied ?? []) {
+      if (supplied) for (const name of supplied) {
         rootNames.add(name);
         recordGuardWrite(key, name);
       }
@@ -12893,7 +12952,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         // Every opaque consumer shares this monotone question. Visit each alias's sources once.
         if (exposedAliases.has(root.name)) continue;
         exposedAliases.add(root.name);
-        for (const source of aliasSourceRoot.get(root.name) ?? []) {
+        const sources = aliasSourceRoot.get(root.name);
+        if (sources) for (const source of sources) {
           // Object-pattern slots name their source by key; ordinary aliases already carry a root.
           pending.push(typeof source === 'string' ? { name: source, keys: [] } : source);
         }
@@ -13298,7 +13358,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     let possibleStaticTargets;
     // Only a closed caller can supply a known receiver for a store its spelling did not identify.
     // Use the completed parameter pairs once per written binding, across all its sites.
-    for (const [owner, stores] of parameterStores ?? []) {
+    if (parameterStores) for (const [owner, stores] of parameterStores) {
       const calls = escapeCensus?.parameterCalls(owner);
       if (!calls?.length) continue;
       const params = collectParamBindingNames(owner.params);
@@ -13404,7 +13464,7 @@ function containerHasKey(containers, key) {
       continue;
     }
     const members = container.type === 'ObjectExpression' ? container.properties : container.body?.body;
-    for (const member of members ?? []) {
+    if (members) for (const member of members) {
       if (member.type === 'SpreadElement') return true;
       const name = propertyKeyName(member);
       if (name === null || name === key) return true;
@@ -13503,7 +13563,7 @@ function collectObjectLiteralKeys(node, ctx, keys, definite) {
   }
   if (source?.type === 'Identifier' && updateStoredKeys(source, literal, ctx, possible, common)) open = true;
   for (const key of possible) keys.add(key);
-  for (const key of common ?? []) definite.add(key);
+  if (common) for (const key of common) definite.add(key);
   return open;
 }
 
@@ -13633,7 +13693,8 @@ function isBareProxyGlobalName(node, ctx) {
 function identitySelfCopyLeaves(target, rhs, ctx) {
   const out = new Set();
   if (target?.type !== 'ObjectPattern' || !isBareProxyGlobalName(rhs, ctx)) return out;
-  for (const p of target.properties ?? []) {
+  const { properties } = target;
+  if (properties) for (const p of properties) {
     if (p.type !== 'Property' && p.type !== 'ObjectProperty') continue;
     const value = unwrapRuntimeExpr(p.value);
     if (value?.type !== 'Identifier') continue;
@@ -13989,9 +14050,10 @@ function ordinaryArrayRead(program) {
 function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop, skipIteratorSites } = {}) {
   const { positions, anchor, bindingScopeNode } = storedOperandReferences(source, array, ctx);
   const operands = new Set(elements);
+  if (!positions) return { operands, changed: true, open: true, keyChanged: false, loopWrite: false };
   const followed = new Set();
-  let changed = !positions;
-  let open = !positions;
+  let changed = false;
+  let open = false;
   let keyChanged = false;
   let loopWrite = false;
   function addOperands(items) {
@@ -14006,7 +14068,7 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
     }
     return spread;
   }
-  for (const ref of positions ?? []) {
+  for (const ref of positions) {
     const inBody = loop && nodeRangeContains(loop.body, ref.node);
     if (ref.node === source || valueIsDroppedAt(ref) || literalGuardSkips(ref)
       || !inBody && provablyPrecedes(source, ref.node) && noReassignmentReachesUsage({
@@ -14496,7 +14558,7 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
   function finalizeMutationSet() {
     // Replacing a realm binding does not replace the constructor inherited by its subclasses.
     // An alias captured before the replacement still patches the original constructor.
-    for (const [name, members] of globalReceiverWrites ?? []) {
+    if (globalReceiverWrites) for (const [name, members] of globalReceiverWrites) {
       const writes = sites.get(mutatedStaticKey('globalThis', name));
       const { openKeys } = census.mutationRoots;
       const replaced = writes?.length && !pendingIdentitySkips.length && !openKeys?.has(null) && !openKeys?.has(name)
@@ -15584,7 +15646,8 @@ export function createDetectionAdapter({
     const paramPath = pathOfNode(anchor, target);
     if (!paramPath) return [];
     const writes = [];
-    for (const ref of collectBindingReferences?.(paramPath, target.name) ?? []) {
+    const references = collectBindingReferences?.(paramPath, target.name);
+    if (references) for (const ref of references) {
       const call = ref.parentPath?.node;
       if (call?.type !== 'CallExpression' || call.callee.type !== 'Identifier') continue;
       const at = call.arguments.indexOf(ref.node);
@@ -16480,7 +16543,8 @@ export function createDetectionAdapter({
       if (!root || !index.writes?.size || !usagePath) return -1;
       const slots = getWrittenContainerSlots?.();
       if (!slots || slots.has(`${ root }.*`)) return -1;
-      for (const depth of recordedSlotDepths(index, slots).get(root)?.ordered ?? []) {
+      const depths = recordedSlotDepths(index, slots).get(root)?.ordered;
+      if (depths) for (const depth of depths) {
         if (depth > keyPath.length) break;
         const path = keyPath.slice(0, depth);
         const key = containerSlotKey(root, path);
@@ -16630,7 +16694,7 @@ function splitMutatedKey(mutatedKey) {
 //   implementation and never adopts the third-party patch, so dispatch helpers keep
 //   serving the core-js polyfill in every file of the bundle
 export function enrichMutatedStatics({ mutatedStatics, resolvePure, injectPureImport }) {
-  for (const mutatedKey of mutatedStatics ?? []) {
+  if (mutatedStatics) for (const mutatedKey of mutatedStatics) {
     const { object: ctorName, key, placement } = splitMutatedKey(mutatedKey);
     if (placement === 'prototype') {
       const pure = resolvePure({ kind: 'property', object: ctorName, key, placement: 'prototype' });
@@ -16866,9 +16930,10 @@ function copiedSlotMutationNames(name, [key, ...tail], { scope, adapter, path })
   const loop = anchor?.parentPath?.parentPath?.node;
   if (!declaration.init && loop?.type === 'ForOfStatement' && loop.left === anchor.parentPath.node) {
     const elements = forOfIterableElements(loop, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
-    for (const element of elements ?? []) collectRestConstructors(declaration.id, element, anchor);
+    if (elements) for (const element of elements) collectRestConstructors(declaration.id, element, anchor);
   }
-  for (const write of binding.constantViolations ?? []) {
+  const violations = binding.constantViolations;
+  if (violations) for (const write of violations) {
     const node = write.node ?? write;
     if (node.type === 'AssignmentExpression' && node.operator === '=') {
       collectRestConstructors(node.left, node.right, write.node ? write : path);
@@ -16876,7 +16941,8 @@ function copiedSlotMutationNames(name, [key, ...tail], { scope, adapter, path })
   }
   if (!names.size || binding.constantViolations?.length) return names;
   const writes = [];
-  for (const ref of adapter.collectBindingReferences?.(path, name) ?? []) {
+  const references = adapter.collectBindingReferences?.(path, name);
+  if (references) for (const ref of references) {
     const object = climbTransparentWrapperPath(ref);
     const member = object.parentPath;
     if (!isMemberAccessNode(member?.node) || member.node.object !== object.node || memberKeyName(member.node) !== key) continue;
@@ -16995,7 +17061,8 @@ function resolveMutationSite({
     );
     const values = [];
     if (yielded?.argsUnknown) return values;
-    for (const [keyPath, index] of yielded?.slots ?? []) {
+    const slots = yielded?.slots;
+    if (slots) for (const [keyPath, index] of slots) {
       if (keyPath.length !== keys.length || keyPath.some((key, at) => String(key) !== String(keys[at]))) continue;
       const argument = resolveCallArgument(yielded.args, index, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
       if (argument) values.push(argument);
@@ -17122,7 +17189,7 @@ function resolveMutationSite({
     }
   }
   function visitPossiblePrototypeOwners(owners) {
-    for (const owner of owners ?? []) {
+    if (owners) for (const owner of owners) {
       const name = `${ owner }.prototype`;
       names.add(name);
       (possible ??= new Set()).add(name);

@@ -33,7 +33,7 @@ export function subsume(region, options) {
   const rescued = new Set();
   // an absent rescue list reads as "this emit re-emits nothing", which is what `[]` already means -
   // so absorb it here rather than making every caller spell its own `?? []`
-  for (const root of rescueRoots ?? []) if (root) walkNode(root, node => rescued.add(node));
+  if (rescueRoots) for (const root of rescueRoots) if (root) walkNode(root, node => rescued.add(node));
 
   function inRescueRange(node) {
     return rescueRanges ? rescueRanges.some(range => node.start >= range.start && node.end <= range.end) : false;

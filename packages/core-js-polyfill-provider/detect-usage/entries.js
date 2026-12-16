@@ -185,7 +185,8 @@ function repeatedBindingNames(program) {
     if (node.id) walkPatternIdentifiers(node.id, add);
     if (node.local && node.type.startsWith('Import')) add(node.local);
     if (node.type === 'CatchClause') walkPatternIdentifiers(node.param, add);
-    for (const param of node.params ?? []) walkPatternIdentifiers(param.parameter ?? param, add);
+    const { params } = node;
+    if (params) for (const param of params) walkPatternIdentifiers(param.parameter ?? param, add);
   } });
   return repeated;
 }
@@ -205,7 +206,8 @@ function defaultSpecifierNames(node) {
   // per-specifier type-only kind (`import { type default as T }` / `import { typeof default as T }`)
   // never reaches runtime, so skip to avoid registering a phantom hint
   const out = [];
-  for (const s of node.specifiers ?? []) {
+  const { specifiers } = node;
+  if (specifiers) for (const s of specifiers) {
     if (isTypeOnlyImportKind(s?.importKind)) continue;
     if (bindsModuleDefault(s) && s.local?.name) out.push(s.local.name);
   }
@@ -331,8 +333,8 @@ export function scanExistingCoreJSImports(ast, {
     // var is never a global side-effect entry (those are bare ExpressionStatements), so this
     // branch always `continue`s
     if (declaration?.type === 'VariableDeclaration') {
-      if (!onPureImport || !mainPkgs || !mode) continue;
-      for (const decl of declaration.declarations ?? []) {
+      if (!onPureImport || !mainPkgs || !mode || !declaration.declarations) continue;
+      for (const decl of declaration.declarations) {
         const required = requireCallSource(decl.init, { adapter, isDisabled })
           ?? hoistedRequireSource(decl.init, { adapter, isDisabled, getProgramScope });
         if (required === null || shadowsRequire(position)) {

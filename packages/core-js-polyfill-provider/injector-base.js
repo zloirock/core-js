@@ -222,7 +222,8 @@ function bindingHomeNode(binding) {
 function installedBindingValues(binding) {
   const init = bindingDeclaratorNode(binding)?.init;
   const values = init ? [installedWriteValue(init)] : [];
-  for (const write of binding?.constantViolations ?? []) {
+  const violations = binding?.constantViolations;
+  if (violations) for (const write of violations) {
     const node = violationNode(write);
     const assignment = node?.type === 'AssignmentExpression' ? node : write.parentPath?.node;
     if (assignment?.type === 'AssignmentExpression' && assignment.operator === '=') {
@@ -490,7 +491,8 @@ export default class ImportInjectorState {
     for (const capture of this.#nativeStaticCaptures.values()) {
       if (!capture.declaration) continue;
       // An ESM dependency can call a writer before this module captures the original method.
-      for (const writer of capture.earlyWriters ?? []) {
+      const writers = capture.earlyWriters;
+      if (writers) for (const writer of writers) {
         const init = convert(cloneNode(capture.beforeRead));
         if (writer.type === 'AssignmentPattern') writer.right = sequenceExpression([init, writer.right]);
         else if (writer.body.type === 'BlockStatement') {
@@ -1016,7 +1018,8 @@ export default class ImportInjectorState {
   // tests identity, so an extra candidate is a branch that never fires, never a wrong answer
   #candidateHints(name, alias) {
     const hints = [...alias.hints ?? [alias.hint]];
-    for (const entry of this.#aliasEntriesByName.get(name) ?? []) {
+    const entries = this.#aliasEntriesByName.get(name);
+    if (entries) for (const entry of entries) {
       for (const hint of entry.hints ?? [entry.hint]) if (hint && !hints.includes(hint)) hints.push(hint);
     }
     return hints;
@@ -1239,7 +1242,7 @@ export default class ImportInjectorState {
   // post re-adopts from its own census, so only the plain sentinel set travels)
   captureUnusedSentinelNames() { return new Set(this.#unusedSentinelNames); }
   rehydrateUnusedSentinelNames(names) {
-    for (const name of names ?? []) this.#unusedSentinelNames.add(name);
+    if (names) for (const name of names) this.#unusedSentinelNames.add(name);
   }
 
   // generated names THIS pass minted: a prior pass's `_refN` / `_unusedN` lives in the

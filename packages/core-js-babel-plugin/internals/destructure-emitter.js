@@ -321,7 +321,9 @@ function hostDeclarationOf(prop) {
 // Adjacent nodes may share a source comment, and Babel clones can copy that comment.
 function orderedComments(...groups) {
   const comments = new Map();
-  for (const group of groups) for (const comment of group ?? []) comments.set(nodeSpan(comment)?.start ?? comment, comment);
+  for (const group of groups) {
+    if (group) for (const comment of group) comments.set(nodeSpan(comment)?.start ?? comment, comment);
+  }
   return comments.values().toArray().sort((a, b) => nodeSpan(a)?.start - nodeSpan(b)?.start);
 }
 
@@ -330,7 +332,8 @@ function collectPortableComments(t, root) {
   const comments = [];
   t.traverseFast(root, node => {
     for (const field of t.COMMENT_KEYS) {
-      for (const comment of node[field] ?? []) {
+      const fieldComments = node[field];
+      if (fieldComments) for (const comment of fieldComments) {
         if (!isStatementPragma(comment.value, comment.type)) comments.push(comment);
       }
     }
@@ -746,7 +749,8 @@ function renderNestedParamSynth({
       let target = slot === null ? host : host.get(slot);
       while (target.node !== targetNode) {
         let next = null;
-        for (const key of t.VISITOR_KEYS[target.node.type] ?? []) {
+        const keys = t.VISITOR_KEYS[target.node.type];
+        if (keys) for (const key of keys) {
           // a SHORTHAND property's key and value share one span: the value is the slot
           if (key === 'key' && target.node.shorthand) continue;
           const child = target.node[key];
@@ -2070,7 +2074,8 @@ export default function createDestructureEmitter({
       // unplugin render's claimed-prop verbatim gate and skip it
       const srcProp = plan.pattern.properties[i];
       if (srcProp && (skippedNodes.has(srcProp) || (srcProp.value && skippedNodes.has(srcProp.value)))) return;
-      for (const e of outer.extractions ?? []) {
+      const { extractions } = outer;
+      if (extractions) for (const e of extractions) {
         // pattern-valued symbol extraction: the printer parenthesizes the pattern-LHS assignment
         parts.before.push({
           source: srcProp,
@@ -2276,7 +2281,8 @@ export default function createDestructureEmitter({
     const target = e.pattern ? clonePatternClaimed(e.pattern)
       : e.targetNode ? cloneWriteTarget(t, e.targetNode) : t.identifier(e.localName);
     bindKeyComments(target, e.prop);
-    for (const parent of e.foldedProps ?? []) bindKeyComments(target, parent);
+    const { foldedProps } = e;
+    if (foldedProps) for (const parent of foldedProps) bindKeyComments(target, parent);
     return target;
   }
 
@@ -2321,7 +2327,8 @@ export default function createDestructureEmitter({
       t.traverseFast(oldPattern, node => {
         if (node === newPattern) return t.traverseFast.skip;
         for (const field of t.COMMENT_KEYS) {
-          for (const comment of node[field] ?? []) {
+          const comments = node[field];
+          if (comments) for (const comment of comments) {
             ((nodeSpan(comment)?.start ?? 0) <= innerStart ? before : after).push(comment);
           }
         }
@@ -2334,7 +2341,8 @@ export default function createDestructureEmitter({
       for (const expr of replayed) {
         t.traverseFast(expr, node => {
           for (const field of t.COMMENT_KEYS) {
-            for (const comment of node[field] ?? []) kept.add(nodeSpan(comment)?.start ?? comment);
+            const comments = node[field];
+            if (comments) for (const comment of comments) kept.add(nodeSpan(comment)?.start ?? comment);
           }
         });
       }
@@ -2343,7 +2351,8 @@ export default function createDestructureEmitter({
       const after = [];
       t.traverseFast(oldInit, node => {
         for (const field of t.COMMENT_KEYS) {
-          for (const comment of node[field] ?? []) {
+          const comments = node[field];
+          if (comments) for (const comment of comments) {
             if (kept.has(nodeSpan(comment)?.start ?? comment) || isStatementPragma(comment.value, comment.type)) continue;
             ((nodeSpan(comment)?.start ?? 0) <= initStart ? before : after).push(comment);
           }
@@ -2582,7 +2591,8 @@ export default function createDestructureEmitter({
     }).map(node => inheritSpan(estreeToBabel(node), declaration.node));
     // Preserve the provider's preceding group if an earlier object extraction has
     // already scheduled this declaration for the generic split drain.
-    for (const sibling of plan.array.joinResidual?.before.slice(1) ?? []) attachToPrevDeclarator.add(sibling);
+    const siblings = plan.array.joinResidual?.before.slice(1);
+    if (siblings) for (const sibling of siblings) attachToPrevDeclarator.add(sibling);
     if (isExport && !plan.array.inDeclaration && plan.array.exportedSiblings?.length) rendered.push(t.exportNamedDeclaration(
       null,
       plan.array.exportedSiblings.map(name => t.exportSpecifier(t.identifier(name), t.identifier(name))),
@@ -3142,7 +3152,8 @@ export default function createDestructureEmitter({
   function buildExtractionDeclarators(plan, declarator) {
     const extracted = [];
     for (const outer of plan.outerProps) {
-      for (const e of outer.extractions ?? []) {
+      const { extractions } = outer;
+      if (extractions) for (const e of extractions) {
         const init = t.cloneNode(extractionValueExpr(e, declarator.node.init, plan, declarator));
         // a pattern-valued symbol extraction destructures the helper result; the deep clone is
         // fresh (not skip-seeded), so its inner polyfillables (a default's instance call) are

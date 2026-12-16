@@ -3950,8 +3950,11 @@ export function buildNestedDestructurePlan({
       consumesAll: !keepsRest && !plan.restKeepsLevel && plan.outerProps.every(outer => outer.kind === 'consumed'),
       discardsInit: consumesPattern && !plan.restKeepsLevel,
     };
-    if (writtenLiteral) for (const outer of plan.outerProps) for (const extraction of outer.extractions ?? []) {
-      writtenLiteralExtractions.set(adapter, extraction.prop, declarator.init);
+    if (writtenLiteral) for (const outer of plan.outerProps) {
+      const { extractions } = outer;
+      if (extractions) for (const extraction of extractions) {
+        writtenLiteralExtractions.set(adapter, extraction.prop, declarator.init);
+      }
     }
   }
   planCache.set(adapter, declarator, plan);

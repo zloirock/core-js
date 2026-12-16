@@ -65,7 +65,7 @@ function normalizeEntryPath(entry) {
 // the lists arrive validated (`validatePatternList`): arrays of patterns, or absent
 function collectEntryPaths(patterns) {
   const result = new Set();
-  for (const pattern of patterns ?? []) {
+  if (patterns) for (const pattern of patterns) {
     if (isEntryPattern(pattern)) result.add(normalizeEntryPath(pattern));
   }
   return result;

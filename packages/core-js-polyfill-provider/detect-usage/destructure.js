@@ -376,7 +376,8 @@ export function aliasWriteCtorNames({ name, scope, adapter, path, binding = unde
     // Object }`), each element the head takes in turn (`forOfHeadValues`), as an alias of the head spelled
     // alone reaches them
     if (node !== core && node?.type === 'Identifier') {
-      for (const value of forOfHeadValues(node, hop.ctx) ?? []) {
+      const values = forOfHeadValues(node, hop.ctx);
+      if (values) for (const value of values) {
         const candidate = resolveHop({ node: value.node, readNode: value.node, ctx: value.ctx });
         if (candidate) hints.push(candidate);
       }
@@ -1824,6 +1825,7 @@ function containerRepositionCandidates({ objectNode, scope, adapter, path, resol
 // Pure bails on reassignment upstream, so this union never drives a receiver-dropping rewrite.
 export function collectMemberUnionCandidates(options) {
   const {
+    containerWalkObjects,
     computedKeyNode,
     primaryObject,
     primaryKey,
@@ -1880,11 +1882,11 @@ export function collectMemberUnionCandidates(options) {
   // Local calls, parameters and opaque iterations can retain constructor candidates without
   // proving a receiver identity. They owe this read's key, not the constructor's whole family.
   // A closed proof that every caller supplies a fresh container excludes constructor candidates.
-  if (!adapter.parameterStaticSources?.get(parameterNode)?.nonStatic
-    && (computedKeyNode || primaryKey === null || hasStaticDefinitionKey(primaryKey))) {
-    for (const name of CENSUS_STATIC_RECEIVERS.get(rootProgramOf(path))?.(objectNode, true) ?? []) {
-      if (!objects.includes(name)) objects.push(name);
-    }
+  const receivers = !adapter.parameterStaticSources?.get(parameterNode)?.nonStatic
+    && (computedKeyNode || primaryKey === null || hasStaticDefinitionKey(primaryKey))
+    && CENSUS_STATIC_RECEIVERS.get(rootProgramOf(path))?.(objectNode, true);
+  if (receivers) for (const name of receivers) {
+    if (!objects.includes(name)) objects.push(name);
   }
   // an UNRESOLVED receiver (a local instance, an unclassifiable expression) still dispatches every
   // reachable KEY at runtime, so it enumerates as the typeless receiver itself - each union key then
@@ -1900,10 +1902,9 @@ export function collectMemberUnionCandidates(options) {
   // axis carries nothing for it (`M.at` is no Array static, so the primary meta resolves to no
   // module at all), so the typeless row rides beside the static primary there too - over-inject-safe,
   // and inert for a non-reassigned alias or one whose reachable values are all instance-free
-  const typelessRowReachable = primaryObject === null
-    ? !receiverInstanceFree
-    : resolvedAliasMayDispatchInstance({ objectNode, scope, adapter, path });
-  if (typelessRowReachable) objects.unshift(null);
+  if (primaryObject === null ? !receiverInstanceFree : resolvedAliasMayDispatchInstance({ objectNode, scope, adapter, path })) {
+    objects.unshift(null);
+  }
   // a receiver alias whose ctor narrow was REFUSED (guarded registration: conditional
   // placement, SE-carrying init, var redecl, cross-function write) still holds the hinted
   // ctor whenever the refused write actually ran. the alias walk resolves such a binding to
@@ -1944,7 +1945,7 @@ export function collectMemberUnionCandidates(options) {
   // pre-resolved receiver names the container-slot walk collected beside its primary descent
   // (written slot values, repositioned elements) - the chain shapes the flat reposition helper
   // above cannot see. already names, so they join the axis directly
-  for (const candidate of options.containerWalkObjects ?? []) {
+  if (containerWalkObjects) for (const candidate of containerWalkObjects) {
     if (!objects.includes(candidate)) objects.push(candidate);
   }
   // a BRANCHING receiver value - direct or reached through safe indirection - contributes each
@@ -3073,7 +3074,8 @@ function hopSlotReaders(levelNode, ctx) {
   const seen = new Set();
   const repeated = new Set();
   const unknown = new Set();
-  for (const prop of levelNode?.properties ?? []) {
+  const properties = levelNode?.properties;
+  if (properties) for (const prop of properties) {
     if (!isPropertyNode(prop)) continue;
     const key = consumableHopSlotName(prop, ctx);
     if (seen.has(key)) repeated.add(key);
@@ -5288,7 +5290,8 @@ function collectStoredParameterStatics(valuePath, adapter, sink) {
     const parameter = binding.path ?? binding.declarationPath;
     if (!parameter || seen.has(parameter.node)) continue;
     seen.add(parameter.node);
-    for (const site of adapter.parameterCallSites?.(parameter, { staticIsMutated: adapter.isMutatedStatic }) ?? []) {
+    const sites = adapter.parameterCallSites?.(parameter, { staticIsMutated: adapter.isMutatedStatic });
+    if (sites) for (const site of sites) {
       const name = parameterStaticSource([site], null, (node, { callPath }) => {
         const object = resolveObjectName({ objectNode: node, scope: callPath.scope, path: callPath, adapter });
         if (!object && node.type === 'Identifier') {
@@ -8168,7 +8171,7 @@ function parameterArgumentSources(
   // `complete`: every caller handed a source - one the census could not pair (spread arguments, an
   // omitted slot) may still pass the slot `undefined`, so no verdict about the default arm closes
   let complete = !!sites;
-  for (const { pairing, callPath, argIndex } of sites ?? []) {
+  if (sites) for (const { pairing, callPath, argIndex } of sites) {
     // A disabled caller keeps its own argument and cannot settle the parameter's default.
     if (adapter.isOptedOut?.(callPath.node)) {
       complete = false;
@@ -8237,7 +8240,8 @@ export function buildParameterArgumentSynthPlan({
       retainNativeReads,
       multipleSources: argumentSources.sources.length > 1,
     });
-    for (const node of plan?.deadDefaults ?? []) if (!deadDefaults.includes(node)) deadDefaults.push(node);
+    const defaults = plan?.deadDefaults;
+    if (defaults) for (const node of defaults) if (!deadDefaults.includes(node)) deadDefaults.push(node);
     patternHost ??= plan?.patternHost ?? null;
     const reads = plan?.readProperties ?? [];
     readProperties = readProperties === null ? reads : readProperties.filter(prop => reads.includes(prop));
@@ -8247,7 +8251,8 @@ export function buildParameterArgumentSynthPlan({
     }
     // a default the plan supplied stands in the parameter's PATTERN, and its target already
     // carries that host; the call's argument is where every other target lives
-    for (const target of plan?.targets ?? []) {
+    const planTargets = plan?.targets;
+    if (planTargets) for (const target of planTargets) {
       if (targetNodes.has(target.node)) continue;
       targetNodes.add(target.node);
       targets.push(target.host ? target : { ...target, host: callSite.host, slot: callSite.slot });
@@ -11227,7 +11232,8 @@ export function applyNestedParamSynthPlan({
     // substitution its reads owe (`globalThis.f()` in the element the mirror rode in front of)
     if (!target.nullTestOn && !target.keepPrefix && !target.receiverNode) skipSubtree(node);
     // ... and a selection the literal now decides gives way to its left, innermost first and once
-    for (const selection of target.deadFallbacks ?? []) {
+    const fallbacks = target.deadFallbacks;
+    if (fallbacks) for (const selection of fallbacks) {
       if (collapsedSelections.has(selection)) continue;
       collapsedSelections.add(selection);
       skipSubtree(selection.right);
@@ -11238,7 +11244,8 @@ export function applyNestedParamSynthPlan({
   // ... and so does a dead default the literal fills the slot of: the rendered level reads the literal, and the
   // writes in the default leave with it
   if (replaced === plan.targets.length) {
-    for (const node of plan.deadDefaults ?? []) {
+    const defaults = plan.deadDefaults;
+    if (defaults) for (const node of defaults) {
       noteRenderRetiredWrites(node.right);
       skipSubtree(node.right);
       replaceTarget(node, node.left, { host: plan.patternHost, slot: null });
@@ -12237,7 +12244,8 @@ function destructuringHostInitMeta({ descriptor, key, adapter, resolvePure, unio
   // A mixed literal has no single receiver type. Each element can still carry its own
   // static claim: this meta reaches the head mirror, which rechecks every element.
   if (!descriptor.initNode && adapter.method === 'usage-pure' && resolvePure) {
-    for (const element of forOfHeadIterableElements(descriptor.path) ?? []) {
+    const elements = forOfHeadIterableElements(descriptor.path);
+    if (elements) for (const element of elements) {
       const meta = buildDestructuringInitMeta({
         initNode: element,
         key,

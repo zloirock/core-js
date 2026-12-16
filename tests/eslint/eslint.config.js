@@ -651,6 +651,8 @@ const base = {
   'unicorn/explicit-timer-delay': [ERROR, 'always'],
   // enforce a case style for filenames
   'unicorn/filename-case': [ERROR, { case: 'kebabCase' }],
+  // guard optional loop sources instead of allocating empty collections
+  'unicorn/iteration-fallback-style': [ERROR, 'guard'],
   // require or disallow logical assignment operator shorthand
   'unicorn/logical-assignment-operators': [ERROR, ALWAYS],
   // limit the depth of nested calls

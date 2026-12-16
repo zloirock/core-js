@@ -3709,7 +3709,8 @@ export function reachableAliasValues({
         const rightScope = loop?.node?.type === 'ForOfStatement' ? loop.parentPath?.scope ?? declScope : declScope;
         const rightPath = loop?.node?.type === 'ForOfStatement' ? loop.get?.('right') ?? declaration : declaration;
         const ctx = { scope: rightScope, adapter, path: rightPath, resolveKey };
-        for (const element of forOfHeadIterableElements(declaration) ?? []) {
+        const elements = forOfHeadIterableElements(declaration);
+        if (elements) for (const element of elements) {
           const bare = unwrapRuntimeExpr(element);
           if (lexicalHead && id?.type === 'Identifier' && bare?.type === 'Identifier' && bare.name === id.name) continue;
           const read = { pattern: declaration.node.id, init: element, name: aliasNode.name, ctx, seen: pathSeen };

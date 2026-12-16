@@ -444,7 +444,8 @@ function lexicalDeclIndex(containerNode) {
   let index = cache?.get(containerNode);
   if (index) return index;
   index = new Map();
-  for (const stmt of getDirectStatementBody(containerNode) ?? []) {
+  const statements = getDirectStatementBody(containerNode);
+  if (statements) for (const stmt of statements) {
     const decl = stmt?.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
     if (decl?.type !== 'VariableDeclaration' || decl.kind === 'var') continue;
     for (const d of decl.declarations) {
@@ -520,7 +521,8 @@ export function rebuildLaggedScopeBinding(path, name, scope = null) {
     // node is itself stale and the write attribution cannot be vouched
     if (declaratorPath?.node !== declaratorNode || !pathAttachedTo(declaratorPath, ownerPath)) return null;
     const violations = [];
-    for (const node of ownerCache.reassignIndex.get(name) ?? []) {
+    const reassignments = ownerCache.reassignIndex.get(name);
+    if (reassignments) for (const node of reassignments) {
       if (node === declaratorNode) continue;
       const violationPath = ownerCache.writeIndex.get(node);
       if (!violationPath || !pathAttachedTo(violationPath, ownerPath)

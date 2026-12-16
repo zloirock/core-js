@@ -303,7 +303,8 @@ export function applyRuntimeStamps(parsed, runtime, runtimeSources, strict = tru
   }
   if (!stale.length) return { cases: parsed.cases ?? {}, stale };
   const cases = {};
-  for (const [name, group] of Object.entries(parsed.cases ?? {})) {
+  const cachedCases = parsed.cases;
+  if (cachedCases) for (const [name, group] of Object.entries(cachedCases)) {
     if (runtimeSources?.has(name)) continue;
     if (!strict) {
       cases[name] = group;

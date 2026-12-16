@@ -186,7 +186,8 @@ export function createStructuralKey({
   // since an implicit `any` says exactly what every other top says
   function signatureKey(target, walk, depth) {
     const keys = [];
-    for (const param of target.params ?? target.parameters ?? []) {
+    const params = target.params ?? target.parameters;
+    if (params) for (const param of params) {
       const annotation = param?.typeAnnotation && unwrapTypeAnnotation(param.typeAnnotation);
       const key = annotation && keyOf(annotation, walk, depth + 1);
       if (!key) return null;

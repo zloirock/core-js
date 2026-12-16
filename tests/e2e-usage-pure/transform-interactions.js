@@ -136,7 +136,8 @@ QUnit.test('transform: class + optional + for-of + template literal', assert => 
   class Formatter {
     format(items) {
       const result = [];
-      for (const item of items?.toSorted() ?? []) result.push(`[${ item }]`);
+      const sorted = items?.toSorted();
+      if (sorted) for (const item of sorted) result.push(`[${ item }]`);
       return result;
     }
   }

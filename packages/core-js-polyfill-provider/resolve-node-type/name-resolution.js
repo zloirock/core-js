@@ -152,7 +152,8 @@ function namespaceExports(statements) {
       declarations.push(statement);
     } else if (['ExportNamedDeclaration', 'TSExportAssignment', 'ExportAllDeclaration'].includes(statement.type)) {
       named ??= new Map();
-      for (const spec of statement.specifiers ?? []) {
+      const { specifiers } = statement;
+      if (specifiers) for (const spec of specifiers) {
         if (!statement.source && spec.local?.name) named.set(spec.exported.name ?? spec.exported.value, spec.local.name);
       }
     }
@@ -164,7 +165,8 @@ function namespaceExports(statements) {
 
 function * declLeaves(decl) {
   if (decl.type === 'VariableDeclaration') {
-    for (const declarator of decl.declarations ?? []) {
+    const { declarations } = decl;
+    if (declarations) for (const declarator of declarations) {
       if (declarator?.id?.type === 'Identifier') yield [declarator.id.name, declarator];
     }
     return;

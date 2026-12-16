@@ -250,7 +250,8 @@ function loopBodyTwinOf(native) {
     || (loop.left !== declaration && loop.init !== declaration)) return null;
   if (loopBodyTwinCache.has(native)) return loopBodyTwinCache.get(native);
   const twins = [];
-  for (const violation of native.constantViolations ?? []) {
+  const violations = native.constantViolations;
+  if (violations) for (const violation of violations) {
     const declared = bodyDeclarationOf(violation, loop.body);
     if (declared) twins.push({ region: loop.body, twin: violation, declared });
   }

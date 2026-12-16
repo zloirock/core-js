@@ -87,7 +87,8 @@ async function runCell(cell) {
     if (stripped && !stripped.ok) {
       const what = `stripped realm: ${ stripped.reason }`;
       echo(strippedFailed ? red(`    FAIL ${ what }`) : yellow(`    pre diagnostic ${ what } - not gating`));
-      for (const line of stripped.bad ?? []) echo(red(`        ${ line }`));
+      const failures = stripped.bad;
+      if (failures) for (const line of failures) echo(red(`        ${ line }`));
     }
     return {
       ...cellIdentity(cell),

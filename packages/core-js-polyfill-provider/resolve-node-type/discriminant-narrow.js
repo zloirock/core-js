@@ -221,7 +221,8 @@ export function createDiscriminantNarrow({
         continue;
       }
       let uses = refs;
-      for (const write of binding.constantViolations ?? []) {
+      const violations = binding.constantViolations;
+      if (violations) for (const write of violations) {
         // Babel indexes the assignment but omits the read of its left operand. OXC indexes the read.
         if (write.node?.type !== 'AssignmentExpression' || (write.node.operator !== '||=' && write.node.operator !== '??=')
           || unwrapRuntimeExpr(write.node.left)?.name !== bindingBoundName(binding)) continue;

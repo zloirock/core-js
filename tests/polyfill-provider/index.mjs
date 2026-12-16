@@ -270,7 +270,8 @@ if (FIXTURE_SHARD) {
     echo(green(`polyfill-provider: ${ cyan(SUITES.length) } suites in ${ cyan(shards) } shard(s)`));
     const totals = await runShards({ script: import.meta.filename, shards });
     const failures = [...totals.fixturesErrors ?? []];
-    for (const [suite, reason] of totals.intents ?? []) suiteTscIntents.set(suite, reason);
+    const { intents } = totals;
+    if (intents) for (const [suite, reason] of intents) suiteTscIntents.set(suite, reason);
     for (const row of mergeScenarioSources(totals.sources ?? [])) scenarioSources.push(row);
     // Run scenario tsc checks even if the fixture gate failed so one run reports both corpora.
     try {

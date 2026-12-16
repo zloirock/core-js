@@ -211,8 +211,10 @@ for (const r of results) {
   passed += r.passed;
   seen += r.seen ?? 0;
   failures.push(...r.failures);
-  for (const [phase, ms] of Object.entries(r.timings ?? {})) timings[phase] = (timings[phase] ?? 0) + ms;
-  for (const [name, value] of Object.entries(r.cacheStats ?? {})) cache[name] += value;
+  const phaseTimes = r.timings;
+  if (phaseTimes) for (const [phase, ms] of Object.entries(phaseTimes)) timings[phase] = (timings[phase] ?? 0) + ms;
+  const stats = r.cacheStats;
+  if (stats) for (const [name, value] of Object.entries(stats)) cache[name] += value;
 }
 const coverage = mergeCoverage(results.map(r => r.coverage));
 // the corpus itself, bounded from below: every accounting here is scale-free and holds at zero, so

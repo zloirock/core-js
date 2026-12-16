@@ -54,7 +54,7 @@ export function externalRequireHooks() {
         if (chunk.type !== 'chunk') continue;
         for (const id of Object.keys(chunk.modules)) {
           const requires = this.getModuleInfo(id)?.meta.coreJSRequires;
-          for (const [source] of requires ?? []) {
+          if (requires) for (const [source] of requires) {
             const resolved = await this.resolve(source, id, { skipSelf: true });
             // Inspect the emitted binding rather than calling a user-supplied banner twice.
             if (resolved?.external && !bannerProvidesRequire(chunk.code)) throw externalRequireError(source, id, 'ESM output');

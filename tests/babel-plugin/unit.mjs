@@ -230,7 +230,8 @@ if (FIXTURE_SHARD) {
     }
     if (Object.hasOwn(totals, 'evaluated')) logRealmMemo(totals);
     if (!process.env.BABEL_REQUIRE_FROM) {
-      for (const [suite, reason] of totals.intents ?? []) suiteTscIntents.set(suite, reason);
+      const { intents } = totals;
+      if (intents) for (const [suite, reason] of intents) suiteTscIntents.set(suite, reason);
       for (const row of mergeScenarioSources(totals.sources ?? [])) scenarioSources.push(row);
       await runTscValidity();
     }

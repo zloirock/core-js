@@ -94,7 +94,8 @@ export function mergeCoverage(parts) {
       const from = part?.[leg];
       if (!from) continue;
       stats.checked += from.checked ?? 0;
-      for (const [reason, count] of Object.entries(from.skipped ?? {})) stats.skipped[reason] = (stats.skipped[reason] ?? 0) + count;
+      const { skipped } = from;
+      if (skipped) for (const [reason, count] of Object.entries(skipped)) stats.skipped[reason] = (stats.skipped[reason] ?? 0) + count;
     }
   }
   return merged;

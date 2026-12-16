@@ -1332,7 +1332,8 @@ export default function createDestructureDrains(ctx) {
       retire(job);
       job.pattern.properties = job.pattern.properties.filter(item => item !== job.prop);
       markSubtreeSkipped(skippedNodes, job.prop);
-      for (const { hopProp, outerPattern, outerRest } of job.chain ?? []) {
+      const { chain } = job;
+      if (chain) for (const { hopProp, outerPattern, outerRest } of chain) {
         const hopPatternNode = patternSlotTarget(hopProp.value);
         // A preceding sibling may already have retained this hop under a sentinel.
         if (hopPatternNode.type !== 'ObjectPattern' || hopPatternNode.properties.length) break;

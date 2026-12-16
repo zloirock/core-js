@@ -90,7 +90,8 @@ import {
 // read field values; rest and an untrackable key can extract any of the owner's methods.
 function patternBindsMethodKey(pattern, methodInfo) {
   if (pattern?.type !== 'ObjectPattern') return false;
-  for (const p of pattern.properties ?? []) {
+  const { properties } = pattern;
+  if (properties) for (const p of properties) {
     if (p.type === 'RestElement' || p.type === 'SpreadElement') return true;
     if (ownThisMethodKeyMatches(methodInfo, propertyKeyName(p))) return true;
   }
@@ -223,7 +224,8 @@ export function createBindingAnalysis({
             // destructured exports: `export const {a, b: {c}, d = 1, ...rest} = src` -
             // `walkPatternIdentifiers` enumerates EVERY binding leaf the pattern introduces
             // so closure-analyzer sees all exported names, not just the trivial Identifier form
-            for (const d of decl.declarations ?? []) walkPatternIdentifiers(d.id, id => names.add(id.name));
+            const { declarations } = decl;
+            if (declarations) for (const d of declarations) walkPatternIdentifiers(d.id, id => names.add(id.name));
           } else if (decl?.id?.name) names.add(decl.id.name);  // ClassDeclaration / FunctionDeclaration
         } else if (stmt.type === 'ExportDefaultDeclaration') {
           const exported = stmt.declaration;

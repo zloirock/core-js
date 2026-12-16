@@ -3122,7 +3122,8 @@ export function minifierSequenceReducer() {
         const expressions = getMinifierSequenceExpressions(statement);
         if (expressions) minifierSequences.push({ statements, statement, expressions });
       }
-      for (const key of SINGLE_STATEMENT_SLOTS.get(host.type) ?? []) {
+      const slots = SINGLE_STATEMENT_SLOTS.get(host.type);
+      if (slots) for (const key of slots) {
         const statement = host[key];
         const expressions = getMinifierSequenceExpressions(statement);
         if (expressions) minifierSequences.push({ host, key, statement, expressions });

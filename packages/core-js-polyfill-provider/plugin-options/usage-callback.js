@@ -192,13 +192,15 @@ export function createUsageGlobalCallback({
     // non-declarator / non-assignment hosts enumerate no union)
     if (enumerateFallbackBranches && meta?.kind === 'property' && meta.object === null
       && !meta.extraCandidates?.length) {
-      for (const branchMeta of enumerateFallbackBranches(meta, path) ?? []) {
+      const branches = enumerateFallbackBranches(meta, path);
+      if (branches) for (const branchMeta of branches) {
         if (branchMeta.placement === 'static') dispatch(branchMeta, path);
       }
     }
     // the super-class alias's own reachable union: the visitor dispatched the extras of the meta it
     // built for `super.X` (a receiver it could not name), the inherited meta carries its own
-    for (const extra of superMeta?.extraCandidates ?? []) dispatch(extra, path);
+    const candidates = superMeta?.extraCandidates;
+    if (candidates) for (const extra of candidates) dispatch(extra, path);
     return dispatch(superMeta ?? meta, path);
   };
 }

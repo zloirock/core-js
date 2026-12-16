@@ -765,7 +765,8 @@ export function createPatternBindings({
       return null;
     }
     if (pattern?.type !== 'ArrayPattern') return null;
-    for (const el of pattern.elements ?? []) {
+    const { elements } = pattern;
+    if (elements) for (const el of elements) {
       if (!el) continue;
       let nested;
       if (el.type === 'RestElement') {
@@ -1402,11 +1403,13 @@ export function createPatternBindings({
     if (!program) return false;
     if (!fnName) return false;
     if (programExposesDeclaration(program.node, fnPath)) return true;
-    for (const stmt of program.node.body ?? []) {
+    if (!program.node.body) return false;
+    for (const stmt of program.node.body) {
       // a re-export (`export { f } from './x'`) carries a source and re-exports a DIFFERENT module's
       // binding, so it does not make THIS function escape - require no source
       if (stmt.type === 'ExportNamedDeclaration' && !stmt.source) {
-        for (const spec of stmt.specifiers ?? []) if (spec.local?.name === fnName) return true;
+        const { specifiers } = stmt;
+        if (specifiers) for (const spec of specifiers) if (spec.local?.name === fnName) return true;
       } else if (stmt.type === 'ExportDefaultDeclaration'
         && stmt.declaration?.type === 'Identifier' && stmt.declaration.name === fnName) return true;
     }
@@ -1906,7 +1909,8 @@ export function createPatternBindings({
     if (!unionHints || !isNullishInit(initPath.node, bindingPath.scope, bindingPath)) {
       types.push(unionHints ? mergeArmHints([initPath], depth) : resolveNodeType(initPath));
     }
-    for (const violation of binding.constantViolations ?? []) {
+    const violations = binding.constantViolations;
+    if (violations) for (const violation of violations) {
       // a RECOVERED extra is node-shaped: it carries no parent chain to decompose, and its presence
       // means the native write list was incomplete - decline rather than under-report the writes
       if (violation.canonicalRecovered) return null;

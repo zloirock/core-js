@@ -463,7 +463,7 @@ export function createAwaited({
     if (peelStructurePreservingWrapper(annotation, scope)) return null;
     const members = getTypeMembers({ objectType: annotation, scope, depth });
     let signature;
-    for (const member of members ?? []) {
+    if (members) for (const member of members) {
       if (member.static || member.kind === 'set' || !keyMatchesName(member.key, 'then', scope, member.computed)) continue;
       const method = member.value ?? member;
       // TypeScript infers from the last overload visible to callers. Its body

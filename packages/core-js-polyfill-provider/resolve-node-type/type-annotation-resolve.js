@@ -411,7 +411,7 @@ export function createTypeAnnotationResolve({
         // string). literal indexing `T[N]` still picks the exact N-th upstream via `findTupleElement`
         const params = resolveParametersParams(node, scope);
         let inner;
-        for (const p of params ?? []) {
+        if (params) for (const p of params) {
           const { param, isRest } = effectiveParam(p);
           const resolved = param?.typeAnnotation ? resolveArgInner(param.typeAnnotation) : null;
           // `...xs: T[]` - annotation is `T[]`, the tuple element is T

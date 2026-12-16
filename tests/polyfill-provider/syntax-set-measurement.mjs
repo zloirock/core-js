@@ -68,7 +68,8 @@ function builtInReads(code) {
   walk(program.body, node => {
     if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier') bound.add(node.id.name);
     if (node.type === 'FunctionDeclaration' && node.id) bound.add(node.id.name);
-    for (const param of node.params ?? []) if (param.type === 'Identifier') bound.add(param.name);
+    const { params } = node;
+    if (params) for (const param of params) if (param.type === 'Identifier') bound.add(param.name);
   });
   const reads = new Set();
   walk(program.body, node => {
@@ -113,7 +114,7 @@ function helperClosure(roots) {
     const name = work.pop();
     if (seen.has(name)) continue;
     seen.add(name);
-    for (const dependency of babelHelperDependencies(name) ?? []) work.push(dependency);
+    for (const dependency of babelHelperDependencies(name)) work.push(dependency);
   }
   return [...seen];
 }

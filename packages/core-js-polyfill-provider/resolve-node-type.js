@@ -3752,7 +3752,8 @@ function createResolveNodeType(babelNodeType, t, {
       walkPatternIdentifiers(pattern.node, id => {
         const binding = getScopeBinding({ scope: host.scope, name: id.name, path: host });
         if (!binding) return;
-        for (const ref of collectBindingReferences(binding, host) ?? []) {
+        const references = collectBindingReferences(binding, host);
+        if (references) for (const ref of references) {
           if (ref.parent?.object !== ref.node) continue;
           const type = resolveNodeType(ref);
           if (type) resolvedType.set(ref.node, type);
@@ -4511,7 +4512,9 @@ function createResolveNodeType(babelNodeType, t, {
         for (const declaration of pending) {
           if (!declaration || declaration.parentPath?.node.kind !== 'const' || declarations.has(declaration.node)) continue;
           declarations.add(declaration.node);
-          for (const ref of scopedBindingReferences(declaration, declaration.node.id.name) ?? []) {
+          const references = scopedBindingReferences(declaration, declaration.node.id.name);
+          if (!references) continue;
+          for (const ref of references) {
             if (!varInitDominatesUsage({ declaratorNode: declaration.node, usagePath: ref, kind: 'const' })) continue;
             const use = peelParenAndTSParentPath(ref);
             if (use?.node.type === 'VariableDeclarator' && use.node.id.type === 'Identifier'
@@ -4894,7 +4897,9 @@ function createResolveNodeType(babelNodeType, t, {
               })) return true;
             } else if (access.node.type === 'VariableDeclarator' && unwrapRuntimeExpr(access.node.init) === ref.node
               && access.node.id.type === 'Identifier' && access.parentPath.node.kind === 'const') {
-              for (const next of scopedBindingReferences(access, access.node.id.name) ?? []) if (varInitDominatesUsage({
+              const usages = scopedBindingReferences(access, access.node.id.name);
+              if (!usages) continue;
+              for (const next of usages) if (varInitDominatesUsage({
                 declaratorNode: access.node,
                 usagePath: next,
                 kind: 'const',
@@ -4965,7 +4970,8 @@ function createResolveNodeType(babelNodeType, t, {
       const superOwners = inheritedReceiverCensus(program.node)?.staticSuperOwners;
       if (!captures && !superOwners) return;
       const classes = new Set(superOwners);
-      for (const [, method, owner] of captures?.seeds ?? []) if (captures.keys.get(method).size) classes.add(owner);
+      const seeds = captures?.seeds;
+      if (seeds) for (const [, method, owner] of seeds) if (captures.keys.get(method).size) classes.add(owner);
       // A transformed sibling can pass its receiver to a generated helper. Classify the family on its source tree.
       for (const owner of classes) {
         const cls = pathOfNode(program, owner);

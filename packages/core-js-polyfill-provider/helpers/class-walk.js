@@ -451,7 +451,8 @@ export function registerCtorAliasExtractions({ plan, declarator, scope, adapter,
   plan.aliasGated = true;
   const isAssignmentHost = declarator?.type !== 'VariableDeclarator';
   for (const node of plan.outerProps) {
-    for (const e of node.extractions ?? []) {
+    const { extractions } = node;
+    if (extractions) for (const e of extractions) {
       if (e.kind !== 'global') continue;
       const binding = adapter.getBinding({ scope, name: e.localName, path });
       if (!binding?.node && !binding?.path) {
@@ -497,7 +498,8 @@ function collectCtorAliasPairs({ pattern, init, ctx }) {
     || !aliasInitResolvesToGlobal(unwrapInitForResolution(init), ctx)) return [];
   const pairs = [];
   function collectFromObjectPattern(pat) {
-    for (const prop of pat.properties ?? []) {
+    const { properties } = pat;
+    if (properties) for (const prop of properties) {
       if (prop.type !== 'Property' && prop.type !== 'ObjectProperty') continue;
       const key = propertyKeyName(prop);
       if (!key) continue;
@@ -1501,7 +1503,8 @@ export function createClassHelpers({
   // targetName. returns the property key via canonical resolveKey, so a computed `{ [CONST]: x }`
   // resolves too (not just Identifier / StringLiteral)
   function findDestructureKeyForBinding(objectPattern, targetName, scope, path) {
-    for (const p of objectPattern.properties ?? []) {
+    const { properties } = objectPattern;
+    if (properties) for (const p of properties) {
       if (p.type !== 'Property' && p.type !== 'ObjectProperty') continue;
       const keyName = resolveKey({ node: p.key, computed: p.computed, scope, adapter, path });
       if (!keyName) continue;
@@ -2254,7 +2257,8 @@ export function createClassHelpers({
         path: classAnchor ?? path,
         containerWalkObjects,
       });
-      for (const extra of carrier.extraCandidates ?? []) {
+      const candidates = carrier.extraCandidates;
+      if (candidates) for (const extra of candidates) {
         extra.inheritedStatic = true;
         if (open) extra.unnamedStaticOwner = extra.object;
       }

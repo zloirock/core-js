@@ -316,7 +316,7 @@ function anchorDisableDirectives({ ast, comments, code, offsetToLine, disabledLi
   // for `-line`), indexed once: both channels below ask "which directives cover this line" per
   // node, and a scan of the comment list per node is quadratic on a file that opts out per statement
   const coveringByLine = new Map();
-  for (const comment of comments ?? []) {
+  if (comments) for (const comment of comments) {
     if (!isLineBoundDisableDirective(comment.value)) continue;
     const covered = directiveCoveredLine(comment, offsetToLine);
     if (covered === null) continue;
@@ -333,7 +333,8 @@ function anchorDisableDirectives({ ast, comments, code, offsetToLine, disabledLi
       if (prop.type !== 'Property') continue;
       if (typeof prop.start === 'number') {
         // Babel carries a trailing key comment to the lowered member read, even in a loop head.
-        for (const comment of coveringByLine.get(offsetToLine(prop.start)) ?? []) {
+        const covering = coveringByLine.get(offsetToLine(prop.start));
+        if (covering) for (const comment of covering) {
           if (comment.start < root.start || comment.end > root.end) continue;
           prop.disabledLoopKey = lineDisableDirectiveText(comment, false);
           anchored.set(prop, []);
@@ -353,7 +354,8 @@ function anchorDisableDirectives({ ast, comments, code, offsetToLine, disabledLi
       const target = hoistTarget(node, parent);
       const line = target ? soleChainCoveredLine(node.declarations[0].id) : null;
       if (line !== null) {
-        for (const comment of coveringByLine.get(line) ?? []) {
+        const covering = coveringByLine.get(line);
+        if (covering) for (const comment of covering) {
           if (!anchored.has(target)) anchored.set(target, []);
           anchored.get(target).push(leadingDirective(comment));
           removed.add(comment);
@@ -1222,7 +1224,7 @@ export default function createPlugin(options) {
             if (call.type !== 'AwaitExpression' && !call.optional) for (const name of modules) required.add(name);
           }
         }
-        for (const name of required ?? []) {
+        if (required) for (const name of required) {
           hostOptions.onRequire(resolveImportPath(injector.pkg, `modules/${ name }`, injector.absoluteImports, 'require'), false);
         }
         applyEntryProgram({

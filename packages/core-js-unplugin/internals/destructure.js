@@ -779,7 +779,8 @@ export default function createAstDestructureEmitter({
   // replaces this host, so it PERFORMS the init's SE prefix where the source ran it - the lift a job
   // recorded for the drain would run the same effect a second time, and is retired here
   function retireHostPrefixLift(hostPath) {
-    for (const job of queuedJobsFor(hostPath)?.jobs ?? []) if (job.seqPrefix?.length) job.seqPrefix = null;
+    const jobs = queuedJobsFor(hostPath)?.jobs;
+    if (jobs) for (const job of jobs) if (job.seqPrefix?.length) job.seqPrefix = null;
   }
 
   // A route that puts private bindings into its declaration (a capture's refs, a join's sentinels)
@@ -2180,7 +2181,8 @@ export default function createAstDestructureEmitter({
   function twinLeafPattern(declaratorPath, leafPattern) {
     const leafTwin = cloneNode(leafPattern);
     const consumed = new Set();
-    for (const job of queuedJobsFor(declaratorPath)?.jobs ?? []) {
+    const jobs = queuedJobsFor(declaratorPath)?.jobs;
+    if (jobs) for (const job of jobs) {
       const index = leafPattern.properties.indexOf(job.prop);
       if (index === -1) continue;
       if (!job.sentinel) {
@@ -2249,7 +2251,8 @@ export default function createAstDestructureEmitter({
     pruneHopFromLevels(split, (pattern, at) => metaPath.find(item => item.node === pattern.properties[at]).remove());
     if (split.placeBefore) declarationPath.insertBefore(pair);
     else declarationPath.insertAfter(pair);
-    for (const job of queuedJobsFor(declaratorPath)?.jobs ?? []) if (job.prop) skippedNodes.add(job.prop);
+    const jobs = queuedJobsFor(declaratorPath)?.jobs;
+    if (jobs) for (const job of jobs) if (job.prop) skippedNodes.add(job.prop);
     claimLive([declaratorPath.node.id], declaratorPath);
   }
 

@@ -455,7 +455,8 @@ export function createTypeMembers({
   // iface `U -> string` becomes `Base<string>` before descending - parent subst then
   // sees the substituted slot
   function appendInterfaceExtendsMembers({ iface, scope, depth, out, ifaceSubst, visited }) {
-    for (const parent of iface.extends ?? []) {
+    const parents = iface.extends;
+    if (parents) for (const parent of parents) {
       // recursive `getTypeMembers` on `expanded` applies parent's decl-param subst once.
       // pushing the result straight into `out` avoids name-collision double-subst from
       // the outer scope (`interface A<T> extends B<T[]>; interface B<T> { b: T }` would

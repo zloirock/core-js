@@ -93,7 +93,8 @@ export function fixtureAllowsModuleFallback(id, source) {
 // the @core-js plugin's own options out of the babel-shaped fixture options; `targets`
 // falls through from the top level and a babel-loader caller pins the webpack bundler
 export function extractPluginOptions(babelOptions) {
-  for (const plugin of babelOptions.plugins ?? []) {
+  const { plugins } = babelOptions;
+  if (plugins) for (const plugin of plugins) {
     if (Array.isArray(plugin) && plugin[0] === '@core-js') {
       const options = { ...plugin[1] };
       if (!options.targets && babelOptions.targets) options.targets = babelOptions.targets;

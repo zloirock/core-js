@@ -1205,7 +1205,8 @@ export function printProgram({
   } = layout;
   // A surviving source node keeps its default's comments, including a rewritten default's span.
   // No source node in the span means the default was removed: do not annotate a lifted effect.
-  for (const [start, end] of program.defaultCommentSpans ?? []) {
+  const spans = program.defaultCommentSpans;
+  if (spans) for (const [start, end] of spans) {
     const next = sortedPrefixLength(sourceStarts, offset => offset < start);
     if (next === sourceStarts.length || sourceStarts[next] >= end) {
       heirs.push({ ownedCommentsAt: start, ownedCommentsEnd: end, discardedComments: true });
@@ -1261,7 +1262,8 @@ export function printProgram({
         const base = dialect[type];
         if (typeof base !== 'function') continue;
         dialect[type] = (node, context) => {
-          for (const comment of anchors.get(node) ?? []) writeAnchoredComment(comment, context, node);
+          const anchored = anchors.get(node);
+          if (anchored) for (const comment of anchored) writeAnchoredComment(comment, context, node);
           base(node, context);
         };
       }

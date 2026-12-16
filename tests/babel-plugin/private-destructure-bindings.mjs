@@ -32,7 +32,8 @@ function sharedNodes(root) {
       return;
     }
     seen.add(node);
-    for (const key of t.VISITOR_KEYS[node.type] ?? []) {
+    const keys = t.VISITOR_KEYS[node.type];
+    if (keys) for (const key of keys) {
       const child = node[key];
       if (Array.isArray(child)) child.forEach(visit);
       else visit(child);

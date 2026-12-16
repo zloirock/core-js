@@ -359,7 +359,7 @@ export function isCoreJSFile(filename, packages = null) {
   if (CORE_JS_BUNDLE.test(normalized)) return true;
   if (subpathAfterPackage(normalized, 'core-js-bundle') !== null
     || subpathAfterPackage(normalized, '@core-js/bundle') !== null) return true;
-  for (const pkg of packages ?? []) {
+  if (packages) for (const pkg of packages) {
     const subpath = subpathAfterPackage(normalized, pkg);
     if (subpath !== null && CORE_JS_INTERNAL_FILE.test(subpath)) return true;
   }

@@ -197,7 +197,7 @@ for (const adapter of adapters) {
     const { mutationRoots } = collectFileCensus(program, [mutationShapesReducer()]);
     const label = `${ adapter.name }: ${ name }`;
     check(`${ label }: opacity`, mutationRoots.open, expected === null);
-    for (const root of expected ?? []) checkTruthy(`${ label }: keeps ${ root }`, mutationRoots.names.has(root));
+    if (expected) for (const root of expected) checkTruthy(`${ label }: keeps ${ root }`, mutationRoots.names.has(root));
     for (const root of absent) check(`${ label }: excludes ${ root }`, mutationRoots.names.has(root), false);
     checked++;
   }

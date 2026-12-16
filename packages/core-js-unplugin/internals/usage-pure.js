@@ -302,7 +302,8 @@ export default function createAstUsagePureCallback({
     // still route through the SE channel over the collapsed receiver
     const planConsumed = new Set();
     for (let level = proxyPlan; level; level = level.inner) {
-      for (const expr of level.harvestedSE ?? []) planConsumed.add(expr);
+      const effects = level.harvestedSE;
+      if (effects) for (const expr of effects) planConsumed.add(expr);
     }
     state.receiverEffectCount -= state.pendingEffects.slice(0, state.receiverEffectCount).filter(effect => planConsumed.has(effect)).length;
     state.pendingEffects = state.pendingEffects.filter(effect => !planConsumed.has(effect));

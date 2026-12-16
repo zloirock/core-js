@@ -217,7 +217,7 @@ export function createClosureAnalysis({
       if (node.type === 'ThisExpression' || node.type === 'Identifier' && captures?.owners.get(node) === rootNode) {
         if (writes && isMemberAccessNode(parent) && parent.object === node && unwrapRuntimeExpr(grandparent?.callee) === parent) {
           const installed = writes.get(memberReadKeyName(parent));
-          for (const write of installed ?? []) {
+          if (installed) for (const write of installed) {
             const fn = writePathContributedValue(write)?.node;
             if (fn?.type === 'ArrowFunctionExpression' || fn?.type === 'FunctionExpression' && !scanThisNodes(fn)) continue;
             if (onInstalled?.(write) !== false) escapes = true;
@@ -268,7 +268,10 @@ export function createClosureAnalysis({
         if (node === rootNode && (node.params || node.type === 'StaticBlock')) {
           if (definitionTimeSlotOf(node, child)) return;
         } else if (isThisRebinding(node, child)) {
-          if (key === 'params') for (const decorator of child.decorators ?? []) visit(decorator, child, node, parent);
+          if (key === 'params') {
+            const { decorators } = child;
+            if (decorators) for (const decorator of decorators) visit(decorator, child, node, parent);
+          }
           return;
         }
         visit(child, node, parent, grandparent, node === rootNode && key === 'params');
@@ -851,7 +854,8 @@ export function createClosureAnalysis({
       for (const parent of paths) for (const key of [parent.node, classBindingName(parent)]) {
         if (visited.has(key)) continue;
         visited.add(key);
-        for (const sub of index.subclassesBySuper.get(key) ?? []) {
+        const subclasses = index.subclassesBySuper.get(key);
+        if (subclasses) for (const sub of subclasses) {
           const subName = classBindingName(sub);
           if (nodes.has(sub.node)) continue;
           nodes.add(sub.node);
@@ -923,7 +927,8 @@ export function createClosureAnalysis({
       const names = new Set(desc?.names);
       const baseClosure = getClassBindingClosure(classPath, programPath);
       if (baseClosure) for (const aliasName of baseClosure.values()) names.add(aliasName);
-      for (const sub of desc?.paths ?? []) {
+      const paths = desc?.paths;
+      if (paths) for (const sub of paths) {
         if (sub === classPath) continue;
         const subClosure = getClassBindingClosure(sub, programPath);
         if (subClosure === null) return null;

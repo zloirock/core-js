@@ -217,7 +217,8 @@ export function createUsageHandlerCore({
     if (meta) {
       onUsage(meta, path);
       // usage-global union: extra reachable receiver / key targets each earn a side-effect import
-      for (const extra of meta.extraCandidates ?? []) onUsage(extra, path);
+      const candidates = meta.extraCandidates;
+      if (candidates) for (const extra of candidates) onUsage(extra, path);
     }
   }
 
@@ -315,7 +316,8 @@ export function createUsageHandlerCore({
     if (!meta) return;
     onUsage(meta, path);
     // usage-global reachable union targets of a reassigned `in` key / receiver alias
-    for (const extra of meta.extraCandidates ?? []) onUsage(extra, path);
+    const candidates = meta.extraCandidates;
+    if (candidates) for (const extra of candidates) onUsage(extra, path);
   }
 
   // destructure-prop emit funnel: every prop meta gets its computed `Symbol.X` key provenance

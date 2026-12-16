@@ -469,8 +469,8 @@ export default class ImportInjector extends ImportInjectorState {
       if (!list) byName.set(name, list = []);
       if (!list.includes(binding)) list.push(binding);
     });
-    const program = this.#programPath.scope.getProgramParent();
-    for (const n of Object.keys(program.globals ?? {})) taken.add(n);
+    const { globals } = this.#programPath.scope.getProgramParent();
+    if (globals) for (const n of Object.keys(globals)) taken.add(n);
     // seeded user-owned names (`globalThis.<name>` slots) never re-enter `program.globals`
     // after their references were rewritten to member reads - without this the renumber
     // compacts a correctly-avoided `_ref2` back onto the user's slot name
@@ -611,11 +611,8 @@ export default class ImportInjector extends ImportInjectorState {
     //   1. no plugin-shape bindings  -> drop from `declaredRefNames` only (catch / fn-param
     //      shape still owns the slot; can't free for reclaim or survivors would shadow-collide)
     //   2. at least one survivor     -> keep in `declaredRefNames`, name stays live
-    //   3. all bindings dead         -> drop from `declaredRefNames` AND record in `prunedNames` so
-    //      step 2's `taken` releases the slot (`program.uids` is never un-published by
-    //      `uniqueName`, so removed slots otherwise block survivors from reclaiming)
+    //   3. all bindings dead         -> release the slot in both `declaredRefNames` and `taken`
     // snapshot iteration: walk a frozen copy of the declared set, mutate the original safely
-    const prunedNames = new Set();
     // eslint-disable-next-line unicorn/no-useless-spread -- snapshot intentional: see comment above
     for (const name of [...this.declaredRefNames]) {
       const bindings = byName.get(name);
@@ -628,7 +625,7 @@ export default class ImportInjector extends ImportInjectorState {
         this.declaredRefNames.delete(name);
         this.generatedRefFamilies().get('_ref').delete(name);
         byName.delete(name);
-        prunedNames.add(name);
+        taken.delete(name);
       }
     }
 
@@ -645,7 +642,7 @@ export default class ImportInjector extends ImportInjectorState {
         if (!bindings?.length || this.#removeDeadBindings(bindings)) continue;
         names.delete(name);
         byName.delete(name);
-        prunedNames.add(name);
+        taken.delete(name);
       }
     }
 
@@ -655,17 +652,18 @@ export default class ImportInjector extends ImportInjectorState {
     // against user's nested `let _ref3` shadow. `_unusedN` sentinels live in destructure
     // PATTERNS (binding-backed like any declarator target), so the same machinery covers them
     const aliveByPrefix = new Map();
+    const ownedBindings = new Set();
     for (const [prefix, names] of families) {
-      const alive = new Set([...names].filter(name => this.declaredRefNames.has(name) || byName.get(name)?.length));
+      const alive = new Set();
+      for (const name of names) {
+        taken.delete(name);
+        const bindings = byName.get(name);
+        if (bindings?.length || this.declaredRefNames.has(name)) alive.add(name);
+        if (bindings) for (const binding of bindings) ownedBindings.add(binding);
+      }
       if (alive.size) aliveByPrefix.set(prefix, alive);
     }
     if (!aliveByPrefix.size) return;
-    for (const [, names] of families) for (const name of names) taken.delete(name);
-    for (const name of prunedNames) taken.delete(name);
-    const ownedBindings = new Set();
-    for (const [, alive] of aliveByPrefix) {
-      for (const name of alive) for (const b of byName.get(name) ?? []) ownedBindings.add(b);
-    }
     const renameMap = buildCanonicalRenameMap({ printRank, aliveByPrefix, isTaken: name => taken.has(name) });
     if (!renameMap.size) return;
 
@@ -698,10 +696,14 @@ export default class ImportInjector extends ImportInjectorState {
   // Reserve the final nested names before a sibling allocates its own program UIDs.
   #renameBindings(renameMap, byName, renameNodes) {
     for (const [node, to] of renameNodes) node.name = to;
-    for (const [from] of renameMap) for (const binding of byName.get(from) ?? []) delete binding.scope.bindings[from];
+    for (const [from] of renameMap) {
+      const bindings = byName.get(from);
+      if (bindings) for (const binding of bindings) delete binding.scope.bindings[from];
+    }
     const program = this.#programPath.scope.getProgramParent();
     for (const [from, to] of renameMap) {
-      for (const binding of byName.get(from) ?? []) binding.scope.bindings[to] = binding;
+      const bindings = byName.get(from);
+      if (bindings) for (const binding of bindings) binding.scope.bindings[to] = binding;
       this.#scopeReferences.add(program, to);
       this.#scopeUids.add(program, to);
     }

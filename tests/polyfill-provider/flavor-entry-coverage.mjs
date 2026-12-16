@@ -70,7 +70,8 @@ function wideEntryExtras(entry) {
 async function owedModules(source) {
   const owed = new Map();
   for (const entry of await babelImports(source, PURE)) {
-    for (const module of wideEntryExtras(entry) ?? []) owed.set(module, entry);
+    const extras = wideEntryExtras(entry);
+    if (extras) for (const module of extras) owed.set(module, entry);
   }
   return owed;
 }
@@ -175,11 +176,15 @@ function narrowedEntryExtras(imports) {
   const owed = new Map();
   for (const entry of imports) {
     const key = entry.replace(/^@core-js\/pure\//u, '');
-    for (const module of entries[key] ?? []) resolved.add(module);
+    const modules = entries[key];
+    if (modules) for (const module of modules) resolved.add(module);
     // the namespace entry IS the wide answer for its own base - the escape half above owns that form
     if (wideEntryExtras(entry)) wide.add(key);
-    else for (const module of wideEntryExtras(`@core-js/pure/${ key.replace(/\/[^/]+$/u, '') }`) ?? []) {
-      owed.set(module, key);
+    else {
+      const extras = wideEntryExtras(`@core-js/pure/${ key.replace(/\/[^/]+$/u, '') }`);
+      if (extras) for (const module of extras) {
+        owed.set(module, key);
+      }
     }
   }
   // what the READ itself resolved to is owed by usage-global whatever the escape census says - the

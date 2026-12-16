@@ -296,7 +296,8 @@ function firstLeadingNodes(program, sourcePrefix) {
   let cursor = 0;
   let matchedEnd = 0;
   for (let i = 0; i < topNodes.length && cursor < expected.length; i++) {
-    for (const comment of topNodes[i].leadingComments ?? []) {
+    const { leadingComments } = topNodes[i];
+    if (leadingComments) for (const comment of leadingComments) {
       if (commentContentKey(comment) !== expected[cursor]) continue;
       cursor++;
       matchedEnd = i + 1;
@@ -312,7 +313,8 @@ function collectFirstLeadingComments(nodes, confirmedKeys = null) {
   const seenTrailing = new Set();
   let cursor = 0;
   for (const node of nodes) {
-    for (const comment of node.leadingComments ?? []) {
+    const { leadingComments } = node;
+    if (leadingComments) for (const comment of leadingComments) {
       const key = commentContentKey(comment);
       if (confirmedKeys && cursor < confirmedKeys.length && key === confirmedKeys[cursor]) {
         cursor++;
@@ -321,7 +323,8 @@ function collectFirstLeadingComments(nodes, confirmedKeys = null) {
       }
       if (!seenTrailing.has(key)) collected.push(comment);
     }
-    for (const comment of node.trailingComments ?? []) seenTrailing.add(commentContentKey(comment));
+    const { trailingComments } = node;
+    if (trailingComments) for (const comment of trailingComments) seenTrailing.add(commentContentKey(comment));
   }
   return collected;
 }

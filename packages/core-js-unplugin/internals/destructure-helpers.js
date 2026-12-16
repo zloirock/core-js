@@ -661,7 +661,8 @@ export function duplicateReceiver(node, injector) {
 // Refresh those slots just before the renderer makes the final, independently owned copy.
 function renderCapturedProbe(plan, ctx) {
   const capturedSource = plan.test?.source;
-  for (const { keys, slot, node } of plan.liveChildren ?? []) {
+  const children = plan.liveChildren;
+  if (children) for (const { keys, slot, node } of children) {
     const live = slot?.container[slot.key] ?? node;
     if (!keys.length) capturedSource.source = live;
     else {
@@ -768,7 +769,8 @@ export function captureProbePlan(plan, metaPath, ctx) {
   }
   if (plan.kind === 'passthrough') return { ...plan, residual };
   // Acceptance owns these reads before child claims can fold their parent navigation.
-  for (const node of plan.test?.source?.served ?? []) markRenderedProbeRead(node);
+  const served = plan.test?.source?.served;
+  if (served) for (const node of served) markRenderedProbeRead(node);
   const effects = plan.alternateEffects ?? [];
   const sources = [plan.test?.source?.source].filter(Boolean);
   const nodes = [...effects, ...sources];

@@ -2184,35 +2184,36 @@ for (const adapter of adapters) {
       const program = adapter.parseAndScope(row.code, row.sourceType ?? 'module', row.plugins ?? []).node;
       const { escapedCtorNames } = collectFileCensus(program, build());
       checkTruthy(`${ label }: census ran`, !!escapedCtorNames);
-      for (const name of row.realm ?? []) {
+      const { realm, heldInSlot, mintedToo, globalOnly, homeOnly, local } = row;
+      if (realm) for (const name of realm) {
         check(`${ label }: '${ name }' answers for the realm`, escapedCtorNames.has(name), true);
       }
       // the flavor split: a constructor STORED in a container this file keeps is no hand-out, and
       // only the flavor minting a binding for it owes the family
-      for (const name of row.heldInSlot ?? []) {
+      if (heldInSlot) for (const name of heldInSlot) {
         check(`${ label }: '${ name }' hands nothing out`, escapedCtorNames.has(name), false);
         check(`${ label }: '${ name }' is still owed by a minted binding`, escapedCtorNames.has(name, true), true);
       }
       // ... and the counterpart assertion, for a row whose point is that the MINTED binding is what
       // leaves: `realm` alone cannot say it, since the global-only half answers that same ask
-      for (const name of row.mintedToo ?? []) {
+      if (mintedToo) for (const name of mintedToo) {
         check(`${ label }: '${ name }' is owed by a minted binding too`, escapedCtorNames.has(name, true), true);
       }
       // ... and the half only usage-GLOBAL owes: a binding this census cannot enumerate MIGHT hold
       // the realm's constructor, and the flavor patching the one slot every read lands on covers a
       // caller's value too. the minted-binding flavor does not - it substitutes only where the realm
       // is proven, and a value a caller supplies is never the binding this pass wrote
-      for (const name of row.globalOnly ?? []) {
+      if (globalOnly) for (const name of globalOnly) {
         check(`${ label }: '${ name }' is owed by the patched global slot`, escapedCtorNames.has(name), true);
         check(`${ label }: '${ name }' is not owed by a minted binding`, escapedCtorNames.has(name, true), false);
       }
       // ... and a reference NO walk here reaches: neither flavor owes it, and the container half is
       // silent about it too - the row asserts the absence, never a leaf the census merely reclassified
-      for (const name of row.homeOnly ?? []) {
+      if (homeOnly) for (const name of homeOnly) {
         check(`${ label }: '${ name }' hands nothing out`, escapedCtorNames.has(name), false);
         check(`${ label }: '${ name }' is owed by no flavor`, escapedCtorNames.has(name, true), false);
       }
-      for (const name of row.local ?? []) {
+      if (local) for (const name of local) {
         check(`${ label }: '${ name }' answers for the file's own binding`, escapedCtorNames.has(name), false);
         check(`${ label }: '${ name }' is owed by no flavor`, escapedCtorNames.has(name, true), false);
         // the CONTAINER half indexes what the FILE bound and takes every escaping leaf, so the narrow

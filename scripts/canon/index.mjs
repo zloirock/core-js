@@ -316,7 +316,8 @@ function buildFunctionLocator(entries) {
   }
   return function locate(file, line) {
     let best = null;
-    for (const entry of byFile.get(file) ?? []) {
+    const fileEntries = byFile.get(file);
+    if (fileEntries) for (const entry of fileEntries) {
       if (entry.line <= line && line <= entry.endLine && (!best || entry.line > best.line)) best = entry;
     }
     return best;
@@ -397,7 +398,8 @@ function renderCompact(results, locate) {
     }
     rows.push(`${ where }${ file }:${ cyan(result.lines[0]) }  ${ signature.slice(0, 100) }${ suffix }`);
     const commentLines = [];
-    for (const comment of result.leading_comments ?? []) {
+    const comments = result.leading_comments;
+    if (comments) for (const comment of comments) {
       for (const line of comment.text.split('\n')) {
         const text = line.replaceAll(/^[\s*/]+|\*\/\s*$/gu, '').trim();
         if (text) commentLines.push(text);

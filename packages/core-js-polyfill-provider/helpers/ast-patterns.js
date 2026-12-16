@@ -1468,7 +1468,10 @@ function invocationArgumentWrites(callNode) {
     const fusedKey = FUSED_METHOD_TYPES.has(node.type) && node.computed ? node.key : null;
     if (FUNCTION_LIKE_NODE_TYPES.has(node.type) && !invoked) {
       scan(fusedKey, false);
-      if (FUSED_METHOD_TYPES.has(node.type)) for (const dec of node.decorators ?? []) scan(dec, false);
+      if (FUSED_METHOD_TYPES.has(node.type)) {
+        const { decorators } = node;
+        if (decorators) for (const dec of decorators) scan(dec, false);
+      }
       return;
     }
     if (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'
@@ -2380,7 +2383,8 @@ export function declaredIdentifierNodes(node, select = null) {
     default:
       if (FUNCTION_LIKE_NODE_TYPES.has(node.type)) {
         if (node.id?.type === 'Identifier') add(node.id);
-        for (const param of node.params ?? []) walkPatternIdentifiers(param, add);
+        const { params } = node;
+        if (params) for (const param of params) walkPatternIdentifiers(param, add);
       }
   }
   return out;
@@ -2988,7 +2992,8 @@ function collectScopeVars(scopeNode) {
       // `declare var X` is tsc-elided - the reference resolves to the global, so the ambient
       // declaration must not register as a hoisted-var shadow that suppresses polyfill emission
       if (node.declare !== true) {
-        for (const d of node.declarations ?? []) walkPatternIdentifiers(d.id, id => {
+        const { declarations } = node;
+        if (declarations) for (const d of declarations) walkPatternIdentifiers(d.id, id => {
           const declarators = locals.get(id.name);
           if (declarators) {
             if (declarators.at(-1) !== d) declarators.push(d);
@@ -3709,9 +3714,10 @@ const NO_LEXICAL_NAMES = new Set();
 // walk, and the common shapes (a `var` head, a block with no lexicals) bind nothing at all
 function blockLexicalNames(bodyStatements, into = null) {
   let lex = into;
-  for (const stmt of bodyStatements ?? []) {
+  if (bodyStatements) for (const stmt of bodyStatements) {
     if (stmt?.type === 'VariableDeclaration' && stmt.kind !== 'var') {
-      for (const d of stmt.declarations ?? []) walkPatternIdentifiers(d.id, id => (lex ??= new Set()).add(id.name));
+      const { declarations } = stmt;
+      if (declarations) for (const d of declarations) walkPatternIdentifiers(d.id, id => (lex ??= new Set()).add(id.name));
     } else if (stmt?.type === 'ClassDeclaration' && stmt.id?.name) (lex ??= new Set()).add(stmt.id.name);
   }
   return lex;
@@ -3733,7 +3739,8 @@ function annexBBlockingNames(node) {
       // the cases share ONE block env, so their lexicals merge - accumulated in place rather than
       // through a flattened copy of every case body
       let lex = null;
-      for (const c of node.cases ?? []) lex = blockLexicalNames(c.consequent, lex);
+      const { cases } = node;
+      if (cases) for (const c of cases) lex = blockLexicalNames(c.consequent, lex);
       return lex;
     }
     case 'ForStatement': {
@@ -4076,7 +4083,8 @@ function reassignmentScanner(common, bodies) {
     writeNode = node;
     walkWrittenIdentifiers(node, recordWritten);
     if (node.type === 'VariableDeclaration' && node.kind === 'var') {
-      for (const declarator of node.declarations ?? []) if (declarator.init) {
+      const { declarations } = node;
+      if (declarations) for (const declarator of declarations) if (declarator.init) {
         writeNode = declarator;
         walkPatternIdentifiers(declarator.id, recordWritten);
       }
@@ -4106,12 +4114,17 @@ function reassignmentScanner(common, bodies) {
     }
     if (node.type === 'SwitchStatement') {
       const names = [];
-      for (const c of node.cases ?? []) for (const stmt of c.consequent ?? []) stmtRebindNames(stmt, names);
+      const { cases } = node;
+      if (cases) for (const c of cases) {
+        const statements = c.consequent;
+        if (statements) for (const stmt of statements) stmtRebindNames(stmt, names);
+      }
       return names;
     }
     if (!RUNTIME_BLOCK_TYPES.has(node.type)) return EMPTY_REASSIGNMENTS;
     const names = [];
-    for (const stmt of node.body ?? []) stmtRebindNames(stmt, names);
+    const statements = node.body;
+    if (statements) for (const stmt of statements) stmtRebindNames(stmt, names);
     return names;
   }
   // Body-only bindings of a var scope. Parameters are visible in defaults as well.
@@ -4204,7 +4217,8 @@ function reassignmentScanner(common, bodies) {
     if (frame.switchSplit) {
       visitPlanned(node.discriminant, childPlan(frame, node.discriminant));
       push(shadowNames);
-      for (const c of node.cases ?? []) visitPlanned(c, childPlan(frame, c));
+      const { cases } = node;
+      if (cases) for (const c of cases) visitPlanned(c, childPlan(frame, c));
       pop(shadowNames);
       collecting = outerTape;
       return;
@@ -6631,7 +6645,8 @@ export function patternRootKeyPathsFor(pattern, name, ctx) {
       return;
     }
     if (node?.type === 'ObjectPattern') {
-      for (const prop of node.properties ?? []) {
+      const { properties } = node;
+      if (properties) for (const prop of properties) {
         if (prop.type === 'RestElement' || prop.type === 'SpreadElement') {
           if (leadsTo(prop.argument)) unnameable = true;
           continue;
@@ -6885,7 +6900,7 @@ export function patternBoundAliasSlotInit(binding, name, ctx, { maybe = false, i
 // functions it declares - a block-level function binds in its block in either mode, Annex-B only adds a
 // var beside it, which is why the hoist-blocking set (`blockLexicalNames`) leaves it out and this one does not
 function blockBoundNames(bodyStatements, into = []) {
-  for (const stmt of bodyStatements ?? []) stmtRebindNames(stmt, into);
+  if (bodyStatements) for (const stmt of bodyStatements) stmtRebindNames(stmt, into);
   return into;
 }
 
@@ -6945,7 +6960,8 @@ function writeReadsBlockShadow(ownerNode, writeNode, declarationNode) {
 // does a lexical host from `from` up to (excluding) `stop` or the owner rebind a name `read` references
 function lexicalHostsRebindRead({ parents, from, stop, ownerNode, read }) {
   for (let cur = from; cur && cur !== stop && cur !== ownerNode; cur = parents.get(cur)) {
-    for (const name of hostLexicalNames(cur, parents.get(cur)) ?? []) if (identifierReferencedInSubtree(read, name)) return true;
+    const names = hostLexicalNames(cur, parents.get(cur));
+    if (names) for (const name of names) if (identifierReferencedInSubtree(read, name)) return true;
   }
   return false;
 }
@@ -8596,7 +8612,8 @@ export function classStaticsCallable(classNode, keyOf = foldedPropertyKeyName) {
 export function classReachesItselfUnnamed(classNode, calledKey = null, matches = null) {
   const ownName = classNode?.type === 'ClassExpression' ? classNode.id?.name : null;
   let reaches = false;
-  for (const member of classNode?.body?.body ?? []) {
+  const members = classNode?.body?.body;
+  if (members) for (const member of members) {
     const staticContext = !!member.static || member.type === 'StaticBlock';
     if (!staticContext && !ownName) continue;
     walkAstNodes({ root: member, visit(node, parent) {
@@ -9043,7 +9060,8 @@ function indexValueFlow(index, root) {
     } else if (FOR_X_STATEMENT_TYPES.has(n.type) && n.left) {
       index.forX.set(n.left, n);
       if (n.left.type === 'VariableDeclaration') {
-        for (const d of n.left.declarations ?? []) {
+        const { declarations } = n.left;
+        if (declarations) for (const d of declarations) {
           index.forX.set(d, n);
           if (d.id) index.forX.set(d.id, n);
         }
@@ -9180,7 +9198,8 @@ function callableMayExposeCaller(path, ctx, invocation = null) {
       : ['const', 'let', 'param', 'module', 'local'].includes(binding.kind);
   }
   const values = [];
-  for (const param of path.node.params ?? []) {
+  const { params } = path.node;
+  if (params) for (const param of params) {
     if (param.type === 'Identifier' || param.type === 'RestElement' && param.argument.type === 'Identifier') continue;
     if (param.type !== 'AssignmentPattern' || param.left.type !== 'Identifier') return true;
     values.push(param.right);
@@ -10207,7 +10226,7 @@ export function migratableClaimSe({ sideEffects, receiverEffectCount = 0, rootNo
   const root = nodeSpan(rootNode);
   const leading = [];
   const migrated = [];
-  for (const se of sideEffects ?? []) {
+  if (sideEffects) for (const se of sideEffects) {
     const span = nodeSpan(se);
     if (!span || !root || end === undefined) return sourceClaimEffects(sideEffects, node, rootNode, preserveSourceReads);
     if (span.start >= root.start && span.end <= root.end) continue;
@@ -11317,7 +11336,8 @@ export function resolveFallbackReceiverPath(wrapperPath, paramNode, staticIsMuta
   // way (the node form peeled them), so the path lands on the value the pair names - an array's
   // element, or an object property's value (a getter's returned value is not a path this walk
   // takes: the node form already declined to a plain data property)
-  for (const { container, index, coords } of desc.descend ?? []) {
+  const children = desc.descend;
+  if (children) for (const { container, index, coords } of children) {
     path = peelTransparentWrapperPath(path);
     if (path?.node?.type !== (container === 'elements' ? 'ArrayExpression' : 'ObjectExpression')) return null;
     const paths = cachedContainerPaths(path, container);
@@ -11932,7 +11952,8 @@ export function propertyInstallsPrototype(prop, undefinedShadowed = false, inclu
 // ordinary own property, and a spread copies a VALUE (never the prototype). `__proto__: null` gives a
 // null-prototype object that dispatches nothing; any other value may carry a polyfilled method
 export function objectLiteralPrototypeValue(node, undefinedShadowed = false) {
-  for (const prop of node?.properties ?? []) {
+  const properties = node?.properties;
+  if (properties) for (const prop of properties) {
     if (propertyInstallsPrototype(prop, undefinedShadowed)) return prop.value;
   }
   return null;
@@ -12104,7 +12125,8 @@ export function objectOwnThisMethodInfo(objectNode) {
   let indirectMethods;
   let mayIterate = false;
   let declaredKeys = new Set();
-  for (const prop of objectNode.properties ?? []) {
+  const { properties } = objectNode;
+  if (properties) for (const prop of properties) {
     const { type } = prop;
     if (type === 'SpreadElement') {
       unscannableBodies = true;
@@ -12157,7 +12179,8 @@ export function classOwnThisMethodInfo(classNode, statics) {
   const methodKeys = new Set();
   let unknownKey = false;
   let accessors = false;
-  for (const member of classNode?.body?.body ?? []) {
+  const members = classNode?.body?.body;
+  if (members) for (const member of members) {
     const { type } = member;
     if (!!member.static !== statics) continue;
     let isMethod = false;
@@ -12238,7 +12261,8 @@ export function ownThisMethodKeyMatches(info, key) {
 // members its prototype - each side checks its own set. plain node walk (parent-tracked), so
 // both parser shapes traverse identically
 export function classBodyHoldsSuperMethod(classNode, { instanceInfo = null, staticInfo = null }) {
-  for (const member of classNode?.body?.body ?? []) {
+  const members = classNode?.body?.body;
+  if (members) for (const member of members) {
     // a StaticBlock carries no `.static` field but its `this` / `super` bind statically -
     // routing it by the missing flag sent it to instanceInfo, and a static call-site
     // (instanceInfo null) never scanned held `super.<m>` reads inside `static { }`
@@ -12645,7 +12669,7 @@ export function memberKeyNamesReducer() {
 // (`Array.from`, `String.prototype.at`) carry dots past the host and are not slot names
 export function mutatedGlobalSlotNames(mutatedSet) {
   const names = [];
-  for (const key of mutatedSet ?? []) {
+  if (mutatedSet) for (const key of mutatedSet) {
     if (key.startsWith('globalThis.') && !key.includes('.', 'globalThis.'.length)) {
       names.push(key.slice('globalThis.'.length));
     }
@@ -13071,10 +13095,13 @@ function collectNamespaceConstEnums(node, prefix, names) {
   const head = `${ prefix + parts.join('.') }.`;
   if (node.body?.type === 'TSModuleDeclaration') {
     collectNamespaceConstEnums(node.body, head, names);
-  } else for (const statement of node.body?.body ?? []) {
-    const member = statement.declaration;
-    if (member?.type === 'TSEnumDeclaration' && member.const && !member.declare) names.add(head + member.id.name);
-    if (member?.type === 'TSModuleDeclaration') collectNamespaceConstEnums(member, head, names);
+  } else {
+    const statements = node.body?.body;
+    if (statements) for (const statement of statements) {
+      const member = statement.declaration;
+      if (member?.type === 'TSEnumDeclaration' && member.const && !member.declare) names.add(head + member.id.name);
+      if (member?.type === 'TSModuleDeclaration') collectNamespaceConstEnums(member, head, names);
+    }
   }
 }
 
@@ -13402,7 +13429,8 @@ export function typeDeclarationUnreferencedInFile(path) {
 function unreferencedTypeDeclarationSpans(program) {
   const declarations = [];
   const exported = new Set();
-  for (const statement of program.body ?? []) {
+  const statements = program.body;
+  if (statements) for (const statement of statements) {
     const inner = statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration'
       ? statement.declaration : statement;
     if (!TYPE_DECLARATION_HOSTS.has(inner?.type) || inner.id?.type !== 'Identifier') continue;
@@ -13698,7 +13726,7 @@ function conditionalInferenceInputs(node) {
         : key === 'types' ? source[key]
         : key === 'members' ? source[key]?.filter(member => propertyKeyName(member) === memberName)
         : [source[key]?.[pattern[key].indexOf(child)]];
-      for (const candidate of candidates ?? []) pair(candidate, child, depth + 1);
+      if (candidates) for (const candidate of candidates) pair(candidate, child, depth + 1);
     });
   }
   pair(node.checkType, node.extendsType);
@@ -14010,7 +14038,8 @@ export function defaultImportSourcesOf(root) {
     const decl = unwrapExportedDeclaration(stmt);
     if (decl?.type === 'ImportDeclaration') {
       if (isTypeOnlyImportKind(decl.importKind)) continue;
-      for (const sp of decl.specifiers ?? []) {
+      const { specifiers } = decl;
+      if (specifiers) for (const sp of specifiers) {
         if (bindsModuleDefault(sp) && !isTypeOnlyImportKind(sp.importKind) && sp.local?.name && !sources.has(sp.local.name)) {
           sources.set(sp.local.name, decl.source?.value ?? null);
         }
@@ -14312,7 +14341,8 @@ export function relocatedCatchPropUnobservable({ declaratorPath, propNode, patte
     relocatedDeclaration: relocated.skip,
     relocatedDeclarator: declaratorPath.node,
     walkNode: (root, visit) => {
-      for (const stmt of root.body ?? []) {
+      const statements = root.body;
+      if (statements) for (const stmt of statements) {
         if (stmt === relocated.skip) {
           for (const sibling of stmt.declarations) if (sibling !== declaratorPath.node) walkNode(sibling, visit);
         } else if (!blockShadowsName(stmt, localName)) walkNode(stmt, visit);
@@ -16398,7 +16428,8 @@ export function classSuperPath(classPath) {
 // differently about the same class
 export function classConstructorFunction(classNode) {
   let signature = null;
-  for (const member of classNode.body?.body ?? []) if (member.kind === 'constructor') {
+  const members = classNode.body?.body;
+  if (members) for (const member of members) if (member.kind === 'constructor') {
     const fn = member.value ?? member;
     if (fn.body) return fn;
     signature ??= fn;
@@ -16542,7 +16573,7 @@ function possibleRequireRebindStart(program) {
   if (first !== -Infinity) {
     const sloppy = format?.sourceType === 'script' && !nodeHasUseStrict(program);
     writes = buildScopeReassignmentIndex(program, sloppy).get('require');
-    for (const write of writes ?? []) {
+    if (writes) for (const write of writes) {
       // A nested writer can run through an earlier call.
       if (nestedWriteOwners.has(write)) {
         first = 0;

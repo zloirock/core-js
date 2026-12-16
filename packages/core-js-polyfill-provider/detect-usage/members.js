@@ -2815,7 +2815,8 @@ function localIteratorUses(source, { path, adapter }) {
   const refs = adapter.collectBindingReferences?.(path, source.name, { closed: true });
   const firstWrite = new Map();
   const opaque = refs && new Set();
-  for (const ref of refs ?? []) {
+  if (!refs) return { adapter, firstWrite, opaque };
+  for (const ref of refs) {
     const member = ref.parentPath;
     // A preceding read can already be lowered when the write and its later reader are visited.
     if (member?.node.arguments?.length === 1 && member.node.arguments[0].type === 'Identifier'

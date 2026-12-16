@@ -472,13 +472,15 @@ export function createReturnType({
           }
           return false;
         case 'TSTupleType':
-        case 'TupleTypeAnnotation':
+        case 'TupleTypeAnnotation': {
           // no `TSNamedTupleMember` peel here - the recursion re-enters this switch, whose own
           // named-member case performs it
-          for (const element of tupleElements(node) ?? []) {
+          const elements = tupleElements(node);
+          if (elements) for (const element of elements) {
             if (hasTypeParamReference(element, typeParamNames, depth + 1)) return true;
           }
           return false;
+        }
         case 'TSConditionalType':
           return hasTypeParamReference(node.checkType, typeParamNames, depth + 1)
             || hasTypeParamReference(node.extendsType, typeParamNames, depth + 1)
@@ -737,7 +739,8 @@ export function createReturnType({
     // resolved above to a concrete container, so a STILL-unresolved return here means the
     // param leaked through unbound)
     const opaqueReturnParamNames = new Set((methodTypeParams?.params ?? []).map(typeParamName));
-    for (const name of classSubst?.keys() ?? []) opaqueReturnParamNames.add(name);
+    const keys = classSubst?.keys();
+    if (keys) for (const name of keys) opaqueReturnParamNames.add(name);
     const returnAnno = unwrapTypeAnnotation(fnPath.node.returnType);
     if (opaqueReturnParamNames.size && returnAnno && hasTypeParamReference(returnAnno, opaqueReturnParamNames, 0)) {
       return asyncFallback;

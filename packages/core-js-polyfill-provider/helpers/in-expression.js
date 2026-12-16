@@ -52,7 +52,8 @@ function foldPlan({ meta, left, right, ctx, receiverType }) {
   ];
   // defensive: a chain-root call the structural walk could not position (shape mismatch) keeps the
   // old append slot rather than being dropped
-  for (const e of meta.sideEffects ?? []) if (rescue.has(e)) leadingSe.push(e);
+  const effects = meta.sideEffects;
+  if (effects) for (const e of effects) if (rescue.has(e)) leadingSe.push(e);
   return { kind: 'fold', leadingSe, skip: [left, right] };
 }
 
@@ -85,7 +86,10 @@ export function planInExpression({ meta, left, right, isEntryNeeded, resolveFall
     const rescue = new Set(meta.sideEffects);
     const leadingSe = meta.symbolRead ? [meta.symbolRead]
       : collectFoldedReceiverSideEffects(unwrapRuntimeExpr(left), { rescue, ctx, preserveSourceReads: true });
-    if (!meta.symbolRead) for (const e of meta.sideEffects ?? []) if (rescue.has(e)) leadingSe.push(e);
+    if (!meta.symbolRead) {
+      const effects = meta.sideEffects;
+      if (effects) for (const e of effects) if (rescue.has(e)) leadingSe.push(e);
+    }
     // the rewrite REPLACES the LHS value (`Symbol.iterator in x` -> `_isIterable(x)`), so the LHS is
     // discarded whole - the unplugin emitter must mark it (and any polyfillable subtree it buries, e.g. a
     // sequence-prefix proxy-global `(globalThis, Symbol.iterator) in x`) skipped or that rewrite has no

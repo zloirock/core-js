@@ -9,8 +9,12 @@ async function readCache(file) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     // Repair only damaged records; a malformed counter must not disable the rotating audit.
     if (!Number.isSafeInteger(parsed.round) || parsed.round < 0) parsed.round = 0;
-    if (!parsed.cases || typeof parsed.cases !== 'object' || Array.isArray(parsed.cases)) delete parsed.cases;
-    for (const [name, group] of Object.entries(parsed.cases ?? {})) {
+    const { cases } = parsed;
+    if (!cases || typeof cases !== 'object' || Array.isArray(cases)) {
+      delete parsed.cases;
+      return parsed;
+    }
+    for (const [name, group] of Object.entries(cases)) {
       if (typeof group?.src !== 'string') delete parsed.cases[name];
       else for (const [type, cell] of Object.entries(group)) {
         if (typeof cell !== 'string' && (typeof cell?.h !== 'string' || typeof cell?.r !== 'string')) delete group[type];
