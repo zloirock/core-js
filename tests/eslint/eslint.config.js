@@ -718,8 +718,12 @@ const base = {
   'unicorn/no-incorrect-template-string-interpolation': ERROR,
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': [ERROR, { strategy: 'loose' }],
+  // disallow invalid values for boolean HTML attributes
+  'unicorn/no-invalid-boolean-attribute-value': ERROR,
   // disallow comparing a single character from a string to a multi-character string
   'unicorn/no-invalid-character-comparison': ERROR,
+  // disallow empty tokens and tokens containing whitespace in `DOMTokenList` methods
+  'unicorn/no-invalid-dom-token': ERROR,
   // disallow invalid options in `fetch` and `Request`
   'unicorn/no-invalid-fetch-options': ERROR,
   // disallow invalid `accept` values on file inputs
@@ -730,6 +734,8 @@ const base = {
   'unicorn/no-invalid-property-descriptor': ERROR,
   // prevent calling `EventTarget#removeEventListener()` with the result of an expression
   'unicorn/no-invalid-remove-event-listener': ERROR,
+  // disallow invalid arguments to `CSSStyleDeclaration#setProperty()`
+  'unicorn/no-invalid-style-set-property': ERROR,
   // disallow invalid arithmetic on `Temporal` values
   'unicorn/no-invalid-temporal-arithmetic': ERROR,
   // disallow comparing `URL#protocol` with a string that cannot match
@@ -765,8 +771,12 @@ const base = {
   'unicorn/no-optional-chaining-on-undeclared-variable': ERROR,
   // prefer `Iterator.zip()` over parallel-array indexing
   'unicorn/prefer-iterator-zip': ERROR,
+  // disallow calling `preventDefault()` in passive event listeners
+  'unicorn/no-prevent-default-in-passive-listener': ERROR,
   // disallow comparisons made redundant by an equality check in the same logical AND
   'unicorn/no-redundant-comparison': ERROR,
+  // disallow passing CSS selectors to DOM methods that expect names
+  'unicorn/no-selector-as-dom-name': ERROR,
   // disallow passing single-element arrays to `Promise` methods
   'unicorn/no-single-promise-in-promise-methods': ERROR,
   // forbid classes that only have static members
@@ -1022,6 +1032,8 @@ const base = {
   'unicorn/require-post-message-target-origin': ERROR,
   // require boolean-returning Proxy traps to return booleans
   'unicorn/require-proxy-trap-boolean-return': ERROR,
+  // require streaming mode when decoding fetch response chunks with `TextDecoder`
+  'unicorn/require-text-decoder-streaming': ERROR,
   // forbid braces for case clauses
   'unicorn/switch-case-braces': [ERROR, 'avoid'],
   // fix whitespace-insensitive template indentation
