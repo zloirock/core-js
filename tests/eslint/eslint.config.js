@@ -2306,6 +2306,8 @@ const qunit = {
   'qunit/no-jsdump': ERROR,
   // disallow the use of `assert.equal` / `assert.ok` / `assert.notEqual` / `assert.notOk``
   'qunit/no-loose-assertions': ERROR,
+  // use the opposite boolean assertion instead of negating the value
+  'qunit/no-negated-ok': ERROR,
   // forbid `QUnit.test()` calls inside callback of another `QUnit.test`
   'qunit/no-nested-tests': ERROR,
   // forbid equality comparisons in `assert.{ ok, notOk }`
