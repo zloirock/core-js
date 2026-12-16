@@ -376,6 +376,7 @@ QUnit.test('flow: o passed to non-mutating static, this.X read still works', ass
     arr: [10, 20, 30],
     test() {
       Object.keys(o);
+      // eslint-disable-next-line unicorn/no-unsafe-json-serialization -- only the effect on the receiver matters here
       JSON.stringify(o);
       return this.arr.at(-1);
     },

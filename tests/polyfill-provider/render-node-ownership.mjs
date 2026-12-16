@@ -125,10 +125,13 @@ for (const embedded of [false, true]) runBoth(
       mintLocalRef: () => 'captured',
       resolveGlobalPolyfill: () => null,
     };
-    const before = JSON.stringify(ctx);
+    const before = { ...ctx };
+    const receiverBefore = JSON.stringify(source);
     const result = renderSynthTree(tree, ctx);
     checkDeep(`${ label }/owned positions`, sharedNodes(result), []);
-    check(`${ label }/context is unchanged`, JSON.stringify(ctx), before);
+    checkDeep(`${ label }/context keys`, Object.keys(ctx), Object.keys(before));
+    for (const [key, value] of Object.entries(before)) check(`${ label }/same ${ key }`, ctx[key] === value, true);
+    check(`${ label }/receiver is unchanged`, JSON.stringify(source), receiverBefore);
     const [first] = result.properties[0].value.arguments;
     const [second] = result.properties[1].value.arguments;
     check(`${ label }/separate receiver reads`, first !== second, true);

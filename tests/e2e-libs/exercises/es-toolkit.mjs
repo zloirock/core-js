@@ -93,6 +93,7 @@ export function run() {
   // bag `clone` builds for its copy is the library's, not this module's ---
   const cause = new Error('root');
   const error = new Error('boom');
+  // eslint-disable-next-line unicorn/no-error-property-assignment -- only the clone should pass options to the constructor
   error.cause = cause;
   // `clone(error)` itself is driven but not asserted on its message: the copy comes from the
   // constructor on the error's own prototype, and IE11 reads `(message, options)` as JScript's

@@ -867,6 +867,7 @@ export function createMemberResolve({
     // ... a literal nested in a call-fresh one belongs to the same call: its parameter slots read
     // that call's arguments too
     if (value?.node?.type === 'ObjectExpression' && callFreshLiterals.has(base.node)) {
+      // eslint-disable-next-line unicorn/no-mismatched-map-key -- the nested literal inherits the call of its parent
       callFreshLiterals.set(value.node, callFreshLiterals.get(base.node));
     }
     return value;

@@ -116,6 +116,7 @@ export function isSfcSourceFile({ path, params, hash }) {
 
 // vite's inline `<script>` proxy, as opposed to the `<style>` one sharing the marker
 export function isHtmlProxyScript(params) {
+  // eslint-disable-next-line unicorn/no-mismatched-map-key -- html-proxy marks the request and index identifies the block
   return params.has('html-proxy') && HTML_PROXY_JS_INDEX_RE.test(params.get('index') ?? '');
 }
 

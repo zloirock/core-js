@@ -675,6 +675,8 @@ const base = {
   'unicorn/no-boolean-sort-comparator': ERROR,
   // prefer drawing canvases directly instead of converting them to images
   'unicorn/no-canvas-to-image': ERROR,
+  // disallow rewriting the message of a caught error before rethrowing it
+  'unicorn/no-caught-error-message-rewrite': ERROR,
   // disallow chained comparisons such as `a < b < c`
   'unicorn/no-chained-comparison': ERROR,
   // disallow accessing `Map`, `Set`, `WeakMap`, and `WeakSet` entries with bracket notation
@@ -699,6 +701,8 @@ const base = {
   'unicorn/no-duplicate-set-values': ERROR,
   // disallow empty files
   'unicorn/no-empty-file': [ERROR, { allowComments: true }],
+  // disallow assignments to built-in error properties
+  'unicorn/no-error-property-assignment': ERROR,
   // disallow exports in scripts
   'unicorn/no-exports-in-scripts': ERROR,
   // enforce the use of unicode escapes instead of hexadecimal escapes
@@ -734,6 +738,8 @@ const base = {
   'unicorn/no-invalid-property-descriptor': ERROR,
   // prevent calling `EventTarget#removeEventListener()` with the result of an expression
   'unicorn/no-invalid-remove-event-listener': ERROR,
+  // disallow invalid Response options and bodies for null body statuses
+  'unicorn/no-invalid-response-options': ERROR,
   // disallow invalid arguments to `CSSStyleDeclaration#setProperty()`
   'unicorn/no-invalid-style-set-property': ERROR,
   // disallow invalid arithmetic on `Temporal` values
@@ -748,6 +754,8 @@ const base = {
   'unicorn/no-late-current-target-access': ERROR,
   // disallow `if` statements as the only statement in `if` blocks without `else`
   'unicorn/no-lonely-if': ERROR,
+  // disallow checking one map key before accessing another
+  'unicorn/no-mismatched-map-key': ERROR,
   // disallow repeating the assignment target in compound assignments like `a += a + b`
   'unicorn/no-misrefactored-assignment': ERROR,
   // disallow calling `Promise` executor resolver functions more than once on the same execution path
@@ -775,6 +783,8 @@ const base = {
   'unicorn/no-prevent-default-in-passive-listener': ERROR,
   // disallow comparisons made redundant by an equality check in the same logical AND
   'unicorn/no-redundant-comparison': ERROR,
+  // flag local functions whose callers all wrap the result the same way
+  'unicorn/no-repeated-call-wrappers': ERROR,
   // disallow passing CSS selectors to DOM methods that expect names
   'unicorn/no-selector-as-dom-name': ERROR,
   // disallow passing single-element arrays to `Promise` methods
@@ -815,6 +825,8 @@ const base = {
   'unicorn/no-unreadable-iife': ERROR,
   // disallow unreadable object destructuring
   'unicorn/no-unreadable-object-destructuring': ERROR,
+  // disallow serializing values that JSON drops or changes
+  'unicorn/no-unsafe-json-serialization': ERROR,
   // disallow unsafe values as property keys
   'unicorn/no-unsafe-promise-all-settled-values': ERROR,
   // disallow reading `.value` from `Promise.allSettled()` results without a fulfilled status guard

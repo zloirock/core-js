@@ -252,6 +252,7 @@ async function runSession(suite, platform, controller, pages) {
       try {
         result = await runPage(suite, session, page, controller);
       } catch (error) {
+        // eslint-disable-next-line unicorn/no-caught-error-message-rewrite -- retries need the original WebDriverError and sessionId
         if (error !== signal.reason) error.message = `${ page }: ${ error.message }`;
         throw error;
       }
