@@ -3,11 +3,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 
 const scenarios = ['polling', 'starting', 'page-context', 'navigation-error', 'retrying', 'annotating', 'annotation-error', 'annotating-failed', 'closing'];
 
-if (fileURLToPath(import.meta.url) !== process.argv[1]) {
+if (import.meta.filename !== process.argv[1]) {
   const sessionsDir = await mkdtemp(join(tmpdir(), 'saucelabs-abort-'));
   const failures = [];
   try {

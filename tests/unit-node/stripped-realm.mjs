@@ -14,15 +14,12 @@
 // and the expected constructor are inner-realm values.
 import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { deepStrictEqual } from 'node:assert/strict';
 import { E2E_STRIP_REALM_GLOBALS, E2E_STRIP_STATIC, ITERATOR_PROTO_HELPERS, buildStripScript } from '../transpiler-differential/strip-manifest.mjs';
 import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import QUnit from 'qunit';
 import quietReporter from './quiet-reporter.js';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 const sandbox = {
   QUnit,
@@ -88,7 +85,7 @@ QUnit.config.autostart = false;
 quietReporter.init(QUnit);
 
 const { 2: name } = process.argv;
-const bundle = await readFile(join(HERE, `../bundles/${ name }.js`), 'utf8');
+const bundle = await readFile(join(import.meta.dirname, `../bundles/${ name }.js`), 'utf8');
 runInContext(bundle, context, { filename: `${ name }.js` });
 const errorDescriptorAfterImport = runInContext(errorDescriptorScript, context);
 

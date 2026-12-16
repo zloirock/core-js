@@ -655,6 +655,8 @@ const base = {
   'unicorn/no-accessor-recursion': ERROR,
   // disallow bitwise operators where a logical operator was likely intended
   'unicorn/no-accidental-bitwise-operator': ERROR,
+  // merge adjacent block comments without changing the scope of core-js directives
+  'unicorn/no-adjacent-block-comments': [ERROR, { ignore: ['^core-js-disable-(?:file|line|next-line)\\b'] }],
   // disallow array accumulation with `Array#concat()` in loops
   'unicorn/no-array-concat-in-loop': ERROR,
   // disallow filling an array with repeated references to the same object
@@ -2196,6 +2198,8 @@ const nodePackages = {
   'es/no-dynamic-import-options': OFF,
   'es/no-trailing-dynamic-import-commas': OFF,
   'es/no-json-modules': OFF,
+  // use `import.meta.dirname` and `import.meta.filename` for local module paths
+  'unicorn/prefer-import-meta-properties': ERROR,
   // prefer JSON imports over reading and parsing JSON files
   'unicorn/prefer-json-import': ERROR,
 };

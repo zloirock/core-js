@@ -35,7 +35,7 @@ checkDeep('positional modes compose', differentialModes({ _: ['pure', 'babel'] }
 
 // NOT the ambient `__dirname`: zxi IMPORTS this file rather than running it as the entry point, so
 // that global points at the bootstrap's directory
-const HERE = dirname(fileURLToPath(import.meta.url));
+const HERE = import.meta.dirname;
 const TMP = join(HERE, 'tmp', `run-${ process.pid }`);
 const CACHE = join(TMP, 'cache.json');
 await ensureDir(TMP);

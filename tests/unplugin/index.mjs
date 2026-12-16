@@ -4,7 +4,6 @@ import { fixtureMappingsError } from './fixture-source-map.mjs';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { fixtureOutputsAgree } from './structural.mjs';
 import { extractPluginOptions, fixtureAllowsModuleFallback, inferTestId, parseFixture, parseFixtureOrNull, shouldSkip } from './fixture-lang.mjs';
-import { fileURLToPath } from 'node:url';
 import {
   FIXTURE_SHARD,
   defaultShardCount,
@@ -481,7 +480,7 @@ if (FIXTURE_SHARD) {
   echo(green(`unplugin fixtures (structural against the babel baseline): ${ cyan(fixtures.length) } in ${ cyan(shards) } shard(s); only failures and rewrites are printed below`));
   if (shards > 1) {
     Object.assign(counts, await runShards({
-      script: fileURLToPath(import.meta.url),
+      script: import.meta.filename,
       shards,
       fixtures,
       extraEnv: subtree ? { FIXTURE_SUBTREE: subtree } : {},

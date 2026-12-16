@@ -2,7 +2,6 @@
 // each suite file is a self-running module: imports its dependencies, drives the tests
 // on import, calls `finish()` to print the per-suite summary and throws on failure.
 // failures surface as load-time errors here, then `test-babel-plugin-unit` exits non-zero
-import { fileURLToPath } from 'node:url';
 import {
   FIXTURE_SHARD,
   defaultShardCount,
@@ -216,9 +215,8 @@ if (FIXTURE_SHARD) {
     'removed-write-co-transform-source.mjs',
     'unit.mjs',
   ]);
-  const here = path.dirname(fileURLToPath(import.meta.url));
   const listed = new Set([...allKnown, './fixture-size.mjs', './package-resolution.mjs']);
-  const orphans = (await fs.readdir(here))
+  const orphans = (await fs.readdir(import.meta.dirname))
     .filter(file => file.endsWith('.mjs') && !HELPERS.has(file) && !listed.has(`./${ file }`));
   if (orphans.length) throw new Error(`babel-plugin unit: ${ orphans.join(', ') } imported by nothing`);
 
@@ -226,7 +224,7 @@ if (FIXTURE_SHARD) {
   const shards = defaultShardCount(schedule.length, 1);
   if (shards > 1) {
     echo(green(`babel-plugin unit: ${ cyan(activeSuites.length) } suites in ${ cyan(shards) } shard(s)`));
-    const totals = await runShards({ script: fileURLToPath(import.meta.url), shards });
+    const totals = await runShards({ script: import.meta.filename, shards });
     if (totals.passed !== activeSuites.length) {
       throw new Error(`babel-plugin unit: expected ${ activeSuites.length } suites, got ${ totals.passed }`);
     }

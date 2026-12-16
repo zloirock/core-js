@@ -15,7 +15,6 @@
 // a receiver read twice, a guard that flipped a branch) from a shape difference into a runtime
 // divergence.
 import { transformAsync } from '@babel/core';
-import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import tsStrip from '@babel/plugin-transform-typescript';
 import decoratorsPlugin from '@babel/plugin-proposal-decorators';
@@ -28,7 +27,7 @@ import { importSet } from './import-sources.mjs';
 export { importSet } from './import-sources.mjs';
 
 const { outputFile } = fs;
-const { dirname, join } = path;
+const { join } = path;
 
 // wall-time per phase, summed over this shard's sequential snippets - the coordinator aggregates
 // the per-shard buckets into the run's phase table, which is what optimization decisions read.
@@ -50,10 +49,9 @@ const babelPlugin = WANT_BABEL ? (await import('../../packages/core-js-babel-plu
 const printProgram = WANT_UNPLUGIN ? (await import('../../packages/core-js-unplugin/internals/print.js')).printProgram : null;
 const createPlugin = WANT_UNPLUGIN ? (await import('../../packages/core-js-unplugin/internals/plugin.js')).default : null;
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 // the coordinator scopes each run to its own tmp subdirectory (DIFF_TMP) so concurrent runs
 // never race each other's files; a bare shard run (no coordinator) falls back to the shared root
-const TMP = process.env.DIFF_TMP ?? join(HERE, 'tmp');
+const TMP = process.env.DIFF_TMP ?? join(import.meta.dirname, 'tmp');
 // `decorators-legacy` is harmless for non-decorator TS, so one parser config covers all TS snippets
 const TS_PARSER = { plugins: ['typescript', 'decorators-legacy'] };
 // strip TS to runnable JS; legacy decorators + class properties make decorated classes executable.

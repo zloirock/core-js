@@ -11,7 +11,7 @@
 //      uses the fixture's full `<stem>.<variant>.<ext>` sibling set if any sibling exists,
 //      and falls back to the baseline otherwise.
 const { equal } = require('node:assert/strict');
-const { fileURLToPath, pathToFileURL } = require('node:url');
+const { pathToFileURL } = require('node:url');
 const { createRequire } = require('node:module');
 
 const { loadBabelOptions } = await import('./fixture-options.mjs');
@@ -298,7 +298,7 @@ if (FIXTURE_SHARD) {
   echo(green(`babel-plugin fixtures: ${ cyan(fixtures.length) } in ${ cyan(shards) } shard(s); only failures and rewrites are printed below`));
   if (shards > 1) {
     ({ passed = 0, failed = 0, skipped = 0, created = 0, rewritten = 0, regenerated = 0 } = await runShards({
-      script: fileURLToPath(import.meta.url),
+      script: import.meta.filename,
       shards,
       fixtures,
       extraEnv: subtree ? { FIXTURE_SUBTREE: subtree } : {},

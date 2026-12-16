@@ -14,7 +14,6 @@
 // transformed one-by-one the way a bundler feeds them. Those cases gate the PER-CALL axis: everything above pays setup once on a
 // huge input, so a regression in per-file work (a cache that stops being reused across calls, say)
 // is invisible there and shows up only when the same bytes arrive as hundreds of separate calls.
-import { fileURLToPath } from 'node:url';
 import { transformAsync } from '@babel/core';
 import { transform as lower } from 'esbuild';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
@@ -25,9 +24,9 @@ import { APPLICATIONS, applicationSource } from './applications.mjs';
 
 const { cyan, green, red, yellow } = chalk;
 const { readdir, readFile } = fs;
-const { dirname, join } = path;
+const { join } = path;
 
-const HERE = dirname(fileURLToPath(import.meta.url));
+const HERE = import.meta.dirname;
 const SAMPLES = argv.samples ?? 3;
 if (!Number.isSafeInteger(SAMPLES) || SAMPLES < 1) {
   throw new Error('--samples must be a positive integer');

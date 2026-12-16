@@ -10,7 +10,6 @@ import { rawChecks } from './raw-exercise.mjs';
 import * as snapshots from './snapshots.mjs';
 import { strippedFails, strippedLeg } from './stripped-realm.mjs';
 import { FIXTURE_SHARD, emitShardSummary, runShards, shardSlice } from '../babel-plugin/fixture-shards.mjs';
-import { fileURLToPath } from 'node:url';
 
 const { mkdir } = fs;
 const { cyan, green, red, yellow } = chalk;
@@ -130,7 +129,7 @@ function cellIdentity(cell) {
 // shard contributed a slice of and arrive concatenated in shard order.
 async function collectShards() {
   const totals = await runShards({
-    script: fileURLToPath(import.meta.url),
+    script: import.meta.filename,
     shards: shardCount,
     extraEnv: { E2E_LIBS_LIB: libraryFilter ?? '' },
   });

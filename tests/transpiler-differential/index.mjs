@@ -16,7 +16,6 @@
 // second death.
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { readShardResult } from './shard-result.mjs';
 import { removeDeadRuns } from './temporary-directory.mjs';
 import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
@@ -45,7 +44,7 @@ if (EMITTER === 'both' && RUNNER === 0) {
 const { cyan, green, red } = chalk;
 const { ensureDir, remove } = fs;
 const { join } = path;
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = import.meta.dirname;
 const ROOT = join(HERE, '..', '..');
 const TMP_ROOT = join(HERE, 'tmp');
 // this run's own subdirectory: concurrent runs must never share a tree - the old whole-root

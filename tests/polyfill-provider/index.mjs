@@ -2,7 +2,6 @@
 // via `runShards` and holds every recorded scenario source plus every TS transpiler fixture to
 // `tsc`. each file is a self-running module that throws on failure. the list is hand-maintained
 // and reconciled against the directory before any shard starts so an orphan or duplicate fails
-import { fileURLToPath } from 'node:url';
 import {
   FIXTURE_SHARD,
   defaultShardCount,
@@ -260,9 +259,8 @@ if (FIXTURE_SHARD) {
   emitShardSummary({ passed, sources, intents: suiteTscIntents.entries().toArray(), fixturesErrors });
 } else {
   const HELPERS = new Set(['index.mjs', 'harness.mjs', 'debug-report.mjs']);
-  const here = path.dirname(fileURLToPath(import.meta.url));
   const listed = new Set([...SUITES, './tsc-validity.mjs']);
-  const orphans = (await fs.readdir(here))
+  const orphans = (await fs.readdir(import.meta.dirname))
     .filter(file => file.endsWith('.mjs') && !HELPERS.has(file) && !listed.has(`./${ file }`));
   if (orphans.length) throw new Error(`polyfill-provider: ${ orphans.join(', ') } imported by nothing`);
 
@@ -270,7 +268,7 @@ if (FIXTURE_SHARD) {
   const shards = defaultShardCount(schedule.length, 1);
   if (shards > 1) {
     echo(green(`polyfill-provider: ${ cyan(SUITES.length) } suites in ${ cyan(shards) } shard(s)`));
-    const totals = await runShards({ script: fileURLToPath(import.meta.url), shards });
+    const totals = await runShards({ script: import.meta.filename, shards });
     const failures = [...totals.fixturesErrors ?? []];
     for (const [suite, reason] of totals.intents ?? []) suiteTscIntents.set(suite, reason);
     for (const row of mergeScenarioSources(totals.sources ?? [])) scenarioSources.push(row);
