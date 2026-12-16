@@ -3975,16 +3975,16 @@ function createResolveNodeType(babelNodeType, t, {
       return [{ source, keys, supplied, type: read(source, keys, false, supplied) }];
     }
     const receivers = sites?.length ? sites.flatMap(({ pairing, callPath, argIndex }) => {
-      if (pairing.argsUnknown) return [null];
+      if (pairing.argsUnknown) return null;
       const argument = resolveCallArgument(pairing.args ?? [], argIndex, isMutatedStatic);
       if (!argument && argumentOverridesSlot(
         pairing.args ?? [],
         argIndex,
         () => !!getScopeBinding({ scope: callPath.scope, name: 'undefined', path: callPath }),
         isMutatedStatic,
-      )) return [null];
+      )) return null;
       const source = argument ? pathOfNode(callPath, argument) : null;
-      return argument && !source?.node ? [null] : project(source, 0, 0, true);
+      return argument && !source?.node ? null : project(source, 0, 0, true);
     }) : parameterAnnotation ? [
       ...project(parameter, 0, levels[0]?.depth === 0 ? 1 : 0, true),
       ...levels[0]?.depth === 0 ? project(null) : [],
@@ -4683,7 +4683,7 @@ function createResolveNodeType(babelNodeType, t, {
         return memoize(census.constructorWriteSites ??= new Map(), key, () => writes.flatMap(write => {
           const receiver = memberWriteReceiverPath(write);
           const owner = receiver?.node && resolveRuntimeExpression(receiver);
-          return t.isObjectExpression(owner?.node) ? [] : [{ write, receiver, owner }];
+          return t.isObjectExpression(owner?.node) ? [] : { write, receiver, owner };
         }));
       }
       let receiverStores;

@@ -18010,7 +18010,7 @@ export function syntheticNodeAncestry(rootNode, targetNode, paths = null) {
           if (found) return found;
         }
       } else {
-        const found = descend(value, self, prop, null);
+        const found = descend(value, self, prop);
         if (found) return found;
       }
     }

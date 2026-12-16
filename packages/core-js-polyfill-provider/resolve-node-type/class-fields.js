@@ -758,7 +758,7 @@ export function createClassFields({
           if (slotWriteSeen(member, fieldName, true)) return 'written';
           return collectClassFieldCandidates(member, fieldName, true) ? false : 'unknown';
         }
-        const candidates = collectClassFieldCandidates(member, fieldName, false);
+        const candidates = collectClassFieldCandidates(member, fieldName);
         // parsers disagree on whether a METHOD carries its function on the member node (estree nests
         // it under `.value`, babel puts the body on the member itself), so the slot's own declared
         // value is normalised out of the count rather than assumed present

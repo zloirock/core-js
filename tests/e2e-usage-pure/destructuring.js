@@ -954,6 +954,7 @@ if (!Symbol.sham) QUnit.test('destructuring: instance member off a symbol-key ex
 // key flows through untouched (the pattern stays in place - no receiver restructuring)
 QUnit.test('destructuring: catch param polyfillable and plain keys', assert => {
   try {
+    // eslint-disable-next-line unicorn/no-unnecessary-array-flat-map -- exercise flatMap on the thrown value
     throw { flatMap: [1, [2]].flatMap(x => [x]), message: 'boom' };
   } catch ({ flatMap, message }) {
     assert.deepEqual(flatMap, [1, [2]]);

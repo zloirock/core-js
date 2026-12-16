@@ -1350,7 +1350,7 @@ export default function createAstDestructureEmitter({
       });
       if (leafAlias) injectorState.registerGlobalAlias(leafAlias.ref, leafAlias.ctorName, { trusted: true, minted: true });
       retireDeclaratorJobs(restHost);
-      const declarations = rendered.elements.flatMap(element => element.declarator ? [element.declarator] : []);
+      const declarations = rendered.elements.flatMap(element => element.declarator ?? []);
       capturedSiblingHosts.add(rendered.capture);
       for (const declaration of declarations) capturedSiblingHosts.add(declaration);
       notePrivateExportCaptures(restHost, [rendered.capture, ...declarations]);

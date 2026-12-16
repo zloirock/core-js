@@ -168,7 +168,7 @@ export function run() {
   // 2 rad/s for 2 seconds, and 20 N.m is far more than this wheel needs to hold that speed
   check('joint_motor_angle', round(num(motor && motor.getJointAngle()), 1), 4);
   // the rope hangs from (3,7) with gravity pulling on the body: a joint solver doing nothing lets it stretch
-  check('joint_distance_kept', round(Vec2.distance(new Vec2(3, 7), hanging.getPosition()), 3), 2);
+  check('joint_distance_kept', round(Vec2.distance(new Vec2(3, 7), hanging.getPosition())), 2);
 
   // --- world queries, asked about the box that came to rest above ---
   let ray = null;
@@ -178,7 +178,7 @@ export function run() {
       // the hit is the box's TOP, which is its centre plus the half-height - a relation to where the
       // box ended up, so the rest height above is what pins it rather than a second copy of 0.3
       above: round(point.y - box.getPosition().y, 1),
-      up: round(normal.y, 3),
+      up: round(normal.y),
       // strictly between the ray's ends: a `0` or `1` would mean the hit was reported at one of them
       inside: fraction > 0 && fraction < 1,
     };

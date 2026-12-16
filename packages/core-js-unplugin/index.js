@@ -85,6 +85,7 @@ const unplugin = createUnplugin((options, meta) => {
     // setup is the user's to fix
     function include(id, filePhase = admissionPhase) {
       return (!viteCacheRoot || !stripQueryHash(id).replaceAll('\\', '/').startsWith(viteCacheRoot))
+        // eslint-disable-next-line unicorn/no-unnecessary-default-arguments -- compiled-only files must skip the pre phase
         && shouldTransform(id, filePhase) && (!compiledOnly || !shouldTransform(id, 'pre'))
         && !plugin.isCoreJSFile(id);
     }

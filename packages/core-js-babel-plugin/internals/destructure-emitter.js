@@ -3856,7 +3856,7 @@ export default function createDestructureEmitter({
       embed: hostSlot,
     });
     const capture = estreeToBabel(rendered.capture);
-    const nodes = rendered.elements.flatMap(element => element.declarator ? [estreeToBabel(element.declarator)] : []);
+    const nodes = rendered.elements.flatMap(element => element.declarator ? estreeToBabel(element.declarator) : []);
     const leafAlias = capturedLeafCtorAlias({
       capture: plan,
       rendered,

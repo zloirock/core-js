@@ -124,7 +124,7 @@ function statementList(nodes) {
   return nodes.filter(item => item?.type !== 'EmptyStatement').flatMap(node => {
     if (node.type === 'VariableDeclaration') {
       if (node.kind === 'var' && node.declarations.every(item => !item.init && mintedBindings?.has(item.id))) {
-        return [{ ...node, declarations: node.declarations.toSorted((a, b) => a.id.name.localeCompare(b.id.name, 'en')) }];
+        return { ...node, declarations: node.declarations.toSorted((a, b) => a.id.name.localeCompare(b.id.name, 'en')) };
       }
       return node.declarations.map(declaration => ({ ...node, declarations: [declaration] }));
     }

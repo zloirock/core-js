@@ -2267,7 +2267,7 @@ function positionalArrayDestructurePlan({ path, adapter, resolvePure, isDisabled
     .flatMap(({ element, position, planned }) => {
       if (planned) return [planned];
       return element.node.type === 'Identifier' || element.node.type === 'RestElement' && element.node.argument.type === 'Identifier'
-        ? [{ kind: 'verbatim', node: element.node, index: position[0], path: position }] : [];
+        ? { kind: 'verbatim', node: element.node, index: position[0], path: position } : [];
     });
   const extractions = elements.flatMap(element => element.children?.flatMap(child => child.extractions ?? []) ?? []);
   const exportedSiblings = [];

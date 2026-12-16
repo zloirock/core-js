@@ -807,12 +807,16 @@ const base = {
   'unicorn/no-undeclared-class-members': ERROR,
   // disallow using 1 as the depth argument of `Array#flat()`
   'unicorn/no-unnecessary-array-flat-depth': ERROR,
+  // disallow unnecessary `Array#flatMap()` calls and single-item array wrappers
+  'unicorn/no-unnecessary-array-flat-map': ERROR,
   // disallow using `.length` or `Infinity` as the `deleteCount` or `skipCount` argument of `Array#{ splice, toSpliced }()`
   'unicorn/no-unnecessary-array-splice-count': ERROR,
   // disallow awaiting non-promise values
   'unicorn/no-unnecessary-await': ERROR,
   // disallow unnecessary comparisons against boolean literals
   'unicorn/no-unnecessary-boolean-comparison': ERROR,
+  // disallow passing arguments that repeat their default values
+  'unicorn/no-unnecessary-default-arguments': ERROR,
   // disallow unnecessary options in `fetch()` and `new Request()`
   'unicorn/no-unnecessary-fetch-options': ERROR,
   // disallow unnecessary nested ternary expressions

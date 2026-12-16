@@ -1267,7 +1267,7 @@ for (const parser of adapters) {
       function never() { ${ 'grow(a);'.repeat(64) } }
     }
   `;
-  checkTruthy(`${ parser.name }/namespace inner block past-ceiling list write keeps Object.groupBy`, collectWithCensus(parser, nsCollapsedSource, 'module').includes('Object.groupBy'));
+  checkTruthy(`${ parser.name }/namespace inner block past-ceiling list write keeps Object.groupBy`, collectWithCensus(parser, nsCollapsedSource).includes('Object.groupBy'));
 
   // Shared switch span caches handle live SwitchCase/statement replacement both standalone and inside a traversal.
   for (const [mode, runIn] of [['standalone', fn => fn()], ['traversal', fn => withTraversalCaches(false, fn)]]) {

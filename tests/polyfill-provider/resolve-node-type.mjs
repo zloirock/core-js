@@ -6523,13 +6523,13 @@ runBoth(
   // a lowercase BARE tag is an intrinsic element - the string, never the binding of that spelling
   check(
     'ast-patterns: intrinsic-spelled bare tag is not a self-reference',
-    paramsHaveInvisibleCallers(iifeParamProbe({ named: true, selfRefKind: 'jsx', fnName: 'f' }), opts),
+    paramsHaveInvisibleCallers(iifeParamProbe({ named: true, selfRefKind: 'jsx' }), opts),
     false,
   );
   // a MEMBER tag is an expression whatever its case, so its root still references the binding
   checkTruthy(
     'ast-patterns: intrinsic-spelled member ROOT is a self-reference',
-    paramsHaveInvisibleCallers(iifeParamProbe({ named: true, selfRefKind: 'jsxmemberroot', fnName: 'f' }), opts),
+    paramsHaveInvisibleCallers(iifeParamProbe({ named: true, selfRefKind: 'jsxmemberroot' }), opts),
   );
   check(
     'ast-patterns: name matching a JSX ATTRIBUTE name is not a self-reference',

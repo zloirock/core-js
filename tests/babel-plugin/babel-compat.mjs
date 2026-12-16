@@ -1324,9 +1324,9 @@ for (const [label, source, entry, captures] of [
   const bindings = imports.flatMap(node => {
     const { name } = node.specifiers[0].local;
     const entry = node.source.value;
-    return entry.endsWith('/actual/map/constructor') ? [`const ${ name } = Map;`]
-      : entry.endsWith('/actual/map/group-by') ? [`const ${ name } = Map.groupBy;`]
-      : entry.endsWith('/actual/self') || entry.endsWith('/actual/global-this') ? [`const ${ name } = globalThis;`] : [];
+    return entry.endsWith('/actual/map/constructor') ? `const ${ name } = Map;`
+      : entry.endsWith('/actual/map/group-by') ? `const ${ name } = Map.groupBy;`
+      : entry.endsWith('/actual/self') || entry.endsWith('/actual/global-this') ? `const ${ name } = globalThis;` : [];
   }).join('\n');
   const emitted = code.replaceAll(/^import .*;$/gm, '');
   const ordinary = ['getObj:0', 'at:0', 'call:0:true', 'more:0', 'more2:1', 'getObj:1', 'at:1', 'call:1:true', 'Array:1'];

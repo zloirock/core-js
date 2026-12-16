@@ -721,7 +721,7 @@ export function planMemoReadTarget(memoReceiver, { aliasCtx, resolvePure }) {
     && resolvePure({ kind: 'global', name: value.name });
   const ctorSwap = globalPure && globalPure.kind !== 'instance' ? { pure: globalPure, se: [] }
     : proxyGlobalMemberCtorPureSwap({ receiver: tail, aliasCtx, resolvePure });
-  const plan = ctorSwap ? null : planProxyReceiver(tail, { aliasCtx, throughChainAssign: false, resolvePure });
+  const plan = ctorSwap ? null : planProxyReceiver(tail, { aliasCtx, resolvePure });
   const probe = !ctorSwap && !plan && aliasCtx ? guardedNavPassthroughPlan(tail, resolvePure, aliasCtx) : null;
   if (!ctorSwap && !plan && !probe) return null;
   // The landing decision belongs to the source. Children can be replaced before a
@@ -2156,7 +2156,7 @@ export function planGuardedStaticNarrow({
       || adapter?.available?.({ kind: 'global', name: candidate.ctorName }) === false);
     const ctorRealmPure = realmRead ? resolvePure({ kind: 'global', name: 'globalThis' }, null) : null;
     if (realmRead && (!ctorRealmPure || ctorRealmPure.kind === 'instance')) return [];
-    return [{ ...candidate, ctorPure, ctorRealmPure }];
+    return { ...candidate, ctorPure, ctorRealmPure };
   });
   if (!branches.length) return meta.guardOnly ? { bail: true } : null;
   const instanceFallback = resolvePure({ kind: 'property', key: meta.key, placement: 'prototype' }, path);

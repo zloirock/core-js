@@ -1655,7 +1655,7 @@ export function unwrapWriteOnlyGuardMemos(census, { injectorState = null, contex
   const sequenceTrims = census.memoSequences.flatMap(occurrence => {
     const ctx = contextForMemo(null, occurrence.node, occurrence);
     if (!ctx) return [];
-    return [{ ...occurrence, ctx: { ...ctx, injectorState } }];
+    return { ...occurrence, ctx: { ...ctx, injectorState } };
   });
   const retiredDeclarations = new Set();
   const inlinedDeclarations = new Set();

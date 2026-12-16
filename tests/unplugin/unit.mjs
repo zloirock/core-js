@@ -5859,7 +5859,7 @@ function checkAstPrintMapContract() {
   check('map file is the query-stripped basename', plain.map.file, 'app.vue');
   check('content rides by default', JSON.stringify(plain.map.sourcesContent), '["let x = 1;"]');
   // Content omission belongs to the post handoff, checked by the prePost and ast-post rows.
-  check('standalone TypeScript map keeps its content', JSON.stringify(astPrint('let x = 1;', 'input.ts').map.sourcesContent), '["let x = 1;"]');
+  check('standalone TypeScript map keeps its content', JSON.stringify(astPrint('let x = 1;').map.sourcesContent), '["let x = 1;"]');
   const banged = astPrint('#!/usr/bin/env node\nlet x = 1;');
   check('hashbang shifts the mappings one generated line down', banged.map.mappings.startsWith(';'), true);
   const traced = new TraceMap({ ...banged.map, version: 3 });

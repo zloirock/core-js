@@ -81,6 +81,7 @@ export function run() {
   // the three oklch components are printed to three different precisions, and each is rounded to its
   // own, so no digit of this expectation comes from the implementation
   const oklch = red.to('oklch').coords;
+  // eslint-disable-next-line unicorn/no-unnecessary-default-arguments -- keep the three component precisions explicit
   check('oklch_red', [round(oklch[0], 1e3), round(oklch[1], 1e4), round(oklch[2], 1e2)], [0.628, 0.2577, 29.23]);
   check('lab_white', coords(new Color('srgb', [1, 1, 1]).to('lab'), 1e6), [100, 0, 0]);
   check('lab_gray', coords(new Color('srgb', [0.5, 0.5, 0.5]).to('lab'), 1e2), [53.39, 0, 0]);

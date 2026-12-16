@@ -5743,7 +5743,7 @@ export function escapedCtorReferencesReducer({
   }
   function skipsParameterArgument(node, bound, pairing, argument) {
     const name = peelCalleeValue(pairing.callee);
-    if (!staticArgumentOwner(argument, false)) return false;
+    if (!staticArgumentOwner(argument)) return false;
     const captured = name?.type === 'Identifier' && pairing.thisArg ? heldOwner(name, callableScopeFacts).owner : name;
     return isMemberAccessNode(captured) && receiverSkipsArgument(node, bound, pairing, captured, callableScopeFacts);
   }
@@ -11639,7 +11639,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     const armValues = (selecting ? selectingValueArms(unwrapRuntimeExpr(held)) : [held]).flatMap(arm => {
       const landings = aliasTargetsOf(arm);
       return landings.length && landings.every(Boolean) ? landings.map(target => ({ rawValue: arm, target, scopes }))
-        : [{ rawValue: arm, target: null, scopes }];
+        : { rawValue: arm, target: null, scopes };
     });
     const named = armValues.filter(item => item.target).length;
     const recorded = named === armValues.length ? armValues
