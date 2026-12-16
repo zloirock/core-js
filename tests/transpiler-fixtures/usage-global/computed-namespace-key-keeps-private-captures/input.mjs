@@ -5,4 +5,3 @@ namespace Surface {
   export const { globalThis: { [(mark(), 'Promise')]: { resolve } }, Infinity: infinity } = globalThis;
 }
 export { Surface, effects };
-

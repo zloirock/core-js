@@ -11,4 +11,3 @@ export function contains(value: string) {
 export function starts(this: string) {
   return this!.startsWith?.('h');
 }
-

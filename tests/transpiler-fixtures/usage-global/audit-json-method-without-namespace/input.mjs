@@ -2,4 +2,3 @@
 // the method module carries everything the call needs, bare and through a proxy hop alike
 export const s1 = JSON.stringify({ a: 1 });
 export const r2 = globalThis.JSON.isRawJSON(x);
-

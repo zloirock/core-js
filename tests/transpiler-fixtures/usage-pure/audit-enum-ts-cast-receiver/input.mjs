@@ -6,4 +6,3 @@ namespace N {
   export enum E { A = "alpha", B = "beta" }
 }
 (N as typeof N).E.A.at(0);
-
