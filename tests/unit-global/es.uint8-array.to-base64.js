@@ -36,11 +36,23 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.toBase64', assert => {
   assert.same(new Uint8Array([215, 111, 183]).toBase64({ alphabet: 'base64' }), '12+3', 'encoding #5');
   assert.same(new Uint8Array([215, 111, 183]).toBase64({ alphabet: 'base64url' }), '12-3', 'encoding #6');
 
+  if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length')?.get) {
+    const view = new Uint8Array([65]);
+    Object.defineProperty(view, 'length', { value: 0 });
+    assert.same(view.toBase64(), 'QQ==', 'ignores own length');
+  }
+
   if (ArrayBuffer.prototype.transfer) {
     const array2 = new Uint8Array([72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100]);
     array2.buffer.transfer();
 
     assert.throws(() => array2.toBase64(), TypeError, 'detached');
+
+    const changing = new Uint8Array(1);
+    const options = Object.defineProperty({}, 'omitPadding', { get() {
+      changing.buffer.transfer();
+    } });
+    assert.throws(() => changing.toBase64(options), TypeError, 'detached while reading omitPadding');
   }
 
   assert.throws(() => toBase64.call(null), TypeError, "isn't generic #1");

@@ -1,7 +1,9 @@
 'use strict';
 var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var fails = require('../internals/fails');
+var TO_STRING_TAG_SUPPORT = require('../internals/to-string-tag-support');
 var ArrayBufferModule = require('../internals/array-buffer');
 var arrayBufferByteLength = require('../internals/array-buffer-byte-length');
 var notDetached = require('../internals/array-buffer-not-detached');
@@ -33,13 +35,22 @@ var INCORRECT_SLICE = fails(function () {
   buffer.slice();
 });
 
+var UNRELIABLE_LENGTH = INCORRECT_SLICE && fails(function () {
+  // In Firefox 15 the prototype descriptor throws and repeated length checks are expensive.
+  var descriptor = getOwnPropertyDescriptor(ArrayBufferPrototype, 'byteLength');
+  // Without a getter, the brand check can observe a custom @@toStringTag (Safari 10).
+  return TO_STRING_TAG_SUPPORT && !(descriptor && descriptor.get);
+});
+
 // `ArrayBuffer.prototype.slice` method
 // https://tc39.es/ecma262/#sec-arraybuffer.prototype.slice
 $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE }, {
   slice: function slice(start, end) {
     var length = arrayBufferByteLength(this);
+    // A non-zero internal byte length rules out detachment.
+    var checkDetached = UNRELIABLE_LENGTH || !length;
     // FF < 46, V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
-    notDetached(this);
+    if (checkDetached) notDetached(this);
     var first = toAbsoluteIndex(start, length);
     var fin = toAbsoluteIndex(end === undefined ? length : end, length);
     var result;
@@ -48,7 +59,7 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
       // NodeJS 0.11.0-0.11.3 converts arguments to int32
       result = nativeArrayBufferSlice(this, first, fin);
       // argument conversion or the species constructor may have detached the receiver
-      notDetached(this);
+      if (checkDetached || !arrayBufferByteLength(this)) notDetached(this);
       if (OWN_SLICE) delete result.slice;
       return result;
     }

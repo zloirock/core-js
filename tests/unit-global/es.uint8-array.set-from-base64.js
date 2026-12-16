@@ -38,11 +38,23 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64', assert => {
   assert.throws(() => new Uint8Array(16).setFromBase64('SGVsbG8gV29ybGQ=', { alphabet: 'base32' }), TypeError, 'incorrect encoding');
   assert.throws(() => new Uint8Array(16).setFromBase64('SGVsbG8gV29ybGQ=', { lastChunkHandling: 'fff' }), TypeError, 'incorrect lastChunkHandling');
 
+  if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length')?.get) {
+    const view = new Uint8Array(1);
+    Object.defineProperty(view, 'length', { value: 0 });
+    assert.deepEqual(view.setFromBase64('QQ=='), { read: 4, written: 1 }, 'ignores own length');
+  }
+
   if (ArrayBuffer.prototype.transfer) {
     const array = new Uint8Array(16);
     array.buffer.transfer();
 
     assert.throws(() => array.setFromBase64('SGVsbG8gV29ybGQ='), TypeError, 'detached');
+
+    const changing = new Uint8Array(1);
+    const options = Object.defineProperty({}, 'lastChunkHandling', { get() {
+      changing.buffer.transfer();
+    } });
+    assert.throws(() => changing.setFromBase64('QQ==', options), TypeError, 'detached while reading lastChunkHandling');
   }
 
   // Test262

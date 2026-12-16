@@ -8,10 +8,10 @@ var SyntaxError = globalThis.SyntaxError;
 var min = Math.min;
 var charCodeAt = uncurryThis(''.charCodeAt);
 
-module.exports = function (string, into) {
+module.exports = function (string, into, length) {
   var stringLength = string.length;
   if (stringLength % 2 !== 0) throw new SyntaxError('String should be an even number of characters');
-  var maxLength = into ? min(into.length, stringLength / 2) : stringLength / 2;
+  var maxLength = into ? min(length, stringLength / 2) : stringLength / 2;
   var bytes = into || new Uint8Array(maxLength);
   var read = 0;
   for (var written = 0; written < maxLength; written++) {

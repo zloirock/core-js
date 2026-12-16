@@ -46,6 +46,12 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromHex', assert => {
   assert.throws(() => array4a.setFromHex('ab\n\ncd'), SyntaxError, 'throws on line terminators');
   assert.deepEqual(array4a, new Uint8Array([171, 0, 0]), 'only first byte written before line terminator');
 
+  if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length')?.get) {
+    const view = new Uint8Array(1);
+    Object.defineProperty(view, 'length', { value: 0 });
+    assert.deepEqual(view.setFromHex('41'), { read: 2, written: 1 }, 'ignores own length');
+  }
+
   if (ArrayBuffer.prototype.transfer) {
     const array5 = new Uint8Array(11);
     array5.buffer.transfer();

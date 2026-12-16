@@ -3,7 +3,7 @@ var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
 var aString = require('../internals/a-string');
 var anUint8Array = require('../internals/an-uint8-array');
-var notDetached = require('../internals/array-buffer-not-detached');
+var checkedLength = require('../internals/uint8-array-checked-length');
 var $fromHex = require('../internals/uint8-from-hex');
 
 // Should not throw an error on length-tracking views over ResizableArrayBuffer
@@ -25,8 +25,7 @@ if (globalThis.Uint8Array) $({ target: 'Uint8Array', proto: true, forced: throws
   setFromHex: function setFromHex(string) {
     anUint8Array(this);
     aString(string);
-    notDetached(this.buffer);
-    var read = $fromHex(string, this).read;
+    var read = $fromHex(string, this, checkedLength(this)).read;
     return { read: read, written: read / 2 };
   }
 });

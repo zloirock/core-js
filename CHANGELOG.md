@@ -188,7 +188,9 @@
   - Added missed detection of native `DataView` constructor accepting a negative `byteLength` and rejecting a non-integer `byteOffset` in V8 ~ Chrome 50-53
   - Fixed polyfills for `ArrayBuffer.prototype.slice` (when `end` is omitted or `undefined`), `DataView.prototype.{ getFloat16, setFloat16, getUint8Clamped, setUint8Clamped }` and `%TypedArray%.prototype.{ set, slice, subarray }` in NodeJS 0.11.0 - 0.11.3, where native methods are own properties of instances and could shadow the typed array polyfills
   - Added missed detection of native `%TypedArray%.prototype.slice` returning a view on the source buffer instead of a copy in [Rhino 1.8](https://github.com/mozilla/rhino/pull/1905)
-  - Fixed the `%TypedArray%.prototype.set` polyfill overwriting source elements when copying between overlapping views of the same buffer
+  - Fixed `%TypedArray%.prototype.set` failing to throw a `TypeError` for a detached source or target in IE11 and FF41-53
+  - Added a workaround for native `%TypedArray%.prototype.set` losing `NaN` payloads when copying between arrays of the same floating-point type in [Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/issues/2595)
+  - Fixed the `%TypedArray%.prototype.set` polyfill corrupting data when copying between overlapping views and losing `NaN` payloads when copying between arrays of the same type
   - Added workarounds for `%TypedArray%.prototype.set` corrupting data when copying between overlapping views in [WebKit before Safari 15.4](https://bugs.webkit.org/show_bug.cgi?id=233905), between views of different wrappers of the same shared memory in [JavaScriptCore](https://bugs.webkit.org/show_bug.cgi?id=333763), and on shared memory in [V8](https://issues.chromium.org/issues/592152487), including growable `SharedArrayBuffer`s
   - Added a workaround for native `%TypedArray%.prototype.set` hanging when copying between views of different types on the same buffer in NodeJS 0.11.4 and 0.11.5
   - Added a workaround for native `%TypedArray%.prototype.set` reading redefined `BYTES_PER_ELEMENT`, `length` and `byteOffset` properties of views instead of their internal slots in V8 ~ Chrome 50 - 61 and NodeJS 6.0 - 8.9
@@ -199,7 +201,7 @@
   - Added missed detection of [`Uint8Array.prototype.{ setFromBase64, toBase64, toHex }` throwing on resizable buffers in V8 ~ Chrome < 144](https://issues.chromium.org/issues/454630441)
   - Added missed detection of [`Uint8Array.prototype.setFromBase64` excluding trailing whitespace from the `read` count in V8](https://github.com/simdutf/simdutf/pull/825) when the target still has room
   - Added missed detection of [`Uint8Array.prototype.setFromBase64` reading past the last chunk that fits](https://github.com/tc39/test262/pull/4605) in [V8](https://groups.google.com/g/v8-dev/c/sMEwyJ9GtY0) and [JavaScriptCore](https://github.com/WebKit/WebKit/blob/52cfc989e4a5cf1cc63da6d72b65d16946f821f5/JSTests/test262/expectations.yaml#L55-L57)
-  - Fixed `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills on shared buffers
+  - Fixed `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills on shared buffers and on instances with an own `length` property
   - Fixed the `Uint8Array.prototype.setFromBase64` polyfill using the old target length when an `alphabet` or `lastChunkHandling` getter resizes the buffer
   - Improved the `TypeError` message for an incompatible receiver in the `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills
   - Improved hex decoding in the `Uint8Array` polyfills. `fromHex` decodes directly into the result, and `setFromHex` reads only the pairs that fit in the target

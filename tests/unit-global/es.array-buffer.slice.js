@@ -12,6 +12,7 @@ QUnit.test('ArrayBuffer#slice', assert => {
   // assert.nonEnumerable(ArrayBuffer.prototype, 'slice');
   const buffer = arrayToBuffer([1, 2, 3, 4, 5]);
   assert.true(buffer instanceof ArrayBuffer, 'correct buffer');
+  assert.same(new ArrayBuffer(0).slice().byteLength, 0, 'an empty buffer is not detached');
   assert.notSame(buffer.slice(), buffer, 'returns new buffer');
   assert.true(buffer.slice() instanceof ArrayBuffer, 'correct instance');
   assert.arrayEqual(bufferToArray(buffer.slice()), [1, 2, 3, 4, 5]);
@@ -118,6 +119,11 @@ QUnit.test('ArrayBuffer#slice', assert => {
         Object.setPrototypeOf(subclassed, proto);
       } catch { /* empty */ }
       if (Object.getPrototypeOf(subclassed) === proto) {
+        const changed = arrayToBuffer([1, 2, 3, 4]);
+        assert.arrayEqual(bufferToArray(changed.slice({ valueOf() {
+          Object.setPrototypeOf(changed, proto);
+          return 1;
+        } }, 3)), [2, 3], 'does not read @@toStringTag after converting start');
         assert.arrayEqual(bufferToArray(subclassed.slice(1, 3)), [2, 3], 'does not invoke prototype @@toStringTag getter');
       }
     }

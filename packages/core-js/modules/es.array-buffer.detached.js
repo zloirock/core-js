@@ -18,8 +18,7 @@ if (DESCRIPTORS && (!nativeGetter || !fails(function () {
   defineBuiltInAccessor(ArrayBufferPrototype, 'detached', {
     configurable: true,
     get: function detached() {
-      arrayBufferByteLength(this);
-      return isDetached(this);
+      return !arrayBufferByteLength(this) && isDetached(this);
     }
   });
 }

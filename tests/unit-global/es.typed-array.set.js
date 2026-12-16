@@ -67,6 +67,57 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
   floats.set(floats.subarray(0, 2), 1);
   assert.arrayEqual(bits, [0x7FDF0033, 0x7FDF0033, 0], 'overlapping floats preserve NaN bits');
 
+  const doubleBits = new Uint32Array([0x7FF80001, 0x7FF80002, 0, 0, 0, 0]);
+  const doubles = new Float64Array(doubleBits.buffer);
+  doubles.set(doubles.subarray(0, 2), 1);
+  assert.arrayEqual(doubleBits, [0x7FF80001, 0x7FF80002, 0x7FF80001, 0x7FF80002, 0, 0], 'overlapping doubles preserve NaN bits');
+
+  // Neither direction alone is safe when the source starts inside the target and ends before it.
+  const crossing = new Uint16Array(5);
+  const middle = new Uint8Array(crossing.buffer, 2, 5);
+  middle.set([1, 2, 3, 4, 5]);
+  crossing.set(middle);
+  assert.arrayEqual(crossing, [1, 2, 3, 4, 5], 'the wider target overtakes the source');
+
+  const inner = new Uint8Array(crossing.buffer, 3, 5);
+  inner.set(crossing);
+  assert.arrayEqual(inner, [1, 2, 3, 4, 5], 'the wider source overtakes the target');
+
+  const wider = new Float64Array(4);
+  const signedBytes = new Int8Array(wider.buffer, 8, 4);
+  signedBytes.set([1, -1, 2, -2]);
+  wider.set(signedBytes);
+  assert.arrayEqual(wider, [1, -1, 2, -2], 'overlapping bytes keep their sign when widened');
+
+  const fractions = new Float64Array([1.5, -2.5, 3.5, -4.5]);
+  const narrower = new Float32Array(fractions.buffer, 8, 4);
+  narrower.set(fractions);
+  assert.arrayEqual(narrower, [1.5, -2.5, 3.5, -4.5], 'overlapping floats keep their fractional parts when narrowed');
+
+  const empty = new Float32Array(0);
+  assert.same(empty.set(empty), undefined, 'an empty buffer is not detached');
+
+  if (ArrayBuffer.prototype.transfer) {
+    const buffer = new ArrayBuffer(8);
+    const target = new Float32Array(buffer);
+    const source = new Float32Array(1);
+    assert.throws(() => target.set(source, { valueOf() {
+      buffer.transfer();
+      return 0;
+    } }), TypeError, 'target detached while converting the offset');
+    assert.throws(() => source.set(target), TypeError, 'detached float source');
+    assert.throws(() => target.set([]), TypeError, 'detached target with an empty source');
+    let reads = 0;
+    const arrayLike = defineProperty({}, 'length', { get() {
+      reads++;
+      return 0;
+    } });
+    assert.throws(() => target.set(arrayLike), TypeError, 'detached target before source length');
+    assert.same(reads, 0, 'does not read the source length for a detached target');
+    source.set(arrayLike);
+    assert.same(reads, 1, 'reads the source length once for an attached target');
+  }
+
   function checkLargeOverlap(buffer, message) {
     // more than one 64 KiB chunk
     const length = 70000;
@@ -170,6 +221,18 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
 
   // the native method reads internal slots, so redefined properties of views should not be read
   if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Int8Array.prototype), 'length')?.get) {
+    if (typeof Symbol == 'function' && typeof Symbol.toStringTag == 'symbol') {
+      const tagged = new Float32Array([3]);
+      const target = new Float32Array(1);
+      let reads = 0;
+      defineProperty(tagged, Symbol.toStringTag, { get() {
+        reads++;
+        return 'Other';
+      } });
+      target.set(tagged);
+      assert.same(reads, 0, 'does not read the source toStringTag');
+      assert.same(target[0], 3, 'copies a typed array with a redefined tag');
+    }
     for (const Constructor of [ArrayBuffer, GLOBAL.SharedArrayBuffer]) if (Constructor) {
       const buffer = new Constructor(8);
       const source = new Uint8Array(buffer, 0, 3);

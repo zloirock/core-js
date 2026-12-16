@@ -19,6 +19,12 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.toHex', assert => {
     assert.same(new Uint8Array(new GLOBAL.SharedArrayBuffer(0)).toHex(), '', 'empty shared buffer');
   }
 
+  if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length')?.get) {
+    const view = new Uint8Array([65]);
+    Object.defineProperty(view, 'length', { value: 0 });
+    assert.same(view.toHex(), '41', 'ignores own length');
+  }
+
   if (ArrayBuffer.prototype.transfer) {
     const array = new Uint8Array([72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100]);
     array.buffer.transfer();

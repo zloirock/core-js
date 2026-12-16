@@ -2459,7 +2459,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     array.set('2', 1);
     Int8Array.prototype.set.call(array, { length: 1, 0: 3 }, 2);
     if (array[0] !== 0 || array[1] !== 2 || array[2] !== 3) return false;
-    var buffer = new ArrayBuffer(4);
+    // Rhino 1.9.0-1.9.3 loses the NaN payload on same-type copies.
+    var buffer = new ArrayBuffer(8);
+    var bits = new Uint32Array(buffer);
+    bits[0] = 0x7FDF0033;
+    new Float32Array(buffer).set(new Float32Array(buffer, 0, 1), 1);
+    if (bits[1] !== 0x7FDF0033) return false;
+    buffer = new ArrayBuffer(4);
     if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
     // V8 < 6.2 reads properties of views of different types instead of their internal slots
     var reads = 0;
