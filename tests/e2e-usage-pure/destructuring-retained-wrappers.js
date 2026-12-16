@@ -279,7 +279,7 @@ testUnlessDetectLowered('destructuring: an opted-out mirrored slot keeps its nat
   }
   function read({
     from,
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- keep the custom Array.of alongside the polyfilled Array.from
     of,
   } = Array) {
     return [from([3]), of()];

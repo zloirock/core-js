@@ -306,8 +306,7 @@ QUnit.test('wrapped write target: assignment survives, fresh receivers keep the 
     return 'patched';
   }
   (arr.at) = patched;
-  // the own property holds the user's function - compare against an equally-raw read
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- inspect the patched method directly
   assert.same(arr.at, patched);
   assert.deepEqual([4, 5].at(-1), 5);
 });

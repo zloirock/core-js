@@ -26,7 +26,7 @@ QUnit.test('an opted-out sibling keeps its read beside a mirrored static', asser
   function read(flag) {
     function selected({ Array: {
       from,
-      // core-js-disable-next-line
+      // core-js-disable-next-line -- preserve the `of` getter while polyfilling `from`
       of,
     } } = flag ? globalThis : own) {
       return [from([4]), flag ? 'realm' : of];

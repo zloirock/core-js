@@ -188,11 +188,11 @@ CommonJS sources keep synchronous `require` imports. If core-js is external, the
 You can disable polyfill injection for specific lines or entire files using comments:
 
 ```js
-// core-js-disable-file
+// core-js-disable-file -- this file supplies its own polyfills
 ```
 
 ```js
-arr.includes(x); // core-js-disable-line
+arr.includes(x); // core-js-disable-line -- arr has a custom includes method
 ```
 
 ```js
@@ -200,7 +200,7 @@ arr.includes(x); // core-js-disable-line
 arr.includes(x);
 ```
 
-Both `//` and `/* */` styles are supported. A reason can be added after ` -- `.
+Both `//` and `/* */` comment styles are supported. The reason after ` -- ` is optional.
 
 ## Differences from `@core-js/babel-plugin`
 

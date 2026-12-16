@@ -6,7 +6,7 @@ QUnit.test('disabled member writes share native constructor identity across the 
   const Native = Function('function P() {} P.resolve = function (x) { return x; }; return P;')();
   withTemporaryProperty(realm, 'Promise', Native, () => {
     const before = Promise;
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- patch the realm Promise and observe the write through the live binding
     Promise.resolve = value => ({ custom: value });
     assert.same(before, Native, 'capture before write');
     assert.same(Promise, Native, 'live constructor');
@@ -19,7 +19,7 @@ QUnit.test('disabled delete stays visible to a live constructor read', assert =>
   const realm = Function('return this')();
   const Native = Function('function M() {} M.groupBy = function () {}; return M;')();
   withTemporaryProperty(realm, 'Map', Native, () => {
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- delete the method from the realm Map before reading it back
     delete Map.groupBy;
     assert.same(Map, Native);
     assert.same(typeof Map.groupBy, 'undefined');

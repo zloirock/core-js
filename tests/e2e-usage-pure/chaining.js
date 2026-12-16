@@ -481,7 +481,7 @@ QUnit.test('chain: inherited call, bind and prototype constructor keep their beh
 });
 
 QUnit.test('chain: borrowed native and active Map methods accept the same instance', assert => {
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- borrow Map.prototype.has from the native constructor
   const C = Map;
   const m = new Map();
   m.set(1, 7);
@@ -493,7 +493,7 @@ QUnit.test('chain: borrowed native and active Map methods accept the same instan
 });
 
 QUnit.test('chain: local return and parameter keep a borrowed Map method usable', assert => {
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- compare with the native constructor and borrow Map.prototype.get
   const C = Map;
   function make() { return new Map([[1, 7]]); }
   function read(m) {

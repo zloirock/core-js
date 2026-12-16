@@ -7,7 +7,7 @@ export function readRest({ at }, ...tail) {
 }
 export function readSibling({
   at,
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- read the `flat` getter once while polyfilling `at`
   flat,
 }) {
   return [at.call([3, 7], -1), flat];

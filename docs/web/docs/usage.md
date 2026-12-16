@@ -174,28 +174,24 @@ Configuration example:
 You can use comments to disable polyfill injection for specific lines or entire files, similar to ESLint disable comments:
 
 ```ts
-// core-js-disable-file
+// core-js-disable-file -- this file supplies its own polyfills
 ```
 Disables polyfill injection for the entire file. Place the comment before the first non-directive statement. It can follow a directive such as `"use strict"`.
 
 ```ts
-arr.includes(x); // core-js-disable-line
+arr.includes(x); // core-js-disable-line -- arr has a custom includes method
 ```
 Disables polyfill injection for the current line.
 
 ```ts
-// core-js-disable-next-line
+// core-js-disable-next-line -- custom includes implementation
 arr.includes(x);
 ```
 Disables polyfill injection for the next statement. For a one-line statement that is the next line; when the statement spans several lines - a function or class declaration, a multi-line call - the whole statement is covered, its body included.
 
 The transformed output keeps the opt-outs it honored: every statement or member a directive covered is led by its own `// core-js-disable-next-line` there, so a later pass over that output - another build step, a pre-built library, the `post` pass of `@core-js/unplugin` after Babel - decides the same opt-outs. The reprint lays nodes that shared a line, like `a(); b();`, one per line, where only the first would still sit under the directive.
 
-Both `//` and `/* */` comment styles are supported. You can add a reason after ` -- `:
-```ts
-// core-js-disable-next-line -- custom includes implementation
-arr.includes(x);
-```
+Both `//` and `/* */` comment styles are supported. The reason after ` -- ` is optional.
 
 ## `@core-js/unplugin`
 

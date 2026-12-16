@@ -1,7 +1,7 @@
 // Snapshot the disabled read; isolated differential rows check its own imports.
 const wrapper = { C: Iterator };
 const {
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- read from the substituted Iterator without rewriting the static access
   C: { from },
 } = wrapper;
 let observed;

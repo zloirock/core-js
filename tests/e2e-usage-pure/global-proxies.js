@@ -11,12 +11,12 @@ import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js
 
 QUnit.test('disabled realm selections retain their environment fallbacks', assert => {
   const realm = globalThis;
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- preserve the logical OR fallback for self
   const { Math: first } = realm.self || realm;
   let second;
-  ({ Math: second } = realm.self ?? realm); // core-js-disable-line
+  ({ Math: second } = realm.self ?? realm); // core-js-disable-line -- preserve the nullish fallback for self
   /* eslint-disable no-restricted-globals, unicorn/prefer-global-this -- test the author's environment fallback */
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- preserve the typeof guard for an absent self
   const { Math: third } = typeof self !== 'undefined' ? self : realm;
   /* eslint-enable no-restricted-globals, unicorn/prefer-global-this -- end of environment fallback */
   assert.same(first.max(1, 3), 3);

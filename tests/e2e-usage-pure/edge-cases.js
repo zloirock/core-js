@@ -297,9 +297,8 @@ QUnit.test('AggregateError: constructor and errors', assert => {
   assert.same(err.errors.length, 2);
 });
 
-// disable directive - `String.dedent` is native nowhere, so without the polyfill it stays undefined
 QUnit.test('disable: core-js-disable-next-line prevents polyfill', assert => {
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- verify that String.dedent stays absent
   assert.same(typeof String.dedent, 'undefined');
 });
 
@@ -310,12 +309,12 @@ QUnit.test('disable: core-js-disable-next-line prevents polyfill', assert => {
 // ours ran, so the association is gone before there is an output to carry it - it skips
 
 testUnlessDetectLowered('disable: a directive covers every statement sharing its line through a reprint', assert => {
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- test both calls without polyfills after reprinting
   assert.same(typeof String.dedent, 'undefined'); assert.same(typeof String.cooked, 'undefined');
 });
 
 testUnlessDetectLowered('disable: a trailing -line covers the statements ahead of it through a reprint', assert => {
-  assert.same(typeof String.cooked, 'undefined'); assert.same(typeof String.dedent, 'undefined'); // core-js-disable-line
+  assert.same(typeof String.cooked, 'undefined'); assert.same(typeof String.dedent, 'undefined'); // core-js-disable-line -- test both calls without polyfills after reprinting
 });
 
 // new on polyfilled constructor result

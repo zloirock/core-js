@@ -1324,8 +1324,12 @@ const base = {
   'eslint-comments/no-unlimited-disable': ERROR,
   // disallow unused `eslint-enable` comments
   'eslint-comments/no-unused-enable': ERROR,
-  // require include descriptions in eslint directive-comments
-  'eslint-comments/require-description': ERROR,
+  // require explanations for ESLint and core-js directives
+  'eslint-comments/require-description': [ERROR, { additionalDirectives: [
+    'core-js-disable-file',
+    'core-js-disable-line',
+    'core-js-disable-next-line',
+  ] }],
 
   // suggest better alternatives to some dependencies
   'depend/ban-dependencies': [ERROR, { allowed: [

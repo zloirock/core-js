@@ -302,23 +302,19 @@ When `true`, the plugin will log to the console all polyfills that are injected 
 You can use comments to disable polyfill injection for specific lines or entire files, similar to ESLint disable comments:
 
 ```js
-// core-js-disable-file
+// core-js-disable-file -- this file supplies its own polyfills
 ```
 Disables polyfill injection for the entire file. Place the comment before the first non-directive statement. It can follow a directive such as `"use strict"`.
 
 ```js
-arr.includes(x); // core-js-disable-line
+arr.includes(x); // core-js-disable-line -- arr has a custom includes method
 ```
 Disables polyfill injection for the current line.
 
 ```js
-// core-js-disable-next-line
+// core-js-disable-next-line -- custom includes implementation
 arr.includes(x);
 ```
 Disables polyfill injection for the next STATEMENT. For a one-line statement that is the next line; when the statement spans several lines - a function or class declaration, a multi-line call - the whole statement is covered, its body included.
 
-Both `//` and `/* */` comment styles are supported. You can add a reason after ` -- `:
-```js
-// core-js-disable-next-line -- custom includes implementation
-arr.includes(x);
-```
+Both `//` and `/* */` comment styles are supported. The reason after ` -- ` is optional.

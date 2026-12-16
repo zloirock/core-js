@@ -2615,14 +2615,11 @@ QUnit.test('destructuring: rest assignment keeps its strict-mode bindings', asse
 QUnit.test('destructuring: disable directive gates per leaf', assert => {
   const {
     Map: { groupBy },
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- keep Object.groupBy native while polyfilling Map.groupBy
     Object: { groupBy: og },
   } = globalThis;
   assert.same(typeof groupBy, 'function');
-  // the disabled leaf reads the NATIVE static off the real global - absent natives stay
-  // absent (that is the point of the opt-out), so compare against an equally-raw read:
-  // the directive below keeps the right-hand side untranspiled on every engine
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- compare with the native value even when it is absent
   assert.same(og, Object.groupBy);
 });
 
@@ -2634,18 +2631,18 @@ QUnit.test('destructuring: disable directive gates per leaf', assert => {
 // opt-out is gone before there is an output to carry it - it skips
 testUnlessDetectLowered('destructuring: disable directive on a sole constructor hop keeps the raw read', assert => {
   const {
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- opt out at the constructor so groupBy comes from the original Map
     Map: { groupBy: hopOptOut },
   } = globalThis;
   const {
     Object: {
-      // core-js-disable-next-line
+      // core-js-disable-next-line -- opt out only at the groupBy property
       groupBy: leafOptOut,
     },
   } = globalThis;
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- compare with the original Map.groupBy
   assert.same(hopOptOut, Map.groupBy);
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- compare with the original Object.groupBy
   assert.same(leafOptOut, Object.groupBy);
 });
 
