@@ -1,4 +1,3 @@
-
 // a slot WRITTEN after the container literal no longer holds what the literal spells, and the
 // DESTRUCTURE-LEAF spelling reads it exactly like the member spelling does: `const { Array: A } =
 // box` after `box.Array = Fake` binds the replacement. before the fix only the member route

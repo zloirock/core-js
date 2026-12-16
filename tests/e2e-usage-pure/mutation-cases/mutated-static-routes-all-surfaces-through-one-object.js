@@ -1,4 +1,3 @@
-
 // a monkey-patched static routes every surface through one constructor object: the patch,
 // the member read, the destructure extraction and the in-check all observe the same value
 QUnit.test('mutated-statics: mutated static routes all surfaces through one object', assert => {

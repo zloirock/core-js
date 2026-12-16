@@ -38,6 +38,8 @@ const ALWAYS = 'always';
 const NEVER = 'never';
 const READONLY = 'readonly';
 
+const ignoreCoreJSDirectives = { ignore: ['^[\\s*]*core-js-disable-(?:file|line|next-line)\\b'] };
+
 // layout & formatting:
 const baseStyle = {
   // require or disallow the Unicode Byte Order Mark
@@ -177,6 +179,8 @@ const baseStyle = {
   '@stylistic/template-tag-spacing': [ERROR, NEVER],
   // require spacing around the `*` in `yield *` expressions
   '@stylistic/yield-star-spacing': [ERROR, 'both'],
+  // disallow empty lines at the beginning of a file
+  'unicorn/no-leading-empty-lines': ERROR,
   // enforce lowercase identifier and uppercase value for number literals
   'unicorn/number-literal-case': [ERROR, { hexadecimalValue: 'uppercase' }],
   // enforce the style of numeric separators by correctly grouping digits
@@ -187,6 +191,8 @@ const baseStyle = {
     octal: { minimumDigits: 0, groupLength: 4 },
     hexadecimal: { minimumDigits: 0, groupLength: 2 },
   }],
+  // keep block comments with one line of content on a single line
+  'unicorn/single-line-block-comment-style': [ERROR, 'single-line', ignoreCoreJSDirectives],
 };
 
 const preferModernNodeBuiltIns = {
@@ -656,7 +662,7 @@ const base = {
   // disallow bitwise operators where a logical operator was likely intended
   'unicorn/no-accidental-bitwise-operator': ERROR,
   // merge adjacent block comments without changing the scope of core-js directives
-  'unicorn/no-adjacent-block-comments': [ERROR, { ignore: ['^core-js-disable-(?:file|line|next-line)\\b'] }],
+  'unicorn/no-adjacent-block-comments': [ERROR, ignoreCoreJSDirectives],
   // disallow array accumulation with `Array#concat()` in loops
   'unicorn/no-array-concat-in-loop': ERROR,
   // disallow filling an array with repeated references to the same object
@@ -2498,6 +2504,7 @@ const json = {
   // share file naming and whitespace conventions with JavaScript
   'name/match': base['name/match'],
   'unicorn/filename-case': base['unicorn/filename-case'],
+  'unicorn/no-leading-empty-lines': baseStyle['unicorn/no-leading-empty-lines'],
   'unicode-bom': baseStyle['unicode-bom'],
   '@stylistic/comma-spacing': baseStyle['@stylistic/comma-spacing'],
   '@stylistic/eol-last': baseStyle['@stylistic/eol-last'],

@@ -1,4 +1,3 @@
-
 QUnit.test('mutated-statics: a replacement array uses its instance method', assert => {
   const slot = [globalThis.Array];
   slot[0] = [8];

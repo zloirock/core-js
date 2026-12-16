@@ -1,4 +1,3 @@
-
 // `Object.assign` is the one call whose writes this file can name, so handing it a container does
 // not blind every other slot: the keys it installs are recorded one by one, and a sibling slot
 // keeps its substitution. before the fix the target escaped like an argument of any other call,

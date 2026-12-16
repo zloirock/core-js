@@ -1,4 +1,3 @@
-
 // popular shim patterns at runtime: the mutated key's entry is imported up front
 // (polyfill-then-patch), so a guard finds the key PRESENT on the routed constructor and the
 // shim stays dead code - on every target, including engines missing the global natively

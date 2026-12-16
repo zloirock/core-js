@@ -1,4 +1,3 @@
-
 import { restoreProperty } from '../../helpers/restore-property.cjs';
 
 QUnit.test('mutation channel: reflect-define-property', assert => {

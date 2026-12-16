@@ -22,6 +22,8 @@ const markdownContent = {
   // disallow empty link text and `javascript:` URLs
   'unicorn/no-empty-link-text': ERROR,
   'unicorn/no-javascript-url': ERROR,
+  // disallow empty lines at the beginning of a file
+  'unicorn/no-leading-empty-lines': ERROR,
 };
 
 export default [

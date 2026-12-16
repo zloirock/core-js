@@ -1,4 +1,3 @@
-
 // the escape family at runtime: a repositioned container, a thrown-and-patched one and an aliased
 // one must all read what the PROGRAM left in the slot, never the polyfill. locals only - no restore
 QUnit.test('mutated-statics: escape-family reads match native', assert => {

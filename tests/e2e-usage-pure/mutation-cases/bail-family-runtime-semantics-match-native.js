@@ -1,4 +1,3 @@
-
 // the remaining bail family at runtime: an optional receiver keeps NATIVE throw semantics when the
 // chain is undefined, and a wholly-reassigned / conditionally-written / parameter-passed container
 // reads what the program put there - the polyfill never overrides any of them

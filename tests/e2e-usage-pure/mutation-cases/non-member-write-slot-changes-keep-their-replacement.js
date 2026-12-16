@@ -1,4 +1,3 @@
-
 // the slot-write family that never spells a member write still replaces what the container's slot
 // holds - a mutator call, a callee that may write, a delete, a dynamic key. each must keep the
 // program's replacement winning over the polyfill; no global is touched, so nothing to restore

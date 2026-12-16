@@ -1,4 +1,3 @@
-
 // the patch flows through aliasing and class inheritance off the routed constructor
 QUnit.test('mutated-statics: mutated static flows through alias and super', assert => {
   const orig = Iterator.from;
