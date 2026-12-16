@@ -891,8 +891,8 @@ const base = {
   'unicorn/no-useless-re-export': ERROR,
   // disallow unnecessary `Set` construction around `Set` methods
   'unicorn/no-useless-set-construction': ERROR,
-  // disallow useless spread
-  'unicorn/no-useless-spread': ERROR,
+  // disallow useless spread, including conditional arrays in push and unshift
+  'unicorn/no-useless-spread': [ERROR, { checkConditionalPushSpreads: true }],
   // disallow useless `case` in `switch` statements
   'unicorn/no-useless-switch-case': ERROR,
   // disallow returning or exporting resources declared with `using` or `await using`
