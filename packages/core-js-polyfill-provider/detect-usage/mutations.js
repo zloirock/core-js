@@ -13508,7 +13508,7 @@ function collectObjectLiteralKeys(node, ctx, keys, definite) {
 }
 
 // A call can read a const alias while the array or copy source is written through another name.
-function storedOperandReferences(source, literal, ctx, closed) {
+function storedOperandReferences(source, literal, ctx) {
   const binding = ctx.adapter.getBinding({ ...ctx, name: source.name, read: source });
   let holder = bindingDeclarationPath(binding);
   if (unwrapRuntimeExpr(holder?.node?.init) !== literal) {
@@ -13518,7 +13518,7 @@ function storedOperandReferences(source, literal, ctx, closed) {
   if (holder?.node.type !== 'VariableDeclarator' || holder.node.id.type !== 'Identifier'
     || unwrapRuntimeExpr(holder.node.init) !== literal) return {};
   const anchor = { decl: holder.node.id, kind: holder.parentPath.node.kind };
-  const refs = ctx.adapter.collectBindingReferences?.(holder, anchor.decl.name, { closed });
+  const refs = ctx.adapter.collectBindingReferences?.(holder, anchor.decl.name, { closed: true });
   if (!refs) return { anchor };
   const pending = [...refs];
   const positions = [];
@@ -13528,9 +13528,9 @@ function storedOperandReferences(source, literal, ctx, closed) {
     const alias = member?.node;
     if (alias?.type === 'VariableDeclarator' && member.parentPath?.node.kind === 'const'
       && alias.id.type === 'Identifier' && unwrapRuntimeExpr(alias.init) === ref.node && !aliases?.has(alias)) {
-      const uses = ctx.adapter.collectBindingReferences?.(member, alias.id.name, { closed });
-      if (!uses && closed) return { anchor };
-      if (uses && !writesPastCeiling(uses) && !writesPastCeiling(pending)) {
+      const uses = ctx.adapter.collectBindingReferences?.(member, alias.id.name, { closed: true });
+      if (!uses) return { anchor };
+      if (!writesPastCeiling(uses) && !writesPastCeiling(pending)) {
         (aliases ??= new Set()).add(alias);
         pending.push(...uses);
         continue;
@@ -13543,7 +13543,7 @@ function storedOperandReferences(source, literal, ctx, closed) {
 }
 
 function updateStoredKeys(source, literal, ctx, possible, common) {
-  const { positions: refs } = storedOperandReferences(source, literal, ctx, true);
+  const { positions: refs } = storedOperandReferences(source, literal, ctx);
   if (!refs) {
     common?.clear();
     return true;
@@ -13987,7 +13987,7 @@ function ordinaryArrayRead(program) {
 
 // A changed list can supply values from indexed writes, mutating methods or a closed local caller.
 function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop, skipIteratorSites } = {}) {
-  const { positions, anchor, bindingScopeNode } = storedOperandReferences(source, array, ctx, true);
+  const { positions, anchor, bindingScopeNode } = storedOperandReferences(source, array, ctx);
   const operands = new Set(elements);
   const followed = new Set();
   let changed = !positions;

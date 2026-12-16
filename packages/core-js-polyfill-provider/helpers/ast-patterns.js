@@ -8450,11 +8450,9 @@ export function calleeParameterMemberRead(callee) {
   return paramIndex < 0 ? null : { member, paramIndex };
 }
 
-// the identifier parameters a parameter-filled slot pairs against, or null for a function the
-// pairing cannot read: an async one (unless an await settles it, `allowAsync`) or a generator one,
-// none, or a parameter spelled as a pattern
-function slotParams(callee, allowAsync = false) {
-  if (!FUNCTION_LIKE_NODE_TYPES.has(callee?.type) || (callee.async && !allowAsync) || callee.generator) return null;
+// A parameter-filled slot needs a synchronous, non-generator function with identifier parameters.
+function slotParams(callee) {
+  if (!FUNCTION_LIKE_NODE_TYPES.has(callee?.type) || callee.async || callee.generator) return null;
   const params = dropLeadingThisParam(callee.params ?? []);
   return params.length && params.every(param => param?.type === 'Identifier') ? params : null;
 }
@@ -10370,9 +10368,9 @@ export function peelToBareExpr(node) {
 
 // Read a spread array as a complete positional list. Opaque spreads make that list unknown,
 // even when individual positions before them could still be resolved.
-function inlineArrayElements(node, staticIsMutated = null) {
+function inlineArrayElements(node) {
   const array = unwrapRuntimeExpr(node);
-  return array?.type === 'ArrayExpression' ? positionalElements(array.elements, staticIsMutated) : null;
+  return array?.type === 'ArrayExpression' ? positionalElements(array.elements) : null;
 }
 
 // a pairing whose arguments come out of an ARRAY the call spreads - `f.apply(t, a)` and
@@ -16453,9 +16451,9 @@ function matchesMemberName(node, name) {
     || (node.computed && isStringLiteralWithValue(node.property, name));
 }
 
-function isStaticMember(node, objName, propName) {
+function isModuleExports(node) {
   return (node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression')
-    && isNamedIdent(unwrapExpr(node.object), objName) && matchesMemberName(node, propName);
+    && isNamedIdent(unwrapExpr(node.object), 'module') && matchesMemberName(node, 'exports');
 }
 
 // the assignment target rooted at the CommonJS export object - `module.exports`, `exports.X.Y`,
@@ -16466,7 +16464,7 @@ function isStaticMember(node, objName, propName) {
 function commonJSAssignRootName(left) {
   let node = unwrapExpr(left);
   while (node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression') {
-    if (isStaticMember(node, 'module', 'exports')) return 'module';
+    if (isModuleExports(node)) return 'module';
     const obj = unwrapExpr(node.object);
     if (isNamedIdent(obj, 'exports')) return 'exports';
     node = obj;
@@ -16739,7 +16737,7 @@ export function moduleFormatReducer(onResult = null) {
       case 'CallExpression': case 'OptionalCallExpression':
         return isRequireCall(node) ? 'require' : definePropertyOnExportsRootName(node);
       case 'MemberExpression': case 'OptionalMemberExpression':
-        return isStaticMember(node, 'module', 'exports') ? 'module' : null;
+        return isModuleExports(node) ? 'module' : null;
       default: return null;
     }
   }

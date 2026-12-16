@@ -90,10 +90,10 @@ async function clearBuildDir() {
   console.timeEnd(`Cleared build directories ${ BUILD_SRC_DIR } and ${ BUILD_DOCS_DIR }`);
 }
 
-async function copyDocs(from, to, recursive = true) {
+async function copyDocs(from, to) {
   console.log(`Copying docs from "${ from }" to "${ to }"`);
   console.time(`Copied docs from "${ from }" to "${ to }"`);
-  await cp(from, to, { recursive });
+  await cp(from, to, { recursive: true });
   console.timeEnd(`Copied docs from "${ from }" to "${ to }"`);
 }
 

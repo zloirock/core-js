@@ -4727,7 +4727,7 @@ function createResolveNodeType(babelNodeType, t, {
       }
       // A live receiver can reach its inherited slot through any callee. Prove an independent
       // own method from its receiver uses; handing the receiver outside those slots stays open.
-      function receiverUsesSlot(sub, first, fact, base, definingClass = sub) {
+      function receiverUsesSlot(sub, first, fact, base) {
         // All roots in one field see the same installed members. Restart with distinct call
         // positions only if a reachable dependency can be written during that evaluation.
         const dynamic = storesOnReceiver(sub, null);
@@ -4748,7 +4748,7 @@ function createResolveNodeType(babelNodeType, t, {
           return !noReassignmentReachesUsage({ reassignmentNodes: [write.node], usagePath: read, bindingScopeNode: scope });
         }
         function scan(common) {
-          const pending = [{ root: first, home: definingClass }];
+          const pending = [{ root: first, home: sub }];
           for (const { root, point, seen, home, foreign = false } of pending) {
             const visited = seen?.[+foreign];
             if (visited?.has(root)) continue;

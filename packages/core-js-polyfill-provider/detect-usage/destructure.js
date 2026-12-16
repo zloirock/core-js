@@ -1073,11 +1073,11 @@ export function applyPatternClaimMirror(propPath, meta, {
 // may then mirror the ordinary or deferred flat default. A declined caller-only claim
 // stays native: replacing only its default would lose absent supplied properties.
 export function applyParameterClaimMirror(propPath, meta, kind, { parameterCallSites, renderMirror, captureInstance }) {
-  function finish(applied) {
-    if (applied && kind === 'instance') captureInstance?.(propPath);
-    return applied;
+  function finish() {
+    if (kind === 'instance') captureInstance?.(propPath);
+    return true;
   }
-  if (parameterCallSites && renderMirror(propPath, meta, { parameterCallSites, fallbackOnBail: true })) return finish(true);
+  if (parameterCallSites && renderMirror(propPath, meta, { parameterCallSites, fallbackOnBail: true })) return finish();
   // A nested static slot cannot use the flat binding extraction. After the caller
   // census declines, its exact IIFE argument or default still admits the shared mirror.
   if (!meta?.parameterArgumentsOnly && kind === 'static' && isDestructurePattern(patternSlotTarget(propPath.node.value))
@@ -1090,8 +1090,8 @@ export function applyParameterClaimMirror(propPath, meta, kind, { parameterCallS
     return true;
   }
   if (kind === 'instance') {
-    if (renderMirror(propPath, meta, { fallbackOnBail: true })) return finish(true);
-    if (renderMirror(propPath, meta, { allowFlatInstanceDefault: true, deferredOnly: true })) return finish(true);
+    if (renderMirror(propPath, meta, { fallbackOnBail: true })) return finish();
+    if (renderMirror(propPath, meta, { allowFlatInstanceDefault: true, deferredOnly: true })) return finish();
   }
   return !!meta?.parameterArgumentsOnly;
 }

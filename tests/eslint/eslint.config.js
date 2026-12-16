@@ -657,6 +657,8 @@ const base = {
   'unicorn/no-accidental-bitwise-operator': ERROR,
   // disallow array accumulation with `Array#concat()` in loops
   'unicorn/no-array-concat-in-loop': ERROR,
+  // disallow filling an array with repeated references to the same object
+  'unicorn/no-array-fill-with-reference-type': ERROR,
   // disallow `.fill()` after `Array.from`
   'unicorn/no-array-from-fill': ERROR,
   // prefer `Array#toReversed()` over `Array#reverse()`
@@ -754,6 +756,8 @@ const base = {
   'unicorn/no-late-current-target-access': ERROR,
   // disallow `if` statements as the only statement in `if` blocks without `else`
   'unicorn/no-lonely-if': ERROR,
+  // disallow mutating the collection being iterated
+  'unicorn/no-loop-iterable-mutation': ERROR,
   // disallow checking one map key before accessing another
   'unicorn/no-mismatched-map-key': ERROR,
   // disallow repeating the assignment target in compound assignments like `a += a + b`
@@ -825,6 +829,8 @@ const base = {
   'unicorn/no-unreadable-iife': ERROR,
   // disallow unreadable object destructuring
   'unicorn/no-unreadable-object-destructuring': ERROR,
+  // keep the byte offset and length when converting a buffer view
+  'unicorn/no-unsafe-buffer-conversion': ERROR,
   // disallow serializing values that JSON drops or changes
   'unicorn/no-unsafe-json-serialization': ERROR,
   // disallow unsafe values as property keys
@@ -2131,6 +2137,21 @@ function nodeVersionRules(target = {}, builtInOptions = {}) {
   };
 }
 
+const production = {
+  // disallow parameters that receive the same value at every call site
+  'unicorn/no-unnecessary-parameters': ERROR,
+};
+
+const tooling = {
+  // keep imports of tooling modules free of global mutations
+  'unicorn/no-top-level-side-effects': ERROR,
+};
+
+const polyfillProvider = {
+  // analysis queues grow as the traversal discovers more nodes
+  'unicorn/no-loop-iterable-mutation': OFF,
+};
+
 const nodePackages = {
   ...nodeVersionRules({ version: PACKAGES_NODE_VERSIONS }),
   ...forbidES2025BuiltIns,
@@ -2239,6 +2260,8 @@ const tests = {
   'sonarjs/prefer-promise-shorthand': OFF,
   // enforce passing a message value when throwing a built-in error
   'unicorn/error-message': OFF,
+  // repeated references are intentional in expected values
+  'unicorn/no-array-fill-with-reference-type': OFF,
   // prefer `Array#toReversed()` over `Array#reverse()`
   'unicorn/no-array-reverse': OFF,
   // disallow immediate mutation after variable assignment
@@ -2247,6 +2270,8 @@ const tests = {
   'unicorn/no-instanceof-builtins': OFF,
   // disallow referencing methods without calling them
   'unicorn/no-uncalled-method': OFF,
+  // conversion and cloning tests inspect whole backing buffers
+  'unicorn/no-unsafe-buffer-conversion': OFF,
   // disallow ignoring the return value of selected built-in methods
   'unicorn/no-unused-builtin-method-return': OFF,
   // disallow discarding lazy iterator helpers
@@ -2732,6 +2757,7 @@ const globalsZX = {
 
 // Markdown needs the JavaScript config to run its code block processor.
 const jsFile = '*.{cjs,js,mjs,md}';
+const nodePackageFiles = `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)/**/${ jsFile }`;
 const namedFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
@@ -2789,7 +2815,7 @@ export default [
   {
     files: [
       '**/*.mjs',
-      `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)/**/${ jsFile }`,
+      nodePackageFiles,
       `tests/eslint/**/${ jsFile }`,
     ],
     languageOptions: {
@@ -2913,9 +2939,21 @@ export default [
     rules: nodeLegacy,
   },
   {
-    files: [
-      `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)/**/${ jsFile }`,
-    ],
+    files: ['@(packages|scripts|website)/**/*.{cjs,js,mjs}'],
+    ignores: ['**/*.md/**'],
+    rules: production,
+  },
+  {
+    files: [nodePackageFiles, `@(scripts|website)/**/${ jsFile }`],
+    ignores: ['**/*.md/**', 'website/src/**'],
+    rules: tooling,
+  },
+  {
+    files: [`packages/core-js-polyfill-provider/**/${ jsFile }`],
+    rules: polyfillProvider,
+  },
+  {
+    files: [nodePackageFiles],
     ignores: ['packages/core-js-compat/src/**'],
     rules: nodePackages,
   },
