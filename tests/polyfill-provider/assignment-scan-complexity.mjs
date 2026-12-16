@@ -103,7 +103,7 @@ for (const host of ['babel', 'unplugin']) for (const size of [32, 128]) {
   try {
     // eslint-disable-next-line no-extend-native -- Count only the synchronous transform; restore in finally.
     Map.prototype.get = function (key) {
-      if (key === 'receiverMarker' || typeof key === 'string' && key.startsWith('receiverMarker\u0000')) lookups++;
+      if (key === 'receiverMarker' || typeof key === 'string' && key.startsWith('receiverMarker\0')) lookups++;
       return original.call(this, key);
     };
     new Map([['receiverMarker', 1]]).get('receiverMarker');

@@ -24,6 +24,8 @@ const markdownContent = {
   'unicorn/no-javascript-url': ERROR,
   // disallow empty lines at the beginning of a file
   'unicorn/no-leading-empty-lines': ERROR,
+  // prefer named HTML character references over numeric ones
+  'unicorn/prefer-named-character-references': ERROR,
 };
 
 export default [

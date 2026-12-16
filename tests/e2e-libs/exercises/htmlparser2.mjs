@@ -202,7 +202,7 @@ export function run() {
   check('selector_stringify', stringifySelector(parseSelector('a[href^="x"]')), 'a[href^="x"]');
 
   // --- entities, directly ---
-  check('decode_html', decodeHTML('&amp;&copy;&nbsp;&#x1F600;&amp'), '&© 😀&');
+  check('decode_html', decodeHTML('&amp;&copy;&nbsp;&#x1F600;&amp'), '&©\u00A0😀&');
   check('decode_html_strict', decodeHTMLStrict('&amp;&amp'), '&&amp');
   check('decode_xml', decodeXML('&lt;a&gt;'), '<a>');
   check('encode_html', encodeHTML('<é & 😀>'), '&lt;&eacute; &amp; &#x1f600;&gt;');

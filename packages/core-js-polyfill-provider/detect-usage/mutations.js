@@ -896,7 +896,7 @@ function writtenSlotValues(written, name, path) {
   if (!edges) return own;
   let memo = PATH_EDGE_READS.get(written);
   if (!memo) PATH_EDGE_READS.set(written, memo = new Map());
-  const memoKey = `${ name }\u0000${ path }`;
+  const memoKey = `${ name }\0${ path }`;
   let values = memo.get(memoKey);
   if (!values) {
     const keys = JSON.parse(path);
@@ -1171,7 +1171,7 @@ function containerMayOwn(facts, container) {
   return askOwner(facts, container, () => containerSlotNodes(container).some(slot => slotMayOwn(facts, slot)));
 }
 function nameMayOwn(facts, name) {
-  return askOwner(facts, `owner\u0000${ name }`, () => (facts.scope.aliases.get(name) ?? [])
+  return askOwner(facts, `owner\0${ name }`, () => (facts.scope.aliases.get(name) ?? [])
     .some(({ value }) => value?.type ? valueMayOwn(facts, value) : !value?.pattern || patternMayOwn(facts, value, name)));
 }
 // one answer per key - a container, a name under a question - `compute` asking it. a key met again while it is
@@ -1231,7 +1231,7 @@ function sourceMayHandOwner(facts, value) {
   if (!node?.type) return false;
   if (CENSUS_CONTAINER_TYPES.has(node.type)) return containerMayOwn(facts, node);
   if (node.type === 'Identifier') {
-    return askOwner(facts, `source\u0000${ node.name }`, () => (facts.scope.aliases.get(node.name) ?? [])
+    return askOwner(facts, `source\0${ node.name }`, () => (facts.scope.aliases.get(node.name) ?? [])
       .some(({ value: held }) => !held?.type || sourceMayHandOwner(facts, held)));
   }
   const arms = forwardedValuePositions(node);
@@ -1585,7 +1585,7 @@ function publishAliasClasses(written, { keys, find, classOf }) {
   const edges = new Map();
   for (const [root, { names, taken }] of classOf) if (taken.length) {
     const list = shared.get(root) ?? [...names];
-    const namesKey = list.toSorted().join('\u0000');
+    const namesKey = list.toSorted().join('\0');
     for (const { root: target, keys: path } of taken) {
       let byPrefix = edges.get(target);
       if (!byPrefix) edges.set(target, byPrefix = new Map());
@@ -1806,14 +1806,14 @@ function inheritedClassStatic(value, key) {
 }
 
 function hasScopedEntry(entries, name) {
-  const prefix = `${ name }\u0000`;
+  const prefix = `${ name }\0`;
   for (const item of entries) if (item.startsWith(prefix)) return true;
   return false;
 }
 
 function hasReachedGuarded(reached, guardedAliases, guardedKeys) {
   for (const item of reached) {
-    if (item.includes('\u0000')) {
+    if (item.includes('\0')) {
       if (guardedKeys.has(item)) return true;
     } else if (guardedAliases.has(item) && !hasScopedEntry(reached, item)) return true;
   }
@@ -2702,7 +2702,7 @@ function aliasBindingKey(aliases, name, scopes) {
   const known = keys?.get(name);
   if (known !== undefined) return known;
   const owner = facts.declarations ? facts.declarations.resolve(name, scopes) : innermostBindingScope(aliases?.get(name), scopes);
-  const key = `${ name }\u0000${ scopeId(facts.scopeIds, owner) }`;
+  const key = `${ name }\0${ scopeId(facts.scopeIds, owner) }`;
   if (facts.bindingKeys) {
     if (!keys) facts.bindingKeys.set(scopes, keys = new Map());
     keys.set(name, key);
@@ -3111,7 +3111,7 @@ function bindingAliasPaths(aliases, root) {
     const paths = aliasPathsOf(aliases, root.name, scopes);
     const distinct = new Map();
     if (paths) for (const path of paths) {
-      const spelled = `${ aliasBindingKey(aliases, path.root, aliasReferenceScopes(aliases, path.node)) }\u0000${ JSON.stringify(path.keys) }`;
+      const spelled = `${ aliasBindingKey(aliases, path.root, aliasReferenceScopes(aliases, path.node)) }\0${ JSON.stringify(path.keys) }`;
       if (!distinct.has(spelled)) distinct.set(spelled, path);
     }
     byBinding.set(key, paths && distinct.values().toArray());
@@ -3222,7 +3222,7 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
   // initialization is positional: reads before and after a block's write cannot share an answer.
   const scopes = root?.type === 'Identifier' ? aliasReferenceScopes(aliases, root) : null;
   const binding = root?.type === 'Identifier' ? aliasBindingKey(aliases, root.name, scopes) : null;
-  const rootKey = binding === null ? nodePositionKey(root) : `\u0000${ binding }`;
+  const rootKey = binding === null ? nodePositionKey(root) : `\0${ binding }`;
   let slotMemo = state.slots;
   if (rootKey === null) {
     if (!slotMemo.has(root)) slotMemo.set(root, new Map());
@@ -3982,7 +3982,7 @@ export function escapedCtorReferencesReducer({
       const { scopeIds } = ALIAS_SCOPE_FACTS.get(aliasInit);
       for (const entry of guardedAliasTargets) {
         const owner = entry.scopes ? declarations.resolve(entry.name, entry.scopes) : entry.owner;
-        resolvedGuardedKeys.add(`${ entry.name }\u0000${ scopeId(scopeIds, owner) }`);
+        resolvedGuardedKeys.add(`${ entry.name }\0${ scopeId(scopeIds, owner) }`);
       }
     }
     return resolvedGuardedKeys;
@@ -3990,7 +3990,7 @@ export function escapedCtorReferencesReducer({
   function isGuardedBinding(name, scopes, owner = undefined) {
     if (!guardedAliases.has(name)) return false;
     const keys = guardedKeySet();
-    if (owner !== undefined) return keys.has(`${ name }\u0000${ scopeId(ALIAS_SCOPE_FACTS.get(aliasInit).scopeIds, owner) }`);
+    if (owner !== undefined) return keys.has(`${ name }\0${ scopeId(ALIAS_SCOPE_FACTS.get(aliasInit).scopeIds, owner) }`);
     return scopes ? keys.has(aliasBindingKey(aliasInit, name, scopes)) : true;
   }
   const memberReceivers = [];
@@ -4078,7 +4078,7 @@ export function escapedCtorReferencesReducer({
       else if (owners.has(top)) tag = 2;
       else tag = 1;
     }
-    const cacheKey = `${ name }\u0000${ tag }`;
+    const cacheKey = `${ name }\0${ tag }`;
     let byName = resolvedOutsideCache?.get(scopes);
     if (byName?.has(cacheKey)) return byName.get(cacheKey);
     let resolved;
@@ -7440,7 +7440,7 @@ export function escapedCtorReferencesReducer({
       else if (rootOwners.has(rootTop)) rootTag = 2;
       else rootTag = 1;
     }
-    const rootKey = `${ target.name }\u0000${ rootTag }`;
+    const rootKey = `${ target.name }\0${ rootTag }`;
     let byName = closedTargetCache?.get(rootScopes);
     if (byName?.has(rootKey)) return byName.get(rootKey);
     const cache = paramNamesCache ??= new WeakMap();
@@ -7507,7 +7507,7 @@ export function escapedCtorReferencesReducer({
     const scopes = referenceScopes.get(target);
     if (!scopes) return containerSlotKey(target.name, [key]);
     const owner = resolveBindingOutsideBody(target.name, target, scopes);
-    return containerSlotKey(`${ target.name }\u0000${ scopeId(ALIAS_SCOPE_FACTS.get(aliasInit).scopeIds, owner) }`, [key]);
+    return containerSlotKey(`${ target.name }\0${ scopeId(ALIAS_SCOPE_FACTS.get(aliasInit).scopeIds, owner) }`, [key]);
   }
   function reachingSetValue(member, key, record, installs) {
     const scope = sharedCallableScope();
@@ -7713,7 +7713,7 @@ export function escapedCtorReferencesReducer({
     if (setSlots && held.links.length > 1) {
       const { scopeIds } = ALIAS_SCOPE_FACTS.get(aliasInit);
       for (const [name, binding] of held.links) {
-        const slotId = containerSlotKey(`${ name }\u0000${ scopeId(scopeIds, binding) }`, [key]);
+        const slotId = containerSlotKey(`${ name }\0${ scopeId(scopeIds, binding) }`, [key]);
         addCoOwnerSlot(slotId, setSlots.get(slotId));
       }
     }
@@ -8209,7 +8209,7 @@ export function escapedCtorReferencesReducer({
     const seen = new Map();
     const pending = [];
     function getOrEnqueue(name, owner, direct) {
-      const key = `${ name }\u0000${ scopeId(scopeIds, owner) }`;
+      const key = `${ name }\0${ scopeId(scopeIds, owner) }`;
       let entry = seen.get(key);
       if (entry) {
         if (direct) entry.direct = true;
@@ -9716,7 +9716,7 @@ export function escapedCtorReferencesReducer({
       if (!readsThrough.has(name)) continue;
       for (const entry of values) {
         if (entry?.at !== undefined && entry?.at !== null
-          && !readsThroughKeys.has(`${ name }\u0000${ scopeId(scopeIds, entry.at) }`)) continue;
+          && !readsThroughKeys.has(`${ name }\0${ scopeId(scopeIds, entry.at) }`)) continue;
         const literal = unwrapRuntimeExpr(entry?.value ?? entry?.source ?? entry);
         // ... level by level: a member chain reads a nested container's slots the same way
         const levels = CENSUS_CONTAINER_TYPES.has(literal?.type) ? [literal] : [];
@@ -9772,7 +9772,7 @@ export function escapedCtorReferencesReducer({
       if (landing === null && passed.size) {
         ensureExternalBareReads();
         if (passed.values().some(each => each !== key && each !== name && (
-          each.includes('\u0000')
+          each.includes('\0')
             ? readsThroughKeys.has(each) || externalBareReadKeys.has(each)
             : !hasScopedEntry(passed, each) && (readsThrough.has(each) || externalBareReadNames.has(each))
         ))) landing = 'kept';
@@ -11299,7 +11299,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   const pendingForOfHeads = [];
   const localArrayBindings = createDeclaredNameIndex();
   function valueBoundKey(name, owner) {
-    return `${ name }\u0000${ scopeId(valueScopeIds, owner) }`;
+    return `${ name }\0${ scopeId(valueScopeIds, owner) }`;
   }
   function flushPendingValueBounds() {
     for (const { param, owner } of defaultedParams) {

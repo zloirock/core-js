@@ -257,8 +257,8 @@ const base = {
   'no-func-assign': ERROR,
   // disallow assigning to imported bindings
   'no-import-assign': ERROR,
-  // disallow irregular whitespace outside of strings and comments
-  'no-irregular-whitespace': ERROR,
+  // disallow irregular whitespace even inside strings
+  'no-irregular-whitespace': [ERROR, { skipStrings: false }],
   // disallow literal numbers that lose precision
   'no-loss-of-precision': ERROR,
   // disallow `new` operators with global non-constructor functions
@@ -717,8 +717,6 @@ const base = {
   'unicorn/no-error-property-assignment': ERROR,
   // disallow exports in scripts
   'unicorn/no-exports-in-scripts': ERROR,
-  // enforce the use of unicode escapes instead of hexadecimal escapes
-  'unicorn/no-hex-escape': ERROR,
   // disallow immediate mutation after variable assignment
   // that cause problems with objects in ES5 syntax, but since unicorn team
   // don't wanna add an option to allow it, manually disable this rule in such problem cases
@@ -2210,6 +2208,9 @@ const nodePackages = {
   'unicorn/prefer-import-meta-properties': ERROR,
   // prefer JSON imports over reading and parsing JSON files
   'unicorn/prefer-json-import': ERROR,
+  // prefer printable ASCII and short escapes over numeric escape sequences
+  'unicorn/prefer-literal-ascii': ERROR,
+  'unicorn/prefer-short-escape-sequences': ERROR,
 };
 
 const nodeDev = {

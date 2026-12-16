@@ -60,7 +60,7 @@ export function auditDrifted() {
 const helperNames = new Map(CACHE_MACHINERY.map(name => [new URL(name, import.meta.url).href, name]));
 
 export function hashCode(code, ts = false, sourceType = 'module', context = '') {
-  const hash = createHash('sha256').update(ts ? '1' : '0').update(sourceType === 'script' ? 'S' : 'M').update(context).update('\u0000');
+  const hash = createHash('sha256').update(ts ? '1' : '0').update(sourceType === 'script' ? 'S' : 'M').update(context).update('\0');
   // Generated helpers use static imports. Their paths relocate with the checkout, while
   // an authored string, comment or another file URL is part of the snippet's result.
   let parts;

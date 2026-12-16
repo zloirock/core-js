@@ -4403,16 +4403,16 @@ function checkStripLeadingBOMs() {
   const plain = 'export var x = 1;';
   check('stripLeadingBOMs/no BOM returns same instance', stripLeadingBOMs(plain), plain);
   // single BOM: stripped
-  check('stripLeadingBOMs/single BOM', stripLeadingBOMs('﻿foo'), 'foo');
+  check('stripLeadingBOMs/single BOM', stripLeadingBOMs('\uFEFFfoo'), 'foo');
   // multi-BOM: ALL leading FEFFs stripped (single-strip would leave residual mid-prefix)
-  check('stripLeadingBOMs/double BOM', stripLeadingBOMs('﻿﻿foo'), 'foo');
-  check('stripLeadingBOMs/triple BOM', stripLeadingBOMs('﻿﻿﻿foo'), 'foo');
+  check('stripLeadingBOMs/double BOM', stripLeadingBOMs('\uFEFF\uFEFFfoo'), 'foo');
+  check('stripLeadingBOMs/triple BOM', stripLeadingBOMs('\uFEFF\uFEFF\uFEFFfoo'), 'foo');
   // BOM only mid-string is NOT stripped (only the leading run)
-  check('stripLeadingBOMs/inline BOM untouched', stripLeadingBOMs('foo﻿bar'), 'foo﻿bar');
+  check('stripLeadingBOMs/inline BOM untouched', stripLeadingBOMs('foo\uFEFFbar'), 'foo\uFEFFbar');
   // empty string: no crash
   check('stripLeadingBOMs/empty string', stripLeadingBOMs(''), '');
   // lone BOM: stripped to empty
-  check('stripLeadingBOMs/lone BOM', stripLeadingBOMs('﻿'), '');
+  check('stripLeadingBOMs/lone BOM', stripLeadingBOMs('\uFEFF'), '');
 }
 checkStripLeadingBOMs();
 
@@ -6510,7 +6510,7 @@ function checkCallArityFromAst() {
   const OFFSET_SHAPES = [
     ['CRLF', 'const a = [[1]];\r\nexport const r = a.flat(\r\n);\r\n'],
     ['CRLF inside a comment argument', 'const a = [[1]];\r\nexport const r = a.flat(/* one\r\ntwo */);\r\n'],
-    ['BOM', '﻿const a = [[1]];\nexport const r = a.flat(/* c */);\n'],
+    ['BOM', '\uFEFFconst a = [[1]];\nexport const r = a.flat(/* c */);\n'],
     ['astral ahead of the call', 'const s = "\u{1F600}\u{1F600}";\nconst a = [[1]];\nexport const r = s.length + a.flat(/* c */).length;'],
     ['astral inside the trivia', 'const a = [[1]];\nexport const r = a.flat(/* \u{1F600} */);'],
   ];
