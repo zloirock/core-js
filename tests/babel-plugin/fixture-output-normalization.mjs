@@ -251,6 +251,7 @@ const countedBabel = { ...babel, types: { ...babel.types, traverseFast(ast, visi
 } } };
 const batch = Array.from({ length: 128 }, (_, index) => `type T${ index } = (number);`).join('\n');
 equal(normalizeFixtureOutput(batch, countedBabel, parserOpts, 'babel-v7'), batch.replaceAll('(number)', 'number'));
-ok(comparisons > 0 && comparisons <= 256);
+ok(comparisons > 0);
+ok(comparisons <= 256);
 
 echo(chalk.green('fixture-output-normalization: enum tails, type grouping and comparison boundaries passed'));

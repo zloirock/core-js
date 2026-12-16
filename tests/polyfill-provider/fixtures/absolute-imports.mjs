@@ -60,7 +60,8 @@ try {
 for (const entry of ['query', 'fragment']) {
   const url = new URL(resolveImportPath('entry-test', entry, true, 'import'));
   const file = fileURLToPath(url).split(sep).join('/');
-  assert.ok(file.includes('#') && (url.search || url.hash));
+  assert.ok(file.includes('#'));
+  assert.ok(url.search || url.hash);
   for (const host of ['esbuild', 'rollup', '@rollup/plugin-babel', 'webpack', 'babel-loader']) {
     const webpack = host === 'webpack' || host === 'babel-loader';
     const target = resolveImportPath('entry-test', entry, absoluteImportsForHost(true, host), 'import');

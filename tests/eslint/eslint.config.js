@@ -2152,6 +2152,13 @@ const nodeLegacy = {
 };
 
 const tests = {
+  // split composite assertions and reject assertions that always pass
+  'sonarjs/composite-assertions': ERROR,
+  'sonarjs/no-trivial-assertions': ERROR,
+  // keep debug commands and fixed waits out of UI tests
+  'sonarjs/no-debug-commands-in-ui-tests': ERROR,
+  'sonarjs/no-fixed-wait-in-tests': ERROR,
+
   // relax for testing:
   // enforces return statements in callbacks of array's methods
   'array-callback-return': OFF,

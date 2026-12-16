@@ -528,7 +528,8 @@ deepEqual(knownBuiltInReturnTypes.nonWritableValueGlobals, ['undefined', 'NaN', 
 for (const name of knownBuiltInReturnTypes.nonWritableValueGlobals) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
   ok(descriptor && hasOwn(descriptor, 'value'), `${ name } is an own global data property`);
-  ok(descriptor.writable === false && descriptor.configurable === false, `${ name } cannot be replaced`);
+  ok(descriptor.writable === false, `${ name } is not writable`);
+  ok(descriptor.configurable === false, `${ name } is not configurable`);
   deepEqual(knownBuiltInReturnTypes.globalProperties[name], { type: typeof descriptor.value });
 }
 

@@ -544,7 +544,8 @@ try {
   WeakMap.prototype.set = set;
 }
 /* eslint-enable no-extend-native -- end of synchronous probe */
-ok(bindingSites > 0 && bindingSites <= 256);
+ok(bindingSites > 0);
+ok(bindingSites <= 256);
 
 // OVERWRITE must record a `-unplugin` side-channel file even when Babel has no baseline file,
 // and drop it once an identical base file exists.
