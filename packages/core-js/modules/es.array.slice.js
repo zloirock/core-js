@@ -89,8 +89,8 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     if (HAS_SPECIES_SUPPORT
       && !((SKIPS_EMPTY_LENGTH || NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end)) && isArray(this)
         && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))
-      && !(LOSES_INHERITED_ELEMENTS && isArray(this) && getPrototypeOf(this) !== ArrayPrototype)
-      && !(LOSES_LARGE_INDICES && !isArray(this))) {
+      && (!LOSES_INHERITED_ELEMENTS || !isArray(this) || getPrototypeOf(this) === ArrayPrototype)
+      && (!LOSES_LARGE_INDICES || isArray(this))) {
       return nativeSlice(this, start, end);
     }
     // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);

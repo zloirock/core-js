@@ -11,7 +11,7 @@ QUnit.test('String#at', assert => {
   // assert.same('abc\uD834\uDF06def'.at(-Infinity), '');
   // assert.same('abc\uD834\uDF06def'.at(-1), '');
   assert.same('abc\uD834\uDF06def'.at(-0), 'a');
-  assert.same('abc\uD834\uDF06def'.at(+0), 'a');
+  assert.same('abc\uD834\uDF06def'.at(0), 'a');
   assert.same('abc\uD834\uDF06def'.at(1), 'b');
   assert.same('abc\uD834\uDF06def'.at(3), '\uD834\uDF06');
   assert.same('abc\uD834\uDF06def'.at(4), '\uDF06');

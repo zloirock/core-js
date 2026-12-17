@@ -842,6 +842,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       // https://bugs.webkit.org/show_bug.cgi?id=309342
       // eslint-disable-next-line no-sparse-arrays -- testing
       && ![, 1].includes(undefined, 1)
+      // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly false
       && [].includes(0, { valueOf: function () { throw 1; } }) === false;
   },
   'es.array.index-of': function () {
@@ -1847,6 +1848,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.reflect.set': function () {
     var object = Object.defineProperty({}, 'a', { configurable: true });
+    // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly false
     return Reflect.set(Object.getPrototypeOf(object), 'a', 1, object) === false;
   },
   'es.reflect.set-prototype-of': function () {
@@ -1931,6 +1933,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return result === expected && calls === expected;
   },
   'es.regexp.sticky': function () {
+    // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly true
     return new RegExp('a', 'y').sticky === true;
   },
   'es.regexp.test': function () {
@@ -2383,10 +2386,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   ],
   'es.typed-array.includes': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     var thrower = { valueOf: function () { throw 1; } };
+    /* eslint-disable unicorn/no-unnecessary-boolean-comparison -- require exactly false */
     if (!Int8Array.prototype.includes
       || new Int8Array(0).includes(0, thrower) !== false
       || new Int8Array(0).includes() !== false
       || new Int8Array(1).includes() !== false) return false;
+    /* eslint-enable unicorn/no-unnecessary-boolean-comparison -- end of return value checks */
     try {
       new Int8Array(1).includes('x', thrower);
     } catch (error) {

@@ -1195,12 +1195,27 @@ QUnit.module('structuredClone', () => {
           return scenario === 'shared' ? 1 : function () { /* uncloneable */ };
         } });
         const transfer = scenario === 'detached buffer' ? [buffer, port1] : [port1];
-        if (scenario === 'uncloneable' || scenario === 'getter') transfer.push(buffer);
-        if (scenario === 'invalid') transfer.push({});
-        if (scenario === 'duplicate') transfer.push(port1);
-        if (scenario === 'duplicate buffer') transfer.push(buffer, buffer);
-        if (scenario === 'view') transfer.push(new Uint8Array(1));
-        if (scenario === 'shared') transfer.push(shared);
+        switch (scenario) {
+          case 'uncloneable':
+          case 'getter':
+            transfer.push(buffer);
+            break;
+          case 'invalid':
+            transfer.push({});
+            break;
+          case 'duplicate':
+            transfer.push(port1);
+            break;
+          case 'duplicate buffer':
+            transfer.push(buffer, buffer);
+            break;
+          case 'view':
+            transfer.push(new Uint8Array(1));
+            break;
+          case 'shared':
+            transfer.push(shared);
+            break;
+        }
         if (markedBuffer) {
           markAsUntransferable(buffer);
           transfer.push(buffer);

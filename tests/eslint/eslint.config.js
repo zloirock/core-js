@@ -705,6 +705,8 @@ const base = {
   'unicorn/no-multiple-promise-resolver-calls': ERROR,
   // disallow named usage of default import and export
   'unicorn/no-named-default': ERROR,
+  // disallow negated array predicate calls
+  'unicorn/no-negated-array-predicate': ERROR,
   // disallow negated expression in equality check
   'unicorn/no-negation-in-equality-check': ERROR,
   // enforce the use of `Buffer.from()` and `Buffer.alloc()` instead of the deprecated `new Buffer()`
@@ -743,12 +745,18 @@ const base = {
   'unicorn/no-unnecessary-array-splice-count': ERROR,
   // disallow awaiting non-promise values
   'unicorn/no-unnecessary-await': ERROR,
+  // disallow unnecessary comparisons against boolean literals
+  'unicorn/no-unnecessary-boolean-comparison': ERROR,
   // disallow passing arguments that repeat their default values
   'unicorn/no-unnecessary-default-arguments': ERROR,
   // disallow unnecessary nested ternary expressions
   'unicorn/no-unnecessary-nested-ternary': ERROR,
   // disallow using `.length` or `Infinity` as the end argument of `{ Array, String, %TypedArray% }#slice()`
   'unicorn/no-unnecessary-slice-end': ERROR,
+  // disallow `Array#splice()` when simpler alternatives exist
+  'unicorn/no-unnecessary-splice': ERROR,
+  // disallow `String#trim()` before `String#startsWith()` or `String#endsWith()`
+  'unicorn/no-unnecessary-string-trim': ERROR,
   // disallow unreadable array destructuring
   'unicorn/no-unreadable-array-destructuring': ERROR,
   // disallow unreadable IIFEs
@@ -769,8 +777,22 @@ const base = {
   'unicorn/no-unused-properties': ERROR,
   // disallow passing a full URL to `URLSearchParams`
   'unicorn/no-url-in-search-params': ERROR,
+  // disallow unnecessary `Boolean()` casts in array predicate callbacks
+  'unicorn/no-useless-boolean-cast': ERROR,
+  // disallow useless type coercions of values that are already of the target type
+  'unicorn/no-useless-coercion': ERROR,
   // disallow useless values or fallbacks in `Set`, `Map`, `WeakSet`, or `WeakMap`
   'unicorn/no-useless-collection-argument': ERROR,
+  // disallow useless compound assignments such as `x += 0`
+  'unicorn/no-useless-compound-assignment': ERROR,
+  // disallow useless concatenation of literals
+  'unicorn/no-useless-concat': ERROR,
+  // disallow useless `continue` statements
+  'unicorn/no-useless-continue': ERROR,
+  // disallow unnecessary existence checks before deletion
+  'unicorn/no-useless-delete-check': ERROR,
+  // disallow `else` after a statement that exits
+  'unicorn/no-useless-else': ERROR,
   // disallow unnecessary `Error.captureStackTrace()`
   'unicorn/no-useless-error-capture-stack-trace': ERROR,
   // forbid useless fallback when spreading in object literals
@@ -779,8 +801,18 @@ const base = {
   'unicorn/no-useless-iterator-to-array': ERROR,
   // disallow useless array length check
   'unicorn/no-useless-length-check': ERROR,
+  // disallow unnecessary operands in logical expressions involving boolean literals
+  'unicorn/no-useless-logical-operand': ERROR,
+  // disallow useless overrides of class methods
+  'unicorn/no-useless-override': ERROR,
   // disallow returning / yielding `Promise.{ resolve, reject }` in async functions or promise callbacks
   'unicorn/no-useless-promise-resolve-reject': ERROR,
+  // disallow redundant re-exports
+  'unicorn/no-useless-re-export': ERROR,
+  // disallow simple recursive function calls that can be replaced with a loop
+  'unicorn/no-useless-recursion': ERROR,
+  // disallow unnecessary `Set` construction around `Set` methods
+  'unicorn/no-useless-set-construction': ERROR,
   // disallow useless spread, including conditional arrays in push and unshift
   'unicorn/no-useless-spread': [ERROR, { checkConditionalPushSpreads: true }],
   // disallow useless `case` in `switch` statements
@@ -815,16 +847,24 @@ const base = {
   'unicorn/prefer-bigint-literals': ERROR,
   // prefer `Blob#{ arrayBuffer, text }` over `FileReader#{ readAsArrayBuffer, readAsText }`
   'unicorn/prefer-blob-reading-methods': ERROR,
+  // prefer block statements over IIFEs used only for scoping
+  'unicorn/prefer-block-statement-over-iife': ERROR,
+  // prefer directly returning boolean expressions over `if` statements
+  'unicorn/prefer-boolean-return': ERROR,
   // prefer class field declarations over this assignments in constructors
   'unicorn/prefer-class-fields': ERROR,
   // prefer `Date.now()` to get the number of milliseconds since the Unix Epoch
   'unicorn/prefer-date-now': ERROR,
   // prefer default parameters over reassignment
   'unicorn/prefer-default-parameters': ERROR,
+  // prefer `else if` over adjacent `if` statements with related conditions
+  'unicorn/prefer-else-if': ERROR,
   // prefer `EventTarget` over `EventEmitter`
   'unicorn/prefer-event-target': ERROR,
   // prefer `globalThis` over `window`, `self`, and `global`
   'unicorn/prefer-global-this': ERROR,
+  // prefer moving code shared by all branches of an `if` statement out of the branches
+  'unicorn/prefer-hoisting-branch-code': ERROR,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
   'unicorn/prefer-includes': ERROR,
   // prefer using a logical operator over a ternary
@@ -844,6 +884,10 @@ const base = {
   'unicorn/prefer-optional-catch-binding': ERROR,
   // prefer `Response.json()` over `new Response(JSON.stringify())`
   'unicorn/prefer-response-static-json': ERROR,
+  // prefer simplified conditions
+  'unicorn/prefer-simplified-conditions': ERROR,
+  // prefer declaring variables in the smallest possible scope
+  'unicorn/prefer-smaller-scope': ERROR,
   // prefer simple conditions first in logical expressions
   // 'unicorn/prefer-simple-condition-first': ERROR,
   // prefer using `structuredClone` to create a deep clone
@@ -860,6 +904,10 @@ const base = {
   'unicorn/prefer-string-trim-start-end': ERROR,
   // prefer `switch` over multiple `else-if`
   'unicorn/prefer-switch': [ERROR, { minimumCases: 3 }],
+  // prefer the unary minus operator over multiplying or dividing by `-1`
+  'unicorn/prefer-unary-minus': ERROR,
+  // prefer putting the condition in the while statement
+  'unicorn/prefer-while-loop-condition': ERROR,
   // enforce consistent relative `URL` style
   'unicorn/relative-url-style': [ERROR, ALWAYS],
   // enforce using the separator argument with `Array#join()`
@@ -1270,6 +1318,8 @@ const useES3Syntax = {
   'unicorn/consistent-date-clone': OFF,
   // IE8's native splice requires an explicit delete count
   'unicorn/no-unnecessary-array-splice-count': OFF,
+  // prefer block statements over IIFEs used only for scoping
+  'unicorn/prefer-block-statement-over-iife': OFF,
   // prefer class field declarations over this assignments in constructors
   'unicorn/prefer-class-fields': OFF,
   // prefer default parameters over reassignment
@@ -1734,6 +1784,8 @@ const forbidES2019BuiltIns = {
   'es/no-object-fromentries': ERROR,
   'es/no-string-prototype-trimstart-trimend': ERROR,
   'es/no-symbol-prototype-description': ERROR,
+  // disallow `String#trim()` before `String#startsWith()` or `String#endsWith()`
+  'unicorn/no-unnecessary-string-trim': OFF,
   // use `.flat()` to flatten an array of arrays
   'unicorn/prefer-array-flat': OFF,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object

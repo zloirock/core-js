@@ -8,7 +8,7 @@ QUnit.test('String#at', assert => {
   // assert.same(at('abc\uD834\uDF06def', -Infinity), '');
   // assert.same(at('abc\uD834\uDF06def', -1), '');
   assert.same(at('abc\uD834\uDF06def', -0), 'a');
-  assert.same(at('abc\uD834\uDF06def', +0), 'a');
+  assert.same(at('abc\uD834\uDF06def', 0), 'a');
   assert.same(at('abc\uD834\uDF06def', 1), 'b');
   assert.same(at('abc\uD834\uDF06def', 3), '\uD834\uDF06');
   assert.same(at('abc\uD834\uDF06def', 4), '\uDF06');

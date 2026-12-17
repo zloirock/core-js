@@ -128,7 +128,7 @@ var internalizeProperty = function (object, key, value, original) {
   // objects created by the parser cannot be proxies
   var method = !original && (value === undefined ? reflectDeleteProperty : reflectDefineProperty);
   // In Safari <= 5.1 the Reflect.defineProperty polyfill also ignores redefinitions of `__proto__`.
-  if (method && !(SPECIAL_OWN_PROTO && key === '__proto__' && value !== undefined)) {
+  if (method && (!SPECIAL_OWN_PROTO || key !== '__proto__' || value === undefined)) {
     if (value === undefined) method(object, key);
     else method(object, key, createPropertyDescriptor(0, value));
     return;

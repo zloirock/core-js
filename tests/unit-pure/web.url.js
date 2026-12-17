@@ -1798,7 +1798,7 @@ QUnit.test('WPT URL resources', assert => {
   for (const test of urlTestData) {
     if (typeof test == 'string') continue;
     if (test.input === 'http://example.org/test?a#b\u0000c') actual.fragment = test.hash;
-    if (test.input === 'file://spider///') actual.file = test.href;
+    else if (test.input === 'file://spider///') actual.file = test.href;
     if (test.href === 'wow:%EF%BF%BF') actual.noncharacter = test.input;
   }
   for (const { href, new_value: newValue, expected } of settersTestData.hostname) {

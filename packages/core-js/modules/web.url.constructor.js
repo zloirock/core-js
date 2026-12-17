@@ -215,7 +215,8 @@ var parseIPv6 = function (input) {
       }
       if (numbersSeen !== 4) return;
       break;
-    } else if (chr() === ':') {
+    }
+    if (chr() === ':') {
       pointer++;
       if (!chr()) return;
     } else if (chr()) return;
@@ -500,10 +501,9 @@ URLState.prototype = {
           if (chr === '/') {
             state = AUTHORITY;
             break;
-          } else {
-            state = PATH;
-            continue;
           }
+          state = PATH;
+          continue;
 
         case RELATIVE:
           url.scheme = base.scheme;
@@ -602,7 +602,8 @@ URLState.prototype = {
           if (stateOverride && url.scheme === 'file') {
             state = FILE_HOST;
             continue;
-          } else if (chr === ':' && !seenBracket) {
+          }
+          if (chr === ':' && !seenBracket) {
             if (buffer === '') return INVALID_HOST;
             if (stateOverride === HOSTNAME) return;
             failure = url.parseHost(buffer);
@@ -714,7 +715,8 @@ URLState.prototype = {
               buffer = '';
               state = PATH_START;
             } continue;
-          } else buffer += chr;
+          }
+          buffer += chr;
           break;
 
         case PATH_START:

@@ -12,6 +12,7 @@ var FORCED = !!Int8Array && fails(function () {
   var single = new Int8Array(1);
   // eslint-disable-next-line no-throw-literal -- required for testing
   var thrower = { valueOf: function () { throw 1; } };
+  // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly false
   return new Int8Array(0).includes(0, thrower) !== false
     || single.includes() !== false
     || !fails(function () { single.includes('x', thrower); });
