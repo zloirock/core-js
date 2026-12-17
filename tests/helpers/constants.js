@@ -100,7 +100,7 @@ export const DENO_DOM_EXCEPTION_STACK_NAME_BUG = DENO_VERSION >= 115 && (DENO_VE
 
 export const NODE = typeof Bun == 'undefined' && Object.prototype.toString.call(GLOBAL.process).slice(8, -1) === 'process';
 
-export const BUN = typeof Bun != 'undefined' && Object.prototype.toString.call(GLOBAL.process).slice(8, -1) === 'process';
+export const BUN = typeof GLOBAL.Bun?.version == 'string';
 
 // NodeJS on ChakraCore: `global`, which core-js takes as the global object, is a wrapper over the global object of the engine
 export const NODE_CHAKRACORE_GLOBAL_WRAPPER = NODE && GLOBAL.process.jsEngine === 'chakracore';
