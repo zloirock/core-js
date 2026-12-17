@@ -230,12 +230,9 @@ export function getBranchPreviewName(branch) {
 }
 
 // the default version by its path: the directory of its pages and the prefix of their URLs, not its label
-export async function getDefaultVersion(versionFile, defaultVersion = null) {
-  if (defaultVersion) return defaultVersion;
-
-  const versions = await readJSON(versionFile);
-  const version = versions.find(v => v.default);
-  return version?.path ?? version?.label;
+export async function getDefaultVersion(versionFile) {
+  const [version] = expandVersionsConfig(await readJSON(versionFile));
+  return version.path;
 }
 
 export async function readJSON(filePath) {
@@ -243,9 +240,29 @@ export async function readJSON(filePath) {
   return JSON.parse(buffer);
 }
 
+export function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 export function expandVersionsConfig(config) {
+  if (!Array.isArray(config)) throw new Error('Expected an array in versions.json');
+  // The unversioned docs alias and the blog already occupy these directories.
+  const paths = new Set(['docs', 'blog']);
   let defaultIndex = null;
-  const $config = config.map(({ label, branch, path = label, tag, default: $default }, index) => {
+  const $config = config.map((version, index) => {
+    const at = `versions.json[${ index }]`;
+    if (!isNonEmptyString(version?.label)) throw new Error(`Expected a non-empty string at ${ at }.label`);
+    const { label, branch, path = label, tag, default: $default } = version;
+    if ((branch === undefined) === (tag === undefined) || !isNonEmptyString(branch ?? tag)) {
+      throw new Error(`Expected exactly one non-empty branch or tag at ${ at }`);
+    }
+    // The path is used verbatim as both a directory name and a single URL segment.
+    if (!isNonEmptyString(path) || path !== path.trim() || path === '.' || path === '..' || /[\p{Cc}"#$%&/:<>?\\]/u.test(path)) {
+      throw new Error(`Invalid version path at ${ at }.path: ${ JSON.stringify(path) }`);
+    }
+    if (paths.has(path)) throw new Error(`Duplicate or reserved path at ${ at }.path: ${ path }`);
+    paths.add(path);
+    if ($default !== undefined && typeof $default !== 'boolean') throw new Error(`Expected a boolean at ${ at }.default`);
     if ($default) {
       if (defaultIndex !== null) throw new Error('Duplicate default');
       defaultIndex = index;

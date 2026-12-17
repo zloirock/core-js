@@ -18,6 +18,6 @@ Everything else under `web/` is produced by the site build and gitignored: `web/
 
 ## Rules
 
-- `web/docs/menu.json` is the navigation registry. The site build fails if a reference page is missing from the menu or listed twice
+- Each item in `web/docs/menu.json` needs a non-empty `title` and either a page `url` or a non-empty list of `children`. The site build fails if a reference page is missing from the menu or listed twice
 - Internal links go through the `{docs-version}` placeholder, which the build replaces with the path of the version being rendered. A hard-coded version in a link breaks every other version of the site
 - A feature page follows the shape of its neighbours rather than a fixed template - the built-in signatures and the entry points are on nearly all of them, a specification link and a module name on most, examples and a link to the type definitions on many. Copy the closest existing page instead of inventing a layout
