@@ -13,17 +13,19 @@ Two of them:
 
 ```sh
 npm run build-website-local    # what you want locally: builds core-js, gathers the docs inputs, renders the current branch
-npm run build-website          # only the rendering step, over whatever is already in the tree
+npm run build-website          # render prepared inputs (all versions unless branch=<name> is supplied)
 ```
 
-`index.mjs` is that rendering step: clean, Vite build, page generation, asset copy. Nothing here builds several versions - `scripts/runner.mjs`, `runner.sh` and `scripts/helpers.mjs` do, and they are not run from here: two workflows ship exactly those three files to the deploy server, where a bare `node` runs them with no repository, no `node_modules` and no zx around. So `runner.mjs` and `helpers.mjs` must stay on `node:` builtins alone - do not convert them to the zx ambient globals the rest of the build enjoys. A push to `master` covers every version in the registry; a push to any other branch builds that branch alone, into its own path.
+`index.mjs` cleans the output, runs Vite, renders pages, copies assets and checks links. Two workflows ship `scripts/runner.mjs`, `runner.sh` and `scripts/helpers.mjs` to the deploy server, where a bare `node` runs them with no repository, no `node_modules` and no zx around. So `runner.mjs` and `helpers.mjs` must stay on `node:` builtins alone - do not convert them to the zx ambient globals the rest of the build enjoys. A push to `master` covers every version in the registry; a push to any other branch builds that branch alone, into its own path.
 
 ## Layout
 
 - `config/config.mjs` - paths of the input and output directories
 - `config/versions.json` - the versions registry: label, branch or tag, output path, and exactly one default
+- `scripts/runner.mjs` - prepares the inputs for all versions on the deploy server. Local builds do not run it
 - `scripts/helpers.mjs` - shared by the local and the deployed build: the version registry, branch checkout and install, and the copy steps for blog posts, `CHANGELOG.md` / `CONTRIBUTING.md` / `SECURITY.md`, Babel standalone and the core-js bundles
 - `build.mjs` - page generation, including the menu and the `{docs-version}` substitution
+- `check-links.mjs` - checks internal links, anchors, menus and assets in the rendered site before publication
 - `src/` - the site's own assets, hand-written except `src/public/`
 - `dist/`, `templates/`, `src/public/` - generated and gitignored
 
