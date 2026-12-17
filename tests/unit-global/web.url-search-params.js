@@ -61,16 +61,18 @@ const SAFARI_VERSION = +(safariVersion?.[1] || 0);
 const SAFARI_NATIVE = SAFARI_VERSION > 15 || SAFARI_VERSION === 15 && +(safariVersion?.[2] || 0) >= 4;
 const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
 const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
-// Node 10-27 alpha, Bun 0.1.1-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.
+// Bun 0.2.0-1.0.3 uses the polyfill because of the origin of blob URLs.
+const BUN_NATIVE = BUN_VERSION > 0 && (BUN_VERSION < 2000 || BUN_VERSION >= 1000004);
+// Native Node 10-27 alpha, Bun 0.1.1-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.
 // Current Web IDL does not close them; changing this is discussed in:
 // https://github.com/whatwg/webidl/issues/895
 // https://github.com/whatwg/webidl/pull/1662
-const SEQUENCE_ITERATOR_CLOSE = NODE_SEQUENCE_EARLY || BUN_VERSION >= 1001 || SAFARI_NATIVE;
+const SEQUENCE_ITERATOR_CLOSE = NODE_SEQUENCE_EARLY || BUN_NATIVE || SAFARI_NATIVE;
 // Native Safari 15.4-27.0.1 and Bun 0.1.1-1.4.4 keep exhausted iterators done.
 // Bun: https://github.com/oven-sh/bun/issues/48347
 // Related WebKit behavior: https://bugs.webkit.org/show_bug.cgi?id=157453
 // Native Deno 1.2-1.11.1 did the same; fixed in 1.11.2: https://github.com/denoland/deno/pull/11005
-const ITERATORS_STAY_DONE = BUN_VERSION > 0 || SAFARI_NATIVE;
+const ITERATORS_STAY_DONE = BUN_NATIVE || SAFARI_NATIVE;
 // Native Bun 1.1.43-1.3.14 does not convert names to USVString in `get`, `getAll` and `has`
 const BUN_LOOKUP_NAMES_NOT_USV = BUN_VERSION >= 1001043 && BUN_VERSION < 1004000;
 
@@ -276,7 +278,7 @@ QUnit.test('URLSearchParams', assert => {
   }
 
   // https://github.com/oven-sh/bun/issues/9253
-  if (!BUN) assert.throws(() => {
+  if (!BUN || !BUN_NATIVE) assert.throws(() => {
     URLSearchParams('');
   }, 'throws w/o `new`');
 
@@ -1862,7 +1864,7 @@ QUnit.test('URLSearchParams#size', assert => {
 
     assert.true(enumerable, 'enumerable');
     // https://github.com/oven-sh/bun/issues/9251
-    if (!BUN) assert.true(configurable, 'configurable');
+    if (!BUN || !BUN_NATIVE) assert.true(configurable, 'configurable');
 
     // Deno 1.x implements this API in JavaScript without native-looking source strings.
     if (!NODE && !DENO) assert.looksNative(get);
@@ -1961,7 +1963,7 @@ const REQUEST_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || CHROMIUM_VER
 // Node: https://github.com/nodejs/undici/issues/6195
 // Deno: https://github.com/denoland/deno/issues/37157
 // https://fetch.spec.whatwg.org/#concept-bodyinit-extract
-const BODY_STRINGIFIER = NODE || DENO || BUN_VERSION > 0 && BUN_VERSION < 5007;
+const BODY_STRINGIFIER = NODE || DENO || BUN_NATIVE && BUN_VERSION < 5007;
 // Bun 0.1.1-0.1.8 ignores dictionary getters; 0.1.9 reads them.
 // https://webidl.spec.whatwg.org/#es-dictionary
 const BUN_INIT_GETTERS = BUN_VERSION > 0 && BUN_VERSION < 1009;
@@ -1974,24 +1976,26 @@ const BUN_RESPONSE_INIT = BUN_VERSION > 0 && BUN_VERSION < 1000007;
 // Bun before 1.4.0 throws synchronously for fetch option errors.
 // https://github.com/oven-sh/bun/pull/33649
 const BUN_FETCH_ERRORS = BUN_VERSION > 0 && BUN_VERSION < 1004000;
-// Bun 0.1.1-0.6.5 does not send the implicit form Content-Type; fixed in 0.6.6.
+// Native fetch in Bun 0.1.1-0.6.5 omits the form Content-Type unless wrapped; fixed in 0.6.6.
 // https://fetch.spec.whatwg.org/#concept-bodyinit-extract
-const BUN_FETCH_TYPE = BUN_VERSION > 0 && BUN_VERSION < 6006;
+const BUN_FETCH_TYPE = BUN_VERSION > 0 && BUN_VERSION < 6006 && (BUN_NATIVE || BUN_VERSION >= 5007);
 // Bun before 0.5.8 stringifies a Request input when options are supplied.
 const BUN_REQUEST_INPUT = BUN_VERSION > 0 && BUN_VERSION < 5008;
 // Node 18.18.2, 20.8.1, 20.9.0 and 21.0.0 with undici 5.26.3 drop the headers of a Request input
 // when options without headers are supplied; fixed in undici 5.26.4.
 const UNDICI_REQUEST_INPUT = GLOBAL.process?.versions?.undici === '5.26.3';
-// Bun before 0.5.7 omits the constructor's implicit form type and Request.signal.
+// Native Bun before 0.5.7 omits the implicit form type and Request.signal. The wrapper only adds the type.
 // https://github.com/oven-sh/bun/pull/2051
 // https://github.com/oven-sh/bun/pull/2097
-const BUN_BODY_LEGACY = BUN_VERSION > 0 && BUN_VERSION < 5007;
+const BUN_BODY_LEGACY = BUN_NATIVE && BUN_VERSION < 5007;
 
 // Deno 1.0-1.1 has no usable native URLSearchParams: the Request wrapper serializes the body first
 // and passes the other options through an object that inherits from the dictionary.
 // The native Request of Deno 1.2-1.9.0 does not set the form type, so the wrapper is used there too.
 // Chrome 42-48 has no native URLSearchParams, the native Response of Chrome 49-53 does not set the form type.
-const REQUEST_INIT_WRAPPED = DENO_VERSION > 0 && DENO_VERSION < 102 || DENO_FETCH_LEGACY || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 54;
+// In Bun 0.2.0-0.5.6 the native Request does not set the form type either.
+const REQUEST_INIT_WRAPPED = DENO_VERSION > 0 && DENO_VERSION < 102 || DENO_FETCH_LEGACY
+  || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 54 || BUN_VERSION >= 2000 && BUN_VERSION < 5007;
 // Chrome 54-68 ignores newTarget for native Request / Response; fixed in Chrome 69.
 // https://webidl.spec.whatwg.org/#internally-create-a-new-object-implementing-the-interface
 // Firefox 39-44 has no class syntax, and native Request / Response are not constructed for a subclass without it.
@@ -2125,7 +2129,7 @@ if (typeof Request == 'function') {
       const { signal } = controller;
       const request = new Request('http://example.com/', { body: value, method: 'POST', signal });
       controller.abort();
-      if (!DENO_REQUEST_SIGNAL && !BUN_BODY_LEGACY) assert.true(request.signal.aborted, 'propagates abort');
+      if (!DENO_REQUEST_SIGNAL && (!BUN_VERSION || BUN_VERSION >= 5007)) assert.true(request.signal.aborted, 'propagates abort');
       return calls.length;
     };
     assert.same(subscriptions(new URLSearchParams('a=1')), subscriptions('a=1'), 'preserves signal subscription count');

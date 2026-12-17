@@ -394,6 +394,7 @@
     - Safari 27.3
     - [Bun 1.4.1](https://bun.com/blog/bun-v1.4.1#upgraded-javascriptcore)
   - **`URL` and `URLSearchParams` marked as properly supported from the following versions**:
+    - [Bun 1.0.4](https://github.com/oven-sh/bun/pull/5825), where `blob:` URLs inherit the origin of the inner HTTP or HTTPS URL. Bun 0.1.x keeps its native constructors because replacing them can break loading or file access
     - Chrome 130 and Firefox 133, where non-special URLs like `foo://example.org/` expose the host
     - [Safari 15.4 and iOS 15.4](https://bugs.webkit.org/show_bug.cgi?id=232034) reject forbidden host code points
     - NodeJS 21.7 fixes parsing of IPv4 hosts containing percent-encoded digits. Builds targeting NodeJS 18.20.x or 20.12 and later in the 20.x line include the modules but keep the native implementations, including `URL.canParse`

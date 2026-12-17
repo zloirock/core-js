@@ -185,7 +185,7 @@ var ACCEPTS_INVALID_URL = function (input) {
 };
 
 // The first part of the `URL` and `URLSearchParams` detection: what it was before the checks of hosts,
-// non-special URLs and record keys. The modules that only add a method to the native constructors keep
+// non-special URLs, blob origins and record keys. The modules that only add a method to the native constructors keep
 // their compat data, so they are tested against this part alone
 // TODO: In `core-js@4`, merge it back into `URL_AND_URL_SEARCH_PARAMS_SUPPORT`: test those modules as
 // "the constructors are polyfilled or the method is supported" and set their compat data to the first versions
@@ -240,6 +240,9 @@ var URL_AND_URL_SEARCH_PARAMS_SUPPORT = function () {
     // hosts that are IPv4 addresses only after percent-decoding break URLs
     // in NodeJS 18.17 - 18.19, 20.0 - 20.11 and 21.0 - 21.6
     && new URL('http://127.0.0.%31').host === '127.0.0.1'
+    // Bun before 1.0.4 does not return the origin of the inner URL
+    // https://github.com/oven-sh/bun/pull/5825
+    && new URL('blob:https://a/b').origin === 'https://a'
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     && String(new URLSearchParams({ constructor: 1 })) === 'constructor=1';
 };

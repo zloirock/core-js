@@ -3850,7 +3850,9 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'web.url': null,
   'web.url.constructor': {
-    bun: '0.1.1',
+    // Bun < 1.0.4 does not return the inner URL's origin for blob URLs
+    // https://github.com/oven-sh/bun/pull/5825
+    bun: '1.0.4', // '0.1.1',
     // non-special URLs have no host in Chrome 129-
     chrome: '130', // '67',
     cloudflare: '2022.10.31',
@@ -3917,7 +3919,7 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'web.url-search-params': null,
   'web.url-search-params.constructor': {
-    bun: '0.1.1',
+    bun: '1.0.4', // '0.1.1', shared URL constructor detection
     chrome: '130', // '67', shared URL constructor detection
     cloudflare: '2022.10.31',
     deno: '1.44', // '1.25.2', '1.2', shared URL constructor detection

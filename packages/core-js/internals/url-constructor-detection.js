@@ -3,6 +3,7 @@ var getBuiltIn = require('../internals/get-built-in');
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var DESCRIPTORS = require('../internals/descriptors');
+var ENVIRONMENT = require('../internals/environment');
 var IS_PURE = require('../internals/is-pure');
 
 var denoVersion = getBuiltIn('Deno', 'version');
@@ -65,6 +66,9 @@ module.exports = !fails(function () {
     // hosts that are IPv4 addresses only after percent-decoding break URLs
     // in NodeJS 18.17 - 18.19, 20.0 - 20.11 and 21.0 - 21.6
     || new URL('http://127.0.0.%31').host !== '127.0.0.1'
+    // Bun 0.2.0-1.0.3 gets the origin of blob URLs wrong. Earlier Bun cannot safely replace both constructors.
+    // https://github.com/oven-sh/bun/pull/5825
+    || (ENVIRONMENT === 'BUN' && new URL('blob:https://a/b').origin !== 'https://a')
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     || String(new URLSearchParams({ constructor: 1 })) !== 'constructor=1';
   /* eslint-enable no-restricted-globals -- required for testing */
