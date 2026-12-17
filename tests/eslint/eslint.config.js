@@ -672,6 +672,8 @@ const base = {
   'unicorn/no-duplicate-loops': ERROR,
   // disallow duplicate values in `Set` constructor array literals
   'unicorn/no-duplicate-set-values': ERROR,
+  // disallow empty files
+  'unicorn/no-empty-file': [ERROR, { allowComments: true }],
   // disallow assignments to built-in error properties
   'unicorn/no-error-property-assignment': ERROR,
   // disallow exports in scripts with a shebang
@@ -903,8 +905,8 @@ const base = {
   'unicorn/prefer-class-fields': ERROR,
   // prefer `Date.now()` to get the number of milliseconds since the Unix Epoch
   'unicorn/prefer-date-now': ERROR,
-  // prefer default parameters over reassignment
-  'unicorn/prefer-default-parameters': ERROR,
+  // prefer default parameters over reassignment while keeping fallbacks for null and other falsy values
+  'unicorn/prefer-default-parameters': [ERROR, { checkFallbackExpressions: false }],
   // prefer direct iteration over default iterator method calls
   'unicorn/prefer-direct-iteration': ERROR,
   // prefer `else if` over adjacent `if` statements with related conditions
