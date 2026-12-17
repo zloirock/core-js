@@ -13,5 +13,8 @@
   },
   "overrides": {
     "yauzl": "^3.4.0"
+  },
+  "allowScripts": {
+    "phantomjs-prebuilt@2.1.16": true
   }
 }
