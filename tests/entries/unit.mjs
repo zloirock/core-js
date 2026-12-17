@@ -410,6 +410,7 @@ for (PATH of ['core-js-pure', 'core-js']) {
     ok(load(NS, 'weak-map/get-or-insert-computed')(new WeakMap([[{}, 2]]), {}, () => 3) === 3);
     const WeakSet = load(NS, 'weak-set');
     ok(new Map([[1, 2], [3, 4]]).size === 2);
+    // eslint-disable-next-line unicorn/no-duplicate-set-values -- test deduplication
     ok(new Set([1, 2, 3, 2, 1]).size === 3);
     ok(new WeakMap([[O = {}, 42]]).get(O) === 42);
     ok(new WeakSet([O = {}]).has(O));

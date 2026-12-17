@@ -610,6 +610,8 @@ const base = {
   'unicorn/no-abusive-eslint-disable': ERROR,
   // disallow recursive access to `this` within getters and setters
   'unicorn/no-accessor-recursion': ERROR,
+  // disallow bitwise operators where a logical operator was likely intended
+  'unicorn/no-accidental-bitwise-operator': ERROR,
   // merge adjacent block comments
   'unicorn/no-adjacent-block-comments': ERROR,
   // disallow filling an array with repeated references to the same object
@@ -618,25 +620,57 @@ const base = {
   'unicorn/no-array-reverse': ERROR,
   // disallow async callbacks in synchronous iterator helpers
   'unicorn/no-async-iterator-callback': ERROR,
+  // disallow async functions as `Promise#finally()` callbacks
+  'unicorn/no-async-promise-finally': ERROR,
   // disallow using `await` in `Promise` method parameters
   'unicorn/no-await-in-promise-methods': ERROR,
+  // disallow boolean-returning sort comparators
+  'unicorn/no-boolean-sort-comparator': ERROR,
   // disallow rewriting the message of a caught error before rethrowing it
   'unicorn/no-caught-error-message-rewrite': ERROR,
+  // disallow chained comparisons such as `a < b < c`
+  'unicorn/no-chained-comparison': ERROR,
+  // disallow accessing `Map`, `Set`, `WeakMap`, and `WeakSet` entries with bracket notation
+  'unicorn/no-collection-bracket-access': ERROR,
+  // disallow confusing uses of `Array#{ splice, toSpliced }()`
+  'unicorn/no-confusing-array-splice': ERROR,
+  // disallow confusing uses of `Array#with()`
+  'unicorn/no-confusing-array-with': ERROR,
   // do not use leading/trailing space between `console.log` parameters
   'unicorn/no-console-spaces': ERROR,
+  // disallow arithmetic and bitwise operations that always evaluate to 0
+  'unicorn/no-constant-zero-expression': ERROR,
+  // disallow two comparisons of the same operands that can be combined into one
+  'unicorn/no-double-comparison': ERROR,
+  // disallow duplicate adjacent branches in if chains
+  'unicorn/no-duplicate-if-branches': ERROR,
+  // disallow adjacent duplicate operands in logical expressions
+  'unicorn/no-duplicate-logical-operands': ERROR,
+  // disallow `.map()` and `.filter()` in `for...of` and `for await...of` loop headers
+  'unicorn/no-duplicate-loops': ERROR,
+  // disallow duplicate values in `Set` constructor array literals
+  'unicorn/no-duplicate-set-values': ERROR,
   // disallow assignments to built-in error properties
   'unicorn/no-error-property-assignment': ERROR,
+  // disallow exports in scripts with a shebang
+  'unicorn/no-exports-in-scripts': ERROR,
   // disallow immediate mutation after variable assignment
   // that cause problems with objects in ES3 syntax, but since unicorn team
   // don't wanna add an option to allow it, manually disable this rule in such problem cases
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/2796
   'unicorn/no-immediate-mutation': ERROR,
+  // disallow impossible comparisons against `.length` or `.size`
+  'unicorn/no-impossible-length-comparison': ERROR,
   // disallow overriding only one half of an inherited getter and setter pair
   'unicorn/no-incomplete-accessor-override': ERROR,
+  // disallow incorrect template literal interpolation syntax
+  'unicorn/no-incorrect-template-string-interpolation': ERROR,
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': [ERROR, { strategy: 'loose' }],
   // disallow invalid values for boolean HTML attributes
   'unicorn/no-invalid-boolean-attribute-value': ERROR,
+  // disallow comparing a single character from a string to a multi-character string
+  'unicorn/no-invalid-character-comparison': ERROR,
   // disallow empty tokens and tokens containing whitespace in `DOMTokenList` methods
   'unicorn/no-invalid-dom-token': ERROR,
   // disallow invalid options in `fetch` and `Request`
@@ -655,6 +689,8 @@ const base = {
   'unicorn/no-invalid-temporal-arithmetic': ERROR,
   // disallow comparing `URL#protocol` with a string that cannot match
   'unicorn/no-invalid-url-protocol-comparison': ERROR,
+  // disallow invalid implementations of well-known symbol methods
+  'unicorn/no-invalid-well-known-symbol-methods': ERROR,
   // disallow empty lines at the beginning of a file
   'unicorn/no-leading-empty-lines': ERROR,
   // disallow `if` statements as the only statement in `if` blocks without `else`
@@ -665,14 +701,22 @@ const base = {
   'unicorn/no-mismatched-map-key': ERROR,
   // disallow repeating the assignment target in compound assignments like `a += a + b`
   'unicorn/no-misrefactored-assignment': ERROR,
+  // disallow calling `Promise` executor resolver functions more than once on the same execution path
+  'unicorn/no-multiple-promise-resolver-calls': ERROR,
   // disallow named usage of default import and export
   'unicorn/no-named-default': ERROR,
   // disallow negated expression in equality check
   'unicorn/no-negation-in-equality-check': ERROR,
   // enforce the use of `Buffer.from()` and `Buffer.alloc()` instead of the deprecated `new Buffer()`
   'unicorn/no-new-buffer': ERROR,
+  // disallow `Object` methods with `Map` or `Set`
+  'unicorn/no-object-methods-with-collections': ERROR,
+  // disallow optional chaining on undeclared variables
+  'unicorn/no-optional-chaining-on-undeclared-variable': ERROR,
   // disallow calling `preventDefault()` in passive event listeners
   'unicorn/no-prevent-default-in-passive-listener': ERROR,
+  // disallow comparisons made redundant by an equality check in the same logical AND
+  'unicorn/no-redundant-comparison': ERROR,
   // flag local functions whose callers all wrap the result the same way
   'unicorn/no-repeated-call-wrappers': ERROR,
   // disallow passing CSS selectors to DOM methods that expect names
@@ -681,10 +725,16 @@ const base = {
   'unicorn/no-single-promise-in-promise-methods': ERROR,
   // forbid classes that only have static members
   'unicorn/no-static-only-class': ERROR,
+  // prefer comparing values directly over subtracting and comparing to 0
+  'unicorn/no-subtraction-comparison': ERROR,
   // disallow `then` property
   'unicorn/no-thenable': ERROR,
   // disallow comparing `undefined` using `typeof` when it's not required
   'unicorn/no-typeof-undefined': ERROR,
+  // disallow referencing methods without calling them
+  'unicorn/no-uncalled-method': ERROR,
+  // require class members to be declared
+  'unicorn/no-undeclared-class-members': ERROR,
   // disallow using 1 as the depth argument of `Array#flat()`
   'unicorn/no-unnecessary-array-flat-depth': ERROR,
   // disallow unnecessary `Array#flatMap()` calls and single-item array wrappers
@@ -707,6 +757,14 @@ const base = {
   'unicorn/no-unsafe-buffer-conversion': ERROR,
   // disallow serializing values that JSON drops or changes
   'unicorn/no-unsafe-json-serialization': ERROR,
+  // disallow reading `.value` from `Promise.allSettled()` results without a fulfilled status guard
+  'unicorn/no-unsafe-promise-all-settled-values': ERROR,
+  // disallow unsafe values as property keys
+  'unicorn/no-unsafe-property-key': ERROR,
+  // disallow ignoring the return value of selected built-in methods
+  'unicorn/no-unused-builtin-method-return': ERROR,
+  // disallow discarding lazy iterator helpers
+  'unicorn/no-unused-iterator-helper': ERROR,
   // disallow unused object properties
   'unicorn/no-unused-properties': ERROR,
   // disallow passing a full URL to `URLSearchParams`
@@ -729,6 +787,8 @@ const base = {
   'unicorn/no-useless-switch-case': ERROR,
   // disallow returning or exporting resources declared with `using` or `await using`
   'unicorn/no-using-resource-escape': ERROR,
+  // disallow the bitwise XOR operator where exponentiation was likely intended
+  'unicorn/no-xor-as-exponentiation': ERROR,
   // enforce lowercase identifier and uppercase value for number literals
   'unicorn/number-literal-case': [ERROR, { hexadecimalValue: 'uppercase' }],
   // enforce the style of numeric separators by correctly grouping digits
@@ -810,6 +870,8 @@ const base = {
   'unicorn/require-number-to-fixed-digits-argument': ERROR,
   // enforce using the `targetOrigin`` argument with `window.postMessage()`
   'unicorn/require-post-message-target-origin': ERROR,
+  // require boolean-returning Proxy traps to return booleans
+  'unicorn/require-proxy-trap-boolean-return': ERROR,
   // require streaming mode when decoding fetch response chunks with `TextDecoder`
   'unicorn/require-text-decoder-streaming': ERROR,
   // keep block comments with one line of content on a single line
@@ -1638,6 +1700,8 @@ const forbidES2015BuiltIns = {
   'math/prefer-number-max-safe-integer': OFF,
   // enforce the use of `Number.MIN_SAFE_INTEGER` instead of other ways
   'math/prefer-number-min-safe-integer': OFF,
+  // some legacy engines ignore iterable arguments to the native collection constructors
+  'unicorn/no-invalid-argument-count': [ERROR, { 'new Map': 0, 'new Set': 0, 'new WeakMap': 0 }],
   // deleting to the end with a single argument to splice was standardized in ES2015
   'unicorn/no-unnecessary-array-splice-count': OFF,
   // prefer modern `Math` APIs over legacy patterns
@@ -1941,6 +2005,8 @@ const polyfills = {
   'sonarjs/prefer-promise-shorthand': OFF,
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': OFF,
+  // disallow referencing methods without calling them
+  'unicorn/no-uncalled-method': OFF,
 };
 
 const transpiled = {
@@ -2137,8 +2203,14 @@ const tests = {
   'unicorn/no-immediate-mutation': OFF,
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': OFF,
+  // disallow referencing methods without calling them
+  'unicorn/no-uncalled-method': OFF,
   // conversion and cloning tests inspect whole backing buffers
   'unicorn/no-unsafe-buffer-conversion': OFF,
+  // disallow ignoring the return value of selected built-in methods
+  'unicorn/no-unused-builtin-method-return': OFF,
+  // disallow discarding lazy iterator helpers
+  'unicorn/no-unused-iterator-helper': OFF,
   // prefer `.at()` method for index access and `String#charAt()`
   'unicorn/prefer-at': OFF,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
@@ -2527,6 +2599,12 @@ const markdown = {
   'regexp/prefer-regexp-exec': OFF,
   // variables should be defined before being used
   'sonarjs/no-reference-error': OFF,
+  // disallow duplicate values in `Set` constructor array literals
+  'unicorn/no-duplicate-set-values': OFF,
+  // disallow ignoring the return value of selected built-in methods
+  'unicorn/no-unused-builtin-method-return': OFF,
+  // disallow discarding lazy iterator helpers
+  'unicorn/no-unused-iterator-helper': OFF,
   // specify the maximum length of a line in your program
   '@stylistic/max-len': [ERROR, { ...base['@stylistic/max-len'][1], code: 200 }],
 };

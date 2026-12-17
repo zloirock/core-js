@@ -498,6 +498,7 @@ function createSetLike(size) {
   };
 }
 
+/* eslint-disable unicorn/no-collection-bracket-access -- call the Set method under test by name */
 // a method using `keys` of a set-like object calls it without arguments and throws on a primitive result of its `next`
 // WebKit ~ Safari 26.2 - 26.6 and Bun 1.2.23 - 1.3.11 accept a primitive result of `keys().next()`
 // https://bugs.webkit.org/show_bug.cgi?id=309961
@@ -560,6 +561,7 @@ function createSetMethodTest(METHOD_NAME, callback) {
     }
   };
 }
+/* eslint-enable unicorn/no-collection-bracket-access -- end of dynamic Set method checks */
 
 function createSetMethodTestShouldGetKeysBeforeCloning(METHOD_NAME) {
   return function () {

@@ -16,7 +16,7 @@ var NEGATIVE_ZERO = !!$lastIndexOf && 1 / [1].lastIndexOf(1, -0) < 0;
 var STRICT_METHOD = arrayMethodIsStrict('lastIndexOf');
 // Hermes < 0.9, Rhino and MuJS convert `fromIndex` even if the array is empty
 var CONVERTS_FROM_INDEX_OF_EMPTY = STRICT_METHOD && fails(function () {
-  // eslint-disable-next-line no-throw-literal -- required for testing
+  // eslint-disable-next-line no-throw-literal, unicorn/no-unused-builtin-method-return -- required for testing
   [].lastIndexOf(0, { valueOf: function () { throw 1; } });
 });
 // Safari 5.1 and MuJS treat explicit `undefined` as an omitted `fromIndex`

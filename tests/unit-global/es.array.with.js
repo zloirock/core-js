@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-confusing-array-with -- test negative indices */
 import { STRICT } from '../helpers/constants.js';
 
 QUnit.test('Array#with', assert => {

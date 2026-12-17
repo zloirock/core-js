@@ -75,7 +75,8 @@ async function writeOutputs() {
   }
   const { stdout: refs } = await promisify(execFile)('git', ['ls-remote', '--heads', 'origin'], { timeout: 10 * 60_000 });
   const heads = new Map();
-  for (const line of refs.split('\n').filter(Boolean)) {
+  for (const line of refs.split('\n')) {
+    if (!line) continue;
     const [sha, branch] = line.split('\trefs/heads/');
     heads.set(branch, sha);
   }

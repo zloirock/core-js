@@ -87,7 +87,7 @@ console.log(targets);
    * 'intersect' option keeps only engines that support ES modules in the targets (including the `browsers` target),
    * versions below the minimal ones with ES modules support are raised to them.
    */
-  esmodules: true | 'intersect',
+  esmodules: true,        // or 'intersect'
   browsers: '> 0.25%',    // Browserslist query or object with target browsers
 });
 ```
