@@ -2819,6 +2819,10 @@ const markdown = {
   'prefer-regex-literals': OFF,
   // disallow top-level `await`
   'es/no-top-level-await': OFF,
+  // ensure all imports appear before other statements
+  'import/first': OFF,
+  // enforce a newline after import statements
+  'import/newline-after-import': OFF,
   // ensure imports point to files / modules that can be resolved
   'import/no-unresolved': OFF,
   // allow modern syntax in code examples
