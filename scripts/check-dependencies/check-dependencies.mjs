@@ -53,7 +53,8 @@ async function checkPackage(path) {
     if (process.env.UDEPS) {
       // updates also checks workspaces; apply only this manifest's results.
       for (const type of ['dependencies', 'devDependencies']) {
-        for (const [key, { new: version }] of Object.entries(results?.[type] ?? {})) {
+        const updates = results?.[type];
+        if (updates) for (const [key, { new: version }] of Object.entries(updates)) {
           pkg[type][key] = version;
         }
       }

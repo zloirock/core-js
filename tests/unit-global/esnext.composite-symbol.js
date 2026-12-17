@@ -1,4 +1,3 @@
-
 QUnit.test('compositeSymbol', assert => {
   assert.isFunction(compositeSymbol);
   assert.name(compositeSymbol, 'compositeSymbol');

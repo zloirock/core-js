@@ -1,4 +1,3 @@
-
 import { FREEZING } from '../helpers/constants.js';
 
 const { getPrototypeOf, isFrozen } = Object;

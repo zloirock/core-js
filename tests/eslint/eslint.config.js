@@ -604,37 +604,79 @@ const base = {
   'unicorn/escape-case': [ERROR, 'uppercase'],
   // enforce a case style for filenames
   'unicorn/filename-case': [ERROR, { case: 'kebabCase' }],
+  // guard optional loop sources instead of allocating empty collections
+  'unicorn/iteration-fallback-style': [ERROR, 'guard'],
   // enforce specifying rules to disable in `eslint-disable` comments
   'unicorn/no-abusive-eslint-disable': ERROR,
   // disallow recursive access to `this` within getters and setters
   'unicorn/no-accessor-recursion': ERROR,
+  // merge adjacent block comments
+  'unicorn/no-adjacent-block-comments': ERROR,
+  // disallow filling an array with repeated references to the same object
+  'unicorn/no-array-fill-with-reference-type': ERROR,
   // prefer `Array#toReversed()` over `Array#reverse()`
   'unicorn/no-array-reverse': ERROR,
+  // disallow async callbacks in synchronous iterator helpers
+  'unicorn/no-async-iterator-callback': ERROR,
   // disallow using `await` in `Promise` method parameters
   'unicorn/no-await-in-promise-methods': ERROR,
+  // disallow rewriting the message of a caught error before rethrowing it
+  'unicorn/no-caught-error-message-rewrite': ERROR,
   // do not use leading/trailing space between `console.log` parameters
   'unicorn/no-console-spaces': ERROR,
-  // enforce the use of unicode escapes instead of hexadecimal escapes
-  'unicorn/no-hex-escape': ERROR,
+  // disallow assignments to built-in error properties
+  'unicorn/no-error-property-assignment': ERROR,
   // disallow immediate mutation after variable assignment
   // that cause problems with objects in ES3 syntax, but since unicorn team
   // don't wanna add an option to allow it, manually disable this rule in such problem cases
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/2796
   'unicorn/no-immediate-mutation': ERROR,
+  // disallow overriding only one half of an inherited getter and setter pair
+  'unicorn/no-incomplete-accessor-override': ERROR,
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': [ERROR, { strategy: 'loose' }],
+  // disallow invalid values for boolean HTML attributes
+  'unicorn/no-invalid-boolean-attribute-value': ERROR,
+  // disallow empty tokens and tokens containing whitespace in `DOMTokenList` methods
+  'unicorn/no-invalid-dom-token': ERROR,
   // disallow invalid options in `fetch` and `Request`
   'unicorn/no-invalid-fetch-options': ERROR,
+  // disallow invalid or ignored `Intl` options
+  'unicorn/no-invalid-intl-options': ERROR,
+  // disallow invalid property descriptors and unknown descriptor fields
+  'unicorn/no-invalid-property-descriptor': ERROR,
   // prevent calling `EventTarget#removeEventListener()` with the result of an expression
   'unicorn/no-invalid-remove-event-listener': ERROR,
+  // disallow invalid Response options and bodies for null body statuses
+  'unicorn/no-invalid-response-options': ERROR,
+  // disallow invalid arguments to `CSSStyleDeclaration#setProperty()`
+  'unicorn/no-invalid-style-set-property': ERROR,
+  // disallow invalid arithmetic on `Temporal` values
+  'unicorn/no-invalid-temporal-arithmetic': ERROR,
+  // disallow comparing `URL#protocol` with a string that cannot match
+  'unicorn/no-invalid-url-protocol-comparison': ERROR,
+  // disallow empty lines at the beginning of a file
+  'unicorn/no-leading-empty-lines': ERROR,
   // disallow `if` statements as the only statement in `if` blocks without `else`
   'unicorn/no-lonely-if': ERROR,
+  // disallow mutating the collection being iterated
+  'unicorn/no-loop-iterable-mutation': ERROR,
+  // disallow checking one map key before accessing another
+  'unicorn/no-mismatched-map-key': ERROR,
+  // disallow repeating the assignment target in compound assignments like `a += a + b`
+  'unicorn/no-misrefactored-assignment': ERROR,
   // disallow named usage of default import and export
   'unicorn/no-named-default': ERROR,
   // disallow negated expression in equality check
   'unicorn/no-negation-in-equality-check': ERROR,
   // enforce the use of `Buffer.from()` and `Buffer.alloc()` instead of the deprecated `new Buffer()`
   'unicorn/no-new-buffer': ERROR,
+  // disallow calling `preventDefault()` in passive event listeners
+  'unicorn/no-prevent-default-in-passive-listener': ERROR,
+  // flag local functions whose callers all wrap the result the same way
+  'unicorn/no-repeated-call-wrappers': ERROR,
+  // disallow passing CSS selectors to DOM methods that expect names
+  'unicorn/no-selector-as-dom-name': ERROR,
   // disallow passing single-element arrays to `Promise` methods
   'unicorn/no-single-promise-in-promise-methods': ERROR,
   // forbid classes that only have static members
@@ -645,10 +687,14 @@ const base = {
   'unicorn/no-typeof-undefined': ERROR,
   // disallow using 1 as the depth argument of `Array#flat()`
   'unicorn/no-unnecessary-array-flat-depth': ERROR,
+  // disallow unnecessary `Array#flatMap()` calls and single-item array wrappers
+  'unicorn/no-unnecessary-array-flat-map': ERROR,
   // disallow using `.length` or `Infinity` as the `deleteCount` or `skipCount` argument of `Array#{ splice, toSpliced }()`
   'unicorn/no-unnecessary-array-splice-count': ERROR,
   // disallow awaiting non-promise values
   'unicorn/no-unnecessary-await': ERROR,
+  // disallow passing arguments that repeat their default values
+  'unicorn/no-unnecessary-default-arguments': ERROR,
   // disallow unnecessary nested ternary expressions
   'unicorn/no-unnecessary-nested-ternary': ERROR,
   // disallow using `.length` or `Infinity` as the end argument of `{ Array, String, %TypedArray% }#slice()`
@@ -657,8 +703,14 @@ const base = {
   'unicorn/no-unreadable-array-destructuring': ERROR,
   // disallow unreadable IIFEs
   'unicorn/no-unreadable-iife': ERROR,
+  // keep the byte offset and length when converting a buffer view
+  'unicorn/no-unsafe-buffer-conversion': ERROR,
+  // disallow serializing values that JSON drops or changes
+  'unicorn/no-unsafe-json-serialization': ERROR,
   // disallow unused object properties
   'unicorn/no-unused-properties': ERROR,
+  // disallow passing a full URL to `URLSearchParams`
+  'unicorn/no-url-in-search-params': ERROR,
   // disallow useless values or fallbacks in `Set`, `Map`, `WeakSet`, or `WeakMap`
   'unicorn/no-useless-collection-argument': ERROR,
   // disallow unnecessary `Error.captureStackTrace()`
@@ -671,10 +723,12 @@ const base = {
   'unicorn/no-useless-length-check': ERROR,
   // disallow returning / yielding `Promise.{ resolve, reject }` in async functions or promise callbacks
   'unicorn/no-useless-promise-resolve-reject': ERROR,
-  // disallow useless spread
-  'unicorn/no-useless-spread': ERROR,
+  // disallow useless spread, including conditional arrays in push and unshift
+  'unicorn/no-useless-spread': [ERROR, { checkConditionalPushSpreads: true }],
   // disallow useless `case` in `switch` statements
   'unicorn/no-useless-switch-case': ERROR,
+  // disallow returning or exporting resources declared with `using` or `await using`
+  'unicorn/no-using-resource-escape': ERROR,
   // enforce lowercase identifier and uppercase value for number literals
   'unicorn/number-literal-case': [ERROR, { hexadecimalValue: 'uppercase' }],
   // enforce the style of numeric separators by correctly grouping digits
@@ -713,8 +767,6 @@ const base = {
   'unicorn/prefer-global-this': ERROR,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
   'unicorn/prefer-includes': ERROR,
-  // prefer reading a `JSON` file as a buffer
-  'unicorn/prefer-json-parse-buffer': ERROR,
   // prefer using a logical operator over a ternary
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3766
   'unicorn/prefer-logical-operator-over-ternary': OFF,
@@ -758,6 +810,10 @@ const base = {
   'unicorn/require-number-to-fixed-digits-argument': ERROR,
   // enforce using the `targetOrigin`` argument with `window.postMessage()`
   'unicorn/require-post-message-target-origin': ERROR,
+  // require streaming mode when decoding fetch response chunks with `TextDecoder`
+  'unicorn/require-text-decoder-streaming': ERROR,
+  // keep block comments with one line of content on a single line
+  'unicorn/single-line-block-comment-style': [ERROR, 'single-line'],
   // forbid braces for case clauses
   'unicorn/switch-case-braces': [ERROR, 'avoid'],
   // fix whitespace-insensitive template indentation
@@ -1938,6 +1994,16 @@ const transpiledAndPolyfilled = {
   ...forbidCompletelyNonExistentBuiltIns,
 };
 
+const production = {
+  // disallow parameters that receive the same value at every call site
+  'unicorn/no-unnecessary-parameters': ERROR,
+};
+
+const tooling = {
+  // keep imports of tooling modules free of global mutations
+  'unicorn/no-top-level-side-effects': ERROR,
+};
+
 const nodePackages = {
   ...legacyNodeBuiltIns,
   // disallow logical assignment operator shorthand
@@ -1984,6 +2050,9 @@ const nodePackages = {
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
+  // prefer printable ASCII and short escapes over numeric escape sequences
+  'unicorn/prefer-literal-ascii': ERROR,
+  'unicorn/prefer-short-escape-sequences': ERROR,
 };
 
 const nodeDev = {
@@ -2003,6 +2072,9 @@ const nodeDev = {
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
+  // prefer printable ASCII and short escapes over numeric escape sequences
+  'unicorn/prefer-literal-ascii': ERROR,
+  'unicorn/prefer-short-escape-sequences': ERROR,
 };
 
 const nodeScripts = {
@@ -2057,12 +2129,16 @@ const tests = {
   'sonarjs/prefer-promise-shorthand': OFF,
   // enforce passing a message value when throwing a built-in error
   'unicorn/error-message': OFF,
+  // repeated references are intentional in expected values
+  'unicorn/no-array-fill-with-reference-type': OFF,
   // prefer `Array#toReversed()` over `Array#reverse()`
   'unicorn/no-array-reverse': OFF,
   // disallow immediate mutation after variable assignment
   'unicorn/no-immediate-mutation': OFF,
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': OFF,
+  // conversion and cloning tests inspect whole backing buffers
+  'unicorn/no-unsafe-buffer-conversion': OFF,
   // prefer `.at()` method for index access and `String#charAt()`
   'unicorn/prefer-at': OFF,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
@@ -2218,7 +2294,7 @@ const json = {
   // share file naming and whitespace conventions with JavaScript
   'name/match': base['name/match'],
   'unicorn/filename-case': base['unicorn/filename-case'],
-  'unicorn/no-leading-empty-lines': ERROR,
+  'unicorn/no-leading-empty-lines': base['unicorn/no-leading-empty-lines'],
   'unicode-bom': base['unicode-bom'],
   '@stylistic/comma-spacing': base['@stylistic/comma-spacing'],
   '@stylistic/eol-last': base['@stylistic/eol-last'],
@@ -2500,6 +2576,7 @@ const globalsZX = {
 
 // Markdown needs the JavaScript config to run its code block processor.
 const jsFile = '*.{cjs,js,mjs,md}';
+const nodePackageFiles = `packages/core-js-@(builder|compat)/**/${ jsFile }`;
 const namedFile = '*.{cjs,js,mjs,json,md}';
 
 // These packages declare "type": "module". The website's browser sources have their own profile.
@@ -2677,9 +2754,17 @@ export default [
     rules: playwright,
   },
   {
-    files: [
-      `packages/core-js-@(builder|compat)/**/${ jsFile }`,
-    ],
+    files: ['@(packages|scripts|website)/**/*.{cjs,js,mjs}'],
+    ignores: ['**/*.md/**'],
+    rules: production,
+  },
+  {
+    files: [nodePackageFiles, `@(scripts|website)/**/${ jsFile }`],
+    ignores: ['**/*.md/**', 'website/src/**'],
+    rules: tooling,
+  },
+  {
+    files: [nodePackageFiles],
     ignores: ['packages/core-js-compat/src/**'],
     rules: nodePackages,
   },

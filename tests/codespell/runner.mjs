@@ -28,11 +28,11 @@ const targets = argv._.flatMap(target => {
   const parts = (root.endsWith(':') ? file.slice(root.length) : file).replaceAll(path.sep, '/').split('/');
   if (!file || file === '-' || parts.includes('..')) return [target];
   const relative = path.relative('.', file);
-  if (!relative) return ['.'];
+  if (!relative) return '.';
   const names = path.sep === '\\' ? relative.toLowerCase() : relative;
   if (names.split(path.sep).some(name => skipNames.some(([start, end]) => name.startsWith(start) && name.endsWith(end)))) return [];
   if (path.isAbsolute(relative)) return [target];
-  return [`./${ relative }${ ['', '.'].includes(parts.at(-1)) ? '/' : '' }`];
+  return `./${ relative }${ ['', '.'].includes(parts.at(-1)) ? '/' : '' }`;
 });
 
 if (argv._.length) echo(chalk.red(`SCOPED RUN: ${ argv._.length } path(s) - not a full verification`));

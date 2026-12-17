@@ -2346,6 +2346,7 @@ if (typeof Response == 'function') {
   // Chrome 42-45 also accepts it; fixed in Chrome 46.
   QUnit[BUN_VERSION || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44
     || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 46 ? 'skip' : 'test']('URLSearchParams with Response, null body status', assert => {
+    // eslint-disable-next-line unicorn/no-invalid-response-options -- a body with status 204 must throw
     assert.throws(() => new Response(new URLSearchParams(), { status: 204 }), TypeError, 'null body status');
   });
 

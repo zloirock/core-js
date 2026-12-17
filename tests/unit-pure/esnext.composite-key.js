@@ -1,4 +1,3 @@
-
 import { FREEZING } from '../helpers/constants.js';
 
 import { getPrototypeOf, isFrozen } from 'core-js-pure/es/object';
