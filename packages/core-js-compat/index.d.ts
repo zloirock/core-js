@@ -1,7 +1,7 @@
 // a default import of an `export =` module would need `esModuleInterop` in the consumer's program
 import compat = require('./compat');
 import getModulesListForTargetVersion = require('./get-modules-list-for-target-version');
-import type { ModuleName, Target, TargetVersion } from './shared'
+import type { ModuleName, Target, TargetVersion } from './shared';
 
 type CompatData = {
   [module: ModuleName]: {
@@ -19,10 +19,10 @@ declare const ExportedCompatObject: typeof compat & {
   data: CompatData,
 
   /** map of modules by `core-js` entry points */
-  entries: {[entry_point: string]: readonly ModuleName[]},
+  entries: { [entry_point: string]: readonly ModuleName[] },
 
   /** Full list of modules */
   modules: readonly ModuleName[]
-}
+};
 
-export = ExportedCompatObject
+export = ExportedCompatObject;

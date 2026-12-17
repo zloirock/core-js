@@ -5,18 +5,18 @@ import getModulesListForTargetVersion from 'core-js-compat/get-modules-list-for-
 getModulesListForTargetVersion('3.0');
 compat.getModulesListForTargetVersion('3.0');
 
-compat.data['es.array.push'].android
-compat.data['es.array.push'].firefox
-compat.data['es.array.push'].cloudflare
-compat.data['es.array.push'].gas
-compat.data['es.array.push'].ladybird
+compat.data['es.array.push'].android;
+compat.data['es.array.push'].firefox;
+compat.data['es.array.push'].cloudflare;
+compat.data['es.array.push'].gas;
+compat.data['es.array.push'].ladybird;
 
 if (typeof compat.modules[0] !== 'string') {
   console.error('Invalid');
 }
 
 if (!compat.entries['core-js'].includes('es.array.from')) {
-  console.error('Invalid')
+  console.error('Invalid');
 }
 
 compat();

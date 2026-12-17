@@ -1,5 +1,6 @@
 import globals from 'globals';
 import confusingBrowserGlobals from 'confusing-browser-globals';
+import parserTypeScript from '@typescript-eslint/parser';
 import pluginArrayFunc from 'eslint-plugin-array-func';
 import pluginASCII from 'eslint-plugin-ascii';
 import pluginDepend from 'eslint-plugin-depend';
@@ -21,6 +22,8 @@ import pluginReDoS from 'eslint-plugin-redos';
 import pluginRegExp from 'eslint-plugin-regexp';
 import pluginSonarJS from 'eslint-plugin-sonarjs';
 import pluginStylistic from '@stylistic/eslint-plugin';
+import pluginTypeScript from '@typescript-eslint/eslint-plugin';
+import pluginTSDoc from 'eslint-plugin-tsdoc';
 import pluginUnicorn from 'eslint-plugin-unicorn';
 import pluginYML from 'eslint-plugin-yml';
 import { blogPosts, ignores } from './ignores.js';
@@ -2544,6 +2547,51 @@ const playwright = {
   'playwright/require-to-pass-timeout': ERROR,
 };
 
+const ts = {
+  // Reuse JavaScript formatting rules for declarations and type tests.
+  ...reset(base, {}),
+  'unicorn/prefer-json-import': OFF,
+  ...Object.fromEntries(Object.entries(base).filter(([name]) => name.startsWith('@stylistic/'))),
+  '@stylistic/max-len': OFF,
+  'unicode-bom': base['unicode-bom'],
+  camelcase: base.camelcase,
+  'no-multi-str': base['no-multi-str'],
+  'unicorn/no-leading-empty-lines': base['unicorn/no-leading-empty-lines'],
+  'unicorn/number-literal-case': base['unicorn/number-literal-case'],
+  'unicorn/numeric-separators-style': base['unicorn/numeric-separators-style'],
+  'unicorn/single-line-block-comment-style': base['unicorn/single-line-block-comment-style'],
+  // validate documentation comments against the TSDoc specification
+  'tsdoc/syntax': ERROR,
+  // require consistent spacing in type annotations, generics and named tuples
+  '@stylistic/type-annotation-spacing': ERROR,
+  '@stylistic/type-generic-spacing': ERROR,
+  '@stylistic/type-named-tuple-spacing': ERROR,
+  // require consecutive overload signatures
+  '@typescript-eslint/adjacent-overload-signatures': ERROR,
+  // disallow redundant non-null assertions
+  '@typescript-eslint/no-extra-non-null-assertion': ERROR,
+  // use a top-level `import type` when all specifiers are types
+  '@typescript-eslint/no-import-type-side-effects': ERROR,
+  // disallow explicit types inferred from primitive initializers
+  '@typescript-eslint/no-inferrable-types': ERROR,
+  // disallow unnecessary constraints on generic types
+  '@typescript-eslint/no-unnecessary-type-constraint': ERROR,
+  // disallow unsafe declaration merging
+  '@typescript-eslint/no-unsafe-declaration-merging': ERROR,
+  // disallow empty exports that do not affect module status
+  '@typescript-eslint/no-useless-empty-export': ERROR,
+  // prefer function types over interfaces with a single call signature
+  '@typescript-eslint/prefer-function-type': ERROR,
+  // prefer `namespace` over `module` for namespaces
+  '@typescript-eslint/prefer-namespace-keyword': ERROR,
+};
+
+const typeDefinitionsTests = {
+  ...reset(forbidNonStandardBuiltIns, {}),
+  // Prefer interfaces only in tests. Public type aliases must retain their implicit index signatures.
+  '@typescript-eslint/consistent-type-definitions': [ERROR, 'interface'],
+};
+
 const yaml = {
   // keep one document per file and reject explicit null mapping values, even with an anchor or tag
   'no-restricted-syntax': [
@@ -2888,6 +2936,8 @@ const globalsZX = {
 
 // Markdown needs the JavaScript config to run its code block processor.
 const jsFile = '*.{cjs,js,mjs,md}';
+const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
+const tsFiles = ['packages/core-js-@(builder|compat)/**/*.d.ts', typeDefinitionsTestsFiles];
 const nodePackageFiles = `packages/core-js-@(builder|compat)/**/${ jsFile }`;
 const namedFile = '*.{cjs,js,mjs,json,md}';
 
@@ -2919,7 +2969,7 @@ export default [
   // Check blog posts and translations for Markdown only.
   { ignores: [...ignores, ...blogPosts] },
   {
-    files: [`**/${ jsFile }`],
+    files: [`**/${ jsFile }`, ...tsFiles],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'script',
@@ -3017,6 +3067,7 @@ export default [
   {
     files: [
       `tests/**/${ jsFile }`,
+      typeDefinitionsTestsFiles,
     ],
     rules: tests,
   },
@@ -3040,7 +3091,7 @@ export default [
     rules: pureTests,
   },
   {
-    files: ['tests/compat/tests.js', `tests/unit-global/**/${ jsFile }`],
+    files: ['tests/compat/tests.js', `tests/unit-global/**/${ jsFile }`, typeDefinitionsTestsFiles],
     // These tests exercise Annex B built-ins directly.
     rules: reset(forbidESAnnexBBuiltIns, {}),
   },
@@ -3171,6 +3222,21 @@ export default [
       // import used for tasks
       'import/first': OFF,
     },
+  },
+  {
+    files: tsFiles,
+    languageOptions: {
+      parser: parserTypeScript,
+    },
+    plugins: {
+      '@typescript-eslint': pluginTypeScript,
+      tsdoc: pluginTSDoc,
+    },
+    rules: ts,
+  },
+  {
+    files: [typeDefinitionsTestsFiles],
+    rules: typeDefinitionsTests,
   },
   {
     files: ['**/*.{yaml,yml}'],
