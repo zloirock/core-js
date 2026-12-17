@@ -2585,6 +2585,8 @@ const packageJSON = {
   'package-json/valid-bundleDependencies': ERROR,
   // enforce that the `bin` property is valid
   'package-json/valid-bin': ERROR,
+  // enforce that the `browser` property is valid
+  'package-json/valid-browser': ERROR,
   // enforce that the `bugs` property is valid
   'package-json/valid-bugs': ERROR,
   // enforce that the `config` property is valid
@@ -2597,6 +2599,10 @@ const packageJSON = {
   'package-json/valid-dependencies': ERROR,
   // enforce that the `description` property is valid
   'package-json/valid-description': ERROR,
+  // enforce that the `devDependencies` property is valid
+  'package-json/valid-devDependencies': ERROR,
+  // enforce that the `devEngines` property is valid
+  'package-json/valid-devEngines': ERROR,
   // enforce that the `directories` property is valid
   'package-json/valid-directories': ERROR,
   // enforce that the `engines` property is valid
@@ -2607,10 +2613,14 @@ const packageJSON = {
   'package-json/valid-files': ERROR,
   // enforce that the `funding` property is valid
   'package-json/valid-funding': ERROR,
+  // enforce that the `gypfile` property is valid
+  'package-json/valid-gypfile': ERROR,
   // enforce that the `homepage` property is valid
   'package-json/valid-homepage': ERROR,
   // enforce that the `keywords` property is valid
   'package-json/valid-keywords': ERROR,
+  // enforce that the `libc` property is valid
+  'package-json/valid-libc': ERROR,
   // enforce that the `license` property is valid
   'package-json/valid-license': ERROR,
   // enforce that the `main` property is valid
@@ -2619,8 +2629,18 @@ const packageJSON = {
   'package-json/valid-man': ERROR,
   // enforce that the `module` property is valid
   'package-json/valid-module': ERROR,
+  // enforce that the `optionalDependencies` property is valid
+  'package-json/valid-optionalDependencies': ERROR,
   // enforce that the `os` property is valid
   'package-json/valid-os': ERROR,
+  // enforce that the `packageManager` property is valid
+  'package-json/valid-packageManager': ERROR,
+  // enforce that the `peerDependencies` property is valid
+  'package-json/valid-peerDependencies': ERROR,
+  // enforce that the `peerDependenciesMeta` property is valid
+  'package-json/valid-peerDependenciesMeta': ERROR,
+  // require each entry in `peerDependenciesMeta` to name a declared peer dependency
+  'package-json/valid-peerDependenciesMeta-relationship': ERROR,
   // enforce that the `private` property is valid
   'package-json/valid-private': ERROR,
   // enforce that the `publishConfig` property is valid
@@ -2655,6 +2675,8 @@ const packagesPackageJSON = {
   'package-json/require-bugs': ERROR,
   // requires the `description` property to be present
   'package-json/require-description': ERROR,
+  // requires the `engines` property to be present
+  'package-json/require-engines': ERROR,
   // requires the `exports` property to be present
   'package-json/require-exports': ERROR,
   // requires the `funding` property to be present
@@ -2669,6 +2691,8 @@ const packagesPackageJSON = {
   'package-json/require-repository': ERROR,
   // requires the `sideEffects` property to be present
   'package-json/require-sideEffects': ERROR,
+  // requires the `type` property to be present
+  'package-json/require-type': ERROR,
   // requires the `version` property to be present
   'package-json/require-version': ERROR,
   // enforce that package names are valid npm package names
@@ -3164,6 +3188,13 @@ export default [
     rules: {
       // the bundles are taken by the paths of their files
       'package-json/require-exports': OFF,
+    },
+  },
+  {
+    files: ['packages/core-js-types/package.json'],
+    rules: {
+      // the package ships only TypeScript declarations
+      'package-json/require-engines': OFF,
     },
   },
   {
