@@ -1,6 +1,6 @@
 # GitHub Actions workflows
 
-- Declare top-level `permissions` in every workflow, including reusable ones. Use `permissions: {}` when no job needs any `GITHUB_TOKEN` permissions.
-- Grant extra scopes only to the job that needs them. Job-level `permissions` replace the workflow defaults, so include `contents: read` if that job also uses `actions/checkout`.
-- Reuse `*not-duplicate` for new jobs in `ci.yml`. Pushes already cover pull requests from this repository. Pull requests from forks need their own run.
-- Run `npm run test-workflows` for shared workflow rules.
+- Declare top-level `permissions` even in reusable workflows. Use `permissions: {}` when no job needs token permissions.
+- Grant extra scopes only to the job that needs them. Job permissions replace the defaults. Include `contents: read` when that job also checks out the repository.
+- Reuse `*not-duplicate` in `ci.yml`. Pushes cover same-repository pull requests. Forks need a pull request run.
+- Run `npm run test-workflows`. For Pages and Sauce changes also follow the [Sauce runner tests](../../tests/saucelabs/AGENTS.md#tests).

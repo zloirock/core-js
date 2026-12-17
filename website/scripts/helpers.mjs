@@ -71,7 +71,7 @@ export async function copyBlogPosts(srcDir) {
   await mkdir(toDir, { recursive: true });
   const targetEntries = await readdir(toDir, { withFileTypes: true });
   const postNames = new Set(sourceEntries
-    .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'AGENTS.md')
     .map(({ name }) => name));
   // remove stale copies before writing so case-only renames do not unlink the new file on case-insensitive filesystems
   await Promise.all(targetEntries

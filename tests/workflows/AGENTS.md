@@ -1,3 +1,3 @@
 # Workflow tests
 
-Use this suite for rules shared by GitHub Actions workflows. Run `npm run test-workflows` from the repository root. The rules are in the [workflow guide](../../.github/workflows/AGENTS.md).
+Run `npm run test-workflows` after changing [workflow rules](../../.github/workflows/AGENTS.md). Keep parsing, alias resolution and explicit top-level permissions covered in `permissions.mjs`. The test cannot decide which scopes each job needs. Review those against the job's steps.

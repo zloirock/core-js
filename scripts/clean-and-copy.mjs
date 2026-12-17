@@ -1,9 +1,13 @@
 const { copy, ensureFile, lstat, pathExists, rm, writeFile } = fs;
+// Each flavor keeps its own instructions and task guides.
+const GUIDE = path.join('packages/core-js', 'AGENTS.md');
+const GUIDES = path.join('packages/core-js', 'agents');
 let copied = 0;
 
 function options(overwrite) {
   return {
     async filter(from, to) {
+      if (from === GUIDE || from === GUIDES) return false;
       if ((await lstat(from)).isDirectory()) return true;
       if (!overwrite && await pathExists(to)) return false;
       return !!++copied;
@@ -15,7 +19,7 @@ await Promise.all((await glob([
   'tests/**/bundles/*',
   // TODO: drop it from `core-js@4`
   'packages/core-js/features',
-  'packages/core-js-pure/!(override|.npmignore|package.json|README.md)',
+  'packages/core-js-pure/!(override|agents|.npmignore|package.json|README.md|AGENTS.md)',
 ], { onlyFiles: false })).map(path => rm(path, { force: true, recursive: true })));
 
 echo(chalk.green('old copies removed'));
