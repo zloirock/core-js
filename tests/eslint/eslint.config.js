@@ -70,8 +70,6 @@ const base = {
   'no-dupe-keys': ERROR,
   // disallow a duplicate case label
   'no-duplicate-case': ERROR,
-  // disallow duplicate module imports
-  'no-duplicate-imports': ERROR,
   // disallow empty destructuring patterns
   'no-empty-pattern': ERROR,
   // disallow assigning to the exception in a catch block
@@ -181,8 +179,6 @@ const base = {
   'no-console': ERROR,
   // disallow deletion of variables
   'no-delete-var': ERROR,
-  // disallow else after a return in an if
-  'no-else-return': [ERROR, { allowElseIf: false }],
   // disallow empty statements
   'no-empty': ERROR,
   // disallow empty functions, except for standalone funcs/arrows
@@ -1088,8 +1084,6 @@ const base = {
   'sonarjs/no-invariant-returns': ERROR,
   // literals should not be used as functions
   'sonarjs/no-literal-call': ERROR,
-  // assignments should not be redundant
-  'sonarjs/no-redundant-assignments': ERROR,
   // boolean literals should not be redundant
   'sonarjs/no-redundant-boolean': ERROR,
   // jump statements should not be redundant
