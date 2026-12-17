@@ -10,7 +10,8 @@ const pkgs = await glob([
 
 async function checkPackage(path) {
   const pkg = await fs.readJson(path);
-  const { name = 'root', dependencies, devDependencies } = pkg;
+  const { dependencies, devDependencies } = pkg;
+  const name = path === 'package.json' ? 'root' : pkg.name;
   const exceptions = config[name];
 
   if (exceptions === 'exclude' || (!dependencies && !devDependencies)) return;

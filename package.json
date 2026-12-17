@@ -1,4 +1,6 @@
 {
+  "name": "core-js",
+  "private": true,
   "version": "3.51.0",
   "repository": {
     "type": "git",
