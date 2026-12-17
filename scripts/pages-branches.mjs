@@ -77,7 +77,7 @@ async function writeOutputs() {
   const heads = new Map();
   for (const line of refs.split('\n')) {
     if (!line) continue;
-    const [sha, branch] = line.split('\trefs/heads/');
+    const [sha, branch] = line.split('\trefs/heads/', 2);
     heads.set(branch, sha);
   }
   const current = Boolean(GITHUB_SHA) && heads.get(GITHUB_REF_NAME) === GITHUB_SHA;

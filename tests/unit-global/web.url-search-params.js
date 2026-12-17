@@ -17,7 +17,7 @@ const USV_STRINGS = [
   ['\uDBFF\uDFFF', '\uDBFF\uDFFF'],
 ];
 
-const DENO_PATCH = DENO_VERSION ? +GLOBAL.Deno.version.deno.split('.')[2] : 0;
+const DENO_PATCH = DENO_VERSION ? +GLOBAL.Deno.version.deno.split('.', 3)[2] : 0;
 const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 const NODE_VERSION = NODE ? nodeVersion[0] * 100 + +nodeVersion[1] : 0;
 // The native `URL` and `URLSearchParams` are used in Node 18.20, 20.12+, 21.7+ and 22+.

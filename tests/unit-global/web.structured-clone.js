@@ -1192,7 +1192,7 @@ QUnit.module('structuredClone', () => {
         const markedBuffer = scenario === 'marked buffer';
         if (markedBuffer && !markAsUntransferable) continue;
         // Node < 21 ignores marked entries and reaches the getter. Node 21+ rejects them before serialization.
-        const expectGetterError = scenario === 'getter' || markedBuffer && GLOBAL.process.versions.node.split('.')[0] < 21;
+        const expectGetterError = scenario === 'getter' || markedBuffer && GLOBAL.process.versions.node.split('.', 1)[0] < 21;
         const shared = scenario === 'shared' && fromSource('new SharedArrayBuffer(1)');
         if (scenario === 'shared' && !shared) continue;
         const { port1, port2 } = new MessageChannel();

@@ -33,10 +33,10 @@ function assert(condition, message) {
 
 function * parseRanges(text) {
   for (const line of text.split('\n')) {
-    const content = line.split('#')[0].trim();
+    const content = line.split('#', 1)[0].trim();
     if (!content) continue;
     const fields = content.split(';').map(field => field.trim());
-    const [first, last = first] = fields[0].split('..');
+    const [first, last = first] = fields[0].split('..', 2);
     yield [parseInt(first, 16), parseInt(last, 16), fields];
   }
 }

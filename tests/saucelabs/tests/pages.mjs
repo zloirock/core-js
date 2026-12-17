@@ -98,7 +98,7 @@ try {
   }
   async function list(sha = head, branch = 'master') {
     const { stdout } = await runPages(undefined, sha, branch, '--pin');
-    const [branches, snapshot] = stdout.trimEnd().split('\n');
+    const [branches, snapshot] = stdout.trimEnd().split('\n', 2);
     return { branches: JSON.parse(branches.slice('branches='.length)), snapshot: snapshot.slice('snapshot='.length), stdout };
   }
 

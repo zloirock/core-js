@@ -81,7 +81,7 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
       organization: { allowed: { vms: 3, mac_vms: 2 } },
       team: { allowed: { vms: 3, mac_vms: 2 } },
     } }) };
-    const [id] = path.slice('/wd/hub/session/'.length).split('/');
+    const [id] = path.slice('/wd/hub/session/'.length).split('/', 1);
     let payload = {};
     if (path === '/wd/hub/session') {
       const { name } = JSON.parse(options.body).desiredCapabilities;

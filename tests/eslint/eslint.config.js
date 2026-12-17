@@ -918,6 +918,8 @@ const base = {
   'unicorn/prefer-object-iterable-methods': ERROR,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': ERROR,
+  // prefer `RegExp.escape()` for escaping strings to use in regular expressions
+  'unicorn/prefer-regexp-escape': ERROR,
   // prefer `Response.json()` over `new Response(JSON.stringify())`
   'unicorn/prefer-response-static-json': ERROR,
   // prefer `Set#has()` over `Array#includes()` when checking for existence or non-existence
@@ -930,6 +932,8 @@ const base = {
   'unicorn/prefer-simplified-conditions': ERROR,
   // prefer a single `Array#some()` or `Array#every()` with a combined predicate
   'unicorn/prefer-single-array-predicate': ERROR,
+  // enforce combining multiple single-character replacements into a single `String#replaceAll()` with a regular expression
+  'unicorn/prefer-single-replace': ERROR,
   // prefer declaring variables in the smallest possible scope
   'unicorn/prefer-smaller-scope': ERROR,
   // prefer simple conditions first in logical expressions
@@ -940,6 +944,12 @@ const base = {
   'unicorn/prefer-set-size': ERROR,
   // enforce combining multiple `Array#push`, `Element#classList.{ add, remove }()` or `importScripts` into one call
   'unicorn/prefer-single-call': ERROR,
+  // prefer `String#split()` with a limit
+  'unicorn/prefer-split-limit': ERROR,
+  // prefer `String#matchAll()` over `RegExp#exec()` loops
+  'unicorn/prefer-string-match-all': ERROR,
+  // prefer `String#padStart()` and `String#padEnd()` over manual string padding
+  'unicorn/prefer-string-pad-start-end': ERROR,
   // prefer `String#replaceAll()` over regex searches with the global flag
   'unicorn/prefer-string-replace-all': ERROR,
   // prefer `String#{ startsWith, endsWith }()` over `RegExp#test()`
@@ -1823,6 +1833,8 @@ const forbidES2017BuiltIns = {
   'es/no-string-prototype-padstart-padend': ERROR,
   // prefer the most specific `Object` iterable method
   'unicorn/prefer-object-iterable-methods': OFF,
+  // prefer `String#padStart()` and `String#padEnd()` over manual string padding
+  'unicorn/prefer-string-pad-start-end': OFF,
 };
 
 const forbidES2018BuiltIns = {
@@ -1855,6 +1867,8 @@ const forbidES2020BuiltIns = {
   'unicorn/prefer-bigint-literals': OFF,
   // prefer `globalThis` over `window`, `self`, and `global`
   'unicorn/prefer-global-this': OFF,
+  // prefer `String#matchAll()` over `RegExp#exec()` loops
+  'unicorn/prefer-string-match-all': OFF,
 };
 
 const forbidES2021BuiltIns = {
@@ -1862,6 +1876,8 @@ const forbidES2021BuiltIns = {
   'es/no-regexp-unicode-property-escapes-2021': ERROR,
   'es/no-string-prototype-replaceall': ERROR,
   'es/no-weakrefs': ERROR,
+  // enforce combining multiple single-character replacements into a single `String#replaceAll()` with a regular expression
+  'unicorn/prefer-single-replace': OFF,
   // prefer `String#replaceAll()` over regex searches with the global flag
   'unicorn/prefer-string-replace-all': OFF,
 };
@@ -1935,6 +1951,8 @@ const forbidES2025BuiltIns = {
   'unicorn/prefer-iterator-helpers': OFF,
   // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
   'unicorn/prefer-iterator-to-array': OFF,
+  // prefer `RegExp.escape()` for escaping strings to use in regular expressions
+  'unicorn/prefer-regexp-escape': OFF,
   // prefer `Set` methods for `Set` operations
   'unicorn/prefer-set-methods': OFF,
 };

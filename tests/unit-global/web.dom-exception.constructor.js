@@ -62,7 +62,7 @@ QUnit.test('DOMException', assert => {
     if (NODE_EAGER_ERROR_STACK) assert.true(/^(?:Data)?Error: /.test(stack), 'stack starts with DataError or Error');
     else if (!DENO_DOM_EXCEPTION_STACK_NAME_BUG) assert.same(stack.indexOf('DataError: '), 0, 'stack uses the exception name');
     // eslint-disable-next-line es/no-nonstandard-error-properties -- custom formatters control the stack frames
-    if (!Error.prepareStackTrace) assert.same(stack.split('\n')[3], readStack('wrapped:').split('\n')[1], 'same first frame with a multiline message');
+    if (!Error.prepareStackTrace) assert.same(stack.split('\n', 4)[3], readStack('wrapped:').split('\n', 2)[1], 'same first frame with a multiline message');
   }
 
   for (const name in errors) {

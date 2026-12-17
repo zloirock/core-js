@@ -1806,7 +1806,7 @@ QUnit.test('URLSearchParams#size of URL#searchParams', assert => {
 // Deno before 1.9.1 and Bun before 0.5.7 omit the implicit form type.
 // https://github.com/denoland/deno/pull/10203
 // https://github.com/oven-sh/bun/pull/2051
-const DENO_PATCH = DENO_VERSION ? +GLOBAL.Deno.version.deno.split('.')[2] : 0;
+const DENO_PATCH = DENO_VERSION ? +GLOBAL.Deno.version.deno.split('.', 3)[2] : 0;
 const BODY_TYPE_LEGACY = DENO_VERSION > 0 && (DENO_VERSION < 109 || DENO_VERSION === 109 && DENO_PATCH === 0) || BUN_VERSION > 0 && BUN_VERSION < 5007;
 // Deno before 1.3 rejects `URLSearchParams` as a `Request` body, Chrome 42-48 has no native `URLSearchParams`.
 const BODY_UNSUPPORTED = DENO_VERSION > 0 && DENO_VERSION < 103 || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 49;
