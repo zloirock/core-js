@@ -457,13 +457,13 @@ Some unsupported engines still load the v4 polyfills, but we add polyfills only 
 
 ## Features:[⬆](#index)
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }
 ```
 
 ### ECMAScript[⬆](#index)
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es
 ```
 #### ECMAScript: Object[⬆](#index)
@@ -502,7 +502,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/object
 { core-js, @core-js/pure }/es|stable|actual|full/object/assign
 { core-js, @core-js/pure }/es|stable|actual|full/object/is
@@ -604,7 +604,7 @@ class Function {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/es|stable|actual|full/function
 { core-js, @core-js/pure }/es|stable|actual|full/function/name
 ```
@@ -650,7 +650,7 @@ class SuppressedError extends Error {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/es|stable|actual|full/error
 core-js/es|stable|actual|full/error/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/error/is-error
@@ -732,7 +732,7 @@ class Arguments {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/array
 { core-js, @core-js/pure }/es|stable|actual|full/array/from
 { core-js, @core-js/pure }/es|stable|actual|full/array/from-async
@@ -880,7 +880,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/iterator
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/chunks
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/concat
@@ -1042,7 +1042,7 @@ class RegExp {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/string
 { core-js, @core-js/pure }/es|stable|actual|full/string/from-code-point
 { core-js, @core-js/pure }/es|stable|actual|full/string/raw
@@ -1218,7 +1218,7 @@ function parseFloat(string: string): number;
 function parseInt(string: string, radix?: number): number;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/number
 { core-js, @core-js/pure }/es|stable|actual|full/number/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/number/is-finite
@@ -1262,7 +1262,7 @@ namespace Math {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/math
 { core-js, @core-js/pure }/es|stable|actual|full/math/acosh
 { core-js, @core-js/pure }/es|stable|actual|full/math/asinh
@@ -1300,7 +1300,7 @@ class Date {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/es|stable|actual|full/date
 { core-js, @core-js/pure }/es|stable|actual|full/date/to-json
 ```
@@ -1324,7 +1324,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/promise
 { core-js, @core-js/pure }/es|stable|actual|full/promise/all-settled
 { core-js, @core-js/pure }/es|stable|actual|full/promise/any
@@ -1537,7 +1537,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/symbol
 { core-js, @core-js/pure }/es|stable|actual|full/symbol/async-dispose
 { core-js, @core-js/pure }/es|stable|actual|full/symbol/async-iterator
@@ -1635,7 +1635,7 @@ class Map {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/map
 { core-js, @core-js/pure }/es|stable|actual|full/map/group-by
 { core-js, @core-js/pure }/es|stable|actual|full/map/get-or-insert
@@ -1717,7 +1717,7 @@ class Set {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/set
 { core-js, @core-js/pure }/es|stable|actual|full/set/difference
 { core-js, @core-js/pure }/es|stable|actual|full/set/intersection
@@ -1773,7 +1773,7 @@ class WeakMap {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/weak-map
 { core-js, @core-js/pure }/es|stable|actual|full/weak-map/get-or-insert
 { core-js, @core-js/pure }/es|stable|actual|full/weak-map/get-or-insert-computed
@@ -1819,7 +1819,7 @@ class WeakSet {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/weak-set
 ```
 [*Examples*](https://core-js.io/playground#code=let+a+%3D+%5B1%5D%3B%0Alet+b+%3D+%5B2%5D%3B%0Alet+c+%3D+%5B3%5D%3B%0A%0Alet+weakset+%3D+new+WeakSet%28%5Ba%2C+b%2C+a%5D%29%3B%0Aweakset.add%28c%29.add%28b%29.add%28c%29%3B%0Aweakset.has%28b%29%3B+++%2F%2F+%3D%3E+true%0Aweakset.has%28%5B2%5D%29%3B+%2F%2F+%3D%3E+false%0Aweakset.delete%28b%29%3B%0Aweakset.has%28b%29%3B+++%2F%2F+%3D%3E+false):
@@ -1894,7 +1894,7 @@ class AsyncIterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/disposable-stack
 { core-js, @core-js/pure }/es|stable|actual|full/disposable-stack/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/async-disposable-stack
@@ -2066,7 +2066,7 @@ class Uint8Array {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/es|stable|actual|full/array-buffer
 core-js/es|stable|actual|full/array-buffer/constructor
 core-js/es|stable|actual|full/array-buffer/is-view
@@ -2209,7 +2209,7 @@ namespace Reflect {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/reflect
 { core-js, @core-js/pure }/es|stable|actual|full/reflect/apply
 { core-js, @core-js/pure }/es|stable|actual|full/reflect/construct
@@ -2254,7 +2254,7 @@ namespace JSON {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/json
 { core-js, @core-js/pure }/es|stable|actual|full/json/is-raw-json
 { core-js, @core-js/pure }/es|stable|actual|full/json/parse
@@ -2289,7 +2289,7 @@ Modules [`es.global-this`](./packages/core-js/modules/es.global-this.js).
 let globalThis: GlobalThisValue;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/global-this
 ```
 [*Examples*](https://core-js.io/playground#code=globalThis.Array+%3D%3D%3D+Array%3B+%2F%2F+%3D%3E+true):
@@ -2311,7 +2311,7 @@ Finished (stage 4) proposals are already marked in `core-js` as stable ECMAScrip
 let globalThis: GlobalThisValue;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/global-this
 ```
 ##### [Relative indexing method](https://github.com/tc39/proposal-relative-indexing-method)[⬆](#index)
@@ -2329,7 +2329,7 @@ class %TypedArray% {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/relative-indexing-method
 ```
 ##### [`Array.prototype.includes`](https://github.com/tc39/proposal-Array.prototype.includes)[⬆](#index)
@@ -2343,7 +2343,7 @@ class %TypedArray% {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-includes
 ```
 ##### [`Array.prototype.{ flat, flatMap }`](https://github.com/tc39/proposal-flatMap)[⬆](#index)
@@ -2354,7 +2354,7 @@ class Array {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-flat-map
 ```
 ##### [Array find from last](https://github.com/tc39/proposal-array-find-from-last)[⬆](#index)
@@ -2370,7 +2370,7 @@ class %TypedArray% {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-find-from-last
 ```
 ##### [Change `Array` by copy](https://github.com/tc39/proposal-change-array-by-copy)[⬆](#index)
@@ -2389,7 +2389,7 @@ class %TypedArray% {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/change-array-by-copy
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/to-reversed
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/to-sorted
@@ -2410,7 +2410,7 @@ class Map {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-grouping
 ```
 
@@ -2421,7 +2421,7 @@ class Array {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-from-async
 ```
 
@@ -2434,7 +2434,7 @@ class ArrayBuffer {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-buffer-transfer
 ```
 
@@ -2450,7 +2450,7 @@ class Uint8Array {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/array-buffer-base64
 ```
 
@@ -2480,7 +2480,7 @@ class AggregateError extends Error {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/error-cause
 core-js/es|stable|actual|full/error
 core-js/es|stable|actual|full/error/constructor
@@ -2494,7 +2494,7 @@ class Error {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/is-error
 ```
 
@@ -2554,7 +2554,7 @@ class AsyncIterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/explicit-resource-management
 ```
 
@@ -2570,7 +2570,7 @@ namespace Math {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/float16
 ```
 
@@ -2593,7 +2593,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/iterator-helpers
 ```
 
@@ -2604,7 +2604,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/iterator-sequencing
 ```
 
@@ -2617,7 +2617,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/iterator-chunking
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/chunks
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/windows
@@ -2645,7 +2645,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/iterator-includes
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/includes
 ```
@@ -2666,7 +2666,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/iterator-join
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/join
 ```
@@ -2697,7 +2697,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/joint-iteration
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/zip
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/zip-keyed
@@ -2735,7 +2735,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/object-values-entries
 ```
 ##### [`Object.fromEntries`](https://github.com/tc39/proposal-object-from-entries)[⬆](#index)
@@ -2745,7 +2745,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/object-from-entries
 ```
 ##### [`Object.getOwnPropertyDescriptors`](https://github.com/tc39/proposal-object-getownpropertydescriptors)[⬆](#index)
@@ -2755,7 +2755,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/object-get-own-property-descriptors
 ```
 ##### [Accessible `Object.prototype.hasOwnProperty`](https://github.com/tc39/proposal-accessible-object-hasownproperty)[⬆](#index)
@@ -2765,7 +2765,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/accessible-object-hasownproperty
 ```
 ##### [`String` padding](https://github.com/tc39/proposal-string-pad-start-end)[⬆](#index)
@@ -2777,7 +2777,7 @@ class String {
 
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/string-padding
 ```
 ##### [`String.prototype.matchAll`](https://github.com/tc39/proposal-string-matchall)[⬆](#index)
@@ -2788,7 +2788,7 @@ class String {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/string-match-all
 ```
 ##### [`String.prototype.replaceAll`](https://github.com/tc39/proposal-string-replaceall)[⬆](#index)
@@ -2801,7 +2801,7 @@ class String {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/string-replace-all
 ```
 ##### [`String.prototype.{ trimStart, trimEnd }`](https://github.com/tc39/proposal-string-left-right-trim)[⬆](#index)
@@ -2814,7 +2814,7 @@ class String {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/string-left-right-trim
 ```
 ##### [`RegExp` `s` (`dotAll`) flag](https://github.com/tc39/proposal-regexp-dotall-flag)[⬆](#index)
@@ -2828,7 +2828,7 @@ class RegExp {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/regexp-dotall-flag
 ```
 ##### [`RegExp` named capture groups](https://github.com/tc39/proposal-regexp-named-groups)[⬆](#index)
@@ -2841,7 +2841,7 @@ class RegExp {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/regexp-named-groups
 ```
 
@@ -2852,7 +2852,7 @@ class RegExp {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/regexp-escaping
 ```
 
@@ -2863,7 +2863,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/promise-all-settled
 ```
 ##### [`Promise.any`](https://github.com/tc39/proposal-promise-any)[⬆](#index)
@@ -2879,7 +2879,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/promise-any
 ```
 ##### [`Promise.prototype.finally`](https://github.com/tc39/proposal-promise-finally)[⬆](#index)
@@ -2889,7 +2889,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/promise-finally
 ```
 
@@ -2900,7 +2900,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/promise-try
 ```
 
@@ -2911,7 +2911,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/promise-with-resolvers
 ```
 ##### [Asynchronous iteration](https://github.com/tc39/proposal-async-iteration)[⬆](#index)
@@ -2921,7 +2921,7 @@ class Symbol {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/async-iteration
 ```
 ##### [`Symbol.prototype.description`](https://github.com/tc39/proposal-Symbol-description)[⬆](#index)
@@ -2931,7 +2931,7 @@ class Symbol {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/symbol-description
 ```
 
@@ -2947,7 +2947,7 @@ namespace JSON {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/json-parse-with-source
 ```
 
@@ -2958,7 +2958,7 @@ namespace JSON {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/well-formed-stringify
 ```
 ##### [Well-formed Unicode strings](https://github.com/tc39/proposal-is-usv-string)[⬆](#index)
@@ -2969,7 +2969,7 @@ class String {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/well-formed-unicode-strings
 ```
 ##### [New `Set` methods](https://github.com/tc39/proposal-set-methods)[⬆](#index)
@@ -2985,7 +2985,7 @@ class Set {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/set-methods
 ```
 
@@ -3002,7 +3002,7 @@ class WeakMap {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/map-upsert
 ```
 
@@ -3013,14 +3013,14 @@ namespace Math {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/math-sum
 ```
 
 #### Stage 3 proposals[⬆](#index)
 
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stage/3
 ```
 
@@ -3033,7 +3033,7 @@ class Promise {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/await-dictionary
 { core-js, @core-js/pure }/actual|full/promise/all-keyed
 { core-js, @core-js/pure }/actual|full/promise/all-settled-keyed
@@ -3055,7 +3055,7 @@ await Promise.allSettledKeyed({
 
 #### Stage 2.7 proposals[⬆](#index)
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stage/2.7
 ```
 
@@ -3071,14 +3071,14 @@ class Function {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/decorator-metadata
 { core-js, @core-js/pure }/full/symbol/metadata
 ```
 
 #### Stage 2 proposals[⬆](#index)
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stage/2
 ```
 ##### [Async iterator helpers](https://github.com/tc39/proposal-async-iterator-helpers)[⬆](#index)
@@ -3105,7 +3105,7 @@ class AsyncIterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/async-iterator-helpers
 { core-js, @core-js/pure }/full/async-iterator
 { core-js, @core-js/pure }/full/async-iterator/drop
@@ -3174,7 +3174,7 @@ class Iterator {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/iterator-range
 { core-js, @core-js/pure }/full/iterator/range
 ```
@@ -3197,7 +3197,7 @@ class Number {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/number-clamp
 { core-js, @core-js/pure }/full/number(/prototype)/clamp
 ```
@@ -3217,7 +3217,7 @@ class String {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/string-dedent
 { core-js, @core-js/pure }/full/string/dedent
 ```
@@ -3245,7 +3245,7 @@ class Symbol {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/symbol-predicates
 { core-js, @core-js/pure }/full/symbol/is-registered-symbol
 { core-js, @core-js/pure }/full/symbol/is-well-known-symbol
@@ -3267,7 +3267,7 @@ class Symbol {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/extractors
 { core-js, @core-js/pure }/full/symbol/custom-matcher
 ```
@@ -3280,7 +3280,7 @@ class Object {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/object-keys-length
 { core-js, @core-js/pure }/full/object/keys-length
 ```
@@ -3291,7 +3291,7 @@ Object.keysLength({ a: 1, b: 2 }); // => 2
 
 #### Stage 1 proposals[⬆](#index)
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stage/1
 ```
 
@@ -3304,7 +3304,7 @@ class DataView {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/data-view-get-set-uint8-clamped
 core-js/full/data-view/get-uint8-clamped
 core-js/full/data-view/set-uint8-clamped
@@ -3324,7 +3324,7 @@ class String {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/string-cooked
 { core-js, @core-js/pure }/full/string/cooked
 ```
@@ -3347,7 +3347,7 @@ class Symbol {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 core-js/proposals/pattern-matching
 { core-js, @core-js/pure }/full/symbol/custom-matcher
 ```
@@ -3359,7 +3359,7 @@ core-js/proposals/pattern-matching
 getter self: GlobalThisValue;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/self
 ```
 [*Examples*](https://core-js.io/playground#code=self.Array+%3D%3D%3D+Array%3B+%2F%2F+%3D%3E+true):
@@ -3374,7 +3374,7 @@ self.Array === Array; // => true
 function structuredClone(value: Serializable, { transfer?: Sequence<Transferable> }?): any;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/structured-clone
 ```
 [*Examples*](https://core-js.io/playground#code=const+structured+%3D+%5B%7B+a%3A+42+%7D%5D%3B%0Aconst+sclone+%3D+structuredClone%28structured%29%3B%0Asclone%3B++++++++++++++++++++++%2F%2F+%3D%3E+%5B%7B+a%3A+42+%7D%5D%0Astructured+%21%3D%3D+sclone%3B+++++++%2F%2F+%3D%3E+true%0Astructured%5B0%5D+%21%3D%3D+sclone%5B0%5D%3B+%2F%2F+%3D%3E+true%0A%0Aconst+circular+%3D+%7B%7D%3B%0Acircular.circular+%3D+circular%3B%0Aconst+cclone+%3D+structuredClone%28circular%29%3B%0Acclone.circular+%3D%3D%3D+cclone%3B++%2F%2F+%3D%3E+true%0A%0AstructuredClone%2842%29%3B++++++++++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+42%0AstructuredClone%28%7B+x%3A+42+%7D%29%3B+++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+%7B+x%3A+42+%7D%0AstructuredClone%28%5B1%2C+2%2C+3%5D%29%3B+++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+%5B1%2C+2%2C+3%5D%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B++++++++++++++++++++++++++++%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D%0AstructuredClone%28new+Map%28%5B%5B%27a%27%2C+1%5D%2C+%5B%27b%27%2C+2%5D%5D%29%29%3B+++++++++++++++++%2F%2F+%3D%3E+Map+%7B+%27a%27+%3D%3E+1%2C+%27b%27+%3D%3E+2+%7D%0AstructuredClone%28new+Int8Array%28%5B1%2C+2%2C+3%5D%29%29%3B++++++++++++++++++++++%2F%2F+%3D%3E+new+Int8Array%28%5B1%2C+2%2C+3%5D%29%0AstructuredClone%28new+AggregateError%28%5B1%2C+2%2C+3%5D%2C+%27message%27%29%29%3B++++++%2F%2F+%3D%3E+new+AggregateError%28%5B1%2C+2%2C+3%5D%2C+%27message%27%29%0AstructuredClone%28new+TypeError%28%27message%27%2C+%7B+cause%3A+42+%7D%29%29%3B+++++++%2F%2F+%3D%3E+new+TypeError%28%27message%27%2C+%7B+cause%3A+42+%7D%29%0AstructuredClone%28new+DOMException%28%27message%27%2C+%27DataCloneError%27%29%29%3B+%2F%2F+%3D%3E+new+DOMException%28%27message%27%2C+%27DataCloneError%27%29%0AstructuredClone%28new+Date%280%29%29%3B+++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+new+Date%280%29%0AstructuredClone%28new+Blob%28%5B%27test%27%5D%29%29%3B++++++++++++++++++++++++++++%2F%2F+%3D%3E+new+Blob%28%5B%27test%27%5D%29%0AstructuredClone%28new+ImageData%288%2C+8%29%29%3B+++++++++++++++++++++++++++%2F%2F+%3D%3E+new+ImageData%288%2C+8%29%0A%2F%2F+etc.%0A%0Aconst+input+%3D+document.createElement%28%27input%27%29%3B%0Ainput.type+%3D+%27file%27%3B%0AstructuredClone%28input.files%29%3B+%2F%2F+%3D%3E+new+FileList%0A%0AstructuredClone%28new+WeakMap%28%29%29%3B+%2F%2F+%3D%3E+DataCloneError+on+non-serializable+types):
@@ -3421,7 +3421,7 @@ function atob(data: string): string;
 function btoa(data: string): string;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/atob
 { core-js, @core-js/pure }/stable|actual|full/btoa
 ```
@@ -3438,7 +3438,7 @@ function setImmediate(callback: any, ...args: Array<mixed>): number;
 function clearImmediate(id: number): void;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/set-immediate
 { core-js, @core-js/pure }/stable|actual|full/clear-immediate
 ```
@@ -3459,7 +3459,7 @@ clearImmediate(setImmediate(() => {
 function queueMicrotask(fn: Function): void;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/queue-microtask
 ```
 [*Examples*](https://core-js.io/playground#code=queueMicrotask%28%28%29+%3D%3E+console.log%28%27called+as+microtask%27%29%29%3B):
@@ -3509,7 +3509,7 @@ class URLSearchParams {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/url
 { core-js, @core-js/pure }/stable|actual|full/url/can-parse
 { core-js, @core-js/pure }/stable|actual|full/url/parse
@@ -3591,7 +3591,7 @@ class DOMException {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/dom-exception
 { core-js, @core-js/pure }/stable|actual|full/dom-exception/constructor
 ```
@@ -3655,7 +3655,7 @@ class [DOMTokenList, NodeList] {
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/stable|actual|full/dom-collections
 { core-js, @core-js/pure }/stable|actual|full/dom-collections/iterator
 core-js/stable|actual|full/dom-collections/entries
@@ -3683,7 +3683,7 @@ function getIterator(value: any): Object;
 function getIteratorMethod(value: any): Function | void;
 ```
 [*CommonJS entry points:*](#commonjs-api)
-```
+```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/is-iterable
 { core-js, @core-js/pure }/es|stable|actual|full/get-iterator
 { core-js, @core-js/pure }/es|stable|actual|full/get-iterator-method

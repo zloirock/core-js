@@ -10,6 +10,8 @@ const markdownContent = {
   // require LF line breaks and a final newline
   '@stylistic/eol-last': [ERROR, 'always'],
   '@stylistic/linebreak-style': [ERROR, 'unix'],
+  // require a known language so a typo cannot silently skip linting an example
+  'markdown/fenced-code-language': [ERROR, { required: ['bash', 'html', 'js', 'json', 'plaintext', 'sh', 'ts'] }],
   // disallow skipped heading levels and multiple top-level headings
   'markdown/heading-increment': ERROR,
   'markdown/no-multiple-h1': ERROR,
@@ -26,6 +28,8 @@ const markdownContent = {
   'markdown/no-empty-links': ERROR,
   'markdown/no-missing-link-fragments': [ERROR, { ignoreCase: false }],
   'markdown/no-reversed-media-syntax': ERROR,
+  // require alternative text for images, including linked sponsor logos
+  'markdown/require-alt-text': ERROR,
   // reject extra cells that GFM drops when rendering a table
   'markdown/table-column-count': ERROR,
   // require explicit rule names in HTML directives for code examples
