@@ -14,4 +14,3 @@ QUnit.test('Reflect.isExtensible', assert => {
   }
   assert.throws(() => isExtensible(42), TypeError, 'throws on primitive');
 });
-

@@ -45,4 +45,3 @@ QUnit.test('Reflect.get', assert => {
   assert.throws(() => get(42, orderChecker), TypeError, 'throws on primitive before ToPropertyKey');
   assert.same(orderChecker.$toString, 0, 'ToPropertyKey not called before target validation in Reflect.get');
 });
-

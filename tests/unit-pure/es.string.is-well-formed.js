@@ -12,13 +12,13 @@ QUnit.test('String#isWellFormed', assert => {
   assert.true(isWellFormed.call('a💩'), 'a💩');
   assert.true(isWellFormed.call('a💩b'), 'a💩b');
   assert.true(isWellFormed.call('💩a💩'), '💩a💩');
-  assert.true(!isWellFormed.call('\uD83D'), '\uD83D');
-  assert.true(!isWellFormed.call('\uDCA9'), '\uDCA9');
-  assert.true(!isWellFormed.call('\uDCA9\uD83D'), '\uDCA9\uD83D');
-  assert.true(!isWellFormed.call('a\uD83D'), 'a\uD83D');
-  assert.true(!isWellFormed.call('\uDCA9a'), '\uDCA9a');
-  assert.true(!isWellFormed.call('a\uD83Da'), 'a\uD83Da');
-  assert.true(!isWellFormed.call('a\uDCA9a'), 'a\uDCA9a');
+  assert.false(isWellFormed.call('\uD83D'), '\uD83D');
+  assert.false(isWellFormed.call('\uDCA9'), '\uDCA9');
+  assert.false(isWellFormed.call('\uDCA9\uD83D'), '\uDCA9\uD83D');
+  assert.false(isWellFormed.call('a\uD83D'), 'a\uD83D');
+  assert.false(isWellFormed.call('\uDCA9a'), '\uDCA9a');
+  assert.false(isWellFormed.call('a\uD83Da'), 'a\uD83Da');
+  assert.false(isWellFormed.call('a\uDCA9a'), 'a\uDCA9a');
 
   assert.true(isWellFormed.call({
     toString() {
@@ -26,7 +26,7 @@ QUnit.test('String#isWellFormed', assert => {
     },
   }), 'conversion #1');
 
-  assert.true(!isWellFormed.call({
+  assert.false(isWellFormed.call({
     toString() {
       return '\uD83D';
     },

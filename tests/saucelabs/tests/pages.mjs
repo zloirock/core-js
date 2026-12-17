@@ -15,7 +15,8 @@ try {
     return [job, ...[jobs[job].needs || []].flat().flatMap(prerequisites)];
   }
   const needs = prerequisites('sauce-labs');
-  ok(needs.includes('build-compat-pages') && !needs.includes('combine-pages-and-deploy'), 'Sauce requires the build even when publication is skipped');
+  ok(needs.includes('build-compat-pages'), 'Sauce requires the build');
+  ok(!needs.includes('combine-pages-and-deploy'), 'Sauce can run when publication is skipped');
   ok(!needs.includes('cancel-previous-sauce'), 'the current build can test even if cancellation fails');
   const sauceJob = jobs['sauce-labs'];
   const group = sauceJob.concurrency;
@@ -41,7 +42,8 @@ try {
   match(lookup.if, /steps\.set-branches\.outputs\.current == 'true'/);
   const guard = sauceJob.steps.findIndex(step => step.run?.includes('--sauce'));
   const download = sauceJob.steps.findIndex(step => step.uses?.startsWith('actions/download-artifact@'));
-  ok(guard !== -1 && download > guard, 'the branch is checked inside its Sauce group before the download');
+  notEqual(guard, -1, 'the branch is checked inside its Sauce group');
+  ok(download > guard, 'the download follows the branch check');
   ok(sauceJob.steps[guard].env?.GH_TOKEN, 'the branch check can verify newer push runs');
   const pushStep = sauceJob.steps[guard].env.SAUCE_PUSH_STEP;
   const workflowSteps = [...Object.values(jobs), ...Object.values(cancelWorkflow.jobs)].flatMap(job => job.steps || []);

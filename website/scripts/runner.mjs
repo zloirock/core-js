@@ -53,8 +53,8 @@ async function createBuildDir() {
   console.log(`Creating build directory "${ BUILD_DIR }"`);
   console.time(`Created build directory ${ BUILD_DIR }`);
   await Promise.all([
-    exec(`mkdir -p ${ BUILD_DIR }`),
-    exec(`mkdir -p ${ BUILD_DOCS_DIR }`),
+    exec(`mkdir -p ${ BUILD_DIR }`, { timeout: 60_000 }),
+    exec(`mkdir -p ${ BUILD_DOCS_DIR }`, { timeout: 60_000 }),
   ]);
   console.timeEnd(`Created build directory ${ BUILD_DIR }`);
 }
@@ -62,9 +62,11 @@ async function createBuildDir() {
 async function cloneRepo() {
   console.log('Cloning core-js repository...');
   console.time('Cloned core-js repository');
-  await exec(`git clone ${ REPO } ${ SRC_DIR }`, { cwd: BUILD_DIR });
+  await exec(`git clone ${ REPO } ${ SRC_DIR }`, { cwd: BUILD_DIR, timeout: 15 * 60_000 });
   // the clone takes half a minute, and the bundles of a push that came meanwhile may be in the cache already
-  await exec('git fetch || true', { cwd: BUILD_SRC_DIR });
+  try {
+    await promisify(childProcess.execFile)('git', ['fetch'], { cwd: BUILD_SRC_DIR, timeout: 10 * 60_000 });
+  } catch { /* the clone is usable even if the refresh fails */ }
   console.timeEnd('Cloned core-js repository');
 }
 
@@ -85,8 +87,8 @@ async function clearBuildDir() {
   console.log(`Clearing build directory "${ BUILD_SRC_DIR }"`);
   console.time(`Cleared build directories ${ BUILD_SRC_DIR } and ${ BUILD_DOCS_DIR }`);
   await Promise.all([
-    exec(`rm -rf ${ BUILD_SRC_DIR }`),
-    exec(`rm -rf ${ BUILD_DOCS_DIR }`),
+    exec(`rm -rf ${ BUILD_SRC_DIR }`, { timeout: 10 * 60_000 }),
+    exec(`rm -rf ${ BUILD_DOCS_DIR }`, { timeout: 10 * 60_000 }),
   ]);
   console.timeEnd(`Cleared build directories ${ BUILD_SRC_DIR } and ${ BUILD_DOCS_DIR }`);
 }
@@ -121,7 +123,7 @@ async function prepareBuilder(targetBranch) {
   console.time('Prepared builder');
   await checkoutVersion({ branch: targetBranch }, BUILD_SRC_DIR);
   await installDependencies(BUILD_SRC_DIR, true);
-  if (!BRANCH) await exec(`rm -rf ${ BUILD_SRC_DIR }docs/web/docs/`);
+  if (!BRANCH) await exec(`rm -rf ${ BUILD_SRC_DIR }docs/web/docs/`, { timeout: 10 * 60_000 });
   console.timeEnd('Prepared builder');
 }
 
@@ -144,7 +146,10 @@ async function getExcludedBuilds() {
 async function clearDeletedBranches() {
   console.log('Clearing deleted branches...');
   console.time('Cleared deleted branches');
-  const { stdout } = await exec("git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin/", { cwd: BUILD_SRC_DIR });
+  const { stdout } = await exec("git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin/", {
+    cwd: BUILD_SRC_DIR,
+    timeout: 60_000,
+  });
   const liveBranches = new Set(stdout.split('\n').map(getBranchPreviewName));
   for (const name of await readBranchLinks()) {
     if (!liveBranches.has(name)) {

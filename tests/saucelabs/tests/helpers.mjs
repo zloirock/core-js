@@ -576,7 +576,8 @@ for (const limits of [{ organization: 2, team: 3 }, { organization: 3, team: 2 }
   match(output, /concurrency limit: HTTP 503, retrying \(3 of 3\)/, 'reads the concurrency limit again after a failed request #3');
   match(output, /all the browsers passed/, 'reads the concurrency limit again after a failed request #4');
   // a timer may fire a little early
-  ok(limitRequests[1] - limitRequests[0] > 90 && limitRequests[2] - limitRequests[1] > 90, 'reads the concurrency limit again after a failed request #5');
+  ok(limitRequests[1] - limitRequests[0] > 90, 'waits before the first concurrency limit retry');
+  ok(limitRequests[2] - limitRequests[1] > 90, 'waits before the second concurrency limit retry');
 }
 
 {

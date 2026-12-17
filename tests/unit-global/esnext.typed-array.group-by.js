@@ -39,4 +39,3 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.groupBy', assert => {
     assert.throws(() => groupBy.call([0], () => { /* empty */ }), "isn't generic");
   }
 });
-

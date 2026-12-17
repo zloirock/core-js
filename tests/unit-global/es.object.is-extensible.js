@@ -14,4 +14,3 @@ QUnit.test('Object.isExtensible', assert => {
   assert.true(isExtensible({}));
   if (NATIVE) assert.false(isExtensible(preventExtensions({})));
 });
-

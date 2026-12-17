@@ -25,4 +25,3 @@ QUnit.test('Object.keys', assert => {
   assert.throws(() => keys(null), TypeError, 'throws on null');
   assert.throws(() => keys(undefined), TypeError, 'throws on undefined');
 });
-

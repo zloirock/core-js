@@ -33,6 +33,6 @@ await Promise.all(folders.map(async folder => {
 
 console.log('\u001B[32mdependencies cleaned\u001B[0m');
 
-await exec(UPDATE_DEPENDENCIES ? 'npm i' : 'npm ci');
+await exec(UPDATE_DEPENDENCIES ? 'npm i' : 'npm ci', { timeout: 30 * 60_000 });
 
 console.log('\u001B[32mdependencies installed\u001B[0m');

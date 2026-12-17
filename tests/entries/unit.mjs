@@ -995,8 +995,10 @@ for (PATH of ['core-js-pure', 'core-js']) {
     const secondPRNG = seededPRNG({ seed: 42 });
     const firstValue = firstPRNG.next().value;
     const secondValue = firstPRNG.next().value;
-    ok(firstValue >= 0 && firstValue < 1);
-    ok(secondValue >= 0 && secondValue < 1);
+    ok(firstValue >= 0);
+    ok(firstValue < 1);
+    ok(secondValue >= 0);
+    ok(secondValue < 1);
     ok(firstValue !== secondValue);
     deepEqual([firstValue, secondValue], [secondPRNG.next().value, secondPRNG.next().value]);
     ok(load(NS, 'math/signbit')(-2) === true);

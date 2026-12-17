@@ -117,7 +117,7 @@ if (process.argv[2] === '--worker') {
   }
 
   const results = await Promise.all(cases.map(async ([label, args]) => {
-    const { stdout } = await execFile(process.execPath, ['--allow-natives-syntax', script, '--worker', ...args]);
+    const { stdout } = await execFile(process.execPath, ['--allow-natives-syntax', script, '--worker', ...args], { timeout: 60_000 });
     return [label, JSON.parse(stdout.trim())];
   }));
 

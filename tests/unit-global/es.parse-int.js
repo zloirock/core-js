@@ -64,4 +64,3 @@ QUnit.test('parseInt', assert => {
     assert.throws(() => parseInt(Object(symbol)), 'throws on boxed symbol argument');
   }
 });
-

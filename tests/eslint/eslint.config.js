@@ -82,8 +82,8 @@ const base = {
   'no-func-assign': ERROR,
   // disallow assigning to imported bindings
   'no-import-assign': ERROR,
-  // disallow irregular whitespace outside of strings and comments
-  'no-irregular-whitespace': ERROR,
+  // disallow irregular whitespace even inside strings
+  'no-irregular-whitespace': [ERROR, { skipStrings: false }],
   // disallow literal numbers that lose precision
   'no-loss-of-precision': ERROR,
   // disallow `new` operators with global non-constructor functions
@@ -415,8 +415,8 @@ const base = {
   '@stylistic/no-mixed-spaces-and-tabs': ERROR,
   // disallow use of multiple spaces
   '@stylistic/no-multi-spaces': [ERROR, { ignoreEOLComments: true }],
-  // disallow multiple empty lines and only one newline at the end
-  '@stylistic/no-multiple-empty-lines': [ERROR, { max: 1, maxEOF: 1 }],
+  // allow one empty line between blocks and none at the end of a file
+  '@stylistic/no-multiple-empty-lines': [ERROR, { max: 1, maxEOF: 0 }],
   // disallow tabs
   '@stylistic/no-tabs': ERROR,
   // disallow trailing whitespace at the end of lines
@@ -487,8 +487,8 @@ const base = {
   'import/no-amd': ERROR,
   // forbid cycle dependencies
   'import/no-cycle': [ERROR, { commonjs: true }],
-  // disallow importing from the same path more than once
-  'import/no-duplicates': ERROR,
+  // disallow duplicate imports and duplicate named re-exports from the same path
+  'import/no-duplicates': [ERROR, { considerReexports: true }],
   // forbid `require()` calls with expressions
   'import/no-dynamic-require': ERROR,
   // forbid empty named import blocks
@@ -541,6 +541,8 @@ const base = {
   // prefer promises
   'node/prefer-promises/dns': ERROR,
   'node/prefer-promises/fs': ERROR,
+  // require a timeout or an AbortSignal for child processes
+  'node/require-child-process-timeout': ERROR,
 
   // array-func:
   // avoid reversing the array and running a method on it if there is an equivalent of the method operating on the array from the other end
@@ -780,6 +782,8 @@ const base = {
   'sonarjs/cyclomatic-complexity': [OFF, { threshold: 16 }],
   // expressions should not be too complex
   'sonarjs/expression-complexity': [OFF, { max: 3 }],
+  // disallow hardcoded secrets matching known credential formats
+  'sonarjs/hardcoded-secret-signatures': ERROR,
   // functions should be called consistently with or without `new`
   'sonarjs/inconsistent-function-call': ERROR,
   // `switch` statements should not contain non-case labels
@@ -798,6 +802,10 @@ const base = {
   'sonarjs/no-global-this': ERROR,
   // boolean expressions should not be gratuitous
   'sonarjs/no-gratuitous-expressions': ERROR,
+  // disallow hardcoded secrets in variables and properties
+  'sonarjs/no-hardcoded-secrets': ERROR,
+  // do not import dependencies through explicit `node_modules` paths
+  'sonarjs/no-internal-api-use': ERROR,
   // function returns should not be invariant
   'sonarjs/no-invariant-returns': ERROR,
   // literals should not be used as functions
@@ -816,6 +824,8 @@ const base = {
   'sonarjs/no-same-line-conditional': ERROR,
   // `switch` statements should have at least 3 `case` clauses
   'sonarjs/no-small-switch': ERROR,
+  // disallow `NOSONAR` comments
+  'sonarjs/no-sonar-comments': ERROR,
   // errors should not be created without being thrown
   'sonarjs/no-unthrown-error': ERROR,
   // collection and array contents should be used
@@ -836,8 +846,8 @@ const base = {
   'sonarjs/prefer-single-boolean-return': ERROR,
   // a `while` loop should be used instead of a `for` loop with condition only
   'sonarjs/prefer-while': ERROR,
-  // using slow regular expressions is security-sensitive
-  'sonarjs/slow-regex': ERROR,
+  // disallow hardcoded wallet recovery phrases
+  'sonarjs/review-blockchain-mnemonic': ERROR,
   // regular expressions with the global flag should be used with caution
   'sonarjs/stateful-regex': ERROR,
 
@@ -1053,6 +1063,8 @@ const base = {
   'regexp/strict': ERROR,
   // enforce consistent usage of unicode escape or unicode codepoint escape
   'regexp/unicode-escape': ERROR,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': ERROR,
   // use the `i` flag if it simplifies the pattern
   'regexp/use-ignore-case': ERROR,
   // ReDoS vulnerability check
@@ -1134,6 +1146,8 @@ const useES3Syntax = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': OFF,
   // cloning a Date directly can lose milliseconds on older engines
   'unicorn/consistent-date-clone': OFF,
   // IE8's native splice requires an explicit delete count
@@ -1899,6 +1913,8 @@ const transpiled = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': OFF,
   // cloning a Date directly can lose milliseconds on older engines
   'unicorn/consistent-date-clone': OFF,
 };
@@ -1934,6 +1950,8 @@ const nodePackages = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': OFF,
   // prefer class field declarations over this assignments in constructors
   'unicorn/prefer-class-fields': OFF,
   // prefer using a logical operator over a ternary
@@ -1982,14 +2000,25 @@ const nodeDev = {
   ...forbidES2027BuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
-  // ReDoS vulnerability check
-  'redos/no-vulnerable': OFF,
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
 };
 
+const nodeScripts = {
+  ...nodeDev,
+  // ReDoS vulnerability check
+  'redos/no-vulnerable': OFF,
+};
+
 const tests = {
+  // split composite assertions and reject assertions that always pass
+  'sonarjs/composite-assertions': ERROR,
+  'sonarjs/no-trivial-assertions': ERROR,
+  // keep debug commands and fixed waits out of UI tests
+  'sonarjs/no-debug-commands-in-ui-tests': ERROR,
+  'sonarjs/no-fixed-wait-in-tests': ERROR,
+
   // relax for testing:
   // enforces return statements in callbacks of array's methods
   'array-callback-return': OFF,
@@ -2090,6 +2119,8 @@ const qunit = {
   'qunit/no-jsdump': ERROR,
   // disallow the use of `assert.equal` / `assert.ok` / `assert.notEqual` / `assert.notOk``
   'qunit/no-loose-assertions': ERROR,
+  // use the opposite boolean assertion instead of negating the value
+  'qunit/no-negated-ok': ERROR,
   // forbid `QUnit.test()` calls inside callback of another `QUnit.test`
   'qunit/no-nested-tests': ERROR,
   // forbid equality comparisons in `assert.{ ok, notOk }`
@@ -2194,7 +2225,7 @@ const json = {
   '@stylistic/linebreak-style': base['@stylistic/linebreak-style'],
   '@stylistic/list-style': base['@stylistic/list-style'],
   '@stylistic/no-multi-spaces': base['@stylistic/no-multi-spaces'],
-  '@stylistic/no-multiple-empty-lines': [ERROR, { max: 1, maxEOF: 0 }],
+  '@stylistic/no-multiple-empty-lines': base['@stylistic/no-multiple-empty-lines'],
   '@stylistic/no-tabs': base['@stylistic/no-tabs'],
   '@stylistic/no-trailing-spaces': base['@stylistic/no-trailing-spaces'],
   // enforce spacing inside array brackets
@@ -2478,6 +2509,13 @@ const jsInModulePackages = [
   'website/!(src)/**/*.js',
 ];
 
+const scriptFiles = [
+  `packages/core-js-compat/src/**/${ jsFile }`,
+  `scripts/**/${ jsFile }`,
+  'tests/**/*.mjs',
+  'website/**.mjs',
+];
+
 const nodeDevIgnores = [
   '**/*.md/**',
   // These scripts run in the engines being tested.
@@ -2676,14 +2714,18 @@ export default [
     },
   },
   {
+    files: [`packages/core-js-compat/src/**/${ jsFile }`],
+    ignores: nodeDevIgnores,
+    rules: nodeDev,
+  },
+  {
     files: [
       '*.js',
-      `packages/core-js-compat/src/**/${ jsFile }`,
       `scripts/**/${ jsFile }`,
       '@(tests|website)/**/*.{cjs,js,mjs}',
     ],
     ignores: nodeDevIgnores,
-    rules: nodeDev,
+    rules: nodeScripts,
   },
   {
     files: [
@@ -2703,16 +2745,20 @@ export default [
     },
   },
   {
-    files: [
-      `packages/core-js-compat/src/**/${ jsFile }`,
-      `scripts/**/${ jsFile }`,
-      'tests/**/*.mjs',
-      'website/**.mjs',
+    files: scriptFiles,
+    ignores: [
+      // These scripts run without the zx bootstrap.
+      'scripts/@(check-v8-fast-mode|pages-branches|prepare-monorepo).mjs',
+      'tests/compat/@(cloudflare-runner|deno-runner|gas-adapter).mjs',
+      'tests/saucelabs/@(close-sessions|webdriver).mjs',
+      'website/vite.config.mjs',
     ],
     languageOptions: {
-      // zx
       globals: globalsZX,
     },
+  },
+  {
+    files: scriptFiles,
     rules: {
       // allow use of console
       'no-console': OFF,

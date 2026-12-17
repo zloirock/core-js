@@ -58,4 +58,3 @@ QUnit.test('Object.getOwnPropertyNames', assert => {
   }
   */
 });
-

@@ -73,7 +73,7 @@ async function writeOutputs() {
     if (previous.size) console.log(`ids=${ JSON.stringify([...previous]) }`);
     return;
   }
-  const { stdout: refs } = await promisify(execFile)('git', ['ls-remote', '--heads', 'origin']);
+  const { stdout: refs } = await promisify(execFile)('git', ['ls-remote', '--heads', 'origin'], { timeout: 10 * 60_000 });
   const heads = new Map();
   for (const line of refs.split('\n').filter(Boolean)) {
     const [sha, branch] = line.split('\trefs/heads/');
