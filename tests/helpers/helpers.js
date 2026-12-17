@@ -318,7 +318,17 @@ export function createConversionChecker(value, string) {
   return checker;
 }
 
+// Safari 7.1-8 can corrupt a typed array read by the same optimized code as sparse arrays.
+function arrayFromView(view) {
+  const { length } = view;
+  const result = Array(length);
+  for (let index = 0; index < length; index++) {
+    result[index] = view[index];
+  } return result;
+}
+
 export function arrayFromArrayLike(source) {
+  if (GLOBAL.ArrayBuffer?.isView?.(source)) return arrayFromView(source);
   const { length } = source;
   const result = Array(length);
   for (let index = 0; index < length; index++) {
