@@ -1,3 +1,5 @@
+export const blogPosts = ['docs/!(AGENTS).md', 'docs/zh_CN/*.md'];
+
 export const ignores = [
   '.work/**',
   'docs/web/blog/**',

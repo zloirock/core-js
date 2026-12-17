@@ -26,7 +26,7 @@ import pluginTypeScript from '@typescript-eslint/eslint-plugin';
 import pluginTSDoc from 'eslint-plugin-tsdoc';
 import pluginUnicorn from 'eslint-plugin-unicorn';
 import { yaml as pluginYaml } from 'eslint-yaml';
-import { ignores } from './ignores.js';
+import { blogPosts, ignores } from './ignores.js';
 
 const PACKAGES_NODE_VERSIONS = '^22.18.0 || >=24.11.0';
 const DEV_NODE_VERSIONS = '^22.22.2 || >=24.15.0';
@@ -2781,7 +2781,7 @@ const tsFiles = ['packages/core-js-types/src/**/*.d.ts', typeDefinitionsTestsFil
 
 export default [
   // Check blog posts and translations for Markdown only.
-  { ignores: [...ignores, 'docs/!(AGENTS).md', 'docs/zh_CN/*.md'] },
+  { ignores: [...ignores, ...blogPosts] },
   {
     files: [`**/${ jsFile }`, ...tsFiles, e2eUsagePureTSFiles],
     languageOptions: {
