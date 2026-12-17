@@ -31,7 +31,7 @@ var INCORRECT_SLICE = fails(function () {
   // https://github.com/mozilla/rhino/issues/2684
   var sliced = new ArrayBuffer(2).slice(-0.5, undefined);
   // Rhino < 1.8 loses the prototype. In newer engines a species constructor can deliberately return one with a null prototype.
-  LOST_PROTOTYPE = getPrototypeOf(sliced) === null;
+  LOST_PROTOTYPE = getPrototypeOf(sliced) !== ArrayBufferPrototype;
   return LOST_PROTOTYPE || sliced.byteLength !== 2;
 }) || !PROPER_STRUCTURED_CLONE_TRANSFER && !fails(function () {
   // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one

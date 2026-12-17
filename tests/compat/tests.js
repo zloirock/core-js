@@ -1094,7 +1094,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // https://github.com/mozilla/rhino/issues/2684
     var sliced = new ArrayBuffer(2).slice(-0.5, undefined);
     // Rhino < 1.8 also loses the prototype of the result
-    return Object.getPrototypeOf(sliced) !== null && sliced.byteLength === 2;
+    return Object.getPrototypeOf(sliced) === ArrayBuffer.prototype && sliced.byteLength === 2;
   }, function () {
     // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
     if (typeof MessageChannel == 'undefined') return true;

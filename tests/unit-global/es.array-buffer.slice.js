@@ -16,6 +16,7 @@ QUnit.test('ArrayBuffer#slice', assert => {
   assert.same(buffer.slice(0, 0).slice().byteLength, 0, 'can slice an empty result again');
   assert.notSame(buffer.slice(), buffer, 'returns new buffer');
   assert.true(buffer.slice() instanceof ArrayBuffer, 'correct instance');
+  assert.same(Object.getPrototypeOf(buffer.slice()), ArrayBuffer.prototype, 'correct prototype');
   assert.arrayEqual(bufferToArray(buffer.slice()), [1, 2, 3, 4, 5]);
   assert.arrayEqual(bufferToArray(buffer.slice(1, 3)), [2, 3]);
   assert.arrayEqual(bufferToArray(buffer.slice(1, undefined)), [2, 3, 4, 5]);
