@@ -92,7 +92,7 @@ export async function copyCommonFiles(srcDir, branch) {
     ['CONTRIBUTING.md', 'contributing.md'],
     ['SECURITY.md', 'security.md'],
   ].map(async ([from, to]) => {
-    const content = await readFile(join(srcDir, from), 'utf8');
+    const content = utf8.decode(await readFile(join(srcDir, from)));
     // these files link other repository files by relative paths, the site build resolves them on GitHub
     const meta = `---\nrepoPath: ${ JSON.stringify(from) }\nrepoBranch: ${ JSON.stringify(branch) }\n---\n`;
     await writeFile(join(toDir, to), meta + content);
