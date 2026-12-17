@@ -5,6 +5,7 @@ import _Map from "@core-js/pure/actual/map";
 import _Set from "@core-js/pure/actual/set";
 import _WeakMap from "@core-js/pure/actual/weak-map";
 import _WeakSet from "@core-js/pure/actual/weak-set";
+// A loop initializer binds its excluded constructor so lowering keeps the static in scope.
 // Initializer prefixes run before destructuring reads in bodyless, sibling and for-init hosts.
 // Direct claims keep their polyfills while literal-wrapper reads remain native.
 function eff() {}
@@ -39,10 +40,10 @@ var [{
   Map: aw
 }, alsoWrapped] = (eff(), [_globalThis, 1]);
 let last;
-for (const {} = (eff(), _globalThis), {
-    Array: {},
+for (const nf = (eff(), _Array$from), {
+    Array: _unused,
     ...rest
-  } = _globalThis, nf = _Array$from;;) {
+  } = _globalThis;;) {
   last = [nf, rest];
   break;
 }

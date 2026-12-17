@@ -768,24 +768,26 @@ for (const [label, pattern, neighbour] of [
   checkTruthy('captured guarded sibling/static polyfilled', code.includes('/actual/object/is'));
 }
 
-// Both forms need a private variable after the imports. The nested rest writes the
-// method before the copy; the flat rest keeps a native exclusion for the method.
+// An absent owner needs a private exclusion. Native Array assignments can
+// discard that slot with an empty pattern and need no temporary variable.
 for (const collision of [false, true]) for (const [kind, pattern] of [
-  ['nested', '{ Array: { from }, ...rest } = globalThis'],
+  ['native', '{ Array: { from }, ...rest } = globalThis'],
+  ['nested', '{ Promise: { all }, ...rest } = globalThis'],
   ['flat', '{ from, ...rest } = Array'],
 ]) {
   const code = await transform(`${ collision ? 'var _unused = 7; var _ref = 8;' : '' }
-    let from, rest; (${ pattern });`, { siblingNames: [] });
+    let from, all, rest; (${ pattern });`, { siblingNames: [] });
   const { lastImport, firstVar } = ordering(code.split('\n'));
   const label = `rest declaration/${ kind }/${ collision }`;
-  checkTruthy(`${ label }/after imports`, lastImport !== -1 && firstVar !== -1 && lastImport < firstVar);
-  if (kind === 'nested') {
-    const ref = /var (?<ref>_ref\d*);/.exec(code)?.groups.ref;
-    checkTruthy(`${ label }/method assigned before copy`, ref && code.includes(`...(${ ref } = [from = _Array$from])[0]`));
-    checkTruthy(`${ label }/rest reads same copy`, ref && code.includes(`rest = ${ ref }[0]`));
-  } else {
+  if (kind !== 'native') {
+    checkTruthy(`${ label }/after imports`, lastImport !== -1 && firstVar !== -1 && lastImport < firstVar);
     const unused = /var (?<unused>_unused\d*);/.exec(code)?.groups.unused;
-    checkTruthy(`${ label }/declared exclusion survives`, unused && code.includes(`from: ${ unused },`));
+    const key = kind === 'nested' ? 'Promise' : 'from';
+    checkTruthy(`${ label }/declared exclusion survives`, unused && code.includes(`${ key }: ${ unused },`));
+  } else if (!collision) check(`${ label }/no temporary`, firstVar, -1);
+  if (kind !== 'flat') {
+    const write = code.indexOf(kind === 'native' ? 'from = _Array$from' : 'all = _Promise$all');
+    checkTruthy(`${ label }/method assigned before copy`, write !== -1 && write < code.indexOf('...rest'));
   }
   if (collision) checkTruthy(`${ label }/source initializers survive`, code.includes('var _unused = 7;') && code.includes('var _ref = 8;'));
 }

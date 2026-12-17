@@ -9,7 +9,7 @@ import { pureImportSubpath } from '../helpers/path-normalize.js';
 import { entryToGlobalHint, hasOwnStaticDefinition, resolve as resolveBuiltIn } from '../index.js';
 import { ORPHAN_REF_PATTERN, UNUSED_NAME_PATTERN } from '../injector-base.js';
 import { isKnownGlobalName, isSourcedSymbolIteratorMeta } from './globals.js';
-import { PATTERN_CHAIN_TYPES } from './destructure.js';
+import { destructurePatternHostPath, PATTERN_CHAIN_TYPES } from './destructure.js';
 import {
   consumableHopSlotName,
   computedKeyWellKnownSymbolName,
@@ -1121,6 +1121,14 @@ function extractionSibling(path, { key, symbolIterator, injector, receiver = nul
     if (sequence?.type !== 'SequenceExpression') continue;
     const at = sequence.expressions.indexOf(cur.node);
     for (let i = 0; i < at; i++) if (readsPureImport(sequence.expressions[i])) return true;
+    // A nested exclusion can precede its static write in the same assignment,
+    // with computed key effects in between.
+    const store = unwrapRuntimeExpr(cur.node);
+    if (store.type !== 'AssignmentExpression' || store !== destructurePatternHostPath(path)?.node) continue;
+    for (let i = at + 1; i < sequence.expressions.length; i++) {
+      const write = unwrapRuntimeExpr(sequence.expressions[i]);
+      if (write.type === 'AssignmentExpression' && write.operator === '=' && readsPureImport(write.right)) return true;
+    }
   }
   const siblings = receiver ? list.slice(index + 1, index + 2) : list;
   for (const stmt of siblings) for (const init of inits(stmt)) if (init && readsPureImport(init)) return true;

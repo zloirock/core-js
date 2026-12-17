@@ -1,5 +1,5 @@
-// A receiver-bearing default supplies a ponyfill only when its source slot is undefined.
-// A live supplied slot keeps the corresponding native destructuring read.
+// The call omits its argument. The inner default supplies the array
+// whose includes method needs the global patch.
 const list = [];
 function use() { /* empty */ }
 function withDefault({ i2: { includes } = list } = {}) { return includes; }

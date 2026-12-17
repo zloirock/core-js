@@ -1,6 +1,5 @@
-// A nested static beside an object rest in an assignment whose value is read: the nested level binds
-// nothing of its own - its read stays in place - and the assignment still yields its receiver, the
-// array's too where the level is an element.
+// Bind the static before copying the rest. The assignment still yields
+// its receiver, including when the outer pattern is an array.
 let entries, rest, isInteger, others, of, tail, z;
 const source = { w: Object, extra: 1 };
 const held = ({ w: { entries }, ...rest } = source);

@@ -73,6 +73,7 @@ export default function createSynthSwapEmitter({
   injectPureImport,
   injector,
   resolvePure,
+  resolveStaticKey,
   skippedNodes,
   t,
 }) {
@@ -263,6 +264,7 @@ export default function createSynthSwapEmitter({
       undefinedArmFallback,
       adapter,
       resolvePure,
+      resolveStaticKey,
       readBranch(target) {
         const path = unwrapSafeSequenceTailPath(target);
         return path?.node ? { node: path.node, scope: path.scope, path } : null;
@@ -555,7 +557,7 @@ export default function createSynthSwapEmitter({
     collapseProxyGlobalReceiver,
     collapseProxyHopRoot,
     refreshKeptStore,
-    findTargetPath: (wrapper, pattern) => findSynthSwapReceiverPath(wrapper, pattern.node, adapter, resolvePure),
+    findTargetPath: (wrapper, pattern) => findSynthSwapReceiverPath(wrapper, pattern.node, adapter, resolvePure, resolveStaticKey),
     detectIifeArgPath,
     registerPolyfill,
     tryRegisterPerBranchSynth,

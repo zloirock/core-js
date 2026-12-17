@@ -1599,6 +1599,10 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           if (!capture) return false;
           const rendered = renderNestedKeyedPatternCapture(capture, {
             mintRef: () => (hostKind === 'declarator' ? generateLocalRef(prop.scope) : generateRef(prop.scope, prop.node)).name,
+            mintUnused: declared => {
+              const id = generateUnusedId();
+              return (declared ? injector.generateDeclaredRef(prop.scope, prop.node, id) : id).name;
+            },
             embed: hostSlot,
             narrow: plan,
             split,
@@ -2604,6 +2608,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // points to the freshly-allocated WeakSet (skippedNodes is reassigned, not mutated)
         synthSwap = createSynthSwapEmitter({
           adapter,
+          resolveStaticKey: (node, scope, keyPath) => resolveClaimableComputedKeyName(node, scope, keyPath),
           injectPureImport,
           injector,
           resolvePure,

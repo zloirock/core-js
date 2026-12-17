@@ -1168,11 +1168,11 @@ export function isUsableFallbackReceiverArg(node, scope, adapter, path = null) {
 
 // Without a parameter default, a known argument is the receiver to synthesize.
 // Stored member bases and calls use the value proof too; an opaque source remains native.
-export function isExpandedClassifiableReceiver({ node, scope, adapter, path }) {
+export function isExpandedClassifiableReceiver({ node, scope, adapter, path, resolveStaticKey }) {
   if (node?.type === 'Identifier') return true;
-  return globalProxyMemberName({ node, scope, adapter, path }) !== null
+  return globalProxyMemberName({ node, scope, adapter, path, resolveStaticKey }) !== null
     || !!adapter && (isMemberAccessNode(node) || !!invocationNode(node))
-      && !!resolveObjectName({ objectNode: node, scope, adapter, path });
+      && !!resolveObjectName({ objectNode: node, scope, adapter, path, resolveStaticKey });
 }
 
 // mark a synth-swap receiver and all inner sub-nodes as owned by skippedNodes so the
@@ -1322,7 +1322,8 @@ export function findNamespaceMemberValue(container, propName, scope, adapter, re
     );
     if (!settled && rescuesRead) {
       settled = staticMemberReadValue(member, { preservesRead: true, returnSink: returns });
-      if (settled) rescueSink?.push(member);
+      // A getter can run effects even if its body has no return value to classify.
+      if (member.kind === 'get') rescueSink?.push(member);
     }
     if (!settled && returns?.length) candidateSink.push(...returns);
     return settled;

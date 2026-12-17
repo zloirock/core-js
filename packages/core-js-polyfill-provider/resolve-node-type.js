@@ -23,6 +23,8 @@ import {
   collectParamBindingNames,
   closedReturnRead,
   objectLiteralSlotMember,
+  isPrototypeDefinition,
+  propertyInstallsPrototype,
   containerSlotWritten,
   findNearestVarScopeOwner,
   findTSRuntimeBindingInPath,
@@ -1835,7 +1837,8 @@ function createResolveNodeType(babelNodeType, t, {
       if (typeof step === 'number') {
         // -1 marks rest-element ("whole tail" slice) - no single Path to surface
         if (step < 0) return null;
-        if (!t.isArrayExpression(cur.node) || isMutatedStatic('Array.prototype', 'Symbol.iterator')) return null;
+        if (!t.isArrayExpression(cur.node) || isMutatedStatic('Array.prototype', 'Symbol.iterator')
+            || pathSlotWritten(rhsPath, [...keyPath.slice(0, at), Symbol.iterator])) return null;
         next = positionalElementPath(cur, step, isMutatedStatic);
         if (!next) return null;
       } else {
@@ -1845,7 +1848,8 @@ function createResolveNodeType(babelNodeType, t, {
         next = prop.get('value');
       }
       // ... and a slot holding another BINDING reads that binding's container on
-      if (pathSlotWritten(next, keyPath.slice(at + 1))) return null;
+      if (pathSlotWritten(next, keyPath.slice(at + 1))
+        || typeof keyPath[at + 1] === 'number' && pathSlotWritten(next, [Symbol.iterator])) return null;
       cur = resolveRuntimeExpression(next);
     }
     return cur;
@@ -3691,7 +3695,9 @@ function createResolveNodeType(babelNodeType, t, {
     // source and is kept, so a later ask cannot re-derive it from a tree the source never wrote; a
     // host that supplies a receiver PER ITERATION (a for-x head) legitimately answers differently
     // each time and is never cached
-    const cacheKey = path?.node?.type === 'ObjectProperty' || path?.node?.type === 'Property' ? path.node : null;
+    const prop = path?.node?.type === 'ObjectProperty' || path?.node?.type === 'Property' ? path.node : null;
+    // A capture replaces the target of an outer default but keeps its original key.
+    const cacheKey = prop?.value?.type === 'AssignmentPattern' ? prop.key : prop;
     if (cacheKey && destructureReceiverTypes.has(cacheKey)) return destructureReceiverTypes.get(cacheKey);
     // `perIteration: false` is the ANSWER's own claim that it does not depend on which element the
     // host supplies - the slot fold of a for-x head is exactly that, and a leg that RELOCATES the
@@ -3717,7 +3723,7 @@ function createResolveNodeType(babelNodeType, t, {
       && declarationHost !== 'ForInStatement' && declarationHost !== 'ForOfStatement';
   }
 
-  // the receiver type each destructure prop resolved to, by prop node - see above. a WeakMap keyed
+  // The receiver type of each destructured property, keyed as above. A WeakMap keyed
   // by node needs no reset: a new parse brings new nodes, and the entries of the old one go with it
   const destructureReceiverTypes = new WeakMap();
 
@@ -3729,7 +3735,10 @@ function createResolveNodeType(babelNodeType, t, {
   // the flatten reached FIRST does
   function forgetDestructureReceiverTypes(patternNode) {
     walkAstNodes({ root: patternNode, visit: node => {
-      if (node.type === 'ObjectProperty' || node.type === 'Property') destructureReceiverTypes.delete(node);
+      if (node.type === 'ObjectProperty' || node.type === 'Property') {
+        destructureReceiverTypes.delete(node);
+        destructureReceiverTypes.delete(node.key);
+      }
       return true;
     } });
   }
@@ -4112,6 +4121,11 @@ function createResolveNodeType(babelNodeType, t, {
         // own arm never runs (`{ A: { at } = fa() } = {}` reads `at` off `fa()` and nothing else)
         if (slotDefault?.node && slotDefaultFiresCertainly(valueInit, keyPath, parent)) return resolveNodeType(slotDefault);
         if (castType) return foldDefault(castType);
+        // A primitive __proto__: value other than null leaves Object.prototype in place.
+        // Only the literal itself proves this, since a type query can describe another object.
+        const literal = keyPath.length === 1 && keyPath[0] === '__proto__' ? unwrapRuntimeExpr(valueInit.node) : null;
+        if (t.isObjectExpression(literal) && literal.properties.length === 1 && isPrototypeDefinition(literal.properties[0])
+          && !propertyInstallsPrototype(literal.properties[0], true, true)) return foldDefault(new $Object('Object'));
         // the init path travels UNRESOLVED as well: the slot read asks it whether a binding stands
         // between the literal and this read, and answers flow-aware where one does
         const member = resolveObjectMemberPath(

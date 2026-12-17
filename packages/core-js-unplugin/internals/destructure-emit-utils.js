@@ -18,8 +18,8 @@ export function detectIifeArgReceiverPath(wrapperPath, objectPattern, adapter) {
 
 // Bind the shared source-slot choice to this emitter's node-based consumers. A receiver from
 // another scope carries that frame; a local default already has the pattern's frame.
-export function findSynthSwapReceiver(wrapperPath, objectPattern, adapter, resolvePure) {
-  const path = findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, resolvePure);
+export function findSynthSwapReceiver(wrapperPath, objectPattern, adapter, resolvePure, resolveStaticKey) {
+  const path = findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, resolvePure, resolveStaticKey);
   if (!path) return null;
   return path.scope === wrapperPath.scope ? path.node : stampNodeSite(path.node, { scope: path.scope, path });
 }

@@ -12209,7 +12209,9 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       // Reading a mutator may detach it. A direct invocation also installs its arguments
       // in wildcard slots. A borrowed call records its actual receiver at the invocation.
       const invocation = isCallShape(parent) && parent.callee === node ? parent : wrappedMemberCalls.get(node);
-      if (memberReadMayChangeSlots(node, invocation)) {
+      // Installing an async iterator does not change the positions consumed by a sync pattern.
+      if (!(node.computed && wksComputedKeyName(node.property) === 'asyncIterator' && isMemberWriteOnlyContext(node, parent))
+        && memberReadMayChangeSlots(node, invocation)) {
         recordMutatorReceiver(
           owner,
           invocation ? spreadInstallValues(invocation.arguments ?? callPairing(invocation).args) : [],
@@ -16164,6 +16166,7 @@ export function createDetectionAdapter({
       return containerSlotRecordWritten({ slots, unrootedKeys: index?.unrootedKeys, depths }, containerKeys(object, ownerNode), keyPath, {
         wildcard(key, prefix) {
           const escapes = index?.escapes.get(`${ prefix }.*`);
+          if (slots.has(containerSlotKey(prefix, [Symbol.asyncIterator])) && escapes?.some(item => item?.iteration?.await)) return false;
           // The protocol read precedes iteration; an iteration-only record is not its writer.
           // Summarized at publication so many loop reads never re-scan the same escape list.
           if (keyPath.length === 1 && (keyPath[0] === Symbol.iterator || keyPath[0] === Symbol.asyncIterator) && escapes?.length

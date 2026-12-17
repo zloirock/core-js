@@ -6,6 +6,7 @@ import _Map$groupBy from "@core-js/pure/actual/map/group-by";
 import _Object$entries from "@core-js/pure/actual/object/entries";
 import _Object$keys from "@core-js/pure/actual/object/keys";
 var _ref2;
+// Exclude Map without coercing a possibly absent host constructor.
 // String-spelled realm keys expose static leaves beside ordinary siblings and rest.
 // Independent instance calls preserve user binding names and parenthesized receiver identity.
 const {
@@ -34,17 +35,17 @@ const {
 export const r2 = [keys({
   a: 1
 }), other];
-const {
-    "Map": {},
+const g8 = _Map$groupBy,
+  {
+    "Map": _unused,
     ...others
-  } = _globalThis,
-  g8 = _Map$groupBy;
+  } = _globalThis;
 export const r6 = [g8, others];
-const {
-    ['Object']: {},
+const e8 = _Object$entries,
+  {
+    "Object": {},
     ...rest3
-  } = _globalThis,
-  e8 = _Object$entries;
+  } = _globalThis;
 export const r7 = [e8, rest3];
 // Generated receiver names must not collide with the user's _ref binding.
 const _ref = 5;

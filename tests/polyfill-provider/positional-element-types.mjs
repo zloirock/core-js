@@ -30,6 +30,14 @@ const rows = [
   ['hole in loop elements', 'for (const { w: { prototype: { at } } } of [{ w: Array }, , { w: Array }]) {}', [null]],
   ['spread in loop elements', 'for (const { w: { prototype: { at } } } of [{ w: Array }, ...unknown]) {}', [null]],
   ['both positional receivers', 'const rows = [[1], [2]]; for (const [{ at }, { includes }] of [rows]) {}', ['Array', 'Array']],
+  ['loop row with its default iterator', 'const row = ["abc"]; for (const [value] of [row]) value.at(0);', ['string']],
+  [
+    'loop row with its own iterator',
+    `const row = ["abc"];
+    row[Symbol.iterator] = function* () { yield [7]; };
+    for (const [value] of [row]) value.at(0);`,
+    [null],
+  ],
   ['different positional receivers', 'const rows = [[1], "xy"]; for (const [{ at }, { includes }] of [rows]) {}', ['Array', 'string']],
   ['captured replaced root', 'let box = { y: { at: 1 } }; const [{ y: { at } }, tail] = [box, box = { y: { at: 9 } }]; tail.y.includes;', ['Object', 'Object']],
   ['captured array before string rebind', 'let value = [1]; const [saved] = [value]; value = "xy"; saved.at;', ['Array']],

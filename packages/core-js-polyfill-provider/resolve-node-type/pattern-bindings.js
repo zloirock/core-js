@@ -812,7 +812,7 @@ export function createPatternBindings({
       if (index >= 0) {
         // direct element: const [a] = typedArr -> resolve inner type or literal element - unless the
         // init names a binding whose element the file wrote (`pathSlotWritten`)
-        if (pathSlotWritten(initSource, [index])) return null;
+        if (pathSlotWritten(initSource, [index]) || pathSlotWritten(initSource, [Symbol.iterator])) return null;
         const initType = resolveNodeType(initPath);
         if (initType?.constructor === 'Array') return resolveObjectMemberPath(initPath, [index], initSource);
         const inner = resolveInnerType(initType);
@@ -849,11 +849,11 @@ export function createPatternBindings({
     // element's inner type is the binding type only for a DIRECT positional element - a nested
     // or rest binding (rest handled above) must not pick up the iterable element type here
     if (t.isForOfStatement(forOfPath?.node) && index >= 0) {
-      // ... an iterated element that NAMES a binding holds that binding's container, and an element
-      // of it the file wrote (`pathSlotWritten`) has no type the iterable's literal spells
+      // A write to the row's slot or its iterator invalidates the literal's positional type.
       const iterable = resolveRuntimeExpression(forOfPath.get('right'));
       if (t.isArrayExpression(iterable.node)
-        && iterable.get('elements').some(element => pathSlotWritten(element, [index]))) return null;
+        && iterable.get('elements').some(element => pathSlotWritten(element, [index])
+          || pathSlotWritten(element, [Symbol.iterator]))) return null;
       // resolve for-of element, then unwrap one more level for array destructuring
       const inner = resolveInnerType(resolveForOfResolvedElement(forOfPath));
       if (inner) return inner;
@@ -1151,8 +1151,8 @@ export function createPatternBindings({
       if (holder && !ownFinalField(step, rest) && pathSlotWritten(holder, [...holderKeys, step])) return null;
       if (typeof step === 'number') {
         // A pattern's numeric step consumes an iterator; a string property key only indexes.
-        if (!propertyIndex && step >= 0 && isMutatedStatic('Array.prototype', 'Symbol.iterator')
-          && resolveNodeType(rawPath)?.constructor === 'Array') return null;
+        if (!propertyIndex && step >= 0 && (pathSlotWritten(rawPath, [Symbol.iterator])
+          || isMutatedStatic('Array.prototype', 'Symbol.iterator') && resolveNodeType(rawPath)?.constructor === 'Array')) return null;
         propertyIndex = false;
         // -1 = rest element. with no further keys the binding IS the rest Array; a remaining
         // key-path (`const [...{ length }] = a`) reads off that Array, but resolving it precisely

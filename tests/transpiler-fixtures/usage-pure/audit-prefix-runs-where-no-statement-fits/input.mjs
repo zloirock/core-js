@@ -1,3 +1,4 @@
+// A loop initializer binds its excluded constructor so lowering keeps the static in scope.
 // Initializer prefixes run before destructuring reads in bodyless, sibling and for-init hosts.
 // Direct claims keep their polyfills while literal-wrapper reads remain native.
 function eff() {}

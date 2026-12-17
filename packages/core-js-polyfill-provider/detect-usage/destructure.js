@@ -198,7 +198,13 @@ import {
   withCanonQuestion,
   SELECTION_TEST_FIELDS,
 } from '../helpers/ast-patterns.js';
-import { canonicalArrayIndex, literalNodeValue, PATTERN_WRAPPERS, PRIMITIVE_WRAPPERS } from '../resolve-node-type/base.js';
+import {
+  canonicalArrayIndex,
+  literalNodeValue,
+  PATTERN_WRAPPERS,
+  PRIMITIVE_WRAPPERS,
+  toHint as receiverTypeHint,
+} from '../resolve-node-type/base.js';
 import { ORPHAN_REF_PATTERN } from '../injector-base.js';
 import {
   isExpandedClassifiableReceiver,
@@ -1229,7 +1235,7 @@ export function classifyCallBranchForSynth({ inner, scope, adapter, path }) {
 //     MemberExpression branches asymmetric in the same conditional
 // returns the resolved pure descriptor (with `entry`/`hintName`/`kind`) or null.
 // shared between babel-plugin and unplugin so the branch-detection rules stay in lockstep
-export function isViableBranchForKey({ branch, key, scope, adapter, resolvePure, path = null }) {
+export function isViableBranchForKey({ branch, key, scope, adapter, resolvePure, resolveStaticKey, path = null }) {
   // peel ParenthesizedExpression / TS expression wrappers AND safe SE tail around the branch:
   // `cond ? (Array) : (Iterator)` (oxc preserves parens), `cond ? Array! : Iterator!` (TS),
   // `cond ? (0, Array) : Iterator` (SE-prefixed). without the SE-tail peel, comma-prefixed
@@ -1250,7 +1256,7 @@ export function isViableBranchForKey({ branch, key, scope, adapter, resolvePure,
   // ALIAS of one (`const P = Promise; cond ? P : Fallback`) resolves to it and mirrors like the
   // bare name - declining it left the branch reading `.all` off the swapped constructor, which the
   // pure entry never carries
-  const meta = buildDestructuringInitMeta({ initNode: inner, key, scope, adapter, path });
+  const meta = buildDestructuringInitMeta({ initNode: inner, key, scope, adapter, path, resolveStaticKey });
   // `fromFallback` means the branch's runtime value is NOT pinned to one constructor (an IIFE
   // wrapping a conditional - `(() => cond ? Array : Iterator)()`): swapping it to a single
   // synth literal would discard the other branch. leave it raw - the identifier visitor still
@@ -1289,6 +1295,7 @@ export function visitFallbackSynthBranches({
   undefinedArmFallback = null,
   adapter,
   resolvePure,
+  resolveStaticKey,
   readBranch,
   childBranch,
   contextFor = (node, source) => source,
@@ -1307,7 +1314,7 @@ export function visitFallbackSynthBranches({
       // Backed realm names select the same object. Register one mirror and keep the
       // condition at the receiver's original position, before any computed key.
       if (walk.slots.length === 2 && hasSamePureRealmArms(inner, ctx)) {
-        const pure = isViableBranchForKey({ branch: inner.consequent, key, ...ctx, resolvePure });
+        const pure = isViableBranchForKey({ branch: inner.consequent, key, ...ctx, resolvePure, resolveStaticKey });
         if (pure) return register({ source, pure, callBranch: true, rescueSe: inner });
       }
       let any = false;
@@ -1329,7 +1336,7 @@ export function visitFallbackSynthBranches({
     }
     const effective = undefinedArmEffectiveReceiver({ branch: inner, paramDefaultNode: defaultNode, ...ctx }) ?? inner;
     const effectiveCtx = effective === inner ? ctx : contextFor(effective, source);
-    const pure = isViableBranchForKey({ branch: effective, key, ...effectiveCtx, adapter, resolvePure });
+    const pure = isViableBranchForKey({ branch: effective, key, ...effectiveCtx, adapter, resolvePure, resolveStaticKey });
     if (!pure) return false;
     // An undefined argument must stay undefined. Register its effective default
     // at the parameter slot, where native reads its properties AFTER all arguments.
@@ -1374,6 +1381,7 @@ export function flattenFallbackBranches(options) {
 // left decides, which a long chain's lower levels answer once. `followed` holds the branching values
 // the walk has already flattened through an alias leaf
 function flattenFallbackLevel({
+  resolveStaticKey,
   node,
   key,
   scope,
@@ -1399,6 +1407,7 @@ function flattenFallbackLevel({
     const liveSlots = dead?.skip ? branchSlots.filter(slot => slot !== dead.skip) : branchSlots;
     return liveSlots.flatMap(s => {
       const metas = flattenFallbackLevel({
+        resolveStaticKey,
         node: peeled[s],
         key,
         scope,
@@ -1425,6 +1434,7 @@ function flattenFallbackLevel({
   if (paramDefault && undefinedArmEffectiveReceiver({ branch: inner, paramDefaultNode: paramDefault.node, scope, adapter, path })) {
     const metas = flattenFallbackLevel({
       ...paramDefault,
+      resolveStaticKey,
       key,
       adapter,
       followAliasLeaves,
@@ -1435,7 +1445,7 @@ function flattenFallbackLevel({
     for (const meta of metas) defaultMetas.add(meta);
     return metas;
   }
-  const branchMeta = buildDestructuringInitMeta({ initNode: inner, key, scope, adapter, path });
+  const branchMeta = buildDestructuringInitMeta({ initNode: inner, key, scope, adapter, path, resolveStaticKey });
   // a name leaf's binding, looked up once for both asks below: the writes reaching it and the alias it follows
   const binding = inner.type === 'Identifier' && (adapter.method === 'usage-global' || followAliasLeaves)
     ? adapter.getBinding({ scope, name: inner.name, path, read: inner }) ?? null : null;
@@ -1457,6 +1467,7 @@ function flattenFallbackLevel({
       followed.add(indirect.node);
       // ... an alias chain past the alias-chain ceiling flattening no further (`withinAliasWalkBudget`)
       return [...written, ...withinAliasWalkBudget(flattenFallbackLevel, {
+        resolveStaticKey,
         node: indirect.node,
         key,
         scope: indirect.ctx.scope,
@@ -2391,8 +2402,8 @@ function destructureStaticKeys(objectPattern) {
 // does `node` (a fallback receiver) resolve to a viable - pure, non-instance - polyfill for `key`? mirrors
 // `fallbackDestructureHasPolyfillableBranch`'s per-branch viability so the dead-end decision shares the
 // SAME "carries a polyfill" notion the per-branch synth uses
-function nodeYieldsViablePolyfill({ node, key, scope, adapter, path, resolvePure }) {
-  return flattenFallbackBranches({ node, key, scope, adapter, path })
+function nodeYieldsViablePolyfill({ node, key, scope, adapter, path, resolvePure, resolveStaticKey }) {
+  return flattenFallbackBranches({ node, key, scope, adapter, path, resolveStaticKey })
     .some(branchMeta => { const pure = resolvePure(branchMeta); return pure && pure.kind !== 'instance'; });
 }
 
@@ -2410,6 +2421,7 @@ function resolvableArgSupersedesDeadDefault({
   resolvePure,
   argScope = scope,
   argPath = path,
+  resolveStaticKey,
 }) {
   if (!argNode || argNode.type === 'Identifier') return false;
   const keys = destructureStaticKeys(objectPattern);
@@ -2418,7 +2430,15 @@ function resolvableArgSupersedesDeadDefault({
   // the call site. judging the arg in the frame lets a same-named parameter shadow it into
   // unresolvable, and the runtime-DEAD default then wins the choice
   function yieldsAny(node, nodeScope, nodePath) {
-    return keys.some(key => nodeYieldsViablePolyfill({ node, key, scope: nodeScope, adapter, path: nodePath, resolvePure }));
+    return keys.some(key => nodeYieldsViablePolyfill({
+      node,
+      key,
+      scope: nodeScope,
+      adapter,
+      path: nodePath,
+      resolvePure,
+      resolveStaticKey,
+    }));
   }
   return !yieldsAny(defaultNode, scope, path) && yieldsAny(argNode, argScope, argPath);
 }
@@ -2436,6 +2456,7 @@ function chooseFallbackReceiverNode({
   resolvePure,
   argScope = scope,
   argPath = path,
+  resolveStaticKey,
 }) {
   if (isUsableFallbackReceiverArg(argNode, argScope, adapter, argPath)) return argNode;
   if (resolvableArgSupersedesDeadDefault({
@@ -2448,6 +2469,7 @@ function chooseFallbackReceiverNode({
     resolvePure,
     argScope,
     argPath,
+    resolveStaticKey,
   })) return argNode;
   return defaultNode;
 }
@@ -2459,7 +2481,7 @@ function chooseFallbackReceiverNode({
 // prefixes stay at their source slots. Without a default, an expanded classifiable argument suffices.
 // An observed argument cannot be replaced and must not redirect the swap to a dead default.
 // The returned native path carries identity and scope; this decision never rewrites or clones it.
-export function findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, resolvePure) {
+export function findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, resolvePure, resolveStaticKey) {
   if (objectPattern?.properties?.some(isRestProperty)) return null;
   const wrapper = wrapperPath?.node;
   const hasDefault = wrapper?.type === 'AssignmentPattern' && wrapper.left === objectPattern;
@@ -2482,6 +2504,7 @@ export function findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, r
       scope: argument.scope,
       path: argument,
       adapter,
+      resolveStaticKey,
     }) && findIifeCallSite(fnPath, param, { replacesArgument: true }) ? argument : null;
   }
   if (argument && chooseFallbackReceiverNode({
@@ -2494,6 +2517,7 @@ export function findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, r
     resolvePure,
     argScope: argument.scope,
     argPath: argument,
+    resolveStaticKey,
   }) === argument.node) {
     return findIifeCallSite(fnPath, param, { replacesArgument: true }) ? argument : null;
   }
@@ -2788,9 +2812,9 @@ export function qualifiesForParamBodyExtract({ propPath, localId, receiverCaptur
 
 const parameterExtractionBarriers = createInstanceNodeCache();
 
-// A parameter needs its actual receiver, rather than a caller-side mirror or a default-only
-// substitution. Pattern levels can move together to the body entry; their inner defaults
-// must be literals, since a moved expression would resolve body declarations in a different scope.
+// A parameter needs its actual receiver. Moving a receiver default to the body
+// is safe only when its reads keep their scope and order. The declaration must
+// be able to serve both the supplied value and the default.
 // Literal leaf defaults use the declaration guard; the whole receiver default stays in the parameter list.
 // Folded keys move as literals so body bindings cannot change their meaning. Later inert
 // defaults and a simple rest binding may initialize first, unless a parameter observes them.
@@ -2836,6 +2860,7 @@ export function planParameterInstanceExtraction({
   const properties = [];
   const keys = new Map();
   const observed = [];
+  const defaultReads = [];
   const patterns = [patternPath];
   for (const pattern of patterns) {
     if (pattern.node.type === 'ArrayPattern') {
@@ -2860,8 +2885,16 @@ export function planParameterInstanceExtraction({
       let target = prop.get('value');
       if (target.node.type === 'AssignmentPattern') {
         const value = unwrapRuntimeExpr(target.node.right);
-        if (!isConstantLiteralNode(value)) return null;
         target = target.get('left');
+        if (!isConstantLiteralNode(value)) {
+          // Only move reads whose names still resolve at the body entry. A later
+          // parameter or a body declaration can otherwise hide an outer binding.
+          if (target.node.type !== 'ObjectPattern') return null;
+          if (value.type === 'CallExpression' && !value.optional) {
+            defaultReads.push(unwrapRuntimeExpr(value.callee));
+            value.arguments.forEach(arg => defaultReads.push(unwrapRuntimeExpr(arg)));
+          } else defaultReads.push(value);
+        }
         // Literal leaf defaults follow the ordinary declaration guard. Moving an
         // expression could resolve a body binding or invoke user coercion instead.
         if (target.node.type === 'Identifier' && !PRIMITIVE_LITERAL_TYPES.has(value.type)
@@ -2892,6 +2925,9 @@ export function planParameterInstanceExtraction({
       distinctReads: true,
     })) return null;
   }
+  if (defaultReads.length && patterns.some(item => item.node.type === 'ArrayPattern'
+    || item !== patternPath && item.parentPath.node.type === 'AssignmentPattern'
+      && item.node.properties.some(prop => isDestructurePattern(patternSlotTarget(prop.value))))) return null;
   // A delayed property read crosses later parameter bindings too. A parameter closure
   // can observe their TDZ when the original getter runs, before those bindings initialize.
   for (const [index, path] of fnPath.get('params').entries()) {
@@ -2950,6 +2986,9 @@ export function planParameterInstanceExtraction({
   for (const statement of fn.body.type === 'BlockStatement' ? fn.body.body : []) {
     for (const name of stmtRebindNames(statement, [])) bodyBindings.add(name);
   }
+  if (defaultReads.some(read => !isConstantLiteralNode(read) && (read.type !== 'Identifier'
+    || read.name === 'eval' || read.name === 'arguments' || bodyBindings.has(read.name)
+    || observedNames.has(read.name) || functionScopeBindsVarOrFunction(fnPath, read.name)))) return null;
   if (observed.some(({ path, moved }) => moved && bodyBindings.has(path.node.name))) return null;
   return withCanonQuestion(() => {
     let claim = false;
@@ -3597,6 +3636,43 @@ function isConstantLiteralNode(node, isStableName = null, running = null) {
 // primitive receiver is atomic, so re-referencing it is never worth a `_ref` binding
 export function isConstantLiteralReceiver(node) {
   return !!node && (node.type === 'ArrayExpression' || node.type === 'ObjectExpression') && isConstantLiteralNode(node);
+}
+
+// The outer read that can feed a nested default's extraction. A static import is defined;
+// an instance dispatch still needs the live default guard. Typeless receivers keep the generic
+// dispatch, but an instance of a substituted constructor already reads its ponyfill prototype.
+export function nestedDefaultHopPure({ defaultPath, receiverPath, path }, {
+  adapter,
+  resolvePure,
+  resolveNodeType,
+  toHint,
+  hasSubstitutedConstructor,
+}) {
+  const outerProp = defaultPath?.parentPath;
+  const keyNode = isPropertyNode(outerProp?.node) && !outerProp.node.computed ? outerProp.node.key : null;
+  const key = keyNode?.name ?? (typeof literalNodeValue(keyNode) === 'string' ? literalNodeValue(keyNode) : null);
+  if (!receiverPath?.node || typeof key !== 'string') return null;
+  const hopPattern = outerProp.parentPath;
+  let owner = hopPattern?.parentPath;
+  if (owner?.node?.type === 'AssignmentPattern' && owner.node.left === hopPattern.node) owner = owner.parentPath;
+  function resolveStatic(ctorName) {
+    return staticHopPure({ ctorName, key, resolvePure: meta => resolvePure(meta, path) });
+  }
+  if (isPropertyNode(owner?.node)) {
+    const container = resolveNestedDestructureReceiver(owner, adapter);
+    return container ? resolveStatic(container) : null;
+  }
+  const ctorName = resolveObjectName({ objectNode: receiverPath.node, scope: path.scope, adapter, path });
+  if (ctorName && isStaticPlacement(ctorName)) {
+    const pure = resolveStatic(ctorName);
+    if (pure) return pure;
+  }
+  const type = resolveNodeType?.(receiverPath);
+  const hint = type && toHint ? toHint(type) : null;
+  if (!type?.primitive && type?.constructor && hasSubstitutedConstructor?.(type.constructor)) return null;
+  // Receiver refinement belongs to this outer read, not the nested leaf's fallback receiver.
+  const pure = resolvePure({ kind: 'property', object: hint ?? undefined, key, placement: 'prototype' }, hint ? outerProp : null);
+  return pure?.kind === 'instance' ? pure : null;
 }
 
 // the STATIC a hop names off a constructor, as the pure entry spells it - null where the key is no
@@ -4506,20 +4582,13 @@ export function resolveNestedReceiverNode(
         node = peelToValue(element);
         continue;
       }
-      // a positional segment carries no property name to look up instead; last match wins
-      // (duplicate keys), only data properties whose key SPELLS a slot resolve, and a trailing
-      // spread that could override the matched key bails (canonical helper)
-      const match = seg.index === undefined && node?.type === 'ObjectExpression'
-        ? findObjectKeyBeforeSpread(node.properties, p => spelledSlotName(p) === seg.key, seg.key)
-        : null;
-      // ... and a key standing AFTER the match that nothing can name could BE this slot at runtime
-      // (`{ w: globalThis, [k]: other }`) - the pairing's own rule, asked here too so no consumer
-      // reads a value the level may not hold
+      // An iterator step has no property name. Named reads use the same last-key
+      // and prototype rules as the other literal pairings.
       const keyCtx = adapter ? { scope: leafPath.scope, adapter, path: leafPath } : null;
-      if (match && node.properties.slice(node.properties.indexOf(match) + 1)
-        .some(p => consumableHopSlotName(p, keyCtx) === null)) return null;
-      const matchRead = match ? objectPropertyReadValue(match) : null;
-      if (matchRead) {
+      const paired = seg.index === undefined && node?.type === 'ObjectExpression'
+        ? objectLevelPairedProperty(node, seg.key, p => consumableHopSlotName(p, keyCtx), keyCtx ?? {}) : null;
+      if (paired) {
+        const { match, read: matchRead } = paired;
         if (slot) {
           slot.precedersPure &&= node.properties.slice(0, node.properties.indexOf(match))
             .every(item => (item.type === 'Property' || item.type === 'ObjectProperty')
@@ -4547,7 +4616,7 @@ export function resolveNestedReceiverNode(
           // Only the rendered value ends the source chain before reading the pattern keys.
           // Analysis keeps its peeled projection so proven surface hops can still collapse.
           const root = node.type === 'MemberExpression' && receiverCarriesLiveOptional(node) ? chainExpression(node) : node;
-          Object.assign(navigation, { node: root, keys });
+          Object.assign(navigation, { node: root, keys, positional: segs.some(step => step.index !== undefined) });
         }
         return keys.reduce(memberFromKeyName, node);
       }
@@ -10999,7 +11068,7 @@ export function synthPropDedupKey(prop, { scope, path, adapter }) {
   const wks = prop.computed ? computedKeyWellKnownSymbolName({ keyNode: prop.key, scope, adapter, path }) : null;
   if (wks !== null) return `[@@${ wks }]`;
   const { lookupKey, slotKey } = resolveSynthKeys({ node: prop, scope, adapter, path });
-  if (!slotKey || (!lookupKey && !/^\[[$a-z_][\w$]*\]$/i.test(slotKey))) return null;
+  if (slotKey === null || (lookupKey === null && !/^\[[$a-z_][\w$]*\]$/i.test(slotKey))) return null;
   // ... a key named by SCOPE alone (no structural slot: a bound identity call) collapses onto the slot
   // its resolved name spells, as a folded string spelling of that name does; a bound-identifier key
   // keeps its own `[k]` slot beside the plain spelling, the literal carrying both
@@ -11032,9 +11101,9 @@ export function buildPatternRenderPlan(patternNode, { scope, path, adapter }) {
     // verbatim and the passthrough reads computed (`[X]: Array[X]`) - the bracket slot
     // is its own lookup marker
     const lookupKey = resolvedKey ?? (slotKey && /^\[[$a-z_][\w$]*\]$/i.test(slotKey) ? slotKey : null);
-    if (!lookupKey || !slotKey) return null;
+    if (lookupKey === null || slotKey === null) return null;
     const dedupKey = synthPropDedupKey(prop, { scope, path, adapter });
-    if (!dedupKey) return null;
+    if (dedupKey === null) return null;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
     // A computed key keeps its source spelling unless that would repeat an effect.
@@ -11564,7 +11633,7 @@ function computeNestedDestructureReceiver(outerProp, adapter, {
       bailOnSideEffectKey: false,
       keepsKeyNode: true,
     });
-    if (!key) return null;
+    if (key === null) return null;
     hops.unshift({ key });
     const { parent, indices } = peelDestructureWrappers(pattern);
     hops.unshift(...indices.map(index => ({ index })));
@@ -12379,6 +12448,7 @@ export function buildDestructureLeafMeta({
         adapter,
         path: pattern,
         resolvePure,
+        resolveStaticKey,
         argScope: site?.callPath?.scope ?? pattern.scope,
         argPath: site?.callPath ?? pattern,
       });
@@ -12386,6 +12456,7 @@ export function buildDestructureLeafMeta({
       const meta = buildDestructuringInitMeta({
         initNode: receiverNode,
         key,
+        resolveStaticKey,
         scope: argWins ? site.callPath.scope : pattern.scope,
         adapter,
         path: argWins ? site.callPath : pattern,
@@ -12546,6 +12617,7 @@ export function buildDestructureLeafMeta({
         key,
         scope: descriptor.callPath.scope,
         adapter,
+        resolveStaticKey,
         path: descriptor.callPath,
         unionSink,
       });
@@ -12632,6 +12704,7 @@ export function planNestedKeyedPatternCapture({
     || (entry === 'get-iterator-method' && anchored)) return null;
   const ancestors = [];
   let inner = pattern;
+  let literal = plansLeaf && !holdsReceiver && !force ? unwrapRuntimeExpr(init) : null;
   if (force && sourceAncestors?.length) {
     for (const level of sourceAncestors) {
       if (level.pattern.properties.some(prop => prop.type === 'RestElement')) return null;
@@ -12640,9 +12713,8 @@ export function planNestedKeyedPatternCapture({
     }
   }
   while (inner?.type === 'ObjectPattern') {
-    if (plansLeaf && inner.properties.includes(claim)) break;
-    if (force && inner.properties.length !== 1) break;
-    if (inner.properties.some(prop => prop.type === 'RestElement') && !(hostRest && inner === pattern)) break;
+    if (plansLeaf && inner.properties.includes(claim) || force && inner.properties.length !== 1
+      || inner.properties.some(prop => prop.type === 'RestElement') && !(hostRest && inner === pattern)) break;
     let nested = inner.properties.filter(prop => {
       const value = !force && prop.value?.type === 'AssignmentPattern' ? prop.value.left : prop.value;
       return value?.type === 'ObjectPattern' || (allowArray && value?.type === 'ArrayPattern');
@@ -12657,10 +12729,21 @@ export function planNestedKeyedPatternCapture({
     const [prop] = nested;
     if (prop.type !== 'Property' && prop.type !== 'ObjectProperty') return null;
     const defaultValue = !force && prop.value?.type === 'AssignmentPattern' ? prop.value : null;
-    const value = defaultValue ? defaultValue.left : prop.value;
-    if (value?.type !== 'ObjectPattern' && !(allowArray && value?.type === 'ArrayPattern')) break;
+    // Follow proven slots until a getter or a computed override needs the original object.
+    if (literal) {
+      literal = ctx?.adapter ? decidedRunningValue(literal, ctx) : peelReceiverSequenceTail(literal);
+      const key = consumableHopSlotName(prop, ctx);
+      const slot = key === null ? null : objectLevelPairedProperty(literal, key, item => consumableHopSlotName(item, ctx), ctx ?? {});
+      // Keep the runtime read if a property could supply the slot. A proven miss can still use its default.
+      holdsReceiver ||= !slot && key !== null && literal?.type === 'ObjectExpression'
+        && literal.properties.some(item => {
+          const name = consumableHopSlotName(item, ctx);
+          return name === null || name === key;
+        });
+      literal = unwrapRuntimeExpr(slot?.read ?? arrayLiteralSlotValue(literal, key));
+    }
     ancestors.push({ pattern: inner, prop, defaultValue });
-    inner = value;
+    inner = defaultValue ? defaultValue.left : prop.value;
   }
   const splitCapture = !hostRest
     && ancestors.some(level => level.pattern.properties.length > 1 || computedKeyHasSideEffects(level.prop, ctx));
@@ -12680,6 +12763,7 @@ export function planNestedKeyedPatternCapture({
     return force && plansLeaf && item !== claim && !!memberTargetTakesExtraction(item.value);
   }
   if (!ancestors.length || inner?.type !== 'ObjectPattern' || !inner.properties.length
+    || kind !== null && !inner.properties.includes(claim)
     || (leaf?.type !== 'Property' && leaf?.type !== 'ObjectProperty')
     || !(rest || propBindingIdentifier(leaf.value) || fragmentMember(leaf) || nativeLeaf
       // A residual keeps the native slots its original host left in place.
@@ -12697,7 +12781,6 @@ export function planNestedKeyedPatternCapture({
       && [...ancestors.flatMap(level => level.pattern.properties), ...inner.properties]
         .every(prop => !computedKeyHasSideEffects(prop, ctx))
       && !(leafKeyRuns && inner.properties.some(prop => destructureKeyRunsCode(prop, ctx))))) return null;
-  if (kind !== null && !inner.properties.includes(claim)) return null;
   const inlineLeaf = plansLeaf && splitCapture && (kind === 'instance' || !force && kind === null)
     && !!entry && entry !== 'get-iterator-method'
     && inner.properties.length === 1 && leaf === claim && !leaf.computed && leaf.value.type === 'Identifier'
@@ -12731,10 +12814,12 @@ export function planNestedKeyedPatternCapture({
 // The sole write can sit inside a try: until it runs, the unset receiver throws before the
 // nested property. Once it runs, a direct realm static still belongs to its constructor on a later pass.
 function captureReadsRealmStatic(capture, prop, ctx) {
-  if (capture?.ancestors.length !== 1 || capture.init.type !== 'Identifier') return false;
+  if (capture?.ancestors.length !== 1) return false;
+  const init = unwrapRuntimeExpr(capture.init);
+  if (init.type !== 'Identifier') return false;
   const [level] = capture.ancestors;
   if (level.defaultValue || !hasOwnStaticDefinition(foldedPropertyKeyName(level.prop), foldedPropertyKeyName(prop))) return false;
-  const { name } = capture.init;
+  const { name } = init;
   const write = ctx.adapter?.findTrustedAliasWrite?.(ctx.scope, name, { requirePlacement: false });
   if (write?.operator !== '=' || write.left.type !== 'Identifier' || write.left.name !== name) return false;
   const source = peelReceiverSequenceTail(write.right);
@@ -12776,6 +12861,8 @@ export function orderedClaimCapture({
   isClaimedProp = null,
   adapter = null,
   injectorState = null,
+  resolveNodeType = null,
+  resolvePure = null,
 }) {
   if (!prop || !pattern?.properties) return null;
   if (pattern.properties.includes(prop)) return kind === 'instance' && entry && entry !== 'get-iterator-method'
@@ -12873,6 +12960,27 @@ export function orderedClaimCapture({
   const captureMember = isMemberAccessNode(target) && (target.computed || unwrapRuntimeExpr(target.object)?.type !== 'Identifier'
     || !soleChainToProp(pattern, prop) || unwrapRuntimeExpr(init)?.type !== 'ObjectExpression'
     || !quietArgumentValue(init, { ...ctx, readIdentifier: discardedIdentifierMayThrow }));
+  // The chosen value of an unclaimed slot must reach the instance read on both
+  // branches. A typed hop or a mirrored import already supplies its own receiver.
+  // A lowered loop assignment can lack source positions. Its original pattern
+  // still anchors both the leaf and the default.
+  const only = assignment && pattern.properties.length === 1 && pattern.properties[0];
+  const nestedDefault = only && resolvePure && hostPath?.node.type === 'AssignmentExpression'
+    && patternHasAnyDefault(only.value)
+    // Only defaults above the leaf select a receiver. A leaf fallback guards the method itself.
+    // The host's receiver describes only its own property, never an
+    // array element's property or another default further down the path.
+    && destructureHostThroughWrappers(pathOfNode(hostPath.get('left'), prop)?.parentPath, adapter, true, true)
+      ?.hops?.some(hop => hop.prop?.value?.type === 'AssignmentPattern'
+        && (hop.prop !== only || pattern !== hostPath.node.left || !nestedDefaultHopPure({
+          defaultPath: pathOfNode(hostPath.get('left'), only.value),
+          receiverPath: hostPath.get('right'),
+          path: hostPath,
+        }, { adapter, resolvePure, resolveNodeType, toHint: receiverTypeHint })))
+    && !(tail?.type === 'ObjectExpression' && !tail.properties.length)
+    && !(tail?.type === 'Identifier' && injectorState?.getBindingInfo?.(tail.name))
+    && !isProxyGlobalLeaf(unwrapRuntimeExpr(tail), ctx)
+    && !resolveObjectName({ objectNode: init, ...ctx });
   // Keep this capture's untyped hop admission; the instance consumer supplies its final read.
   // An allocator-owned receiver already holds the root. Its branching declaration still splits
   // before a plain nested binding; defaults and quiet singleton chains keep their ordinary extraction.
@@ -12884,6 +12992,7 @@ export function orderedClaimCapture({
     plansLeaf: true,
     holdsReceiver: retainsResult || retainsInit || symbolReceiver || defaultBesideResidual
       || assignment && (captureMember || isMemberAccessNode(unwrapRuntimeExpr(store?.left))
+        || nestedDefault
         || pattern.properties.some(item => isMemberAccessNode(unwrapRuntimeExpr(patternSlotTarget(item.value)))))
       || !assignment && sharedLeaf && prop.value?.type === 'Identifier' && init?.type === 'Identifier'
         && injectorState?.isOwnPassGeneratedName?.(init.name) && !soleChainToProp(pattern, prop)

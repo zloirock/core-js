@@ -457,6 +457,116 @@ const cases = [
     'usage-global',
   ],
   [
+    'the getter selects a built-in constructor',
+    'const cfg = { impl: undefined, get List() { return this.impl || Array; } }; const { List } = cfg; return List.from("ab");',
+    'read()',
+    ['a', 'b'],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a read before returning the constructor still executes',
+    'const cfg = { get version() { effects.push("version"); }, get List() { this.version; return Array; } }; '
+    + 'const { List } = cfg; return List.from("ab");',
+    'read()',
+    ['a', 'b'],
+    '',
+    ['version'],
+    'delete Array.from;',
+  ],
+  [
+    'a parameter getter retains its receiver at a computed key',
+    'function key() { effects.push("key"); return "w"; } '
+    + 'function run({ [key()]: { at } } = { v: 7, get w() { return [this.v]; } }) { return at.call([7], 0); } return run();',
+    'read()',
+    7,
+    '',
+    ['key'],
+    'delete Array.prototype.at;',
+  ],
+  [
+    'an iterator in an object supplies a string method',
+    'let m, tail; const row = ["abc", 0]; row[Symbol.iterator] = function* () { yield "xyz"; yield 7; }; '
+    + '({ w: [{ at: m }, tail] } = { w: row }); return [m.call("xyz", 1), tail];',
+    'read()',
+    ['y', 7],
+    '',
+    [],
+    'delete String.prototype.at;',
+  ],
+  ...[false, true].map(disabledFirst => {
+    const enabled = 'from: served,';
+    const disabled = '// core-js-disable-next-line\nfrom: raw,';
+    const slots = disabledFirst ? [disabled, enabled] : [enabled, disabled];
+    return [
+      `repeated parameter key with the ${ disabledFirst ? 'first' : 'second' } read disabled`,
+      `function pick({\n${ slots.join('\n') }\nof } = Array) { return [served, raw, of]; } `
+      + 'const [served, raw, of] = pick(); const actual = pick(user); '
+      + 'return [served("ab"), raw === after, of(7), actual];',
+      'read(false, { get from() { effects.push("get"); return effects.length; }, of: 3 }, Array.from)',
+      [['a', 'b'], true, [7], disabledFirst ? [2, 1, 3] : [1, 2, 3]],
+      '',
+      ['get', 'get'],
+      'delete Array.from; delete Array.of;',
+    ];
+  }),
+  [
+    'a nested iterator sees the first assignment before the next yield',
+    'const box = { rows: [[7], 0] }; let method, tail; '
+    + 'box.rows[Symbol.iterator] = function* () { yield { at: () => 99 }; effects.push(typeof method); yield 1; }; '
+    + '({ rows: [{ at: method }, tail] } = box); return [method.call([7], 0), tail];',
+    'read()',
+    [99, 1],
+    '',
+    ['function'],
+    'delete Array.prototype.at;',
+  ],
+  [
+    'array iterator observes the assigned method before the next value',
+    'let method, tail; const row = [{ at() { return 7; } }, 0]; '
+    + 'row[Symbol.iterator] = function* () { yield { at() { return 7; } }; effects.push(typeof method); yield 9; }; '
+    + '({ w: [{ at: method }, tail] } = { w: row }); return [method(), tail];',
+    'read()',
+    [7, 9],
+    '',
+    ['function'],
+    'delete Array.prototype.at;',
+  ],
+  [
+    'array iterator observes the initialized method before the next value',
+    'const row = [[7], 0]; '
+    + 'row[Symbol.iterator] = function* () { yield { at() { return 7; } }; effects.push(typeof method); yield 9; }; '
+    + 'const [{ at: method }, tail] = row; return [method(), tail];',
+    'read()',
+    [7, 9],
+    '',
+    ['function'],
+    'delete Array.prototype.at;',
+  ],
+  [
+    'a synchronous pattern ignores the asynchronous iterator',
+    'let method, tail; const row = [[7], 0]; '
+    + 'row[Symbol.asyncIterator] = async function* () { effects.push("called"); yield [9]; }; '
+    + '({ w: [{ at: method }, tail] } = { w: row }); return [method.call([7], 0), tail];',
+    'read()',
+    [7, 0],
+    '',
+    [],
+    'delete Array.prototype.at;',
+  ],
+  [
+    'a string property named Symbol.iterator keeps ordinary array iteration',
+    'let method, tail; const row = [[7], 0]; '
+    + 'row["Symbol.iterator"] = function* () { effects.push("called"); yield [9]; }; '
+    + '({ w: [{ at: method }, tail] } = { w: row }); return [method.call([7], 0), tail];',
+    'read()',
+    [7, 0],
+    '',
+    [],
+    'delete Array.prototype.at;',
+  ],
+  [
     'array constructor in supplied parameter slot',
     'function run([{ from } = Array]) { return from; } '
     + 'return [run([Array])([1]), run([])([2]), run([undefined])([3]), run([{ from: () => 4 }])()];',

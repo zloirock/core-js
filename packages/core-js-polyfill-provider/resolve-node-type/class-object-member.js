@@ -29,6 +29,7 @@ import {
   classMethodReads,
   getTypeArgs,
   isMemberAccessNode,
+  isPrototypeDefinition,
   memberReadKeyName,
   ownThisMemberKeyName,
   parameterPropertyIndex,
@@ -854,6 +855,11 @@ export function createClassObjectMember({
         alternatives?.push(null);
         return null;
       }
+      if (name === '__proto__' && isPrototypeDefinition(prop.node)) {
+        // The inherited accessor can still return the prototype, so the slot is not known to be absent.
+        alternatives?.push(null);
+        continue;
+      }
       const key = runtimeDefinitionKey(prop, name);
       if (key === null) {
         if (!alternatives) return null;
@@ -870,6 +876,7 @@ export function createClassObjectMember({
         for (let j = i - 1; j >= 0; j--) {
           const earlier = properties[j];
           if (t.isSpreadElement(earlier.node)) return null;
+          if (name === '__proto__' && isPrototypeDefinition(earlier.node)) continue;
           const earlierKey = runtimeDefinitionKey(earlier, name);
           if (earlierKey === null) return null;
           if (earlierKey !== name || earlier.node.kind === 'set') continue;

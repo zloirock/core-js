@@ -1,4 +1,4 @@
-// Realm stores and object-rest exclusions retain their source order inside array assignments.
+// Store the realm before extracting the static and copying the remaining properties.
 // Only captured static leaves receive imports; spread and neighbouring-slot residuals keep native reads.
 const seen = [];
 const eff = t => (seen.push(t), t);

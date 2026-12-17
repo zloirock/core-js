@@ -2,24 +2,24 @@ import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _Object$getOwnPropertyDescriptor from "@core-js/pure/actual/object/get-own-property-descriptor";
 import _Object$getOwnPropertyNames from "@core-js/pure/actual/object/get-own-property-names";
-var _ref, _ref2, _ref3, _ref4, _unused;
-// Realm stores and object-rest exclusions retain their source order inside array assignments.
+var _ref, _ref2, _ref3, _unused;
+// Store the realm before extracting the static and copying the remaining properties.
 // Only captured static leaves receive imports; spread and neighbouring-slot residuals keep native reads.
 const seen = [];
 const eff = t => (_pushMaybeArray(seen).call(seen, t), t);
 const xs = [1];
 let kw;
 let ge, restD, gd, restZ, cr, gb, zn;
-[_ref] = [kw = (eff('l'), _globalThis)], {
+[_ref] = [kw = (eff('l'), _globalThis)], ge = _Object$getOwnPropertyNames, {
   Object: {},
-  ...(_ref2 = [ge = _Object$getOwnPropertyNames])[0]
-} = _ref, restD = _ref2[0];
-[_ref3] = [kw = (eff('m'), _globalThis), eff('n')], {
-  Object: _ref4
-} = _ref3, {} = _ref4, gd = _Object$getOwnPropertyDescriptor, {
+  ...restD
+} = _ref;
+[_ref2] = [kw = (eff('m'), _globalThis), eff('n')], {
+  Object: _ref3
+} = _ref2, {} = _ref3, gd = _Object$getOwnPropertyDescriptor, {
   getOwnPropertyDescriptor: _unused,
   ...restZ
-} = _ref4;
+} = _ref3;
 [{
   Object: {
     create: cr

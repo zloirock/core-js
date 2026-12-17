@@ -4,9 +4,8 @@ import _globalThis from "@core-js/pure/actual/global-this";
 // Rest keeps its source and exclusions; instance slots remain native.
 let sideEffectCount = 0;
 const sideEffect = () => sideEffectCount++;
-const {} = (sideEffect(), _globalThis),
+const from = (sideEffect(), _Array$from),
   {
     Array: {},
     ...rest
-  } = _globalThis,
-  from = _Array$from;
+  } = _globalThis;

@@ -4338,27 +4338,6 @@ export default function createDestructureEmitter({
     return false;
   }
 
-  // the element twin of `pruneOverwrittenSlot`: the same prune, with the sentinel `var`s hoisted
-  // ahead of the statement the sequence sits in. answers whether the residual DIED with the prune -
-  // an emptied pattern over an effect-free receiver has nothing left to evaluate, and the element
-  // becomes the overwrite alone; an effectful one keeps the residual, which is what evaluates it
-  // the consumed slot drops the way the flat host's does: the prop first, then every hop pattern it
-  // empties, and an emptied TOP takes the statement with it - its receiver keeping only the PREFIX
-  // it owes (`({ A: { prototype: { fill: m } } } = (kw = _g, _g.A))` -> `kw = _g;` + the overwrite).
-  // a REST at any level keeps that level's slot under an `_unused` sentinel, so the rest keeps
-  // excluding the key - the one shape `prunePatternByPlan` already spells for the plan-driven hosts
-  // `carriesInit`: the dispatch spells a receiver that performs every effect the right would, so the
-  // kept residual would run them a SECOND time - the same pairing the statement route holds
-  function pruneOverwrittenSlotInElement({ prop, seqElement, carriesInit = false }) {
-    return pruneOverwrittenChain({
-      prop,
-      anchor: findStatementParent(seqElement),
-      // an emptied host over an effect-FREE receiver has nothing left to evaluate, so the element
-      // becomes the overwrite alone; one with effects keeps the residual, which evaluates it
-      onHostEmptied: hostAssign => carriesInit || !mayHaveSideEffects(hostAssign.node.right),
-    });
-  }
-
   // a discarded sequence element's overwrite takes the element's next slot: the residual assigns
   // natively first, then the dispatch wins. a later claim of the same residual lands behind the
   // overwrites already written, in source order - each dispatch reads the receiver and a default may
@@ -4428,14 +4407,25 @@ export default function createDestructureEmitter({
       if (prunesSlot) bindKeyComments(binding, prop.node);
       const overwriteAssign = inheritSpan(t.assignmentExpression('=', binding, overwriteValue), spanAnchor.node);
       if (seqElement) {
+        let prefix;
+        const dropsResidual = prunesSlot && pruneOverwrittenChain({
+          prop,
+          anchor: findStatementParent(seqElement),
+          onHostEmptied(host) {
+            const init = host.node.right;
+            if (receiverPlan.carriesInit || !mayHaveSideEffects(init, aliasCtxFromPath(host))) return true;
+            // Keep the literal's effects inside the branch, before the first write.
+            // Other receivers can still require the empty pattern's null check.
+            if (!t.isObjectExpression(unwrapRuntimeExpr(init)) || nestedOverwriteLastInsert.has(seqElement.parentPath.node)) return false;
+            prefix = rescuedInitExpression(host, init);
+            noteRenderRetiredWrites(init);
+            return true;
+          },
+        });
         insertSeqElementOverwrite({
           seqElement,
-          overwriteAssign,
-          dropsResidual: prunesSlot && pruneOverwrittenSlotInElement({
-            prop,
-            seqElement,
-            carriesInit: !!receiverPlan.carriesInit,
-          }),
+          overwriteAssign: prefix ? t.sequenceExpression([prefix, overwriteAssign]) : overwriteAssign,
+          dropsResidual,
         });
         return true;
       }
@@ -5547,19 +5537,6 @@ export default function createDestructureEmitter({
 
   // ---------- per-prop AST emission (strategy-dispatched) ----------
 
-  // the elements a sequence evaluates BEFORE this one: discarded values, so each becomes a statement
-  // ahead of the host, in source order. the element itself stays where it is, and a memo planted for
-  // it then lands behind those effects rather than in front of them
-  function liftLeadingSequenceElements(host) {
-    const element = discardedSequenceElementPath(host);
-    const sequence = element?.parentPath;
-    if (!sequence?.isSequenceExpression?.()) return;
-    const at = sequence.node.expressions.indexOf(element.node);
-    if (at <= 0) return;
-    const leading = sequence.node.expressions.splice(0, at);
-    findStatementParent(sequence).insertBefore(leading.map(expr => t.expressionStatement(expr)));
-  }
-
   // the extractions a host keeps BEHIND it (its residual init runs code) move back ahead of it, in
   // order: whatever the host's own slot now takes - a memo, the prop that empties it - lands behind
   // them, where the source read it. the recorded chain is forgotten; false where the host has none
@@ -5657,11 +5634,7 @@ export default function createDestructureEmitter({
       if (atHop) hostLastInsert.set(host.node, lead);
       if (exportHost) flatTouchedMultiDecls.add(declarationPath);
     } else {
-      // a host in a DISCARDED sequence element has no statement of its own, and `insertBefore` on an
-      // expression path turns it into a block whose body holds that expression - the memo hoists
-      // ahead of the statement the sequence sits in instead
-      const anchor = assignmentInStatementPosition(host) || !discardedSequenceElement(host)
-        ? blockWrappedHostStatement(host) : findStatementParent(host);
+      const anchor = blockWrappedHostStatement(host);
       const [memoPath] = anchor.insertBefore(estreeToBabel(renderDestructureStatements([], {
         capture: { name: ref.name, value },
         embed: hostSlot,
@@ -5792,24 +5765,18 @@ export default function createDestructureEmitter({
     // whose `.self` is runtime-undefined on ie:11 / Node
     collapseRetainedProxyReceiver(synthSwap, parent.node, initKey, aliasCtxFromPath(parent));
     const receiver = parent.node[initKey];
-    // declare=false: we emit our own `const _ref = init;` below, no extra `var _ref;`
-    const ref = generateLocalRef(scope);
-    // sibling-declarator insert keeps the memo AT ITS SOURCE SLOT (a declaration-level
-    // insertBefore hoisted it above earlier declarators - a side-effect reorder). on a
-    // VariableDeclarator host the post-traverse split renders it as a standalone `const`;
-    // for-init keeps the comma shape (loop header). an AssignmentExpression host has no
-    // declarator list, so it keeps the preceding-statement insert.
-    // an EXPORTED host must not export the internal memo temp: plant it as a bare statement
-    // BEFORE the export instead of joining the exported declarator list - for the first
-    // declarator directly (nothing to reorder past); a later-declarator memo takes the sibling
-    // slot and the split cuts the exported list around it, the declarators ahead of it staying ahead
     const declarationPath = parent.isVariableDeclarator() ? parent.parentPath : null;
-    // a DISCARDED SEQUENCE ELEMENT hoists its memo to a preceding statement, which walks that read
-    // past whatever the sequence evaluates AHEAD of it - `q = (lead(), ({ at } = eff()), 5)` ran `e`
-    // before `L`. those leading elements are discarded values, so they lift to statements of their
-    // own, in source order, and the memo lands behind them where the source evaluates it
-    if (!declarationPath) liftLeadingSequenceElements(parent);
-    plantReceiverMemo({ host: parent, declarationPath, ref, value: receiver, atHop: atHop || twinHopInits.has(receiver) });
+    const element = declarationPath || assignmentInStatementPosition(parent) ? null : discardedSequenceElementPath(parent);
+    const expressions = element?.parentPath.node.expressions;
+    const at = !element ? -1 : expressions[element.key] === element.node ? element.key : expressions.indexOf(element.node);
+    const ref = at < 0 ? generateLocalRef(scope) : generateRef(scope, parent.node);
+    if (at >= 0) {
+      // Only the declaration may move out of a guarded or repeated sequence.
+      // Keep the read after its prefix and revisit it before the following elements.
+      expressions.splice(at, 0, t.assignmentExpression('=', t.cloneNode(ref), receiver));
+      element.key = at + 1;
+      element.requeue(element.getSibling(at));
+    } else plantReceiverMemo({ host: parent, declarationPath, ref, value: receiver, atHop: atHop || twinHopInits.has(receiver) });
     const cloned = t.cloneNode(ref);
     // store resolved type for subsequent destructured properties to resolve type hints
     if (typeOfReceiver) resolvedType.set(cloned, typeOfReceiver);

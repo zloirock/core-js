@@ -11,7 +11,7 @@ _ref = {
   x: ignored = array = null
 } = _ref, {
   y: _ref2
-} = _ref, null == _ref2 ? _ref2[""] : iterator = _getIteratorMethod(_ref2);
+} = _ref, iterator = _getIteratorMethod(_ref2);
 let other = [8];
 let fallback, name;
 _ref3 = {
@@ -20,5 +20,5 @@ _ref3 = {
   x: fallback = other = null
 } = _ref3, {
   y: _ref4
-} = _ref3, null == _ref4 ? _ref4[""] : _ref5 = _getIteratorMethod(_ref4), name = _nameMaybeFunction(_ref5);
+} = _ref3, _ref5 = _getIteratorMethod(_ref4), name = _nameMaybeFunction(_ref5);
 export { ignored, iterator, fallback, name };

@@ -263,6 +263,26 @@ try {
     ['expression', "const first = function inner(x = 'ab') { return x.at(0); };"],
     ['block', "if (true) { function first(x = 'ab') { return x.at(0); } }"],
     [
+      'a global var cleared before a nested static key',
+      `var box = { w: Array };
+function first() {
+  let method = 123, rest;
+  try { ({ w: { [(method++, 'from')]: method }, ...rest } = box); }
+  catch (error) { if (error instanceof TypeError) return method; throw error; }
+}`,
+      'this.box = null; var result = first();',
+    ],
+    [
+      'a second script replaces the source during a nested key',
+      `let box = { w: Array, keep: 123 };
+function first(swap = () => {}) {
+  let method, rest;
+  ({ w: { [(swap(), 'from')]: method }, ...rest } = box);
+  return rest.keep;
+}`,
+      'var result = first(() => { box = { w: Array, keep: 456 }; });',
+    ],
+    [
       'published constructor beside a feature test',
       "var PublicMap = Map; function first() { const S = typeof Symbol === 'function' ? Symbol : {}; return S.iterator; }",
       "var result = PublicMap.groupBy([123], String).get('123')[0];",
@@ -310,9 +330,11 @@ try {
       unplugin: single,
       post: plugin.transform(pre, '/pattern.js', 'post')?.code ?? pre,
     };
-    const readings = block ? ['undefined', 'undefined', 'undefined'] : ['ReferenceError', 'ReferenceError', 'function'];
     for (const [host, output] of Object.entries(outputs)) {
       if (repeatsDefaultPass(host)) continue;
+      // The key still runs in the TDZ. Pure binds the static before the native exclusion.
+      const readings = block ? ['undefined', 'undefined', 'undefined']
+        : ['ReferenceError', host === 'native' ? 'ReferenceError' : 'function', 'function'];
       check(
         `script binding during rest/${ block }/${ host }`,
         await execute(bare(observer, output), false, host !== 'native'),

@@ -1,3 +1,4 @@
+// Exclude Map without coercing a possibly absent host constructor.
 // String-spelled realm keys expose static leaves beside ordinary siblings and rest.
 // Independent instance calls preserve user binding names and parenthesized receiver identity.
 const { "Array": { from } } = globalThis;

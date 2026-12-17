@@ -295,7 +295,7 @@ export default function createDestructureDrains(ctx) {
         // and the leaf dispatches on the binding alone - no memo, and no receiver to dispatch on
         if (hop.kind !== 'instance') {
           const hopId = injectPureImport(hop.entry, hop.hintName);
-          return (override, product) => renderDestructureDispatch(cloneNode(leafLookup), identifier(hopId), product);
+          return guarded((override, product) => renderDestructureDispatch(cloneNode(leafLookup), identifier(hopId), product));
         }
         const hopLookup = renderInstanceLookup(hop.entry, hop.hintName, metaPath, adapter, injectPureImport, chainKeys[0]);
         // the leaf's OWN default folds around the composition: its ref mints first and hoists, the

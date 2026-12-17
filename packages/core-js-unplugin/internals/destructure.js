@@ -523,7 +523,7 @@ export default function createAstDestructureEmitter({
     }
     if (!isSynthSimpleObjectPattern(pattern)
       || !patternComputedKeysSynthSafe({ objectPatternNode: pattern, scope: metaPath.scope, adapter, path: metaPath })) return false;
-    const receiver = findSynthSwapReceiver(hostParent, pattern, adapter, resolvePure);
+    const receiver = findSynthSwapReceiver(hostParent, pattern, adapter, resolvePure, resolveStaticKey);
     // the SE policy decides the channel BEFORE any direct route: an SE-bearing receiver
     // (a call, a rescue-carrying member / logical left) memoizes through the IIFE param -
     // the direct swap would re-run its setup on every unresolved re-read
@@ -664,6 +664,7 @@ export default function createAstDestructureEmitter({
       undefinedArmFallback,
       adapter,
       resolvePure,
+      resolveStaticKey,
       readBranch: branch => ({ node: peelFallbackBranchInner(branch) }),
       childBranch: ({ node }, slot) => node[slot],
       contextFor: node => nodeSite(node, metaPath),
@@ -867,7 +868,10 @@ export default function createAstDestructureEmitter({
             type: 'BlockStatement',
             body: [
               ...rendered.mutable.length ? [variableDeclaration('let', rendered.mutable)] : [],
-              variableDeclaration(defaultPlan.kind, rendered.declarations),
+              // A line directive needs its own statement to survive lowering between passes.
+              ...defaultPlan.target?.nativeReceiver
+                ? rendered.declarations.map(item => variableDeclaration(defaultPlan.kind, [item]))
+                : [variableDeclaration(defaultPlan.kind, rendered.declarations)],
               ...statements,
             ],
           });
@@ -970,7 +974,14 @@ export default function createAstDestructureEmitter({
       primeDestructureReceiverTypes?.(metaPath);
       if (unwrapExportedHost(restHost.parentPath)) return true;
       const declaration = restHost.parentPath;
-      const pending = queuedJobsFor(restHost);
+      // Discarded sequence assignments queue on the assignment itself.
+      const pending = assignment && restPlan.capture && ledger.get(restHost.node) || queuedJobsFor(restHost);
+      // The capture re-emits the first hop. Its queued read
+      // would replace the new inner assignments with the old pattern.
+      if (assignment && pending && restPlan.capture) {
+        const first = restPlan.capture.ancestors[0].prop;
+        pending.jobs = pending.jobs.filter(job => job.prop !== first || job.host !== 'assignment' && job.host !== 'assign-seq');
+      }
       const pendingJobs = pending?.jobs ?? [];
       // Earlier queued reads can declare this same receiver in their original statement slot.
       // A split capture shares that declaration; only its inner refs need hoisted slots.
@@ -1026,13 +1037,18 @@ export default function createAstDestructureEmitter({
             if (deferredReceiver) job.receiverExpression = rendered.expression;
           }
         }
-        const statement = restPlan.capture?.inlineLeaf && !pendingJobs.length && assignmentInStatementPosition(restHost)
+        const statement = restPlan.capture && (restPlan.capture.inlineLeaf
+          || restPlan.capture.ancestors.every(level => level.pattern.properties.length === 1))
+          && rendered.expression.type === 'SequenceExpression' && !pendingJobs.length && assignmentInStatementPosition(restHost)
           ? peelToExpressionStatement(restHost)?.exprStmt : null;
         if (statement) {
-          const statements = rendered.expression.expressions.map(expressionStatement);
+          // Keep the original statement as the anchor for later write lookups.
+          const [first, ...tail] = rendered.expression.expressions;
+          restHost.replaceWith(first);
+          const statements = tail.map(expressionStatement);
           if (isBodylessStatementSlot(statement.parentPath.node, statement.node)) {
-            statement.replaceWith(bodylessSlotReplacement(statement.node, statements));
-          } else statement.replaceWithMultiple(statements);
+            statement.replaceWith(bodylessSlotReplacement(statement.node, [statement.node, ...statements]));
+          } else statement.insertAfter(statements);
         } else restHost.replaceWith(rendered.expression);
       } else {
         const sourceType = resolveNodeType(restHost.get('init'));
@@ -3035,7 +3051,15 @@ export default function createAstDestructureEmitter({
         });
       },
     };
-    recordJob({ hostPath: seqHostStatement ? hostParent : exprStmtPath, job: overwriteJob });
+    // An overwrite spelling the static receiver itself consumes the queued
+    // parent read too. Draining both would remove the host twice.
+    const hostPath = seqHostStatement ? hostParent : exprStmtPath;
+    if (receiverPlan.prunesSlot && receiverPlan.pure && chain.length) {
+      const queued = ledger.get(hostPath.node);
+      const host = seqHostStatement ? 'assign-seq' : 'assignment';
+      if (queued) queued.jobs = queued.jobs.filter(job => job.host !== host || chain.every(step => step.hopProp !== job.prop));
+    }
+    recordJob({ hostPath, job: overwriteJob });
     return true;
   }
 

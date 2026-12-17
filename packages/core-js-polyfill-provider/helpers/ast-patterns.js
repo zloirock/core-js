@@ -1232,9 +1232,10 @@ export function isReusableReceiver(node, {
   if (!Array.isArray(binding.constantViolations) || writesPastCeiling(binding.constantViolations)) return false;
   const owner = findNearestVarScopeOwner(binding.declarationPath ?? binding.path ?? binding.scope?.path);
   const frame = owner?.node ?? binding.scope?.block;
-  // A classic-script top-level var can be mutated via globalThis, and a sloppy parameter
-  // can be mutated through mapped arguments without any named lexical write.
-  if (interveningEffects && (programTopLevelIsRealm(frame) && binding.kind === 'var'
+  // Another classic script can replace a top-level binding, including a lexical one.
+  // Mapped arguments can also change a sloppy parameter without a named write.
+  if (interveningEffects && (programTopLevelIsRealm(frame)
+    && (binding.kind === 'var' || declaration && programExposesDeclaration(frame, declaration))
     || binding.kind === 'param' && FUNCTION_LIKE_NODE_TYPES.has(frame?.type)
       && isSloppyAtPath(owner, true) && referencesArgumentsObject(frame))) return false;
   const writes = cleanDestructureAliasWrites(binding);
@@ -3954,14 +3955,15 @@ export function hoistedDeclarationInScope(scope, anchor, name) {
   return found && scope && synthOwnerStrictlyInsideScope(scope, { ownerScope: found.owner.scope }) ? null : found;
 }
 
-// names a block-scoped statement re-binds: `let`/`const` declarator, class / function decl -
+// names a block-scoped statement re-binds: `let`/`const`, class, function or runtime enum -
 // through an `export` wrapper too (`namespace N { export let X }`, `export class X {}` bind
 // exactly like their bare forms)
 export function stmtRebindNames(stmt, out) {
   const decl = unwrapExportedDeclaration(stmt);
   if (decl?.type === 'VariableDeclaration' && decl.kind !== 'var') {
     for (const d of decl.declarations) walkPatternIdentifiers(d.id, id => out.push(id.name));
-  } else if ((decl?.type === 'ClassDeclaration' || decl?.type === 'FunctionDeclaration') && decl.id?.name) {
+  } else if ((decl?.type === 'ClassDeclaration' || decl?.type === 'FunctionDeclaration'
+    || decl?.type === 'TSEnumDeclaration' && isTSRuntimeBindingDeclaration(decl)) && decl.id?.name) {
     out.push(decl.id.name);
   }
   return out;
@@ -6574,9 +6576,17 @@ export function patternSlotCertainDefault(pattern, rhs, name, ctx = null) {
     const prop = pattern.properties.find(item => isPropertyNode(item) && ownDefault(item.value));
     const key = prop ? patternPropKey(prop, ctx, pattern) : null;
     if (key === null || prototypeChainMayLend(key, ctx, ['Object']) || !rhs.properties.every(item => {
-      const spelled = isPropertyNode(item) ? patternPropKey(item, ctx, pattern) : null;
+      const spelled = isPropertyNode(item) || item.type === 'ObjectMethod' ? patternPropKey(item, ctx, pattern) : null;
       if (spelled === null || spelled === '__proto__' && !item.computed) return false;
-      return spelled !== key || isVoidExpression(unwrapRuntimeExpr(item.value));
+      if (item.kind === 'get') {
+        for (const previous of pattern.properties) {
+          if (previous === prop) break;
+          const previousKey = isPropertyNode(previous) ? patternPropKey(previous, ctx, pattern) : null;
+          if (previousKey === null || previousKey === spelled) return false;
+        }
+      }
+      return spelled !== key || item.type !== 'ObjectMethod' && !item.method
+        && (!item.kind || item.kind === 'init') && isVoidExpression(unwrapRuntimeExpr(item.value));
     })) return null;
     slot = prop.value;
   }
@@ -7594,8 +7604,8 @@ export function peelArrayWrapBindingLayers(id, init, name, ctx = null) {
   return { id, init };
 }
 
-// the value a body yields when NOTHING else in it can be observed: the single return's expression,
-// and only where that expression and every statement standing before it are effect-free. the weaker
+// Infer a return value only when its expression and preceding statements are
+// effect-free. Moving a getter return out of its body has stricter rules. The weaker
 // `singleReturnBodyExpression` answers which expression is RETURNED and lets a caller that keeps the
 // body running accept statements beside it; a caller that DROPS the body (a getter whose literal the
 // walk consumes, a member read the plan resolves statically) owes this one. the type layer asks the
@@ -7616,26 +7626,35 @@ export function pureReturnBodyValue(body, ctx = null) {
 // method shorthand holds a function the reader would read THROUGH - neither names a value. babel
 // spells accessors and method shorthands as `ObjectMethod`, ESTree as a `Property` carrying `kind` /
 // `method`: both reach this one reading, or two walks answer differently about one source
-export function objectPropertyReadValue(prop, { preservesBody = false } = {}) {
+export function objectPropertyReadValue(prop, ctx = {}) {
   const kind = prop?.type === 'ObjectMethod' ? prop.kind : prop?.method ? 'method' : prop?.kind;
   if (!prop || kind === 'set' || kind === 'method') return null;
   if (kind !== 'get') return prop.value ?? null;
   const body = prop.type === 'ObjectMethod' ? prop.body : prop.value?.body;
-  if (preservesBody) {
-    // this can expose the getter's object to another reader, which must see its original return.
-    let readsThis = false;
-    walkAstNodes({ root: body, visit(node) {
-      if (node.type === 'ThisExpression') readsThis = true;
-      return !readsThis;
-    } });
-    if (readsThis) return null;
-  }
-  return preservesBody ? singleReturnBodyExpression(body, { preservesBody }) : pureReturnBodyValue(body);
+  const { preservesBody } = ctx;
+  // A preceding read can run a getter or throw. ESTree keeps directives in the
+  // statement list, unlike Babel, but neither host needs to replay a directive.
+  if (!preservesBody && body?.type === 'BlockStatement'
+    && body.body.some(stmt => stmt.type !== 'ReturnStatement' && !isDirectiveStatement(stmt))) return null;
+  const value = preservesBody ? singleReturnBodyExpression(body, { preservesBody }) : pureReturnBodyValue(body, ctx);
+  if (!value) return null;
+  // A return that depends on the getter's own execution context must stay in the getter.
+  let needsGetter = false;
+  walkAstNodes({
+    root: body,
+    visit(node, parent) {
+      if (node.type === 'ThisExpression' || !preservesBody && (node.type === 'Super'
+        || node.type === 'MetaProperty' && node.meta?.name === 'new'
+        || node.type === 'Identifier' && node.name === 'arguments' && !isNonReferencePosition(parent, node))) needsGetter = true;
+      return !needsGetter;
+    },
+  });
+  return needsGetter ? null : value;
 }
 
 // the property of an object LEVEL a key pairs with, or null when nothing pairs: no match ahead of a
-// spread (it could override the key), a key standing AFTER the match that `nameLater` cannot name
-// (last wins, so it could BE the slot at runtime), or a body whose returned value cannot be proven.
+// spread (it could override the key), a later key that `nameLater` resolves to the same slot or
+// cannot rule out, or a body whose returned value cannot be proven.
 // `nameLater` defaults to the spelled name. `readOptions` goes to objectPropertyReadValue;
 // a caller keeping the original read may allow its getter body's effects via `preservesBody`.
 export function objectLevelPairedProperty(objectNode, key, nameLater = spelledSlotName, readOptions = {}) {
@@ -7647,7 +7666,10 @@ export function objectLevelPairedProperty(objectNode, key, nameLater = spelledSl
   if (!read) return null;
   if ((properties === objectNode.properties || nameLater !== spelledSlotName)
     && objectNode.properties.slice(objectNode.properties.indexOf(match) + 1)
-      .some(prop => nameLater(prop) === null)) return null;
+      .some(prop => {
+        const name = nameLater(prop);
+        return name === null || name === key;
+      })) return null;
   return { match, read };
 }
 
@@ -7821,10 +7843,10 @@ export function literalIsFreshAtRead(input, literal, { scope, adapter, path }) {
 export function aliasSlotWritten(aliasNode, key, adapter, { scope = null, path = null, ownerNode = null } = {}) {
   if (aliasNode?.type !== 'Identifier' || key === null || key === undefined) return false;
   const binding = scope ? adapter?.getBinding?.({ scope, name: aliasNode.name, path, read: aliasNode }) : null;
-  // the record keys slots by their STRING spelling, and a numeric key names one like any other
+  // Normalize numeric positions without conflating protocol symbols with ordinary property names.
   return !!adapter?.isWrittenContainerSlot?.(
     aliasNode.name,
-    Array.isArray(key) ? key.map(String) : [String(key)],
+    (Array.isArray(key) ? key : [key]).map(part => typeof part === 'symbol' ? part : String(part)),
     ownerNode ?? binding?.path?.node ?? binding?.node ?? null,
     path,
     path?.node,
@@ -8793,6 +8815,8 @@ function pairPatternValues(pattern, rhs, name, ctx, pair) {
         // The global write union keeps the getter and resolves each return at its own site.
         : ctx?.enumerateGetterReturns && property?.kind === 'get'
           ? collectOwnReturns(property.body ?? property.value.body).map(stmt => stmt.argument)
+          // Pairing a binding with its value keeps the original getter call in place.
+          : !ctx?.preservesBody && property?.kind === 'get' ? [pureReturnBodyValue(property.body ?? property.value.body)]
           : property ? [objectPropertyReadValue(property, ctx ?? {})]
             : key !== null && CLASS_NODE_TYPES.has(rhs?.type) ? [classStaticSlotValue(rhs, key)] : [];
       const paired = candidates.filter(Boolean);
@@ -9596,7 +9620,7 @@ function retirableWrite(write) {
 }
 
 // is `write` one a render replaces whenever it renders it: a pattern write, or a write the render noted
-function knownRetiring(node) {
+export function knownRetiring(node) {
   return isPatternWriteNode(node) || renderRetiredWrites.has(node);
 }
 
@@ -9878,6 +9902,17 @@ function liveRecordWrites({ binding, name, usePath }) {
   const ownerPath = writeScanOwner({ kind: binding.kind, bindingPath: binding.path, anchorPath: usePath, name })?.owner
     ?? binding.scope?.path;
   if (!ownerPath?.node) return null;
+  // A first scan during a render can miss the old pattern after its target
+  // has gone but before the replacement write is installed. Keep the same
+  // marker refreshWritesAtSlot retains for a scan made before the render.
+  const index = scopeReassignmentIndexFor(ownerPath);
+  for (const write of record) {
+    const node = violationNode(write);
+    if ((node?.type === 'AssignmentExpression' || isForXStatement(node)) && !stillWrites(node, name)
+      && !retiredWrite(write, rootPath) && !index.get(name)?.includes(node)) {
+      patchScanIndex({ index, gone: new Set(), names: [], added: new Map([[name, [node]]]), old: node });
+    }
+  }
   const { writes, paths } = refreshedScanWrites({ ownerPath, name, rootPath, declarationPath: binding.path });
   const recorded = new Map(record.map(write => [violationNode(write), write]));
   const indexed = ownerWritePathIndex(rootPath);
@@ -11930,7 +11965,7 @@ export function valueMayBeCallable(node, undefinedShadowed = false) {
 
 // Only the colon form of __proto__ sets the prototype. Methods, accessors,
 // shorthand and computed keys of that name define an ordinary own property.
-function isPrototypeDefinition(prop) {
+export function isPrototypeDefinition(prop) {
   return (prop?.type === 'Property' || prop?.type === 'ObjectProperty')
     && !prop.computed && !prop.shorthand && !prop.method && (!prop.kind || prop.kind === 'init')
     && propertyKeyName(prop) === '__proto__';
@@ -18296,7 +18331,7 @@ export function patternDead(node) {
 // once the claims under it are served. Effectful keys, effectful defaults and rest keep their
 // native reads even after their leaves are claimed.
 export function patternFullyConsumed(pattern, isConsumed, ctx = null) {
-  return pattern?.type === 'ObjectPattern' && pattern.properties.every(prop => isConsumed(prop)
+  return pattern?.type === 'ObjectPattern' && pattern.properties.length > 0 && pattern.properties.every(prop => isConsumed(prop)
     || (isPropertyNode(prop) && !computedKeyHasSideEffects(prop, ctx) && patternFullyConsumed(
       prop.value?.type === 'AssignmentPattern' && !mayHaveSideEffects(prop.value.right, ctx) ? prop.value.left : prop.value,
       isConsumed,

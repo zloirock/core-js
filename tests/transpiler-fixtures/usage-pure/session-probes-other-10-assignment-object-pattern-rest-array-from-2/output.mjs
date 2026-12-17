@@ -1,12 +1,12 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
+// Assign the static and the rest inside the block. The outer rest stays untouched.
 const rest = [];
 {
-  var _ref;
   let from, rest;
-  ({
+  from = _Array$from, {
     Array: {},
-    ...(_ref = [from = _Array$from])[0]
-  } = _globalThis), rest = _ref[0];
+    ...rest
+  } = _globalThis;
   use(from, rest);
 }

@@ -8,10 +8,44 @@ import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import { isSynthProxyNav } from '../../packages/core-js-unplugin/internals/destructure-helpers.js';
 import createDestructureDrains from '../../packages/core-js-unplugin/internals/destructure-drain.js';
+import { noteRenderRetiredWrites } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { identifier, renderDestructurePrefix } from '../../packages/core-js-polyfill-provider/render.js';
 
 const { check, checkDeep, finish } = createChecker('unplugin-destructure-products');
 const parser = adapters.find(item => item.name === 'oxc');
+
+// A replaced pattern keeps its source placement. A carried assignment needs its
+// live conditional edge, but the structural query never needs a placement search.
+for (const carried of [false, true]) {
+  const program = parser.parseAndScope('unrelated(); let M; ({ Map: M } = globalThis);');
+  const path = parser.pickPath(program, 'AssignmentExpression');
+  const adapter = createEstreeAdapter({ method: 'usage-pure' });
+  const unrelated = parser.pickPath(program, 'CallExpression').node;
+  const { callee } = unrelated;
+  const write = path.node;
+  const label = carried ? 'carried' : 'replaced';
+  let reads = 0;
+  Object.defineProperty(unrelated, 'callee', {
+    get() {
+      reads++;
+      return callee;
+    },
+  });
+  check(`alias/${ label }/initial`, adapter.findTrustedAliasWrite(path.scope, 'M') === write, true);
+  if (carried) {
+    // Replacing a path marks it removed even when the new expression keeps the write.
+    path.replaceWith({ type: 'LogicalExpression', operator: '&&', left: identifier('flag'), right: write });
+  } else {
+    noteRenderRetiredWrites(write.left);
+    path.replaceWith(identifier('done'));
+  }
+  reads = 0;
+  check(`alias/${ label }/placement`, adapter.findTrustedAliasWrite(path.scope, 'M') === write, !carried);
+  if (!carried) check('replaced pattern skips the program search', reads, 0);
+  reads = 0;
+  check(`alias/${ label }/structure`, adapter.findTrustedAliasWrite(path.scope, 'M', { requirePlacement: false }) === write, true);
+  check(`alias/${ label }/structural search`, reads, 0);
+}
 
 // A direct receiver can carry its first sequence effect. Inside a logical left or a
 // second sequence the same effect must stay on the original evaluation path.
@@ -124,6 +158,25 @@ for (const owned of [false, true]) {
   function transform(source, id = '/input.mjs') {
     return createPlugin(pure).transform(source, id)?.code ?? source;
   }
+  // A sequence capture replaces the parent job as well as its pattern.
+  // Running that job afterwards would still declare its temporary.
+  const captured = transform(`function read(obj, flag) {
+    let at, a, x;
+    flag && (({ values: { a, data: { at } = [] } = {}, x } = obj.box), 0);
+    return [at, a, x];
+  }`);
+  const refs = captured.match(/\b_ref\d*\b/gu) ?? [];
+  check('sequence capture keeps the inner method', captured.includes('/instance/at'), true);
+  check('every temporary in the sequence has a use', refs.every(name => refs.indexOf(name) !== refs.lastIndexOf(name)), true);
+
+  // The key effect separates the nested exclusion from its matching write.
+  const excluded = transform(`let all, x;
+    const box = {};
+    flag && (({ Promise: { [(effect(), 'all')]: all }, x, ...box.rest } = globalThis), 0);
+    use(all, x, box.rest);`);
+  check('nested exclusion extracts the static', excluded.includes('/promise/all'), true);
+  check('nested exclusion is stable on the next pass', transform(excluded), excluded);
+
   const unusedRest = transform('let cond = true, from, other, rest;\nif (cond) ({ Array: { from }, other, ...rest } = globalThis);');
   check('bodyless assignment declares _unused for surviving residual', /\bvar _unused;/u.test(unusedRest), true);
   const restRuntime = runInNewContext(`"use strict";\n${ unusedRest

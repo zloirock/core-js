@@ -1,5 +1,5 @@
-// A memoized fallback can serve multiple instance leaves with one invocation.
-// Its result is captured once before the two method reads.
+// Select the receiver once, then dispatch both methods on that value.
+// A supplied slot skips the fallback entirely.
 export function read(box) {
   function use({ y: { at, includes } = fallback() } = { y: box.list }) { return [at, includes]; }
   return use();

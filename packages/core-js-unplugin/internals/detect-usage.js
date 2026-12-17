@@ -37,6 +37,8 @@ import {
   pathOfNode,
   peelTransparentExprAncestorPath,
   POSSIBLE_GLOBAL_OBJECTS,
+  isDestructurePattern,
+  knownRetiring,
   liveBindingWrites,
   syntheticNodeAncestry,
   unwrapExportedDeclaration,
@@ -791,7 +793,10 @@ export function createEstreeAdapter(options = {}) {
       // a render that replaced a subtree while CARRYING this write leaves the cached violation
       // path climbing edges that left the tree - re-anchor the placement judgment on the write's
       // LIVE ancestry (the babel adapter re-anchors through its own fresh-path lookup)
-      if (ancestorChainDetached(assignPath)) {
+      // A retired pattern no longer has a live path. Its computed keys can still
+      // carry assignments into a new branch, even when their old paths were removed.
+      if (requirePlacement && !(isDestructurePattern(assignNode.left) && knownRetiring(assignNode.left))
+        && ancestorChainDetached(assignPath)) {
         let top = scope;
         while (top?.parent) top = top.parent;
         const fresh = top?.path?.node ? syntheticNodeAncestry(top.path.node, assignNode) : null;

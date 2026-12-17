@@ -363,6 +363,7 @@ export default function createProxySpineChannel(ctx) {
       if (!capture) return false;
       const rendered = renderNestedKeyedPatternCapture(capture, {
         mintRef: hostKind === 'declarator' ? destructureEmit.mintRefName : () => injector.generateDeclaredRef(metaPath),
+        mintUnused: declared => declared ? injector.declareUnusedRef(metaPath) : destructureEmit.mintUnusedName(),
         narrow: plan,
         split,
         assignment: hostKind !== 'declarator',

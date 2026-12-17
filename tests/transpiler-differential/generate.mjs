@@ -30969,6 +30969,30 @@ function * generateSettledReceivers() {
   }
 }
 
+function * generateOwnPatternIterators() {
+  for (const [literal, element] of [["'abc'", '[7]'], ['[7]', "'abc'"]]) yield {
+    ...snippet(`pattern-iterator/own/${ literal }`, `(() => {
+      const source = [${ literal }];
+      source[Symbol.iterator] = function * () { yield ${ element }; };
+      const [value] = source;
+      return value.at(0);
+    })()`),
+    strip: true,
+  };
+  for (const [name, loop] of [
+    ['direct', 'for (const [value] of [row])'],
+    ['alias', 'const alias = row; for (const [value] of [alias])'],
+    ['nested', 'for (const [[value]] of [[row]])'],
+  ]) yield {
+    ...snippet(`pattern-iterator/own/for-of/${ name }`, `(() => {
+      const row = ['abc'];
+      row[Symbol.iterator] = function * () { yield [7]; };
+      ${ loop } return value.at(0);
+    })()`),
+    strip: true,
+  };
+}
+
 export function * generate() {
   yield * generateSourceGoals();
   yield * generateLoopAliasOwners();
@@ -32887,4 +32911,5 @@ export function * generate() {
   yield * generateSegmentedPatternSlots(['undefined']);
   yield * generateHoistedSlotKeys();
   yield * generateRepeatedGlobalReads();
+  yield * generateOwnPatternIterators();
 }

@@ -1,3 +1,4 @@
+// A loop initializer binds its excluded constructor so lowering keeps the static in scope.
 // Effects inside an array element run once in for-init and assignment hosts.
 // Captured static leaves beside rest are served; the simple wrapper keeps its native from read.
 const seen = [];

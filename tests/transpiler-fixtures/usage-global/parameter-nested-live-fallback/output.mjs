@@ -1,7 +1,7 @@
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.string.at";
-// An undefined literal slot reaches its own fallback before dispatch.
-// Null still throws; it is not replaced by an always-defined mirror.
+// The supplied slot or its fallback can provide the receiver for at.
+// An undefined slot calls the fallback, while null still throws.
 export function read(box) {
   function use({
     y: {

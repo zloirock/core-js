@@ -11,8 +11,7 @@ let m1, m2, m3, m4, m5, restOf, m6, m7, n7, m8, m9, m10, x;
 ({ at: { 0: m5, ...restOf } = [9] } = arr);
 ({ at: { 0: m6 = 7 } = [9] } = arr);
 ({ at: { 0: m7 } = [9], includes: n7 } = arr);
-// ... but a leaf carrying a claim of its OWN keeps the mirror: that claim is the composition's,
-// and consuming here would render the receiver twice
+// A nested default captures the supplied receiver before dispatching its own method.
 ({ y: { flat: m8 } = [] } = nb);
 // the composed two-step in this host: a TYPED outer hop feeds the leaf dispatch, whether the hop
 // is an instance method or a static of the constructor the receiver names

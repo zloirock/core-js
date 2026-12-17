@@ -4,7 +4,7 @@ import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
 import _nameMaybeFunction from "@core-js/pure/actual/function/instance/name";
 import _at from "@core-js/pure/actual/instance/at";
-var _ref, _ref2, _ref3, _ref4, _ref5, _ref6, _ref7;
+var _ref, _ref2, _ref3, _ref4, _ref5, _ref6, _ref7, _ref8;
 // Assignment defaults compose with instance dispatch and nested static patterns.
 // The receiver is evaluated once; a rest-bearing instance level remains native.
 const arr = [1, 2];
@@ -34,18 +34,13 @@ m3 = (_ref3 = _atMaybeArray([1, 2])) === void 0 ? 1 : _ref3;
   0: m7
 } = (_ref6 = _atMaybeArray(arr)) === void 0 ? [9] : _ref6);
 n7 = _includesMaybeArray(arr);
-// ... but a leaf carrying a claim of its OWN keeps the mirror: that claim is the composition's,
-// and consuming here would render the receiver twice
+// A nested default captures the supplied receiver before dispatching its own method.
 ({
-  y: {
-    flat: m8
-  } = {
-    flat: _flatMaybeArray([])
-  }
+  y: _ref7 = []
 } = nb);
-// the composed two-step in this host: a TYPED outer hop feeds the leaf dispatch, whether the hop
+m8 = _flatMaybeArray(_ref7); // the composed two-step in this host: a TYPED outer hop feeds the leaf dispatch, whether the hop
 // is an instance method or a static of the constructor the receiver names
-m9 = _at((_ref7 = _flatMaybeArray(arr)) === void 0 ? [] : _ref7);
+m9 = _at((_ref8 = _flatMaybeArray(arr)) === void 0 ? [] : _ref8);
 ({
   from: {
     name: m10

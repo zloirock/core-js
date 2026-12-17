@@ -125,7 +125,6 @@ import {
   renderSynthActivation,
   sequenceExpression,
 } from '../render.js';
-import { literalNodeValue } from '../resolve-node-type/base.js';
 import {
   classifyVariableDeclarationHost,
   assignmentTwinLeafAdmitted,
@@ -190,7 +189,7 @@ import {
 import {
   instanceHopDispatch,
   resolvePassthroughRef,
-  staticHopPure,
+  nestedDefaultHopPure,
   provenRealmCallRoot,
   instanceSynthReceiverPure,
   isConstantLiteralReceiver,
@@ -414,43 +413,6 @@ export function planDestructureInstanceSynth({
   return { key, entry: pure.entry, hintName: pure.hintName };
 }
 
-// The outer read that can feed a nested default's extraction. A static import is defined;
-// an instance dispatch still needs the live default guard. Typeless receivers keep the generic
-// dispatch, but an instance of a substituted constructor already reads its ponyfill prototype.
-function nestedDefaultHopPure({ defaultPath, receiverPath, path }, {
-  adapter,
-  resolvePure,
-  resolveNodeType,
-  toHint,
-  hasSubstitutedConstructor,
-}) {
-  const outerProp = defaultPath?.parentPath;
-  const keyNode = isPropertyNode(outerProp?.node) && !outerProp.node.computed ? outerProp.node.key : null;
-  const key = keyNode?.name ?? (typeof literalNodeValue(keyNode) === 'string' ? literalNodeValue(keyNode) : null);
-  if (!receiverPath?.node || typeof key !== 'string') return null;
-  const hopPattern = outerProp.parentPath;
-  let owner = hopPattern?.parentPath;
-  if (owner?.node?.type === 'AssignmentPattern' && owner.node.left === hopPattern.node) owner = owner.parentPath;
-  function resolveStatic(ctorName) {
-    return staticHopPure({ ctorName, key, resolvePure: meta => resolvePure(meta, path) });
-  }
-  if (isPropertyNode(owner?.node)) {
-    const container = resolveNestedDestructureReceiver(owner, adapter);
-    return container ? resolveStatic(container) : null;
-  }
-  const ctorName = resolveObjectName({ objectNode: receiverPath.node, scope: path.scope, adapter, path });
-  if (ctorName && isStaticPlacement(ctorName)) {
-    const pure = resolveStatic(ctorName);
-    if (pure) return pure;
-  }
-  const type = resolveNodeType?.(receiverPath);
-  const hint = type && toHint ? toHint(type) : null;
-  if (!type?.primitive && type?.constructor && hasSubstitutedConstructor?.(type.constructor)) return null;
-  // Receiver refinement belongs to this outer read, not the nested leaf's fallback receiver.
-  const pure = resolvePure({ kind: 'property', object: hint ?? undefined, key, placement: 'prototype' }, hint ? outerProp : null);
-  return pure?.kind === 'instance' ? pure : null;
-}
-
 // Source shape, not ownership of the eventual rewrite: a typed navigation or an outer
 // dispatch takes BOTH default arms. Mirroring only the fallback would leave the live read raw.
 function nestedDefaultHasExtraction(options, ctx) {
@@ -565,9 +527,7 @@ function planNestedAssignmentReceiver({ path, assignment, entry, pending = false
       restSibling: hasRestSiblingExcept(path.parentPath.node.properties, prop),
     }) || (node && isBuiltInSurfaceNav(node, surfaceOptions) && !isInstanceSurfaceNav(node, surfaceOptions))) return null;
     // Positional destructuring pulls an iterator; spelling its index as a property is not equivalent.
-    for (let hop = node; hop?.type === 'MemberExpression'; hop = hop.object) {
-      if (hop.property?.type === 'Literal') return null;
-    }
+    if (navigation.positional) return null;
   }
   // A carried slot is read once because its host dies. Pending children are borrowed and
   // refreshed at drain; a copied bare token has no navigation whose root rewrite can be missed.
@@ -2091,7 +2051,7 @@ function interleavedIteratorClaimPlan({ assignment, position, arrayRoot, element
     // A private array of arrays with an ordinary tail can keep the shorter positional capture.
     if (array?.type === 'ArrayExpression' && array.elements[0]?.type === 'ArrayExpression'
       && !adapter.isMutatedStatic?.('Array.prototype', 'Symbol.iterator') && !aliasEscaped(receiver, adapter, path)
-      && !aliasSlotWritten(receiver, 'Symbol.iterator', adapter, ctx) && !aliasSlotWritten(receiver, 1, adapter, ctx)) return null;
+      && !aliasSlotWritten(receiver, Symbol.iterator, adapter, ctx) && !aliasSlotWritten(receiver, 1, adapter, ctx)) return null;
   }
   return {
     pattern,
@@ -2420,7 +2380,9 @@ function pairedArrayDestructurePlan({ path, adapter, resolvePure, isDisabledProp
     const source = followConstLiteralAlias(sourceRoot, { scope: path.scope, adapter, path });
     const [outerPath] = path.get(assignment ? 'left' : 'id').get('properties');
     const key = consumableHopSlotName(outer, { scope: outerPath.scope, adapter, path: outerPath });
-    if (source !== sourceRoot && (aliasSlotWritten(sourceRoot, [key, 0], adapter, { scope: path.scope, path })
+    // A replacement iterator can observe an earlier assignment at its next step.
+    if (source !== sourceRoot && aliasSlotWritten(sourceRoot, [key, Symbol.iterator], adapter, { scope: path.scope, path })) return null;
+    if (source !== sourceRoot && (aliasSlotWritten(sourceRoot, [key, at], adapter, { scope: path.scope, path })
       || aliasEscaped(sourceRoot, adapter, path))) return null;
     const paired = key === null ? null : objectLevelPairedProperty(source, key);
     // the slot's value, through a value the build decides to the operand of it that runs (`decidedRunningOperand`)
@@ -2543,7 +2505,10 @@ function pairedArrayDestructurePlan({ path, adapter, resolvePure, isDisabledProp
     }
     if (!receiver) return null;
     let objectPath = path.get(assignment ? 'left' : 'id');
-    for (const index of nested[0].path) objectPath = objectPath.get('elements')[index];
+    for (const index of nested[0].path) {
+      objectPath = objectPath.get('elements')[index];
+      if (objectPath.node.type === 'AssignmentPattern') objectPath = objectPath.get('left');
+    }
     const children = objectPath.get('properties').map(child => arrayReadingPropPlan(child, {
       adapter,
       resolvePure,
@@ -2797,7 +2762,9 @@ function pairedArrayDestructurePlan({ path, adapter, resolvePure, isDisabledProp
       && !isReReferenceableAcrossReads(item.receiver, readContext))
     || inDeclaration && elements.some(item => item.kind === 'rebuilt'
     && arrayWrapperNeighbourEffect(init, item.index, pattern, readContext)));
-  const needsCapture = compactCapture || (!compactNested && (!expandedElements
+  // A residual selection still contains the original array. Capture it before splitting its elements.
+  const needsCapture = nativeBindings.length > 0 && sourceLiteral !== unwrapRuntimeExpr(assignment ? path.node.right : path.node.init)
+    || compactCapture || (!compactNested && (!expandedElements
     || capturesReceivers || (bindsBefore && bindsAfter)
     || elements.some(item => item.kind === 'rebuilt'
     && (item.trailing || (item.residual.properties.length
@@ -4984,7 +4951,7 @@ export function renderSynthLiteral(entries, {
     } else if (dispatch || entry.wks === 'iterator' && !entry.optedOut) {
       value = callExpression(imported(dispatch ?? SYMBOL_ITERATOR_PURE_RESULT), [receiverRef()]);
     } else value = renderSynthSlotRead({ base: receiverRef(), key, computed, lookupKey: entry.lookupKey });
-    if (entry.optedOut) markSkipped?.(value);
+    if (entry.optedOut) markSkipped?.(value, entry);
     // A retained getter observes the pattern's preceding bindings and defaults. Read
     // it at that slot, using the receiver already kept stable by the activation plan.
     properties.push(slot && !repeated ? renderSynthProperty(key, value, { computed }) : objectGetter(key, value, { computed }));

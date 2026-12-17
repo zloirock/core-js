@@ -20,6 +20,15 @@ let count = 0;
 
 const cases = [
   [
+    'rest over a stored window',
+    `const [{ Array: { [(probe.touch, 'from')]: method }, ...rest }] = [window];
+r.push(method([7])[0], rest.keep, Object.hasOwn(rest, 'Array'));`,
+    [7, 42, false],
+    ['key'],
+    `self.window = { Array, keep: 42 };
+const probe = { get touch() { effects.push('key'); self.window = null; return 0; } };`,
+  ],
+  [
     'nested rest proxy',
     `function observe() { effects.push(typeof method); }
 installRestProxy(observe);
@@ -185,6 +194,9 @@ for (const kind of ['var', 'let', 'const', 'assignment', 'computed leaf']) for (
   const outer = kind === 'computed leaf' ? 'Array' : "[(observe('key'), 'Array')]";
   const inner = assignment || kind === 'computed leaf' ? "[(observe('inner'), 'from')]" : 'from';
   const pattern = `{ ${ outer }: { ${ inner }: method }, ...rest }`;
+  const keyEffects = outer === 'Array' ? [] : [`key:${ prior }`];
+  const innerEffects = inner === 'from' ? [] : [`inner:${ prior }`];
+  const copyEffects = throws ? [] : ['rest:function'];
   cases.push([
     `rest constructor order/${ kind }/${ throws }`,
     `let restore;
@@ -199,12 +211,7 @@ try {
   r.push(method([7])[0], Object.hasOwn(rest, 'Array'), rest[restSymbol], Object.hasOwn(rest, 'removedDuringCopy'));
 } catch (error) { r.push(error.name); } finally { restore?.(); }`,
     throws ? ['RangeError'] : [7, false, 19, false],
-    [
-      ...outer === 'Array' ? [] : [`key:${ prior }`],
-      `get:${ prior }`,
-      ...!throws && inner !== 'from' ? [`inner:${ prior }`] : [],
-      ...throws ? [] : ['rest:function'],
-    ],
+    [...keyEffects, `get:${ prior }`, ...throws ? [] : innerEffects, ...copyEffects],
     `const restSymbol = Symbol('rest');
 function installOwner(observe) {
   const root = self;
@@ -222,6 +229,9 @@ function installOwner(observe) {
   root[restSymbol] = 19;
   return () => Object.defineProperty(root, 'Array', original);
 }`,
+    undefined,
+    // Pure writes the method before the native exclusion, even if its getter throws.
+    [...keyEffects, ...innerEffects, 'get:function', ...copyEffects],
   ]);
 }
 for (const [label, body, result, effects, setup] of nativeReads) {
@@ -274,7 +284,7 @@ r.push(typeof isInteger, typeof consumed);`,
 }
 
 try {
-  for (const [name, body, result, effects, setup = '', strippedResult = result] of cases) {
+  for (const [name, body, result, effects, setup = '', strippedResult = result, pureEffects = effects] of cases) {
     const source = `export const r = [], effects = []; ${ body }`;
     scenarioSource(source);
     const options = name.startsWith('prototype install/') ? { ...OPTIONS, targets: { firefox: 30 } } : OPTIONS;
@@ -302,11 +312,12 @@ try {
     }
     // Lower the printed pair, so both a fresh parse and downstream destructuring/optional
     // transforms see exactly the program a bundler receives.
-    outputs.push(['unplugin lowered', (await transform(pair, [
+    const lowering = [
       ...erase,
       requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
       requireBabel.resolve('@babel/plugin-transform-destructuring'),
-    ])).code]);
+    ];
+    outputs.push(['unplugin lowered', (await transform(pair, lowering)).code]);
     for (const [host, output] of outputs) {
       const code = host === 'unplugin' || host === 'unplugin pre+post' || host === 'unplugin fresh'
         ? (await transform(output, erase)).code : output;
@@ -317,17 +328,20 @@ try {
       // `target` from arbitrary positions.
       // https://github.com/babel/babel/issues/18359
       const expectedEffects = name === 'nested target retains constructor' && host === 'unplugin lowered'
-        ? ['source', 'key', 'target', 'function'] : effects;
-      check(
-        `${ name }/${ host }/full`,
-        await runInWorker(file, { strip: false }),
-        `OK|${ JSON.stringify(result) }|${ JSON.stringify(expectedEffects) }`,
-      );
-      if (host !== 'native') check(
-        `${ name }/${ host }/stripped`,
-        await runInWorker(file),
-        `OK|${ JSON.stringify(strippedResult) }|${ JSON.stringify(expectedEffects) }`,
-      );
+        ? ['source', 'key', 'target', 'function'] : host === 'native' ? effects : pureEffects;
+      let full = `OK|${ JSON.stringify(result) }|${ JSON.stringify(expectedEffects) }`;
+      let stripped = `OK|${ JSON.stringify(strippedResult) }|${ JSON.stringify(expectedEffects) }`;
+      // Babel's rest helper enumerates the proxy twice and assigns __proto__.
+      // Compare only this lowered case to Babel lowering the original source.
+      if (name === 'nested rest proxy' && host === 'unplugin lowered') {
+        const control = path.join(DIR, 'native-rest.mjs');
+        await fs.outputFile(control, `${ setup }\n${ (await transform(source, lowering)).code }`);
+        full = await runInWorker(control, { strip: false });
+        check(`${ name }/lowering control`, full.startsWith('OK|'), true);
+        stripped = full;
+      }
+      check(`${ name }/${ host }/full`, await runInWorker(file, { strip: false }), full);
+      if (host !== 'native') check(`${ name }/${ host }/stripped`, await runInWorker(file), stripped);
     }
   }
 } finally {

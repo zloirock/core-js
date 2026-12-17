@@ -10,6 +10,7 @@ import {
   definedBranchOfGuardConditional,
   findNearestVarScopeOwner,
   foldedPropertyKeyName,
+  followConstIdentifierInit,
   installedWriteValue,
   importHeaderEnd,
   isBindingDeclarationPath,
@@ -1771,6 +1772,12 @@ export function unwrapWriteOnlyGuardMemos(census, { injectorState = null, contex
     const scoped = !member && ctx.adapter?.getBinding?.({ scope: ctx.scope, name: tail.name, path: ctx.path, read: tail });
     const sourceDeclaration = !stored && !member && !alias && !injectorState.isOwnPassGeneratedName(tail.name)
       && bindingDeclarationPath(scoped)?.node;
+    // Babel indexes known arrays. Keep the receiver so lowering still uses its replacement iterator.
+    if (sourceDeclaration && original?.left?.type === 'ArrayPattern') {
+      const { readNode } = followConstIdentifierInit({ node: tail, ctx });
+      const owner = readNode?.type === 'VariableDeclarator' ? readNode : sourceDeclaration;
+      if (ctx.adapter.hasObservedSlotWrite?.(tail.name, [Symbol.iterator], owner, ctx.path, ctx.path?.node)) continue;
+    }
     // A lowered pattern default may write the source between the capture and later
     // siblings. Its old text offset can precede the RHS while its live slot follows it.
     const statementAt = writer.listKeys.findLastIndex((slot, i) => slot && statementListOf(writer.ancestors[i - 1]));

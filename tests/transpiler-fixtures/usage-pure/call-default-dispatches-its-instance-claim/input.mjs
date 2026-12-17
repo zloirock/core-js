@@ -1,3 +1,4 @@
+// Capture the selected receiver before dispatch so both the supplied value and its default are served.
 // an instance member destructured through a CALL default (`= fa()`) dispatches on the call's value:
 // the call runs once, only where the default fires - top-level, in a function, an assignment and a
 // parameter - and a default the host's pairing proves dead is not replaced: the paired value is read
