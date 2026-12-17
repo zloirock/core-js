@@ -8,7 +8,6 @@ var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
-var setPrototypeOf = require('../internals/object-set-prototype-of');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var fails = require('../internals/fails');
 var uid = require('../internals/uid');
@@ -258,30 +257,28 @@ var cloneBuffer = function (value, map, $type) {
         exposed = null;
       }
     }
-    var slice = !resizable && prototype.slice;
-    // native `slice` reads the source constructor and can allocate in another realm
-    if (isCallable(slice) && !hasOwn(value, 'constructor') && getPrototypeOf(value) === prototype) {
-      clone = call(slice, value, 0);
-      // Rhino < 1.8 returns a buffer without a prototype.
-      if (setPrototypeOf && getPrototypeOf(clone) === null) setPrototypeOf(clone, prototype);
-    } else {
-      // use `DataView` in IE10, where `ArrayBuffer#slice` is missing (FF<12 has neither)
-      var DataView = !resizable && globalThis.DataView;
-      if (!resizable && !DataView) throwUnpolyfillable(type);
-      var getByteLength = getBufferGetter(prototype, 'byteLength');
-      var length = getByteLength ? getByteLength(value) : arrayBufferByteLength(value);
-      var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
-      clone = new ArrayBuffer(length, options);
-      if (resizable) {
-        // older V8 limits resizable buffers to the maximum typed array length even when fixed buffers can be larger
-        // https://github.com/nodejs/node/blob/v20.0.0/deps/v8/src/builtins/builtins-arraybuffer.cc#L72-L84
-        copyBytes(value, clone, length);
-      } else if (length) {
-        // NodeJS < 0.11.4 rejects empty buffers and defines the methods on each `DataView` instance.
-        if (!source) source = new DataView(value);
-        target = new DataView(clone);
-        for (var i = 0; i < length; i++) target.setUint8(i, source.getUint8(i));
-      }
+    // Allocate directly since `ArrayBuffer#slice` can invoke a user-defined @@species constructor.
+    var getByteLength = getBufferGetter(prototype, 'byteLength');
+    var length = getByteLength ? getByteLength(value) : arrayBufferByteLength(value);
+    var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
+    clone = new ArrayBuffer(length, options);
+    if (resizable) {
+      // older V8 limits resizable buffers to the maximum typed array length even when fixed buffers can be larger
+      // https://github.com/nodejs/node/blob/v20.0.0/deps/v8/src/builtins/builtins-arraybuffer.cc#L72-L84
+      copyBytes(value, clone, length);
+    } else if (length && fails(function () {
+      // Avoid per-index descriptors in polyfilled views and missing prototype methods in old NodeJS.
+      var Uint8Array = globalThis.Uint8Array;
+      if (!Uint8Array || Uint8Array.sham || !Uint8Array.prototype.set) return true;
+      // Older V8 allows fixed buffers larger than a single typed array.
+      copyBytes(value, clone, length);
+    })) {
+      // NodeJS < 0.11.4 rejects empty buffers and defines the methods on each `DataView` instance.
+      var DataView = globalThis.DataView;
+      if (!DataView) throwUnpolyfillable(type);
+      if (!source) source = new DataView(value);
+      target = new DataView(clone);
+      for (var i = 0; i < length; i++) target.setUint8(i, source.getUint8(i));
     }
     if (exposed) {
       var viewBuffer = (target || new globalThis.DataView(clone)).buffer;

@@ -162,6 +162,23 @@ QUnit.module('structuredClone', () => {
       cloneObjectTest(assert, new Uint8Array([0, 1, 254, 255]).buffer, (orig, clone) => {
         assert.arrayEqual(new Uint8Array(orig), new Uint8Array(clone));
       });
+
+      const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(ArrayBuffer, Symbol.species);
+      if (descriptor && descriptor.configurable) {
+        const buffer = new ArrayBuffer(4);
+        let reads = 0;
+        defineProperty(ArrayBuffer, Symbol.species, { configurable: true, get() {
+          reads++;
+          return ArrayBuffer;
+        } });
+        try {
+          const clone = structuredClone(buffer);
+          assert.same(getPrototypeOf(clone), ArrayBuffer.prototype, 'uses the ordinary buffer prototype');
+          assert.same(reads, 0, 'does not read ArrayBuffer[@@species]');
+        } finally {
+          defineProperty(ArrayBuffer, Symbol.species, descriptor);
+        }
+      }
     });
 
     if (GLOBAL.WebAssembly?.Memory) QUnit.test('empty WebAssembly memory', assert => {
@@ -308,7 +325,7 @@ QUnit.module('structuredClone', () => {
         assert.same(copy.bytes.buffer, copy.buffer, 'typed array shares the cloned buffer');
         assert.same(copy.view.getUint8(1), 3, 'DataView offset preserved');
 
-        // Clone the view first and bypass ArrayBuffer#slice.
+        // Clone the view first with an own constructor on its buffer.
         array.buffer.constructor = ArrayBuffer;
         const reversed = structuredClone({ view, bytes: array, buffer: array.buffer });
         assert.same(reversed.view.buffer, reversed.buffer, 'view cloned first');
@@ -335,7 +352,7 @@ QUnit.module('structuredClone', () => {
 
         const emptyView = new Uint8Array(0);
         const empty = emptyView.buffer;
-        empty.constructor = ArrayBuffer; // bypass ArrayBuffer#slice
+        empty.constructor = ArrayBuffer;
         const emptyCopy = structuredClone({ empty, emptyView, same: empty });
         assert.notSame(emptyCopy.empty, empty, 'empty buffer copied');
         assert.same(emptyCopy.empty.byteLength, 0, 'empty buffer length');

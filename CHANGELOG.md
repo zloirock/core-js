@@ -53,7 +53,7 @@
   - Fixed `structuredClone` and `ArrayBuffer.prototype.slice` returning buffers without a prototype in Rhino < 1.8
   - Fixed `structuredClone` treating empty `ArrayBuffer`s as detached in old NodeJS versions without `ArrayBuffer#slice`
   - Fixed the `structuredClone` polyfill losing shared references or copying the same bytes twice when cloning an `ArrayBuffer` together with its views in Safari 7.1 - 9.1
-  - Fixed `structuredClone` reading shadowed properties of buffers and views, such as `byteLength` and `byteOffset`
+  - Fixed `structuredClone` reading `ArrayBuffer[@@species]` and shadowed properties of buffers and views, such as `byteLength` and `byteOffset`
   - Fixed `structuredClone` with `ArrayBuffer`, `DataView` and `Uint8Array` polyfills loaded after it. The `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills now also use `Uint8Array.prototype.set` when it is installed later
   - The `structuredClone` polyfill now preserves length tracking for views of resizable `ArrayBuffer`s and growable `SharedArrayBuffer`s when the engine can clone them with that mode intact. The fallback creates fixed-length views
   - The `structuredClone` polyfill now throws a `DataCloneError` when cloning an out-of-bounds view of a resizable `ArrayBuffer`
