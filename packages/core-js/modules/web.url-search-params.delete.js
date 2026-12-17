@@ -5,6 +5,7 @@ var create = require('../internals/object-create');
 var hasOwn = require('../internals/has-own-property');
 var toUSVString = require('../internals/to-usv-string');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
+var ENVIRONMENT = require('../internals/environment');
 
 // eslint-disable-next-line no-restricted-globals -- the entry point loads the constructor first
 var $URLSearchParams = URLSearchParams;
@@ -30,7 +31,11 @@ if (params + '' !== 'a=2') {
     if (typeof name != 'string' || (value !== undefined && typeof value != 'string')) has(this, '');
     validateArgumentsLength(length, 1);
     var key = toUSVString(name);
-    if (value === undefined) return $delete(this, key);
+    if (value === undefined) {
+      // Bun 1.0.4-1.0.30 skips the URL update steps unless a pair is removed.
+      if (ENVIRONMENT === 'BUN' && !has(this, key)) append(this, key, '');
+      return $delete(this, key);
+    }
     value = toUSVString(value);
     var entries = [];
     var firstIndexes = create(null);
@@ -47,12 +52,13 @@ if (params + '' !== 'a=2') {
       if (!hasOwn(firstIndexes, k)) firstIndexes[k] = entries.length;
       push(entries, { key: k, value: v });
     });
-    if (!hasOwn(firstIndexes, key)) return $delete(this, key);
     if (!matched) {
       // Even without a match, deleting must run the URL update steps.
       while (hasOwn(firstIndexes, key)) key += '\0';
+      if (ENVIRONMENT === 'BUN') append(this, key, '');
       return $delete(this, key);
     }
+    if (!hasOwn(firstIndexes, key)) return $delete(this, key);
     // Keep the prefix, extending the tail back over keys shared with it.
     var entriesLength = entries.length;
     var index = entriesLength;

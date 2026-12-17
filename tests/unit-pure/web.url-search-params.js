@@ -845,6 +845,10 @@ QUnit.test('URLSearchParams#delete', assert => {
     assert.same(String(url), 'http://example.com/', 'url.href does not have ?');
     assert.same(url.search, '', 'url.search does not have ?');
 
+    url = new URL('http://example.com/?a=~%20b&b=%20');
+    url.searchParams.delete('missing');
+    assert.same(url.search, '?a=%7E+b&b=+', 'updates the URL even when the name is absent');
+
     url = new URL('http://example.com/?');
     url.searchParams.delete('param1');
     assert.same(String(url), 'http://example.com/', 'url.href does not have ?'); // old Safari bug
@@ -1010,6 +1014,7 @@ if (DESCRIPTORS) QUnit.test('URLSearchParams#delete with value updates the URL',
   for (const [query, name, value, expected] of [
     ['a=~%20b&b=%20', 'a', 'missing', 'a=%7E+b&b=+'],
     ['a=~%20b&b=%20', 'missing', 'value', 'a=%7E+b&b=+'],
+    ['a=~%20b&b=%20', 'missing', undefined, 'a=%7E+b&b=+'],
     ['a=remove&b=~%20x', 'a', 'remove', 'b=%7E+x'],
     ['a=remove&a=keep&b=~%20x', 'a', 'remove', 'a=keep&b=%7E+x'],
     ['a=remove&a=remove', 'a', 'remove', ''],
