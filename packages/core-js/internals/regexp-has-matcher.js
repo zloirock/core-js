@@ -17,7 +17,7 @@ var legacyMatcher = function (method) {
   };
   var re = /./g;
   re.lastIndex = 1;
-  // Old V8 compile converts the input on a non-RegExp. PhantomJS exec resets lastIndex on error.
+  // Old V8 compile converts the input on a non-RegExp. PhantomJS and Safari < 10 exec resets lastIndex on error.
   if (method && !check({}) && check(re) && re.lastIndex === 1) return check;
 };
 
