@@ -35,4 +35,4 @@ Applications cover both emitters/modes and unplugin `pre -> esbuild -> post` (sa
 
 - Every single-source case asserts an injection on every measured pass, and every multi-module case asserts at least its configured module injection floor (`injections`), so a detection-dead run cannot pass by being fast. Keep that property when adding a case
 - Add a case when a change introduces a new analysis that could go superlinear, and pick a shape that maximizes what that analysis walks
-- A failure here means the class changed. Measure before assuming the bound is wrong
+- Investigate a reproducible timing failure for superlinear growth before changing a bound.

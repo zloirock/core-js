@@ -16244,7 +16244,7 @@ function * generateArrayPropertyOrder() {
 // A nested claim beside a LATER positional slot keeps its rename over an array the source holds:
 // nothing runs between the slots, so the getter's read lands where native reads it. An iterable the
 // source COMPUTES (a generator logging between its steps) is outside the model - the provider's
-// AGENTS.md declares that boundary, and no row here probes it.
+// `agents/destructuring-and-callers.md` declares that boundary, and no row here probes it.
 function * generateIteratorStepEffects() {
   const prelude = 'const mk = () => ({ get y() { log.push("y"); return [7, 8]; } }); const pair = [mk(), { z: 2 }];';
   const expr = `(() => { ${ prelude } const [{ y: { at } }, tail] = pair; return [typeof at, typeof tail, log.join()]; })()`;

@@ -16,6 +16,7 @@ Key files under `internals/`:
 
 - `plugin.js`: oxc parse, estree-toolkit traversal, body edits and esrap print, for every phase. Applies the provider's minifier-sequence split before detection.
 - `detect-entry.js`, `detect-usage.js`, `entry.js`: detection adapters and entry insertion.
+- `host-loading.js` and `external-requires.js` handle host loaders and external require checks. `source-maps.js` composes input maps.
 - `import-injector.js`, `snapshot-cache.js`: imports, generated refs and phase-state handoff.
 - `print.js`, `estree-compat.js`, `sfc-shapes.js`, `plugin-helpers.js`: printing, dialect translation, module ids and host helpers.
 - `usage-pure.js`: claim dispatch; `proxy-spine.js`, `optional-dispatch.js`, `se-dispatch.js`, `claim-guards.js` and `nav-spine.js` provide its host channels.

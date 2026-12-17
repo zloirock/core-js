@@ -1,7 +1,7 @@
-# Karma unit tests
+# Karma browser runners
 
-Follow the [bundle prerequisites](../AGENTS.md#before-running) and run `npm run test-unit-karma`.
+Use the Node tooling baseline and the [suite commands](../AGENTS.md). The unit, usage-pure and library runners share `karma.conf.js` and `helpers.mjs`.
 
-- `runner.mjs` installs the Playwright browsers and runs three separate combinations. The global suite uses the regular and minified library bundles in separate runs. The pure suite runs alone.
-- `karma.conf.js` includes Chromium, Firefox, WebKit and PhantomJS. Check `IE_BIN`, `LADYBIRD_BIN` and executable discovery when comparing machines. CI provides IE11.
-- Keep `qunit-errors.js` compatible with the ES3 test hosts. The Node runner and configuration use the tooling baseline.
+- Keep the browser matrix and launch behavior consistent across suites. CI requires IE11 (`IE_NFM`). Locally it joins when installed. Check `LADYBIRD_BIN` and local detection before assuming the same matrix.
+- Distinguish a browser launch failure from a failed assertion. Keep launcher retries separate from suite verdicts. Check `playwright-launcher.js` and `helpers.mjs` when changing recovery. The launcher tests live in `launcher-retry.mjs`.
+- Match the bundle lists to the root npm scripts. See [usage-pure](../e2e-usage-pure/AGENTS.md) for phase coverage and [library tests](../e2e-libs/AGENTS.md) for manifest reuse and frame isolation.

@@ -23,7 +23,7 @@ That means, inside such a script:
 
 The path is resolved against the repository root, not the current directory, so `zxi` is run from the root and given a root-relative path.
 
-Not everything here is a zx script: `prepare-monorepo.mjs` runs before dependencies exist, so it uses only `node:` builtins and plain `node`.
+Plain Node exceptions use only `node:` builtins. `prepare-monorepo.mjs` and the Pages workflow helper `pages-branches.mjs` must run before dependencies are installed. `check-v8-fast-mode.mjs` starts separate Node processes for the V8 checks.
 
 ## The generation pipeline
 
@@ -38,13 +38,15 @@ Type definitions come from that same directory (`npm run build-types`), but not 
 
 ## The rest
 
-Run them through the npm script, never with a bare `node` - the bootstrap is what supplies the ambient globals and the local dependencies. Several script names do not match their file names, which is the other reason not to guess.
+Use the npm commands below. Script names can differ from file names.
 
 - `zxi.mjs` (`npm run zxi`) - the bootstrap described above
 - `assert-es5.mjs` - the ES5 parse gate, shared by `bundle-tests/` and `tests/e2e-libs`: both ship what they build to real IE11, and both are otherwise only ever checked in a modern realm
 - `prepare-monorepo.mjs` (`npm run prepare-monorepo`, alias `p`) - the dependency side: wipes `node_modules`, copies `package.tpl.json` to `package.json`, installs
 - `bundle-package/` (`npm run bundle-package`) - generates `packages/core-js-bundle/index.js` and `minified.js` (overridable with `bundled-name <name>` and `minified-name <name>`). Adding `esmodules` builds the modern variant (`targets: { esmodules: true }`) into the same default filenames, so pass distinct `bundled-name` and `minified-name` values when keeping both plain and minified variants side by side (`.github/workflows/build-bundles.yml` keeps only the minified pair side by side, so it passes just `minified-name`)
 - `bundle-tests/` (`npm run bundle-tests`, or `bundle-tests-unit` and `bundle-e2e-usage-pure` separately) - the QUnit and e2e bundles under `tests/bundles/`, and the index files that list what goes into them. `npm run bundle` is this plus `bundle-package`
+- `build-url-idna-data.mjs` (`npm run build-url-idna-data`) - regenerate the tracked `packages/core-js/internals/url-idna-data.js` on Unicode updates. This runs separately from `prepare`. Set `UCD_DIR` to use local inputs instead of downloading them.
+- `check-v8-fast-mode.mjs` (`npm run check-v8-fast-mode`) - check built-in property storage after loading core-js. See `packages/core-js/AGENTS.md` for interpreting the output.
 - `check-unused-modules.mjs` (`npm run check-unused-modules`) - reports modules, internals and pure overrides that nothing references. It prints its findings without failing
 - `check-compat-data-mapping.mjs` (`npm run check-mapping`) - compares the compat data against upstream release histories, so it goes online
 - `check-dependencies/` (`npm run check-dependencies`) - reports outdated dependencies of every workspace, printing a table per package and failing nothing

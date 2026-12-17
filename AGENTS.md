@@ -4,7 +4,7 @@ core-js - modular standard library and polyfill collection for JavaScript. Polyf
 
 ## Working in an area
 
-Before planning, editing, reviewing or debugging anything in a directory - code, fixtures, docs and workflows alike - or relying on a file there for a conclusion, read every `AGENTS.md` from the repository root down to that directory: they nest, `git ls-files '*AGENTS.md'` lists them, and not every harness loads them for you. Where they disagree, the nearest one wins.
+Before planning, editing, reviewing or debugging anything in a directory - code, fixtures, docs and workflows alike - or relying on a file there for a conclusion, read every `AGENTS.md` from the repository root down to that directory: they nest, `git ls-files --cached --others --exclude-standard '*AGENTS.md'` lists them, and not every harness loads them for you. Where they disagree, the nearest one wins.
 
 - Looking up a path or a symbol can come first
 - An area you only lean on counts: checking a provider change against a fixture takes the fixtures' rules too
@@ -20,7 +20,7 @@ Two floors, and they are far apart - check which one you are in before writing a
 
 That range is what the tooling packages support, not what you should develop on: for development prefer a recent Node (26+) and npm (11+), from `nvm` where possible.
 
-Each package and test area declares its own tier in its own `AGENTS.md`.
+Check the nearest guide for tighter requirements. Root composite commands have [their own Node range](scripts/AGENTS.md#target-environment).
 
 ## Monorepo structure
 
@@ -28,7 +28,7 @@ The areas, each with an `AGENTS.md` next to the code, at the top of the area - e
 
 - `packages/` - the published packages, below
 - `scripts/` - the build and maintenance scripts, and the generation pipeline behind `npm run prepare`
-- `tests/` - every suite, mapped one row per directory
+- `tests/` - the test suites and their runner map
 - `docs/` - the documentation content
 - `website/` - the generator that turns `docs/` into the site
 - `.github/workflows/` - the GitHub Actions workflows
@@ -49,25 +49,21 @@ npm workspaces; the packages:
 
 ## Conventions
 
-- Everything is run from the repository root
-- Files are named in **kebab-case**
-- ESLint v10, flat config in `tests/eslint/eslint.config.js`; no Prettier. Lint a change by calling eslint on the files you touched, from the repository root - the binary is the one the lint runner installs, and the config has to be passed explicitly:
+- Run commands from the repository root. Use kebab-case file names and English comments, ASCII where possible.
+- Every behavior change in `packages/` needs a related test, new or existing. Cover script and test tooling changes as needed. Preserve tests that expose bugs. Never delete or retarget them to get a green run.
+- Never edit generated files by hand. Use `npm run prepare` for entries, pure copies and compat data, `npm run build-types` for declarations and `npm run bundle-package` for the runtime bundles. See [the pipeline](scripts/AGENTS.md). Test runners can pick up stale generated inputs.
+- Before creating or editing an `AGENTS.md` or a file under `agents/`, read `agents/writing-agents-md.md`. A new package or test / tool area needs its own `AGENTS.md` and a row here or in `tests/AGENTS.md`. Run `npm run test-agents-md` after changes.
 
-  ```sh
-  ./tests/eslint/node_modules/.bin/eslint --config ./tests/eslint/eslint.config.js path/to/changed-file.js
-  ```
+## Checking a change
 
-  `npm run lint` is a full-build gate, not an edit-loop check, and so are the test composites `npm test` and `npm run test-transpiling` - supersets of the granular runners: once per change, as its final gate, and never on one invocation line with a member they already contain. A test composite is that gate for a change that reaches what all its members run; a narrower change takes just the members that execute it
-- Spelling is gated too, by `codespell` - a `pip` package, not a dependency of this repository, so a machine without the binary skips the check while CI installs it and fails hard. Check the files you touched, again from the repository root:
+Use the [test map](tests/AGENTS.md) to choose the runners that execute the change. Reserve `npm run lint`, `npm test` and `npm run test-transpiling` for a final check covering their full scope. Run a composite once, never on the same invocation line as one of its members.
 
-  ```sh
-  npm run codespell -- path/to/changed-file.js
-  ```
+Lint changed files with the ESLint 10 binary installed by the lint runner. Pass the config explicitly. The first command checks code including fenced examples. For Markdown also run the second command on the Markdown files to check the text.
 
-  Unscoped, it is the last step of `npm run lint`. What it reports is a typo to fix in place; only a genuine identifier belongs in `ignoreWords` in `tests/codespell/runner.mjs`
-- Verify a change with the runner for the area you touched; they are listed in `tests/AGENTS.md`. A runner builds its bundles, never the generated data, entries or types - rebuild those with `npm run prepare` and `npm run build-types`, or it passes against the previous build
-- Never edit generated files - the entry-point layers, the copies inside `packages/core-js-pure`, the `.json` built from `.mjs` sources, the bundles. `npm run prepare` is what produces them
-- Every behavior change in `packages/` requires a related test (new or existing); for scripts and test tooling, add or update tests as needed
-- A test that exposes a bug is never deleted or retargeted to make a run green - the fix belongs in the code; `tests/AGENTS.md` and the suites carry the rest
-- Code and test comments are in English, and in ASCII where possible
-- Before creating or editing an `AGENTS.md` or a file in an `agents/` directory, read `agents/writing-agents-md.md`. A new package or test / tool area brings its own `AGENTS.md` and a row in the map above or in `tests/AGENTS.md`
+```sh
+./tests/eslint/node_modules/.bin/eslint --config ./tests/eslint/eslint.config.js path/to/file.js path/to/file.md
+./tests/eslint/node_modules/.bin/eslint --config ./tests/eslint/markdown.config.js --no-inline-config path/to/file.md
+npm run codespell -- path/to/file.js path/to/file.md
+```
+
+Use ESLint for style. The repository does not use Prettier. Spelling checks need `codespell` from pip. The runner skips it when absent locally, but CI installs it. Fix typos in place. Only genuine identifiers belong in `ignoreWords` in `tests/codespell/runner.mjs`.

@@ -42,79 +42,40 @@ What the analyses serve, and so where a finding is a bug. Precision past it cost
 
 Pure keeps the `URL` callee in `new URL(<string or template>, import.meta.url)`: bundlers consume that source form to emit assets and workers. This exclusion belongs to shared resolution, including Babel's late sweep. Ordinary URL construction and usage-global injection remain eligible.
 
-Widening `mode` never narrows the injected set: `staticEntryNeedsReceiver` checks the fixed stable entry layer when deciding whether a static read also needs the constructor. The one exception is a decided selection, whose dead right leaves with its modules (`globalThis.AsyncIterator || Array`).
-
-One constructor import per name per file in pure.
-
-- The narrow entry (`*/constructor`, `Reflect`'s `reflect/namespace`) carries no own statics, so a substituted value whose statics may be read takes the whole (index) entry: an escape, an unnameable mutated member, a stored constructor whose statics are read later.
-- An escape is a value handed to code this file does not see - a callee an invoker hands it to, an exported binding's every write, a top-level declaration of a script that may run bare, a write into a realm slot, a global's own value copied back into its slot included - and the escape census (`escapedCtorReferencesReducer`) owns the routes.
-- Usage-global patches one global slot: an opaque native static owner (`NATIVE_STATIC_OWNERS`) loads its global patch entry and own static entries, without inferring usage of unrelated prototype methods; a replacement constructor keeps its whole entry.
-- A value handed to a standard-library method is no escape (`builtinCallee`), and a global the data defines no module for (`Array`, `String`, `Math`) has no entry to widen: only a static read the claim side does not name loads the union of its own static entries (`readsUnnamedStatic`).
-- A value returned by a static, including its prototype or an instance, does not imply usage of that value's methods.
-- A static read the claim side leaves raw over a receiver that may hold a substituted constructor takes that constructor's whole entry: the census counts a read as served only where the claim side serves it, on the same written-container record (`containerSlotRecordWritten`) and alias folds.
-- A named own static needs its own entry or mirror: never rely on a narrow entry exposing an instance ponyfill as a static, or on unrelated imports decorating a shared constructor.
-- Import choice never authorizes a residual receiver rewrite: those go through the destructure plan's anchor and mirror and the mutation gates.
-- Container walks share `CENSUS_CONTAINER_TYPES`; a pairer unable to index a supported container or key hands it out whole.
-
 ## Statics and globals: realistic spellings only
 
-Named inherited reads use the captured base and the selected static key in global mode, including patterns and membership tests (`resolveStaticInheritedMember`). A closed subclass is not an unnamed-key read. Opaque handouts (including later ones), unknown keys and unresolved own-slot barriers retain static-family coverage; an accounted inherited builtin invoked with the subclass is not a handout (`inheritedCallPreserves`). Pure retains an inherited read when the captured namespace entry already carries that static, checked against entry data (`inheritedStaticCarried`). An unrelated import, a native or opted-out base, or a narrow constructor entry does not prove that coverage.
-
-An instance method's receiver arrives through the data flow people write, and inferring its type is the product. A static, a global or a global proxy is spelled where it is used: almost always directly (`Array.from`, `new Promise`), less often through an alias or a destructuring (`const P = Promise`, `const { from } = Array`), rarely through one proxy level and/or a condition that selects it or tests its presence (`globalThis.Map`, `(c ? Map : Set).groupBy`, `typeof Promise != 'undefined' && Promise.resolve()`). Writes follow the same distribution.
-
-Detection, the census and the transforms cover that distribution in its order and stop there. A rarer route - a written container slot, a slot a binding's own write reads off (`node = node.prev`), a call result, a factory, a spread, a deeper proxy chain, a patch through a parameter or an aliased `.call` - follows the `Input model` above: time on real code outranks precision on shapes nobody writes.
-
-Pure destructuring has no dedicated static/global synthesis through literal wrappers (`[{ from }] = [Array]`, `{ w: { from } } = { w: Array }`, including aliases and literals returned by transparent IIFEs): the pattern and its iteration stay native (`prepareDestructureLiteralWrapper`), while ordinary global substitution and independent instance claims still apply, and direct flat and nested realm patterns and indirect call fallbacks keep their support. What may still serve a read under a wrapper is the contract of `destructureRetainsLiteralWrapper`; what the substituted constructor must carry, that of `stampLeavesReadBack`.
-
-**Served** means the build answers for the value on every target: pure substitutes it, the data subset the build is configured for carries its entry whatever the targets and the user's filter say (`isEntryAvailable`), or it is a native static owner (`NATIVE_STATIC_OWNERS`). A slot the census may see written (`isMutatedStaticSlot`) is not served - save in pure a read running before every write of it (`slotReadPrecedesItsWrites`) and a slot written only in arms the build never takes - and neither is a read on an opted-out line. core-js wins: a served read takes the polyfill wherever its value goes, the global's own slot included, and a read detecting a patch takes it ahead of the patch (`readFeedsOwnSlotWrite`).
-
-A global read preceding a write in a loop or callable frame uses the ponyfill until the write executes, and later iterations and calls read the live slot, an explicitly stored `undefined` included (`readRunsBeforeWrites`, `repeatedGlobalWriter`). A method call on a replacement constructor uses its own or inherited property with that constructor as the receiver. An absent method follows ordinary call semantics. A guard generated by `usage-pure` to honor a supported user write selects the user's value when the write reaches the slot being read. Presence or callability alone cannot establish that the slot changed. A configured target may already have a broken value that needs the ponyfill. When the write itself cannot be tracked, compare the slot to its original value directly. Accessors on a broken builtin are outside this guarantee.
-
-Logical instance fallback assignments (`obj.at ||= fallback`, `??=`) serve their implicit read like an explicit one (`logicalSlotPatchHost`, `renderLogicalSlotPatch`).
-
-**Excluded** statics are methods the constructor's ponyfill lacks: every spelling reads one off the narrow constructor entry, never off the native constructor a target may lack, and an escaping constructor's namespace entry carries it too.
-
-**Decided selections** (`decidedSelection`): a `||` / `??` whose left always yields and a presence test the build always answers decide their selection, and a default on a slot the build always fills is dead the same way (`defaultDroppedAsDead`). The dead part is no usage in either method: it names no constructor, key or guard candidate, and a write in it never runs (`writeNeverRuns`). A read off the selection reads its live operand spelled alone (`decidedSelectionValue`, `decidedReceiverSpelling`). Usage-pure folds a decided expression once the claims rendered, and a statement or sequence element the render leaves performing nothing leaves with it (`foldWalkReach`, `foldedOperandNeedsValue`, `renderPerformsNothing`). The mutation census alone keeps every arm and every write, since the decisions read it.
-
-An undecided selection of constructors read by a known key takes the identity guard over the captured selection for each arm that is a native static owner (`guardableSelectionArms`) - in place, stored, destructured, or through a selection of containers. Read by an unknown runtime key (`C[key]`), returned by a call, held by `||=` or tested by `in`, it stays native in pure.
+- Inferring instance receivers through data flow is part of the product. For statics, globals and global proxies, cover direct reads and writes first, then aliases and destructuring, then one proxy level and conditions selecting or testing the value.
+- Apply the input model to rarer routes such as written containers, factories, deeper proxy chains and indirect patches. Detection, the census and both transforms share this boundary.
+- Pure chooses one constructor import per name per file. A served read must work on every target. Honor supported user writes without mistaking a broken builtin for a write. Keep the claim and mutation analyses consistent about which reads are served.
 
 ## Read on demand
 
-Each holds the rules and the accepted prices of one subject. Read it before changing, reviewing or judging a finding about that subject:
+Before changing, reviewing or assessing a finding, read the guides for all affected subjects.
 
+- `agents/statics-and-selections.md` - constructor entries, escapes, inherited statics, global or static reads and writes, fallback patches and selections, including dead arms and defaults
 - `agents/walks-and-caches.md` - the cost of an analysis: its walk, a cache of its answers, a question asked at every node or at every read of a binding
 - `agents/global-proxies.md` - `globalThis` / `self` / `window` navigation: how it is detected, collapsed and guarded
 - `agents/destructuring-and-callers.md` - how a destructuring pattern or a destructured parameter is rewritten; what a call returns and who owns a local method or a class's own static; what the caller and mutation censuses answer, and where a proof may read a value
 
 ## Accepted semantic boundaries
 
-Each is a limit of the model, not a license to weaken the proofs above; its owner's contract holds the detail.
+Keep these limits distinct from the proofs required above. See the subject guides for narrower boundaries.
 
 - No output typechecking guarantee: typecheck the source. A wrapper around a replaced value stays; one around a removed read may leave with it.
 - `with` and direct `eval` are outside the binding and value model. The unwritten-local check declines to fold a read when either can change its binding or value.
 - Generated calls through `call`, `apply` and `bind` assume their standard behavior; custom overrides are outside that guarantee.
 - Usage-pure may use `value == null` in generated guards and treat `document.all` as nullish.
 - An unbound receiver name can be reread unless the file shows a write or accessor that can change the value. This also covers erased TypeScript declarations.
-- Known builtin arguments alone do not require constructor namespaces (`builtin-*-static-read` fixtures); `call`, `apply`, `Reflect.apply`, an immediately invoked `bind`, hoisted apply-forwarder declarations (`_callSpread`) and tags invoke through `callPairing`.
 - `Symbol.iterator in x` is an is-iterable test (`helpers/in-expression.js`).
-- core-js wins a self-guarded patch (`readFeedsOwnSlotWrite`, `slotReadPrecedesItsWrites`, `readDecidesWrite`): a patch the build never runs is no write (`settleCensusWrites`), and a read after a patch that may run is the user's.
-- Value flow past library callbacks or the composite-depth budget can keep pure substitution or a field narrow over a user write - a `JSON.stringify` replacer runs with the holder as `this`, unseen (the registry header lists those callbacks); a parameter holds only its own default in both censuses.
+- Library callbacks and the composite-depth budget can hide writes from pure substitution or field inference. Both censuses see only the parameter's own default.
 - When a builtin static is absent, a borrowed read through a function receiver may use its ponyfill even if the receiver class explicitly supplies `undefined`.
 - An unnamed receiver (a catch parameter, an opaque host) cannot prove a static.
 - A read deferred into a function body or default is taken as initialized (`initializerMayRunBeforeUsage`). A source string key removed from a pattern or member read additionally proves that its initializer precedes the invocation (`resolveStringKey`, `initializerReachesRead` with `requireInitialized`), so an early key read still throws or sees hoisted `undefined`.
 - Partial assignment state after a throw can differ from native.
 - Top-level `this` is the realm (`isTopLevelThisContext`).
-- A visible replacement of `Array.prototype[Symbol.iterator]` keeps array destructuring native in pure.
 - A prototype patch under an unreadable key keeps its constructor pure, so the patch lands on the prototype pure's instances carry.
-- A computed exclusion before a nested binding keeps its rest pattern native in pure.
-- A realm slot is filled only where the build serves its global (`realmLevelNamesCtor`).
-- Positional extraction reads the claim after iteration.
 - A prototype install is read where its setter is spelled, by a read it may run before (`noReassignmentReachesUsage`, `spellsMemberKey`).
 - Write order is read where it is plain (`writeOutrunsUse`).
-- A decided selection is decided for its claims only: usage-pure folds expressions, not statements (`decidedSelection` lists the runtime-equal leftovers).
-- A realm member as a destructuring target or a for-of head (`({ Promise: globalThis.Promise } = globalThis)`) is no self-copy: its read stays native.
-- A script that may run bare is bare only for what it hands out (`programTopLevelIsRealm`).
-- An exotic destructuring spelling - an effectful or computed key beside claims, a getter on a claimed slot, a rest or default level under a selection - can run in another order than native or keep a native read; each price is locked by its fixture and stated at the deciding code. A difference between emitters within an accepted price is still a defect with one shared owner.
 
 ## Canon owners and dialect rules
 
@@ -125,18 +86,20 @@ Each is a limit of the model, not a license to weaken the proofs above; its owne
 - `detect-usage/mutations.js`: the census of writes and escapes.
 - `render.js`: canonical builders, imports, guards, memos and mirrors. Host-owned subtrees pass through `hostSlot`; the Babel converter is total over the builder vocabulary, not over arbitrary source.
 - `helpers/ast-patterns.js` owns wrapper peels, hop context, invocation pairing, evaluation order, module format, require sources (`requireCallSource`) and imported binding names (`importBindingView`). Reuse its hop descriptor. Other `helpers/` modules own class walking, skip subsumption, binding indexing and path normalization.
-- `resolve-node-type/`: receiver types for both usage methods. Alternative values fold through `foldUnionTypes`; guards come from `guard-shapes.js`, resolved in the test's scope. A guard whose false answer proves nothing - a call that may not have run, a predicate true for only part of its type (`partial` in the registry, `Number.isFinite`) - narrows only positively (`guardProves`). A type-level read takes the type its path spells - a declaration, an assertion at any step - over the value the path holds (`typeofSource`); a destructured name's declaration types its pattern, so a reader keyed by the name asks `findNameAnnotation`. The build's decisions arrive through the decision adapter. `structural-key.js`: key equality proves identity, inequality proves nothing.
+- `resolve-node-type/` owns receiver types for both usage methods. Share union folding (`foldUnionTypes`). Resolve guards in the test scope and narrow only in proven branches (`guardProves` in `guard-shapes.js`). Read types from declarations and assertions along the path (`typeofSource`, `findNameAnnotation`). Use the decision adapter for build decisions. In `structural-key.js` equality proves identity, inequality proves nothing.
 - `plugin-options/`: trusted configuration, usage-global dispatch and module injection.
 
 The nearest var-scope owner of a path is kept for a whole walk (`withVarScopeOwners`), so a render must not swap a function or a class in under a path that exists; a subtree it moves into a new activation goes into a call.
 
-Peel before node tests, parent climbs and identity comparisons (`unwrapRuntimeExpr`, `peelTransparentExprAncestorPath`, `stepOverChainWrappers`); `unwrapExpressionChain` drops sequence prefixes and is unfit for effect checks. Babel's `extra.parenthesized` and an explicit paren node take the same answer. Path climbs use `useRegionFrames`: keys, decorators, fields, parameters, catch parameters and bodies evaluate in different frames. Clones keep the facts these predicates read: source offsets in Babel, frame stamps in ESTree. A binding lookup answers for the scope it is asked in, climbed for from where the name is read: every adapter method takes the contract's `read` (`lookupReadPath`), and a var-hoist fallback goes through `hoistedDeclarationInScope` or `hoistedBindingVisibleInScope`, which drop a declaration below that scope.
-
-Module format is one Program-level verdict (`resolveModuleFormat`) for strictness, Annex B, caller boundaries, import emission and the escape census. A member write under opt-out retains its constructor natively throughout the file, so live reads and captures share that identity. Disable directives suppress injection, not the observation of mutations; `helpers/source-scan.js` keeps their coverage in reprinted output.
+- Peel before node tests, parent climbs and identity comparisons (`unwrapRuntimeExpr`, `peelTransparentExprAncestorPath`, `stepOverChainWrappers`). Never discard sequence effects with `unwrapExpressionChain`. Treat Babel's `extra.parenthesized` and explicit parens alike.
+- Use `useRegionFrames` for climbs across keys, decorators, fields, parameters, catch parameters and bodies. Preserve source offsets in Babel clones and frame stamps in ESTree clones.
+- Ask for bindings in the requested scope starting at the read (`lookupReadPath`). Pass `read` through every adapter. Use `hoistedDeclarationInScope` or `hoistedBindingVisibleInScope` for var-hoist fallback.
+- Share the Program verdict of `resolveModuleFormat` across strictness, Annex B, caller boundaries, imports and escapes. Use `programTopLevelIsRealm` for script handouts.
+- Disable directives suppress injection but keep mutation observation. A member write under opt-out retains the native constructor throughout the file for both reads and captures. Preserve directive coverage when printing (`helpers/source-scan.js`).
 
 ## Validation
 
-For provider behavior changes run `npm run test-polyfill-provider` scoped to the affected suites during the edit loop, plus bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure`. The provider feeds both emitters and both usage methods, so `pure` or single-emitter filters omit oracles, and matching fixtures or import sets alone cannot validate a shared decision. An intentional divergence from native belongs in explicit e2e assertions and fixtures, not in native-equality differential rows.
+For focused suite runs see [provider tests](../../tests/polyfill-provider/AGENTS.md). For behavior changes run `npm run test-polyfill-provider`, bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure`. The provider feeds both emitters and both usage methods, so `pure` or single-emitter filters omit oracles, and matching fixtures or import sets alone cannot validate a shared decision. An intentional divergence from native belongs in explicit e2e assertions and fixtures, not in native-equality differential rows.
 
 - Flow arms need fixtures in both usage methods; only Babel parses Flow.
 - Syntax entry sets in `detect-syntax.js` are measured from downstream lowering with `@babel/plugin-transform-runtime`, or its helper source; inlined helpers can hide a missing injection.

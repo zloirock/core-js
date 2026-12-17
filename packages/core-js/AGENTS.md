@@ -22,7 +22,7 @@ Consequences that hold everywhere here:
 
 ## Layout
 
-- `internals/` - shared helpers like validators, feature detection, caching
+- `internals/` - shared helpers for validation, feature detection and caching. Regenerate `internals/url-idna-data.js` through `npm run build-url-idna-data` (see `scripts/AGENTS.md`)
 - `modules/` - one file per feature, named `namespace.feature-name` (`es.set.intersection`, `esnext.async-iterator.to-array`, `web.url.constructor`)
 - `configurator.js` - hand-written, and the only public entry that is: it writes the consumer's opt-in switches into the shared store, so it has to be loaded before the modules that read them
 - `es/`, `stable/`, `actual/`, `full/`, `proposals/`, `stage/` and `index.js` - **generated**, gitignored, never edited by hand. They are produced by `npm run build-entries` from `scripts/build-entries-and-types/entries-definitions.mjs`, which also rewrites the `exports` field of the package's `package.json` - that file itself is a copy of `package.tpl.json`
@@ -36,7 +36,8 @@ Entry layers widen in this order: `es/` (stable ECMAScript) -> `stable/` (+ web 
 - Reach a polyfillable built-in through the `internals/get-built-in` family, never by reading it off the global. Host objects nobody polyfills - `document`, `process`, `Bun` - are read directly through `internals/global-this`
 - Never import from `modules/` inside `internals/` or `modules/` - a direct import defeats the dead-code elimination the bundlers do over the entry points. To build on another core-js polyfill, take it from the global with `internals/get-built-in-static-method` or `get-built-in-prototype-method` and declare the relation on the line above it: `// @dependency: es.array.from`. The parser is strict - one space, an `es.` / `esnext.` / `web.` module name, nothing else on the line - and that declaration is what orders the entry points. Keep such coupling minimal - every declaration widens the graph of each entry point that pulls the module, so declare one only where the behavior is wrong without it, never for convenience
 - A polyfill must not break unrelated features, or the application itself, in engines where it cannot be fully implemented. Degrading is acceptable, poisoning the environment is not
-- Loading the library must not invalidate a V8 protector: that would deoptimize the whole application, not just the polyfilled path. `npm run check-v8-protectors` loads the package under `--trace-protector-invalidation` and prints nothing when this holds
+- Loading the library must not invalidate a V8 protector: that would deoptimize the whole application, not just the polyfilled path. `npm run check-v8-protectors` loads the package under `--trace-protector-invalidation` and produces no invalidation trace when this holds
+- Also inspect `npm run check-v8-fast-mode` for built-ins switched to dictionary mode. A report of slow properties does not fail the command. Build the minified bundle first to include the bundle cases
 
 ## What a polyfill touches
 

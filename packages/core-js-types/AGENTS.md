@@ -29,4 +29,4 @@ A declaration ported from TypeScript's own lib names its sources in the header: 
 
 - `npm run test-type-definitions` - fast smoke check, part of the default suite
 - `npm run test-type-definitions-all` - the full matrix, the run CI uses
-- `npm run types-coverage` - every `esnext.` and `web.` module in `packages/core-js/modules/` must carry a `// @types:` or `// @no-types` comment, and the build fails without one
+- `npm run types-coverage` - every `esnext.` and `web.` module in `packages/core-js/modules/` must carry a `// @types:` or `// @no-types` comment, and this check fails without one
