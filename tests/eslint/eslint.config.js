@@ -2577,6 +2577,14 @@ const packageJSON = {
   'package-json/restrict-private-properties': ERROR,
   // enforce that names for `scripts` are in kebab case (optionally separated by colons)
   'package-json/scripts-name-casing': ERROR,
+  // sort dependency names within each group
+  'package-json/sort-collections': [ERROR, [
+    'dependencies',
+    'devDependencies',
+    'optionalDependencies',
+    'peerDependencies',
+    'peerDependenciesMeta',
+  ]],
   // enforce that package dependencies are unique
   'package-json/unique-dependencies': ERROR,
   // enforce that the author field is a valid npm author specification

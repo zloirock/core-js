@@ -2,8 +2,8 @@
   "name": "tests/eslint",
   "type": "module",
   "devDependencies": {
-    "@eslint/markdown": "^9.0.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint/markdown": "^9.0.0",
     "@stylistic/eslint-plugin": "^6.1.0",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
