@@ -490,6 +490,7 @@ export default {
     [152, 102],
     [154, 103],
     [156, 104],
+    [158, 105],
   ],
   // https://developers.meta.com/vr/release-notes/?search_key=browser
   // https://www.meta.com/experiences/browser/1916519981771802/
