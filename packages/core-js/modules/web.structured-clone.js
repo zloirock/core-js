@@ -9,7 +9,6 @@ var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-met
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var fails = require('../internals/fails');
 var uid = require('../internals/uid');
 var isCallable = require('../internals/is-callable');
@@ -69,6 +68,7 @@ var setRemove = SetHelpers.remove;
 var setForEach = SetHelpers.forEach;
 var objectKeys = $Object.keys;
 var getPrototypeOf = Object.getPrototypeOf;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var push = uncurryThis([].push);
 var thisBooleanValue = uncurryThis(true.valueOf);
 var thisNumberValue = uncurryThis(1.1.valueOf);
@@ -214,9 +214,9 @@ var getBufferOption = function (prototype, key, buffer) {
 
 // ES2027 `DataView#byteLength` returns 0 on out-of-bounds views, while `getUint8` throws `TypeError`
 // (and `RangeError`, possibly from another realm, for an in-bounds empty view)
-var isOutOfBoundsDataView = function (prototype, view) {
+var isOutOfBoundsDataView = function (view) {
   try {
-    call(prototype.getUint8, view, 0);
+    getUint8(view, 0);
     return false;
   } catch (error) {
     return !(error && error.name === 'RangeError');
@@ -227,8 +227,8 @@ var isOutOfBoundsDataView = function (prototype, view) {
 // Keep both wrappers distinct while sharing a single copy of the bytes.
 // https://bugs.webkit.org/show_bug.cgi?id=154982
 var INCORRECT_VIEW_BUFFER = FORCED_REPLACEMENT && !fails(function () {
-  var buffer = new globalThis.ArrayBuffer(1);
-  return new globalThis.DataView(buffer).buffer === buffer;
+  var buffer = new $ArrayBuffer(1);
+  return new $DataView(buffer).buffer === buffer;
 });
 
 var cloneBuffer = function (value, map, $type) {
@@ -258,7 +258,7 @@ var cloneBuffer = function (value, map, $type) {
     var resizable = getBufferOption(prototype, 'resizable', value);
     if (INCORRECT_VIEW_BUFFER) {
       // cloneView already passes the buffer exposed by a view.
-      if ($type) source = new globalThis.DataView(value);
+      if ($type) source = new $DataView(value);
       exposed = source ? source.buffer : value;
       if (exposed !== value && mapHas(map, exposed)) {
         clone = mapGet(map, mapGet(map, exposed));
@@ -282,7 +282,7 @@ var cloneBuffer = function (value, map, $type) {
       }
     }
     if (exposed) {
-      var viewBuffer = (target || new globalThis.DataView(clone)).buffer;
+      var viewBuffer = (target || new $DataView(clone)).buffer;
       if (exposed !== value) mapSet(map, exposed, viewBuffer);
       else {
         // The view was cloned first. Keep the original wrapper of the copy for a later buffer reference.
@@ -359,7 +359,7 @@ var cloneView = function (value, type, map) {
       if (!fails(function () {
         // polyfilled typed array methods may accept out-of-bounds views
         if (isDataView) {
-          if (isOutOfBoundsDataView(prototype, cloned)) return true;
+          if (isOutOfBoundsDataView(cloned)) return true;
         } else nativeRestrictedStructuredClone(cloned);
         return cloned.byteLength === 0 && length === 0;
       })) length = undefined;
@@ -368,7 +368,7 @@ var cloneView = function (value, type, map) {
     // like native cloning, reject out-of-bounds views: the probe above relies on it when pure core-js uses this polyfill
     // out-of-bounds data views throw `TypeError` on `getUint8`, out-of-bounds typed arrays - on copying
     if (!isShared && resizable && fails(function () {
-      if (isDataView) return isOutOfBoundsDataView(prototype, value);
+      if (isDataView) return isOutOfBoundsDataView(value);
       // eslint-disable-next-line no-new -- thrower
       new C(value);
     })) throw new DOMException(type + ' is out of bounds', DATA_CLONE_ERROR);
@@ -412,8 +412,7 @@ var structuredCloneInternal = function (value, map) {
       // not serializable
       if (isRawJSON(value)) throwUncloneable('RawJSON');
       // the global object has `[object Object]` tag in Bun, NodeJS `vm` contexts, IE8- and Safari <= 4
-      // eslint-disable-next-line eqeqeq -- IE7-8 `window` and `self` / `globalThis` proxies differ under `===`
-      if (value == globalThis) throwUncloneable('global');
+      if (value === globalThis) throwUncloneable('global');
       cloned = {};
       break;
     case 'Map':
@@ -828,7 +827,7 @@ var detachBuffer = function (buffer) {
     if (!isCallable(transfer)) throwUnpolyfillable('ArrayBuffer', TRANSFERRING);
     call(transfer, buffer);
   }
-  if (!isDetached(buffer)) throw new TypeError('ArrayBuffer is not detachable');
+  if (!isDetached(buffer)) throw new $TypeError('ArrayBuffer is not detachable');
 };
 
 // `structuredClone` method

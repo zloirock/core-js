@@ -6,7 +6,6 @@ var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var inheritIfRequired = require('../internals/inherit-if-required');
-var defineProperty = require('../internals/object-define-property').f;
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var isCallable = require('../internals/is-callable');
 var isObject = require('../internals/is-object');
@@ -39,6 +38,7 @@ var NativeRegExp = globalThis.RegExp;
 var RegExpPrototype = NativeRegExp.prototype;
 var $SyntaxError = SyntaxError;
 var create = Object.create;
+var defineProperty = Object.defineProperty;
 var getOwnPropertyNames = Object.getOwnPropertyNames;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var $TypeError = TypeError;
@@ -63,9 +63,6 @@ var DOT_ALL_UNICODE = '[\\s\\S\\u{10000}-\\u{10FFFF}]';
 var re1 = /a/g;
 var re2 = /a/g;
 
-// "new" should create a new object, old webkit bug
-var CORRECT_NEW = new NativeRegExp(re1) !== re1;
-
 var MISSED_STICKY = stickyHelpers.MISSED_STICKY;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
 var sourceDescriptor = getOwnPropertyDescriptor(RegExpPrototype, 'source');
@@ -79,7 +76,7 @@ var USE_OWN_SOURCE = FIX_SOURCE && !PATCH_SOURCE && getNativeSource && (!nativeS
   return re.source !== 'a';
 }));
 
-var FORCED = !CORRECT_NEW || MISSED_STICKY || UNSUPPORTED_DOT_ALL || FIX_SOURCE || fails(function () {
+var FORCED = MISSED_STICKY || UNSUPPORTED_DOT_ALL || FIX_SOURCE || fails(function () {
   re2[MATCH] = false;
   // RegExp constructor can alter flags and IsRegExp works correct with @@match
   // eslint-disable-next-line sonarjs/inconsistent-function-call -- required for testing
@@ -114,14 +111,13 @@ var handleNCG = function (string) {
   var converted = '';
   var start = 0;
   var named = [];
-  // Prefix group names since even on `create(null)` Safari <= 5.1 reports `__proto__` as own
-  // and Chrome < 28 and NodeJS 0.10 do not store the group index on assignment.
+  // check names with `in`: in Rhino 1.7.x - 1.8.x, `Object` in `hasOwn` gives the dictionary `Object.prototype`
   var names = create(null);
   var brackets = false;
   var groupid = 0;
   var references = 0;
   var classReference = false;
-  var char, next, end, ncg, name, nameKey, backreferences, backreference;
+  var char, next, end, ncg, name, backreferences, backreference;
   for (; index < length; index++) {
     char = string[index];
     if (char === '\\') {
@@ -153,10 +149,9 @@ var handleNCG = function (string) {
           // `(?<` without a valid name is a syntax error: leave it to the engine
           if (!ncg) return [string, []];
           name = decodeGroupName(ncg[1]);
-          nameKey = '$' + name;
-          if (!exec(GROUP_NAME, name) || hasOwn(names, nameKey)) throw new $SyntaxError('Invalid capture group name');
+          if (!exec(GROUP_NAME, name) || name in names) throw new $SyntaxError('Invalid capture group name');
           index = end;
-          names[nameKey] = ++groupid;
+          names[name] = ++groupid;
           named[named.length] = [name, groupid];
         }
         continue;
@@ -170,12 +165,10 @@ var handleNCG = function (string) {
   backreferences = new NativeRegExp(BACKREFERENCE, 'g');
   while (backreference = exec(backreferences, result)) {
     name = decodeGroupName(backreference[1]);
-    nameKey = '$' + name;
-    // not only `names[nameKey]`: in Rhino 1.7.x - 1.8.x, `Object` in `hasOwn` gives the dictionary `Object.prototype`
-    if (!hasOwn(names, nameKey)) throw new $SyntaxError('Invalid named capture referenced');
+    if (!(name in names)) throw new $SyntaxError('Invalid named capture referenced');
     references--;
     // the group separates the number from a following digit
-    converted += stringSlice(result, start, backreference.index) + '(?:\\' + names[nameKey] + ')';
+    converted += stringSlice(result, start, backreference.index) + '(?:\\' + names[name] + ')';
     start = backreferences.lastIndex;
   }
   // `\k` without `<name>`

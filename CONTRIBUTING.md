@@ -39,9 +39,14 @@ For updating `@core-js/compat` data:
 ![compat-table](https://user-images.githubusercontent.com/2213682/217452234-ccdcfc5a-c7d3-40d1-ab3f-86902315b8c3.png)
 
 - If you want to add new data for NodeJS, run `npm run compat-node` with the installed required NodeJS version and you will see the results in the console. Use `npm run compat-node json` if you want to get the result as JSON.
+- For Cloudflare Workers, install the latest [workerd](https://github.com/cloudflare/workerd) on your `PATH` and run `npm run compat-cloudflare` or `npm run -s compat-cloudflare -- json`. The runner uses the compatibility date reported by `workerd --version` and the default flags. No Cloudflare account is required.
+  - `npm run check-mapping` reports when the latest npm release of `workerd` uses a newer V8 than the single ECMAScript mapping in `ChromeToCloudflare`. Run `npm run compat-cloudflare` before updating that row.
+  - For Web APIs, record the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-flags/) when each feature passes by default as `YYYY.M.D` (e.g. `'2023.7.1'`). Use `true` for features that pass regardless of the date. The runner checks only the latest defaults.
 - If you want to add new data for Deno, run `npm run compat-deno` with the installed required Deno version and you will see the results in the console. Use `npm run compat-deno json` if you want to get the result as JSON.
 - If you want to add new data for Bun, run `npm run compat-bun` with the installed required Bun version and you will see the results in the console.
-- If you want to add new data for Rhino, run `npm run compat-rhino YOUR_PATH_TO_RHINO` and you will see the results in the console.
+- For Google Apps Script, [set up the CLI](./tests/compat/gas-adapter.mjs) and run `npm run compat-gas -- update` initially and whenever the probes change. Repeat with `npm run compat-gas` or `npm run -s compat-gas -- json`. You can also [run the probes in Google Sheets](./tests/compat/gas-runner.gs).
+  - Before a release, set `ChromeToGas` to the lowest matching Chrome version reported by the CLI. If none matches, inspect the ES differences. Check Web APIs separately and use `true` for those that pass.
+- If you want to add new data for Rhino, pass the JAR paths to `npm run compat-rhino`. For Rhino 1.9.3, run `npm run compat-rhino -- rhino-1.9.3.jar rhino-tools-1.9.3.jar rhino-xml-1.9.3.jar`. For Rhino 1.9.2, run `npm run compat-rhino -- rhino-all-1.9.2.jar`.
 - If you want to add new data for Hermes (incl. shipped with React Native), run `npm run compat-hermes YOUR_PATH_TO_HERMES` and you will see the results in the console.
 - After getting this data, add it to [`packages/core-js-compat/src/data.mjs`](./packages/core-js-compat/src/data.mjs).
 - If you want to add a new mapping (for example, to add a new iOS Safari version based on Safari or NodeJS based on Chrome), add it to [`packages/core-js-compat/src/mapping.mjs`](./packages/core-js-compat/src/mapping.mjs).
@@ -52,18 +57,21 @@ engine            | how to run tests | base data inherits from    | mandatory ch
 `bun`             | bun runner       | `safari` (only ES)         | required         |
 `chrome`          | browser runner   |                            | required         |
 `chrome-android`  | browser runner   | `chrome`                   |                  |
+`cloudflare`      | workerd runner   | `chrome` (only ES)         | non-ES features  | required
 `deno`            | deno runner      | `chrome` (only ES)         | non-ES features  | required
 `edge`            | browser runner   | `ie`, `chrome`             | required (<= 18) |
 `electron`        | browser runner   | `chrome`                   |                  | required
 `firefox`         | browser runner   |                            | required         |
 `firefox-android` | browser runner   | `firefox`                  |                  |
+`gas`             | GAS runner       | `chrome` (only ES)         | non-ES features  | required
 `hermes`          | hermes runner    |                            | required         |
 `ie`              | browser runner   |                            | required         |
 `ios`             | browser runner   | `safari`                   |                  | if inconsistent (!= `safari`)
+`ladybird`        | browser runner   |                            | required         |
 `node`            | node runner      | `chrome` (only ES)         | non-ES features  | required
 `opera`           | browser runner   | `chrome`                   |                  | if inconsistent (!= `chrome` - 17)
 `opera-android`   | browser runner   | `opera`, `chrome-android`  |                  | required
-`quest`           | browser runner   | `chrome-android`           |                  | if inconsistent (!= `chrome`)
+`quest`           | browser runner   | `chrome-android`           |                  | required
 `react-native`    | hermes runner    | `hermes`                   | required         |
 `rhino`           | rhino runner     |                            | required         |
 `safari`          | browser runner   |                            | required         |
@@ -139,7 +147,7 @@ You can run parts of the test case separately:
   ```sh
   npm run codespell -- path/to/changed-file.js
   ```
-- Unit test case in Karma (modern Chromium, Firefox, WebKit (Playwright), IE11 (if available)); the test bundles are built by the script itself, `bundle-package` provides the `core-js-bundle` legs:
+- Unit test case in Karma (modern Chromium, Firefox, WebKit (Playwright), IE11 and Ladybird (if available)); the test bundles are built by the script itself, `bundle-package` provides the `core-js-bundle` legs:
   ```sh
   npx run-s prepare bundle-package test-unit-karma
   ```

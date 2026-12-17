@@ -10,6 +10,7 @@ import "core-js/modules/es.global-this";
 import "core-js/modules/es.json.stringify";
 import "core-js/modules/es.math.hypot";
 import "core-js/modules/es.math.trunc";
+import "core-js/modules/es.parse-float";
 import "core-js/modules/es.number.parse-float";
 import "core-js/modules/es.number.to-fixed";
 import "core-js/modules/es.string.from-code-point";

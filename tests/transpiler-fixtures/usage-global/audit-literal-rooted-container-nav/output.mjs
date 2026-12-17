@@ -52,6 +52,8 @@ import "core-js/modules/es.map.group-by";
 import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.math.to-string-tag";
+import "core-js/modules/es.parse-float";
+import "core-js/modules/es.parse-int";
 import "core-js/modules/es.number.constructor";
 import "core-js/modules/es.number.epsilon";
 import "core-js/modules/es.number.is-finite";

@@ -1,4 +1,6 @@
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.parse-float";
+import "core-js/modules/es.parse-int";
 import "core-js/modules/es.number.constructor";
 import "core-js/modules/es.number.epsilon";
 import "core-js/modules/es.number.is-finite";

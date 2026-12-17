@@ -8,7 +8,6 @@ import TypeError from '@core-js/pure/es/type-error';
 import URIError from '@core-js/pure/es/uri-error';
 import { checkErrorStack } from '../helpers/helpers.js';
 
-
 const { create } = Object;
 
 function runErrorTestCase($Error, ERROR_NAME, WEB_ASSEMBLY) {

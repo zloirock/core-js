@@ -1,14 +1,12 @@
 'use strict';
 var $ = require('../internals/export');
 var $reduce = require('../internals/array-reduce').left;
-var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var CHROME_VERSION = require('../internals/environment-v8-version');
 var IS_NODE = require('../internals/environment-is-node');
 
 // Chrome 80-82 has a critical bug
 // https://issues.chromium.org/issues/40672866
-var CHROME_BUG = !IS_NODE && CHROME_VERSION > 79 && CHROME_VERSION < 83;
-var FORCED = CHROME_BUG || !arrayMethodIsStrict('reduce');
+var FORCED = !IS_NODE && CHROME_VERSION > 79 && CHROME_VERSION < 83;
 
 // `Array.prototype.reduce` method
 // https://tc39.es/ecma262/#sec-array.prototype.reduce

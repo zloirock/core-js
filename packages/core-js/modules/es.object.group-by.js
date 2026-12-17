@@ -29,23 +29,15 @@ $({ target: 'Object', stat: true, forced: DOES_NOT_WORK_WITH_PRIMITIVES }, {
     requireObjectCoercible(items);
     aCallable(callbackfn);
     var obj = create(null);
-    var protoGroup;
     var k = 0;
     // @dependency: es.array.iterator
     // @dependency: es.string.iterator
     // @dependency: web.dom-collections.iterator
     iterate(items, function (value) {
       var key = toPropertyKey(callbackfn(value, k++));
-      // Safari <= 5.1 has an own `__proto__` even on `create(null)`.
-      // Chrome < 25 and NodeJS 0.10 read the prototype instead of the stored group.
-      // Chrome 25-27 still throws when defining `__proto__`.
-      if (key === '__proto__') {
-        if (!protoGroup) {
-          protoGroup = [];
-          createProperty(obj, key, protoGroup);
-        }
-        push(protoGroup, value);
-      } else if (key in obj) push(obj[key], value); // `hasOwnProperty` misses integer keys in some IE versions (e.g. IE10).
+      // in some IE versions, `hasOwnProperty` returns incorrect result on integer keys
+      // but since it's a `null` prototype object, we can safely use `in`
+      if (key in obj) push(obj[key], value);
       else createProperty(obj, key, [value]);
       // the index of the next value should be checked before requesting it
       doesNotExceedSafeInteger(k + 1);

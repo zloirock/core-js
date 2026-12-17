@@ -139,9 +139,7 @@ QUnit.test('%TypedArrayPrototype%.set', assert => {
       assert.true(moved, `${ message }, 16-bit views, shift by ${ shift }`);
     }
   }
-  // polyfilled typed arrays have an accessor per element, creating such large views can hang old engines
-  // eslint-disable-next-line es/no-nonstandard-typed-array-properties -- the flag of a polyfill
-  if (!Int8Array.sham) checkLargeOverlap(new ArrayBuffer(135536), 'large overlapping signed and unsigned views of an ArrayBuffer');
+  checkLargeOverlap(new ArrayBuffer(135536), 'large overlapping signed and unsigned views of an ArrayBuffer');
 
   function checkSharedWrappers(buffer, other) {
     const source = new Uint8Array(other, 0, 4);
@@ -213,10 +211,8 @@ QUnit.test('%TypedArrayPrototype%.set', assert => {
     }
   }
 
-  if (GLOBAL.DataView) {
-    const data = new Int8Array(2);
-    assert.notThrows(() => data.set(new GLOBAL.DataView(data.buffer)), 'DataView source is an ordinary object');
-  }
+  const data = new Int8Array(2);
+  assert.notThrows(() => data.set(new DataView(data.buffer)), 'DataView source is an ordinary object');
 
   // the native method reads internal slots, so redefined properties of views should not be read
   if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Int8Array.prototype), 'length')?.get) {

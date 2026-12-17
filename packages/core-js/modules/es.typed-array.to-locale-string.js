@@ -3,7 +3,6 @@ var apply = require('../internals/function-apply');
 var exportTypedArrayMethod = require('../internals/export-typed-array-method');
 var aTypedArray = require('../internals/a-typed-array');
 var fails = require('../internals/fails');
-var arraySlice = require('../internals/array-slice');
 
 var $Int8Array = Int8Array;
 var $toLocaleString = [].toLocaleString;

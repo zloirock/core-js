@@ -5,6 +5,7 @@ import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.parse-float";
 import "core-js/modules/es.number.constructor";
 import "core-js/modules/es.number.is-integer";
 import "core-js/modules/es.number.parse-float";

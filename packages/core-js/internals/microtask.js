@@ -11,7 +11,7 @@ var IS_WEBOS_WEBKIT = require('../internals/environment-is-webos-webkit');
 var IS_NODE = require('../internals/environment-is-node');
 
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-var MutationObserver = globalThis.MutationObserver || globalThis.WebKitMutationObserver;
+var MutationObserver = globalThis.MutationObserver;
 var document = globalThis.document;
 var navigator = globalThis.navigator;
 // A context can have `navigator` of NodeJS without its `process`, like a `vm` context
@@ -26,13 +26,12 @@ var IS_REACT_NATIVE = RN_NATIVE_QUEUE || !IS_NODE && navigator && navigator.prod
 
 if (!RN_NATIVE_QUEUE) {
   // Workers inherit `queueMicrotask`. Stop at accessors to avoid the Node.js 11 warning.
-  // eslint-disable-next-line es/no-object-getprototypeof -- safe
   var getPrototypeOf = Object.getPrototypeOf;
   var object = globalThis;
   var descriptor;
   while (object && object !== Object.prototype) {
     descriptor = getOwnPropertyDescriptor(object, 'queueMicrotask');
-    if (descriptor || !getPrototypeOf) break;
+    if (descriptor) break;
     object = getPrototypeOf(object);
   }
   microtask = descriptor && descriptor.value;

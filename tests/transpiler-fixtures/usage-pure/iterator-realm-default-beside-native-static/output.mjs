@@ -4,7 +4,7 @@ const {
     [Symbol.iterator]: iterator = fallback()
   },
   Object: {
-    fromEntries
+    entries
   }
 } = globalThis;
-export { iterator, fromEntries };
+export { iterator, entries };

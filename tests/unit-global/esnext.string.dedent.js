@@ -1,7 +1,7 @@
 import { withIndexSetter } from '../helpers/helpers.js';
 import { GLOBAL } from '../helpers/constants.js';
 
-const freeze = Object.freeze || Object;
+const { freeze } = Object;
 
 QUnit.test('String.dedent', assert => {
   const { cooked, dedent } = String;
@@ -194,7 +194,8 @@ QUnit.test('String.dedent copies tag arguments over inherited setters', assert =
   const template = Object.defineProperties({}, {
     raw: {
       get() {
-        // The arguments have been copied. NodeJS 0.8 - 0.10 can invoke the setter in Object.isFrozen.
+        // the arguments have been copied, the setter should not affect the internal lists of the method;
+        // NodeJS 0.8 - 0.10 can also invoke it in Object.isFrozen
         delete Object.prototype[1];
         return raw;
       },

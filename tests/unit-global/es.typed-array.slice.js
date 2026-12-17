@@ -1,5 +1,4 @@
-import { withIndexSetter } from '../helpers/helpers.js';
-import { withForeignRealm } from '../helpers/helpers.js';
+import { withIndexSetter, withForeignRealm } from '../helpers/helpers.js';
 import { TYPED_ARRAYS } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.slice', assert => {
@@ -21,8 +20,7 @@ QUnit.test('%TypedArrayPrototype%.slice', assert => {
     assert.arrayEqual(array.slice(-2, -1), [4]);
     assert.arrayEqual(array.slice(-2, -3), []);
     const start = { valueOf() { return -4; } };
-    // A fully polyfilled buffer can trigger the setter when allocating its bytes.
-    const result = TypedArray.sham ? array.slice(start, -1) : withIndexSetter(assert, install => {
+    const result = withIndexSetter(assert, install => {
       install();
       return array.slice(start, -1);
     });

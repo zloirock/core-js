@@ -1,5 +1,4 @@
 'use strict';
-// eslint-disable-next-line node/prefer-process-get-builtin-module -- this reporter also runs on Bun versions without getBuiltinModule
 const { inspect } = require('node:util');
 
 // QUnit's TAP reporter prints a line per PASSING test - hundreds to over a thousand per bundle, and

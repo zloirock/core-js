@@ -10,8 +10,6 @@ var regexpFlags = require('../internals/regexp-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var shared = require('../internals/shared');
-var createProperty = require('../internals/create-property');
-var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
 var InternalStateModule = require('../internals/internal-state');
 var UNSUPPORTED_DOT_ALL = require('../internals/regexp-unsupported-dot-all');
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
@@ -21,32 +19,20 @@ var enforceInternalState = InternalStateModule.enforce;
 var getInternalState = InternalStateModule.get;
 var nativeExec = RegExp.prototype.exec;
 var patchedExec = nativeExec;
+var charAt = uncurryThis(''.charAt);
 var indexOf = uncurryThis(''.indexOf);
 var replace = uncurryThis(''.replace);
 var stringSlice = uncurryThis(''.slice);
 
-var UPDATES_LAST_INDEX_WRONG = (function () {
-  var re1 = /a/;
-  var re2 = /b*/g;
-  call(nativeExec, re1, 'a');
-  call(nativeExec, re2, 'a');
-  return re1.lastIndex !== 0 || re2.lastIndex !== 0;
-})();
-
 var UNSUPPORTED_Y = stickyHelpers.BROKEN_CARET;
 
-var PATCH = UPDATES_LAST_INDEX_WRONG || UNSUPPORTED_Y || UNSUPPORTED_DOT_ALL || UNSUPPORTED_NCG;
+var PATCH = UNSUPPORTED_Y || UNSUPPORTED_DOT_ALL || UNSUPPORTED_NCG;
 
 var setGroups = function (re, groups) {
   var object = re.groups = create(null);
   for (var i = 0; i < groups.length; i++) {
     var group = groups[i];
-    var name = group[0];
-    // Assignment to `__proto__` loses the capture in Safari <= 5.1, Chrome < 28 and NodeJS 0.10.
-    // Chrome 25-27 also forbids redefining `__proto__`, so the capture is still lost there.
-    if (name !== '__proto__' || !getOwnPropertyDescriptorModule.f(object, name)) {
-      createProperty(object, name, re[group[1]]);
-    }
+    object[group[0]] = re[group[1]];
   }
 };
 
@@ -100,7 +86,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       strCopy = stringSlice(str, re.lastIndex);
       // the previous character keeps the left context of the position for `^`, `\b` and `\B`
       if (re.lastIndex > 0) {
-        prev = str[re.lastIndex - 1];
+        prev = charAt(str, re.lastIndex - 1);
         source = '[\\s\\S](?:' + source + ')';
         // replace a leading surrogate so it does not pair with a trailing one at `lastIndex` under the `u` flag
         strCopy = (prev >= '\uD800' && prev <= '\uDBFF' ? ' ' : prev) + strCopy;
@@ -116,7 +102,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       var rawLastIndex = re.lastIndex;
       lastIndex = toLength(rawLastIndex);
       if (lastIndex !== rawLastIndex && classof(re) === 'RegExp') re.lastIndex = lastIndex;
-    } else if (UPDATES_LAST_INDEX_WRONG) lastIndex = re.lastIndex;
+    }
 
     var match = call(nativeExec, sticky ? reCopy : re, strCopy);
 
@@ -134,8 +120,6 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
         match.index = re.lastIndex;
         re.lastIndex += match[0].length;
       } else re.lastIndex = 0;
-    } else if (UPDATES_LAST_INDEX_WRONG && match) {
-      re.lastIndex = re.global ? match.index + match[0].length : lastIndex;
     }
 
     if (match && state.groups) setGroups(match, state.groups);

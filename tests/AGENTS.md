@@ -22,7 +22,7 @@ The full development gate follows the engine requirements of the [root composite
 | `transpiler-integration/` | `npm run test-transpiler-integration` | real bundlers x methods x phases, runtime-verified |
 | `transpiler-perf/` | `npm run test-transpiler-perf`, `test-transpiler-perf-smoke` | transpiler perf gates and complexity-class discriminators |
 | `e2e-libs/` | `npm run test-e2e-libs`, `test-e2e-libs-check-exercise`, `test-e2e-libs-runtime`, `test-e2e-libs-karma-run` | real libraries taken to the ES5 floor through both providers, executed in Node and in the browsers, real IE11 among them |
-| `compat/` | `npm run compat-node`, `compat-bun`, `compat-deno`, `compat-hermes`, `compat-rhino` | runtime feature probes, one runner per engine |
+| `compat/` | `npm run compat-node`, `compat-bun`, `compat-cloudflare`, `compat-deno`, `compat-gas`, `compat-hermes`, `compat-rhino` | runtime feature probes, one runner per engine |
 | `compat-data/`, `compat-tools/` | `npm run test-compat-data`, `test-compat-tools` | that every module in the data has a probe and vice versa; the query API; and the return-type registry - its shape, and what it says a static does with its arguments, held to the engine's implementation and to core-js's |
 | `entries/` | `npm run test-entries` | that every entry point loads and pulls exactly the modules the compat data claims |
 | `canon/` | `npm run test-canon` | the canon CLI's source index, cache invalidation and Git diffs |

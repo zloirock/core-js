@@ -11,7 +11,7 @@ It is shipped as a separate package because we cannot guarantee stable behavior 
 
 ## Installation
 ```bash
-npm install --save @core-js/types@4.0.0-alpha.1
+npm install @core-js/types@4.0.0-alpha.1
 ```
 TypeScript 5.6+ is required.
 

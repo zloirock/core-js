@@ -18,7 +18,6 @@ var createIteratorConstructor = require('../internals/iterator-create-constructo
 var InternalStateModule = require('../internals/internal-state');
 var internalStateGetterFor = require('../internals/internal-state-getter-for');
 var anInstance = require('../internals/an-instance');
-var hasOwn = require('../internals/has-own-property');
 var propertyIsEnumerableModule = require('../internals/object-property-is-enumerable');
 var bind = require('../internals/function-bind-context');
 var anObject = require('../internals/an-object');
@@ -214,18 +213,16 @@ URLSearchParamsState.prototype = {
       }
     } else {
       var keys = ownKeys(object);
-      // prefix keys since Safari <= 5.1 has a special own `__proto__` property even on `create(null)`
       var record = create(null);
-      var key, value, stringKey, recordKey;
+      var key, value, stringKey;
       while (keys.length > index) {
         key = keys[index++];
         if (call(propertyIsEnumerableModule.f, object, key)) {
           stringKey = toUSVString(key);
           value = toUSVString(object[key]);
-          recordKey = '$' + stringKey;
           // different property keys can become the same USVString
-          if (hasOwn(record, recordKey)) record[recordKey].value = value;
-          else push(entries, record[recordKey] = { key: stringKey, value: value });
+          if (stringKey in record) record[stringKey].value = value;
+          else push(entries, record[stringKey] = { key: stringKey, value: value });
         }
       }
     }
@@ -315,7 +312,7 @@ URLSearchParamsState.prototype = {
       var fixes = [];
       for (i = 0; i < entries.length; i++) {
         var key = entries[i].key;
-        repeated[key] = hasOwn(repeated, key);
+        repeated[key] = key in repeated;
       }
       // Only the parser puts an entry in the middle of a native list, so the setter still writes the entries
       // up to the first one that cannot be repaired afterwards. A native `set` repairs the value of a unique name

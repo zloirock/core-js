@@ -1,4 +1,4 @@
-import { GLOBAL, NODE, BUN, DENO, DENO_VERSION, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import { GLOBAL, NODE, DENO, DENO_VERSION, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS } from '../helpers/constants.js';
 import { createIterable, nativeSubclass, timeLimitedPromise } from '../helpers/helpers.js';
 
 const { create, defineProperty, getPrototypeOf, getOwnPropertyDescriptor } = Object;
@@ -61,14 +61,14 @@ const SAFARI_VERSION = +(safariVersion?.[1] || 0);
 const SAFARI_NATIVE = SAFARI_VERSION > 15 || SAFARI_VERSION === 15 && +(safariVersion?.[2] || 0) >= 4;
 const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
 const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
-// Bun 0.2.0-1.0.3 uses the polyfill because of the origin of blob URLs.
-const BUN_NATIVE = BUN_VERSION > 0 && (BUN_VERSION < 2000 || BUN_VERSION >= 1000004);
-// Native Node 10-27 alpha, Bun 0.1.1-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.
+// Bun 0.4.0-1.0.3 uses the polyfill because of the origin of blob URLs.
+const BUN_NATIVE = BUN_VERSION >= 1000004;
+// Native Node 10-27 alpha, Bun 1.0.4-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.
 // Current Web IDL does not close them; changing this is discussed in:
 // https://github.com/whatwg/webidl/issues/895
 // https://github.com/whatwg/webidl/pull/1662
 const SEQUENCE_ITERATOR_CLOSE = NODE_SEQUENCE_EARLY || BUN_NATIVE || SAFARI_NATIVE;
-// Native Safari 15.4-27.0.1 and Bun 0.1.1-1.4.4 keep exhausted iterators done.
+// Native Safari 15.4-27.0.1 and Bun 1.0.4-1.4.4 keep exhausted iterators done.
 // Bun: https://github.com/oven-sh/bun/issues/48347
 // Related WebKit behavior: https://bugs.webkit.org/show_bug.cgi?id=157453
 // Native Deno 1.2-1.11.1 did the same; fixed in 1.11.2: https://github.com/denoland/deno/pull/11005
@@ -278,7 +278,7 @@ QUnit.test('URLSearchParams', assert => {
   }
 
   // https://github.com/oven-sh/bun/issues/9253
-  if (!BUN || !BUN_NATIVE) assert.throws(() => {
+  if (!BUN_NATIVE) assert.throws(() => {
     URLSearchParams('');
   }, 'throws w/o `new`');
 
@@ -506,15 +506,13 @@ QUnit.test('URLSearchParams USVString record collisions', assert => {
   assert.arrayEqual(log, ['\uD800', 'value', '\uDC00', 'value'], 'all colliding properties are read and converted');
   assert.arrayEqual(params.getAll('\uFFFD'), ['\uFFFD'], 'colliding values are well-formed');
 
-  if (REDEFINABLE_PROTO && !V8_PROTO_READ_BUG) {
-    const record = {};
-    defineProperty(record, '__proto__', { value: '1', enumerable: true });
-    defineProperty(record, '$__proto__', { value: '2', enumerable: true });
-    record.a = '3';
-    const entries = [];
-    new URLSearchParams(record).forEach((value, key) => entries.push([key, value]));
-    assert.arrayEqual(entries, [['__proto__', '1'], ['$__proto__', '2'], ['a', '3']], 'record with own __proto__ and $__proto__');
-  }
+  const protoRecord = {};
+  defineProperty(protoRecord, '__proto__', { value: '1', enumerable: true });
+  defineProperty(protoRecord, '$__proto__', { value: '2', enumerable: true });
+  protoRecord.a = '3';
+  const protoEntries = [];
+  new URLSearchParams(protoRecord).forEach((value, key) => protoEntries.push([key, value]));
+  assert.arrayEqual(protoEntries, [['__proto__', '1'], ['$__proto__', '2'], ['a', '3']], 'record with own __proto__ and $__proto__');
 });
 
 QUnit.test('URLSearchParams USVString methods', assert => {
@@ -1844,7 +1842,7 @@ QUnit.test('URLSearchParams#size', assert => {
 
   assert.true(enumerable, 'enumerable');
   // https://github.com/oven-sh/bun/issues/9251
-  if (!BUN || !BUN_NATIVE) assert.true(configurable, 'configurable');
+  if (!BUN_NATIVE) assert.true(configurable, 'configurable');
 
   // Deno 1.x implements this API in JavaScript without native-looking source strings.
   if (!NODE && !DENO) assert.looksNative(get);
@@ -1936,18 +1934,15 @@ const RESPONSE_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_EARLY || DENO_FETCH_L
 // https://chromium-review.googlesource.com/c/chromium/src/+/1116418
 const REQUEST_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 69;
 // Node 18-27 alpha and Deno 1.2-2.9.7 call overridden URLSearchParams#toString.
-// Bun 0.1.1-0.5.6 has the same bug; fixed in 0.5.7.
+// The wrapper handles this in Bun before 0.5.7.
 // Node: https://github.com/nodejs/undici/issues/6195
 // Deno: https://github.com/denoland/deno/issues/37157
 // https://fetch.spec.whatwg.org/#concept-bodyinit-extract
-const BODY_STRINGIFIER = NODE || DENO || BUN_NATIVE && BUN_VERSION < 5007;
-// Bun 0.1.1-0.1.8 ignores dictionary getters; 0.1.9 reads them.
-// https://webidl.spec.whatwg.org/#es-dictionary
-const BUN_INIT_GETTERS = BUN_VERSION > 0 && BUN_VERSION < 1009;
+const BODY_STRINGIFIER = NODE || DENO;
 // Bun 0.2.0-0.5.6 and 0.5.8-1.4.4 extracts Request bodies before dictionary conversion; 0.5.7 passes.
 // https://github.com/oven-sh/bun/issues/48468
 // https://fetch.spec.whatwg.org/#dom-request
-const BUN_REQUEST_BODY = BUN_VERSION >= 2000 && BUN_VERSION !== 5007;
+const BUN_REQUEST_BODY = BUN_VERSION > 0 && BUN_VERSION !== 5007;
 // Bun before 1.0.7 ignores statusText: https://github.com/oven-sh/bun/pull/6151
 const BUN_RESPONSE_INIT = BUN_VERSION > 0 && BUN_VERSION < 1000007;
 // Bun before 1.4.0 throws synchronously for fetch option errors.
@@ -1955,24 +1950,22 @@ const BUN_RESPONSE_INIT = BUN_VERSION > 0 && BUN_VERSION < 1000007;
 const BUN_FETCH_ERRORS = BUN_VERSION > 0 && BUN_VERSION < 1004000;
 // Native fetch in Bun 0.1.1-0.6.5 omits the form Content-Type unless wrapped; fixed in 0.6.6.
 // https://fetch.spec.whatwg.org/#concept-bodyinit-extract
-const BUN_FETCH_TYPE = BUN_VERSION > 0 && BUN_VERSION < 6006 && (BUN_NATIVE || BUN_VERSION >= 5007);
+const BUN_FETCH_TYPE = BUN_VERSION >= 5007 && BUN_VERSION < 6006;
 // Bun before 0.5.8 stringifies a Request input when options are supplied.
 const BUN_REQUEST_INPUT = BUN_VERSION > 0 && BUN_VERSION < 5008;
 // Node 18.18.2, 20.8.1, 20.9.0 and 21.0.0 with undici 5.26.3 drop the headers of a Request input
 // when options without headers are supplied; fixed in undici 5.26.4.
 const UNDICI_REQUEST_INPUT = GLOBAL.process?.versions?.undici === '5.26.3';
-// Native Bun before 0.5.7 omits the implicit form type and Request.signal. The wrapper only adds the type.
-// https://github.com/oven-sh/bun/pull/2051
-// https://github.com/oven-sh/bun/pull/2097
-const BUN_BODY_LEGACY = BUN_NATIVE && BUN_VERSION < 5007;
 
 // Deno 1.0-1.1 has no usable native URLSearchParams: the Request wrapper serializes the body first
 // and passes the other options through an object that inherits from the dictionary.
 // The native Request of Deno 1.2-1.9.0 does not set the form type, so the wrapper is used there too.
 // Chrome 42-48 has no native URLSearchParams, the native Response of Chrome 49-53 does not set the form type.
-// In Bun 0.2.0-0.5.6 the native Request does not set the form type either.
+// In Bun 0.4.0-0.5.6 the wrapper supplies the implicit form type, but Request.signal is still missing.
+// https://github.com/oven-sh/bun/pull/2051
+// https://github.com/oven-sh/bun/pull/2097
 const REQUEST_INIT_WRAPPED = DENO_VERSION > 0 && DENO_VERSION < 102 || DENO_FETCH_LEGACY
-  || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 54 || BUN_VERSION >= 2000 && BUN_VERSION < 5007;
+  || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 54 || BUN_VERSION > 0 && BUN_VERSION < 5007;
 // Chrome 54-68 ignores newTarget for native Request / Response; fixed in Chrome 69.
 // https://webidl.spec.whatwg.org/#internally-create-a-new-object-implementing-the-interface
 // Firefox 39-44 has no class syntax, and native Request / Response are not constructed for a subclass without it.
@@ -2021,7 +2014,7 @@ if (typeof Request == 'function') {
     const headers = new Headers({ 'X-Test': 'preserved' });
     const init = { body, headers, method: 'POST' };
     const request = new Request('http://example.com/', init);
-    if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY) assert.same(request.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
+    if (!DENO_FETCH_LEGACY) assert.same(request.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
     if (!NODE_REQUEST_HEADERS_LOSS) assert.same(request.headers.get('x-test'), 'preserved');
     assert.false(headers.has('content-type'), 'does not mutate author headers');
     assert.same(init.body, body, 'does not replace the author body');
@@ -2095,7 +2088,7 @@ if (typeof Request == 'function') {
     const input = new Request('http://example.com/', { method: 'POST', headers: { 'X-Test': 'preserved' } });
     const derived = new Request(input, { method: 'POST', body: new URLSearchParams('b=2') });
     if (!BUN_REQUEST_INPUT && !UNDICI_REQUEST_INPUT && !NODE_REQUEST_HEADERS_LOSS) assert.same(derived.headers.get('x-test'), 'preserved', 'headers of the input Request');
-    if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY && !BUN_REQUEST_INPUT) {
+    if (!DENO_FETCH_LEGACY && !BUN_REQUEST_INPUT) {
       assert.same(derived.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8', 'type with the input Request');
     }
   });
@@ -2117,7 +2110,9 @@ if (typeof Request == 'function') {
     assert.throws(() => new Request(), 'requires an input');
   });
 
-  QUnit[BUN_INIT_GETTERS || NODE_REQUEST_INIT_LEGACY ? 'skip' : 'test']('URLSearchParams with Request, dictionary conversion', assert => {
+  // Bun 0.1.1-0.1.8 ignores dictionary getters; 0.1.9 reads them.
+  // https://webidl.spec.whatwg.org/#es-dictionary
+  QUnit[NODE_REQUEST_INIT_LEGACY ? 'skip' : 'test']('URLSearchParams with Request, dictionary conversion', assert => {
     const body = new URLSearchParams('a=1');
     const calls = [];
     const method = { toString() {
@@ -2184,7 +2179,7 @@ if (typeof Request == 'function') {
     assert.true(request instanceof Request);
     assert.same(getPrototypeOf(request), Subclass.prototype);
     assert.same(request.tag(), 42);
-    if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY) assert.same(request.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
+    if (!DENO_FETCH_LEGACY) assert.same(request.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
     return request.text().then(text => { assert.same(text, 'a=1'); });
   });
 }
@@ -2228,7 +2223,7 @@ if (typeof Response == 'function') {
     const headers = new Headers({ 'X-Test': 'preserved' });
     const init = { headers, status: 201, statusText: 'Created' };
     const response = new Response(body, init);
-    if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY) assert.same(response.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
+    if (!DENO_FETCH_LEGACY) assert.same(response.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
     assert.same(response.headers.get('x-test'), 'preserved');
     assert.same(response.status, 201);
     if (!BUN_RESPONSE_INIT) assert.same(response.statusText, 'Created');
@@ -2243,7 +2238,7 @@ if (typeof Response == 'function') {
     });
   });
 
-  QUnit[BUN_INIT_GETTERS || DENO_NON_ENUMERABLE_INIT ? 'skip' : 'test']('URLSearchParams with Response, dictionary conversion', assert => {
+  QUnit[DENO_NON_ENUMERABLE_INIT ? 'skip' : 'test']('URLSearchParams with Response, dictionary conversion', assert => {
     const body = new URLSearchParams('a=1');
     const calls = [];
     const init = defineProperty({}, 'headers', { get() {
@@ -2290,7 +2285,7 @@ if (typeof Response == 'function') {
   });
 
   QUnit.test('URLSearchParams with Response, defaults and explicit content type', assert => {
-    if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY) {
+    if (!DENO_FETCH_LEGACY) {
       assert.same(new Response(new URLSearchParams()).headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
       if (!NODE_NULL_FETCH_INIT) assert.same(new Response(new URLSearchParams(), null).headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
     }
@@ -2333,7 +2328,7 @@ if (typeof Response == 'function') {
     assert.true(response instanceof Response);
     assert.same(getPrototypeOf(response), Subclass.prototype);
     assert.same(response.tag(), 42);
-    if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY) assert.same(response.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
+    if (!DENO_FETCH_LEGACY) assert.same(response.headers.get('content-type'), 'application/x-www-form-urlencoded;charset=UTF-8');
     return response.text().then(text => { assert.same(text, 'a=1'); });
   });
 

@@ -47,9 +47,9 @@ for (const {
       fromAsync: _Array$fromAsync
     }
   }, {
-    indexOf,
-    lastIndexOf
-  } = arr; cond(); next()) use(fromAsync, indexOf, lastIndexOf);
+    reduce,
+    reduceRight
+  } = arr; cond(); next()) use(fromAsync, reduce, reduceRight);
 // a defaulted instance entry memoizes; the memo `var` lands BEFORE the loop (the
 // loop-header escape), not in a block-converted bodyless body
 for (const {

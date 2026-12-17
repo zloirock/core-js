@@ -5,6 +5,7 @@ var isPrototypeOf = require('../internals/object-is-prototype-of');
 var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 
 var ArrayBufferPrototype = ArrayBuffer.prototype;
+var $DataView = DataView;
 var $TypeError = TypeError;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 
@@ -19,9 +20,9 @@ module.exports = uncurryThisAccessor(ArrayBufferPrototype, 'byteLength', 'get') 
   if (!(CHECK_WITH_VIEW && isPrototypeOf(ArrayBufferPrototype, O)) && classof(O) !== 'ArrayBuffer') {
     throw new $TypeError('ArrayBuffer expected');
   }
-  if (CHECK_WITH_VIEW) return new DataView(O).byteLength;
+  if (CHECK_WITH_VIEW) return new $DataView(O).byteLength;
   // Rhino 1.7.13-1.7.15.1 allow replacing the non-configurable own `byteLength` with an accessor.
   var descriptor = getOwnPropertyDescriptor(O, 'byteLength');
-  if (descriptor && !('value' in descriptor)) return new DataView(O).byteLength;
+  if (descriptor && !('value' in descriptor)) return new $DataView(O).byteLength;
   return O.byteLength;
 };

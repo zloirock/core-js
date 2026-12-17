@@ -8,14 +8,11 @@ var writableInternalKeys = require('../internals/v8-writable-internal-keys');
 var defineProperty = Object.defineProperty;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var $freeze = Object.freeze;
-// eslint-disable-next-line es/no-object-seal -- safe
 var $seal = Object.seal;
 var FAILS_ON_PRIMITIVES = fails(function () { $freeze(1); });
-// V8 6.1 - 15.3 freezes nothing in a sealed object whose only writable properties are internal;
-// skip engines like Safari 5.1 where `freeze([])` leaves `length` writable
+// V8 6.1 - 15.3 freezes nothing in a sealed object whose only writable properties are internal
 var INTERNAL_PROPERTIES_BUG = !fails(function () {
-  return getOwnPropertyDescriptor($freeze([]), 'length').writable
-    || !getOwnPropertyDescriptor($freeze($seal([])), 'length').writable;
+  return !getOwnPropertyDescriptor($freeze($seal([])), 'length').writable;
 });
 
 // `Object.freeze` method

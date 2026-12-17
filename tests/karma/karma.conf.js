@@ -1,4 +1,6 @@
 'use strict';
+const { existsSync } = require('node:fs');
+const { delimiter, join } = require('node:path');
 const findInternetExplorer = require('./internet-explorer');
 const playwrightLauncher = require('./playwright-launcher');
 const createEchoMiddleware = require('./echo');
@@ -23,6 +25,32 @@ if (process.env.CI || findInternetExplorer()) {
   browsers.push('IE_NFM');
 }
 
+const LADYBIRD_BIN = process.env.LADYBIRD_BIN || [
+  ...(process.env.PATH ?? '').split(delimiter).filter(Boolean).map(directory => join(directory, 'ladybird')),
+  '/Applications/Ladybird.app/Contents/MacOS/Ladybird',
+  // eslint-disable-next-line node/no-sync -- karma resolves its configuration synchronously
+].find(binary => existsSync(binary));
+
+if (LADYBIRD_BIN) browsers.push('Ladybird');
+
+function LadybirdBrowser(baseBrowserDecorator) {
+  baseBrowserDecorator(this);
+  // prevents ua-parser-js from reporting Ladybird as Chrome via its spoofed UA
+  this.name = 'Ladybird';
+  this.displayName = 'Ladybird';
+  this.DEFAULT_CMD = { [process.platform]: LADYBIRD_BIN };
+  this.ENV_CMD = 'LADYBIRD_BIN';
+  // eslint-disable-next-line no-underscore-dangle -- Karma ProcessLauncher hook
+  this._getOptions = url => [
+    '--headless=manual',
+    // eslint-disable-next-line no-underscore-dangle -- Karma ProcessLauncher temp dir
+    `--profile-path=${ this._tempDir }`,
+    ...process.platform === 'linux' ? ['--force-cpu-painting'] : [],
+    ...process.platform === 'linux' && process.env.CI ? ['--disable-sandbox'] : [],
+    url,
+  ];
+}
+
 function SummaryReporter(baseReporterDecorator) {
   baseReporterDecorator(this);
   this.onBrowserComplete = browser => this.write('%s\n', this.renderBrowser(browser));
@@ -39,10 +67,16 @@ module.exports = config => {
     plugins: [
       'karma-*',
       playwrightLauncher,
+      { 'launcher:Ladybird': ['type', LadybirdBrowser] },
       { 'middleware:echo': ['factory', createEchoMiddleware] },
       { 'reporter:summary': ['type', SummaryReporter] },
     ],
-    files: ['../unit-browser/qunit-dump.js', ...target.slice(3).split(',')],
+    files: [
+      '../unit-browser/qunit-dump.js',
+      // Subscribe before loading the bundles. QUnit replays only the last error to late listeners.
+      'qunit-errors.js',
+      ...target.slice(3).split(','),
+    ],
     middleware: ['echo'],
     frameworks: ['qunit'],
     basePath: '.',

@@ -28,4 +28,4 @@ Object.defineProperty(other, 'at', {
     };
   }
 });
-export const callOptional = other['at']?.(0)?.indexOf('first');
+export const callOptional = other['at']?.(0)?.reverse();

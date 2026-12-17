@@ -1,13 +1,15 @@
+// A comma-joined destructuring of a static that the target has natively, in a `case` body.
+// The sequence is split into statements, the static stays as written and nothing is imported.
 export function read(which) {
-  let from;
+  let of;
   switch (which) {
     case 1:
       ({
-        from
+        of
       } = Array);
       break;
     default:
-      from = null;
+      of = null;
   }
-  return from;
+  return of;
 }

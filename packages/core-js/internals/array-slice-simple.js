@@ -2,7 +2,6 @@
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
 
 var $Array = Array;
-// eslint-disable-next-line es/no-object-defineproperty -- safe
 var defineProperty = Object.defineProperty;
 
 // Dense internal lists with normalized bounds. Avoid Array species and inherited index setters.

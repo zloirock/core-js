@@ -38,7 +38,7 @@ var DOM_EXCEPTION_HAS_STACK = 'stack' in new NativeDOMException(1, 2);
 
 var descriptor = Object.getOwnPropertyDescriptor(globalThis, DOM_EXCEPTION);
 
-// Bun ~ 0.1.1 DOMException have incorrect descriptor and we can't redefine it
+// in Bun <= 0.7.1 and NodeJS 17.2 DOMException have incorrect descriptor and we can't redefine it
 // https://github.com/oven-sh/bun/issues/399
 var BUGGY_DESCRIPTOR = !!descriptor && !(descriptor.writable && descriptor.configurable);
 

@@ -7,7 +7,6 @@ var typedArrayFrom = require('../internals/typed-array-from');
 var checkCorrectnessOfIteration = require('../internals/check-correctness-of-iteration');
 
 var FORCED = TYPED_ARRAY_CONSTRUCTORS_REQUIRE_WRAPPERS || ITERATOR_RESULT_WEBKIT_BUG || !checkCorrectnessOfIteration(function (iterable) {
-  // eslint-disable-next-line es/no-typed-arrays -- required for testing
   Int8Array.from(iterable);
 }, true);
 

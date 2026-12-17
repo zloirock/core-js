@@ -1,4 +1,5 @@
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.parse-float";
 import "core-js/modules/es.number.parse-float";
 import "core-js/modules/web.self";
 let reassigned = globalThis.window;

@@ -16,7 +16,7 @@ var getMethod = require('../internals/get-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var getInternalState = require('../internals/internal-state').get;
-// read the installed wrapper after `fix-regexp-well-known-symbol-logic` loads `es.regexp.exec`
+// read the installed wrapper after `es.regexp.exec`
 var defaultExec = RegExp.prototype.exec;
 var exec = require('../internals/regexp-exec');
 var regExpExec = require('../internals/regexp-exec-abstract');
@@ -105,7 +105,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
         (hasRegExpMatcher ? hasRegExpMatcher(separator) : classof(separator) === 'RegExp') &&
         !(SPLIT in separator)
       ) return call(nativeSplit, S, separator, limit);
-      // IE8 mode swallows errors from limit.valueOf() and mishandles negative limits.
+      // the limit should be converted before the separator
       var lim = limit === undefined ? undefined : limit >>> 0;
       if (separator === undefined) return lim === 0 ? [] : [S];
       return call(nativeSplit, S, toString(separator), lim);

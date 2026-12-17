@@ -141,6 +141,11 @@ QUnit.test('RegExp#exec sticky left context', assert => {
   assert.deepEqual(result, ['b'], 'multiline, a match at lastIndex');
   assert.same(result.index, 2, 'multiline, index');
 
+  const fractional = new RegExp('n', 'y');
+  fractional.lastIndex = 1.5;
+  assert.same(fractional.exec('ab'), null, 'fractional lastIndex, no match');
+  assert.same(fractional.lastIndex, 0, 'fractional lastIndex is reset');
+
   let unicode = true;
   try {
     RegExp('', 'u');

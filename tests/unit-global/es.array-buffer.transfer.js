@@ -2,7 +2,7 @@
 import { GLOBAL } from '../helpers/constants.js';
 import { arrayToBuffer, bufferToArray } from '../helpers/helpers.js';
 
-const transfer = GLOBAL?.ArrayBuffer?.prototype?.transfer;
+const { transfer } = ArrayBuffer.prototype;
 // V8 6.7 -> 67, in Chromium browsers their own version is the same number
 const v8 = (GLOBAL.process?.versions?.v8 ?? GLOBAL.Deno?.version?.v8)?.split('.');
 const V8_VERSION = v8 ? +(v8[0] + v8[1]) : +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent ?? '')?.[1] ?? 0);

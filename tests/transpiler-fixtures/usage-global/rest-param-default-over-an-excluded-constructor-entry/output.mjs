@@ -44,6 +44,8 @@ import "core-js/modules/es.map.species";
 import "core-js/modules/es.map.group-by";
 import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
+import "core-js/modules/es.parse-float";
+import "core-js/modules/es.parse-int";
 import "core-js/modules/es.number.epsilon";
 import "core-js/modules/es.number.is-finite";
 import "core-js/modules/es.number.is-integer";

@@ -4,7 +4,6 @@ var $ = require('../internals/export');
 var call = require('../internals/function-call');
 var aCallable = require('../internals/a-callable');
 var toObject = require('../internals/to-object');
-var isArray = Array.isArray;
 var isCallable = require('../internals/is-callable');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var createProperty = require('../internals/create-property');
@@ -14,6 +13,7 @@ var IS_CLOUDFLARE_OR_GAS = require('../internals/environment-is-cloudflare-or-ga
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var $Array = Array;
+var isArray = $Array.isArray;
 // eslint-disable-next-line es/no-array-prototype-tosorted -- safe
 var nativeToSorted = $Array.prototype.toSorted;
 // @dependency: es.array.sort

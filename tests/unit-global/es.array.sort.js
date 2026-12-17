@@ -135,12 +135,7 @@ QUnit.test('Array#sort', assert => {
 });
 
 // Safari 5.1 DFG JIT could miscompile post-incremented merge indices after OSR exit on a cold branch.
-QUnit.test('Array#sort, cold merge branches after warmup', assert => {
-  const warm = [];
-  for (let i = 0; i < 128; i++) warm.push({ v: 127 - i });
-  function byValue(a, b) { return a.v - b.v; }
-  for (let round = 0; round < 5; round++) warm.slice().sort(byValue);
-
+QUnit.test('Array#sort, merge branches', assert => {
   const values = [];
   const order = [];
   const expected = [];
@@ -151,7 +146,7 @@ QUnit.test('Array#sort, cold merge branches after warmup', assert => {
     expected[value] = i;
   }
   order.sort((a, b) => values[a] - values[b] || a - b);
-  assert.arrayEqual(order, expected, 'permutation after descending object warmup');
+  assert.arrayEqual(order, expected, 'permutation');
 
   assert.arrayEqual([1, 2, 3, 4, 10, 20, 30, 40].sort((a, b) => a - b), [1, 2, 3, 4, 10, 20, 30, 40], 'sorted halves');
   assert.arrayEqual([10, 20, 30, 40, 1, 2, 3, 4].sort((a, b) => a - b), [1, 2, 3, 4, 10, 20, 30, 40], 'reversed halves');

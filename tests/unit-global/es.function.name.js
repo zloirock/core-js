@@ -4,9 +4,7 @@ QUnit.test('Function#name', assert => {
   function foo() { /* empty */ }
   assert.same(foo.name, 'foo', 'named function');
   assert.same(function () { /* empty */ }.name, '', 'anonymous function');
-  if (Object.freeze) {
-    assert.same(Object.freeze(() => { /* empty */ }).name, '', 'frozen arrow function');
-  }
+  assert.same(Object.freeze(() => { /* empty */ }).name, '', 'frozen arrow function');
   function bar() { /* empty */ }
   bar.toString = function () {
     throw new Error();

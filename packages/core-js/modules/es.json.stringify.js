@@ -10,7 +10,6 @@ var isRawJSON = require('../internals/is-raw-json');
 var isSymbol = require('../internals/is-symbol');
 var classof = require('../internals/classof-raw');
 var thisNumberValue = require('../internals/this-number-value');
-var hasOwn = require('../internals/has-own-property');
 var toString = require('../internals/to-string');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var uid = require('../internals/uid');
@@ -92,8 +91,7 @@ var getPropertyList = function (replacer) {
   if (!isArray(replacer)) return;
   var rawLength = lengthOfArrayLike(replacer);
   var propertyList = [];
-  // A null-prototype set keeps deduplication linear. Prefix keys since Safari <= 5.1 reports
-  // `__proto__` as own before insertion, while Chrome < 28 and NodeJS 0.10 ignore the assignment of `true`.
+  // a null prototype object is used as a set of already added keys to keep the deduplication linear
   var addedKeys = create(null);
   for (var i = 0; i < rawLength; i++) {
     var element = replacer[i];
@@ -101,9 +99,8 @@ var getPropertyList = function (replacer) {
     if (typeof element == 'string') key = element;
     else if (typeof element == 'number' || classof(element) === 'Number' || classof(element) === 'String') key = toString(element);
     else continue;
-    var addedKey = '$' + key;
-    if (!hasOwn(addedKeys, addedKey)) {
-      addedKeys[addedKey] = true;
+    if (!(key in addedKeys)) {
+      addedKeys[key] = true;
       push(propertyList, key);
     }
   }

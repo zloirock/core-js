@@ -78,7 +78,7 @@ var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !(IS_PURE && BROKEN_REGEXP_MATCH
 // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
 var IGNORES_REGEX_LIKE = DELEGATES_TO_MATCH_ALL && !WORKS_WITH_NON_GLOBAL_REGEX && !fails(function () {
   var regExpLike = { flags: 'i' };
-  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
   regExpLike[MATCH] = true;
   nativeMatchAll('a', regExpLike);
 });

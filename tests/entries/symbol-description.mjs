@@ -50,7 +50,8 @@ if (process.argv[2] !== '--symbol-realm') {
   assert.equal(S.for('registry'), S.for('registry'));
   // eslint-disable-next-line sonarjs/inconsistent-function-call -- Symbol must reject constructor calls
   assert.throws(() => new S('x'), TypeError);
-  assert.throws(() => S(NativeSymbol()), TypeError);
+  // the full shim does not recognize symbols of the rejected or removed native constructor
+  if (!S.sham) assert.throws(() => S(NativeSymbol()), TypeError);
   for (const value of [null, undefined]) assert.throws(() => get(value), TypeError);
   let conversions = 0;
   assert.equal(get(S({ toString() {

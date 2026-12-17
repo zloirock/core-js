@@ -41,48 +41,42 @@ var toNumeric = function (value) {
 // https://tc39.es/ecma262/#sec-tonumber
 var toNumber = function (argument) {
   var it = toPrimitive(argument, 'number');
-  var first, third, radix, maxCode, digits, length, index, code;
+  var radix, maxCode, digits, length, index, code;
   if (isSymbol(it)) throw new TypeError('Cannot convert a Symbol value to a number');
   if (typeof it == 'string' && isPadded(it)) {
     it = trim(it);
     // native conversion can skip U+0085 and U+180E as whitespaces
     if (isPadded(it)) return NaN;
   }
-  if (typeof it == 'string' && it.length > 2) {
-    first = charCodeAt(it, 0);
-    if (first === 43 || first === 45) {
-      third = charCodeAt(it, 2);
-      if (third === 88 || third === 120) return NaN; // Number('+0x1') should be NaN, old V8 fix
-    } else if (first === 48) {
-      switch (charCodeAt(it, 1)) {
-        // fast equal of /^0b[01]+$/i
-        case 66:
-        case 98:
-          radix = 2;
-          maxCode = 49;
-          break;
-        // fast equal of /^0o[0-7]+$/i
-        case 79:
-        case 111:
-          radix = 8;
-          maxCode = 55;
-          break;
-        default:
-          return +it;
-      }
-      digits = stringSlice(it, 2);
-      length = digits.length;
-      for (index = 0; index < length; index++) {
-        code = charCodeAt(digits, index);
-        // parseInt parses a string to a first unavailable symbol
-        // but ToNumber should return NaN if a string contains unavailable symbols
-        if (code < 48 || code > maxCode) return NaN;
-      } return parseInt(digits, radix);
+  if (typeof it == 'string' && it.length > 2 && charCodeAt(it, 0) === 48) {
+    switch (charCodeAt(it, 1)) {
+      // fast equal of /^0b[01]+$/i
+      case 66:
+      case 98:
+        radix = 2;
+        maxCode = 49;
+        break;
+      // fast equal of /^0o[0-7]+$/i
+      case 79:
+      case 111:
+        radix = 8;
+        maxCode = 55;
+        break;
+      default:
+        return +it;
     }
+    digits = stringSlice(it, 2);
+    length = digits.length;
+    for (index = 0; index < length; index++) {
+      code = charCodeAt(digits, index);
+      // parseInt parses a string to a first unavailable symbol
+      // but ToNumber should return NaN if a string contains unavailable symbols
+      if (code < 48 || code > maxCode) return NaN;
+    } return parseInt(digits, radix);
   } return +it;
 };
 
-var FORCED = !NativeNumber(' 0o1') || !NativeNumber('0b1') || NativeNumber('+0x1')
+var FORCED = !NativeNumber(' 0o1') || !NativeNumber('0b1')
   // Chrome 58-, Edge 14-, FF51-, IE, Safari 7.1-12.0 and Rhino 1.7 on Java 8 skip U+180E as a whitespace
   || NativeNumber('\u180E1');
 

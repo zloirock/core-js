@@ -6,6 +6,8 @@ import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.function.name";
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.parse-float";
+import "core-js/modules/es.parse-int";
 import "core-js/modules/es.number.constructor";
 import "core-js/modules/es.number.epsilon";
 import "core-js/modules/es.number.is-finite";

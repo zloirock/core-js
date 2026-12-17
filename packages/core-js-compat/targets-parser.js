@@ -71,6 +71,7 @@ export default function (targets) {
   const { configPath, ignoreBrowserslistConfig, browserslistEnv, ...targetsWithoutConfig } = targets;
   const { browsers, esmodules, node, ...rest } = toLowerKeys(targetsWithoutConfig);
 
+  const hasNode = node || node === 0;
   const list = entries(rest);
 
   const normalizedESModules = esmodules === 'intersect' ? 'intersect' : !!esmodules;
@@ -81,7 +82,7 @@ export default function (targets) {
     } else {
       list.push(...entries(toLowerKeys(browsers)));
     }
-  } else if (!list.length && !node && !normalizedESModules && !ignoreBrowserslistConfig) {
+  } else if (!list.length && !hasNode && !normalizedESModules && !ignoreBrowserslistConfig) {
     // Without explicit targets, use Browserslist only when configured.
     const path = configPath || '.';
     if (process.env.BROWSERSLIST || process.env.BROWSERSLIST_CONFIG || browserslist.findConfig(path)) {
@@ -93,7 +94,7 @@ export default function (targets) {
     list.push(...entries(external.modules));
   }
 
-  if (node || node === 0) {
+  if (hasNode) {
     list.push(['node', node === 'current' ? process.versions.node : node]);
   }
 

@@ -36,8 +36,4 @@ export default {
     // update only when needed to avoid noise
     test262: 'exclude',
   },
-  website: {
-    // Vite 8.4.4 requires sass ^1.70.0
-    sass: 'minor',
-  },
 };

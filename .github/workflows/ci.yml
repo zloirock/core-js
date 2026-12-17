@@ -36,15 +36,18 @@ jobs:
     if: &not-duplicate github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
+      - &checkout
+          uses: actions/checkout@v7
+      - &setup-node
+          uses: actions/setup-node@v7
+          with:
+            node-version: 26
+            cache: npm
       - uses: actions/setup-python@v7
         with:
           python-version: 3.14
-      - run: npm run prepare-monorepo
+      - &prepare-monorepo
+          run: npm run prepare-monorepo
       - run: pip install codespell
       - run: npx run-s lint-raw
 
@@ -57,12 +60,9 @@ jobs:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm run prepare-monorepo
+      - *checkout
+      - *setup-node
+      - *prepare-monorepo
       - run: npx run-s build-types types-coverage test-type-definitions-all
         env:
           TYPE_DEFINITIONS_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
@@ -74,7 +74,7 @@ jobs:
       IE_BIN: C:\Program Files\Internet Explorer\iexplore.exe
       PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
       - uses: actions/setup-node@v7
         with:
           node-version: 26.0.0
@@ -90,7 +90,7 @@ jobs:
         with:
           path: D:\ms-playwright
           key: playwright-windows-2022-${{ steps.playwright.outputs.version }}
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       - run: npx run-s bundle-package test-unit-karma
 
   e2e-usage-pure-karma:
@@ -99,7 +99,7 @@ jobs:
     env:
       PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
       - uses: actions/setup-node@v7
         with:
           node-version: 26.0.0
@@ -115,7 +115,7 @@ jobs:
         with:
           path: D:\ms-playwright
           key: playwright-windows-2022-${{ steps.playwright.outputs.version }}
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       - run: npm run test-e2e-usage-pure-karma
 
   e2e-libs:
@@ -130,7 +130,7 @@ jobs:
     env:
       PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
       - uses: actions/setup-node@v7
         with:
           node-version: 26.0.0
@@ -146,7 +146,7 @@ jobs:
         with:
           path: D:\ms-playwright
           key: playwright-windows-2022-${{ steps.playwright.outputs.version }}
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       # the runner has four vCPUs, and the default takes half of `os.cpus()`, which leaves two of
       # them idle while the runtime tier builds - its cells are CPU-bound, one build per process
       - run: npm run test-e2e-libs
@@ -167,60 +167,52 @@ jobs:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
+      - *checkout
+      - *setup-node
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       - run: npx run-s bundle-package test-unit-bun
 
   deno:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
+      - *checkout
+      - *setup-node
       - uses: denoland/setup-deno@v2
         with:
           deno-version: latest
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       - run: npx run-s bundle-package test-unit-deno
 
   promises:
     if: *not-duplicate
     strategy:
       matrix:
-        node:
+        node: &node-versions
           - ^22.22.2
           - ^24.15
           - 26
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm run prepare-monorepo
+      - *checkout
+      - &setup-matrix-node
+          uses: actions/setup-node@v7
+          with:
+            node-version: ${{ matrix.node }}
+            cache: npm
+      - *prepare-monorepo
       - run: npm run test-promises
 
   saucelabs-runner:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm run prepare-monorepo
+      - *checkout
+      - *setup-node
+      - *prepare-monorepo
       - run: npm run test-saucelabs-runner
 
   tests:
@@ -231,18 +223,12 @@ jobs:
           - ubuntu-latest
           - windows-latest
           - macos-latest
-        node:
-          - ^22.22.2
-          - ^24.15
-          - 26
+        node: *node-versions
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm run prepare-monorepo
+      - *checkout
+      - *setup-matrix-node
+      - *prepare-monorepo
       - run: npx run-s bundle-package test-unit-node test-entries test-compat-data test-compat-tools test-canon test-builder
 
   transpiling:
@@ -287,15 +273,12 @@ jobs:
       # the sharded runners take half of the cores, which is one process on the three cores of a macOS runner
       FIXTURE_SHARDS: ${{ matrix.suite.shards || matrix.os == 'macos' && 3 || '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
+      - *checkout
+      - *setup-matrix-node
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       - run: npx run-s build-types ${{ matrix.suite.scripts }}
 
   transpiler-differential:
@@ -307,13 +290,13 @@ jobs:
         part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
       - id: node
         uses: actions/setup-node@v7
         with:
           node-version: latest
           cache: npm
-      - run: npm run prepare-monorepo
+      - *prepare-monorepo
       # a new snapshot advances the audit counter and retains newly evaluated cells;
       # each part keeps its own and restores no other: that one holds nothing of this part's share
       - uses: actions/cache@v6
@@ -336,12 +319,9 @@ jobs:
         shard: [1, 2]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm run prepare-monorepo
+      - *checkout
+      - *setup-node
+      - *prepare-monorepo
       - run: npm run test-transpiler-perf -- --samples=3
         env:
           TRANSPILER_PERF_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}

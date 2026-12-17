@@ -11,7 +11,7 @@ var IS_NODE = require('../internals/environment-is-node');
 var $setImmediate = globalThis.setImmediate;
 var $clearImmediate = globalThis.clearImmediate;
 
-// Node.js 0.9+, Bun 0.1.7 and IE10+ has setImmediate and clearImmediate, otherwise:
+// NodeJS 0.9+, Bun 0.1.7+, IE10+ and EdgeHTML have setImmediate and clearImmediate, otherwise:
 if (!$setImmediate || !$clearImmediate) {
   var $setTimeout = globalThis.setTimeout;
   // A context can have `navigator` of NodeJS without its `process`, like a `vm` context
@@ -64,7 +64,7 @@ if (!$setImmediate || !$clearImmediate) {
   $clearImmediate = function clearImmediate(id) {
     delete queue[id];
   };
-  // Node.js 0.8-
+  // NodeJS 0.8- and NodeJS contexts without setImmediate, like a `vm` context
   if (process && isCallable(process.nextTick)) {
     defer = function (id) {
       process.nextTick(runner(id));

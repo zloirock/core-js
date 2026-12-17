@@ -21,6 +21,7 @@ import "core-js/modules/es.data-view.get-float16";
 import "core-js/modules/es.data-view.set-float16";
 import "core-js/modules/es.data-view.to-string-tag";
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.parse-float";
 import "core-js/modules/es.number.constructor";
 import "core-js/modules/es.number.is-finite";
 import "core-js/modules/es.number.is-integer";

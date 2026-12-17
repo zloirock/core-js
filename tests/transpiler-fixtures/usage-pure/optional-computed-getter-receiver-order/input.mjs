@@ -19,4 +19,4 @@ Object.defineProperty(other, 'at', {
     return function () { return this[0]; };
   },
 });
-export const callOptional = other['at']?.(0)?.indexOf('first');
+export const callOptional = other['at']?.(0)?.reverse();

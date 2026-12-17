@@ -7,7 +7,7 @@ import _Object$values from "@core-js/pure/actual/object/values";
 // INSTANCE dispatch keeps the leaf, so a COMPUTED leaf takes the full `?.[` connector (a bare `?[` does
 // not parse); a claimable STATIC re-hangs as a guarded claim instead - both spellings must parse
 let a;
-export const viaDoubleHop = (a = _globalThis.window)?.['Array'].prototype.indexOf.call([2], 2);
+export const viaDoubleHop = (a = _globalThis.window)?.['Array'].prototype.reverse.call([2]);
 let b;
 export const viaSingleHop = null == (b = _globalThis.window) ? void 0 : _Array$from([3]);
 // dotted-leaf control - the claim is connector-independent

@@ -1,4 +1,4 @@
-import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -59,7 +59,9 @@ QUnit.test('Array#slice', assert => {
   }
 });
 
-if (!V8_SLICE_SETTER_BUG) QUnit.test('Array#slice creates own elements over inherited setters', assert => {
+// Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
+// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
+QUnit.test('Array#slice creates own elements over inherited setters', assert => {
   const array = [1, 2, 3];
   const sparse = [1, 2, 3];
   delete sparse[0];

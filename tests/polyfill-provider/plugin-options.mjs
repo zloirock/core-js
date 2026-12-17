@@ -989,7 +989,7 @@ check('formatTargets/multi', formatTargets({ ie: '11', chrome: '60' }), '{ "ie":
 // that leaves both unsupported every module renders the same string and feeding the wrong one to
 // the lookup would be invisible
 {
-  const parsed = resolveTargets({ targets: { chrome: 60 } });
+  const parsed = resolveTargets({ targets: { chrome: 70 } });
   const collector = createDebugOutputFactory({ method: 'usage-global', parsedTargets: parsed })();
   const lines = collector.format(['es.array.at', 'es.array.from']).split('\n');
   function lineFor(mod) {

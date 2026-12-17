@@ -23,6 +23,8 @@ interface SVGTransform {} // @type-options: no-export
 interface SourceBuffer {} // @type-options: no-export
 interface TextTrackCue {} // @type-options: no-export
 interface TextTrack {} // @type-options: no-export
+interface AudioTrack {} // @type-options: no-export
+interface VideoTrack {} // @type-options: no-export
 interface Touch {} // @type-options: no-export
 
 interface ArrayIterator<T> extends IteratorObject<T, BuiltinIteratorReturn, unknown> { // @type-options: no-export
@@ -90,6 +92,13 @@ interface NodeList { // @type-options: no-export
    * Returns an iterable of values in the NodeList.
    */
   [Symbol.iterator](): IterableIterator<Node>;
+}
+
+interface AudioTrackList { // @type-options: no-export
+  /**
+   * Returns an iterable of AudioTrack values.
+   */
+  [Symbol.iterator](): IterableIterator<AudioTrack>;
 }
 
 interface CSSRuleList { // @type-options: no-export
@@ -295,4 +304,11 @@ interface TouchList { // @type-options: no-export
    * Returns an iterable of Touch values.
    */
   [Symbol.iterator](): IterableIterator<Touch>;
+}
+
+interface VideoTrackList { // @type-options: no-export
+  /**
+   * Returns an iterable of VideoTrack values.
+   */
+  [Symbol.iterator](): IterableIterator<VideoTrack>;
 }

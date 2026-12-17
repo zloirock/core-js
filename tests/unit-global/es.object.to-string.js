@@ -42,26 +42,15 @@ QUnit.test('Object#toString', assert => {
     'ArrayBuffer',
   ];
   for (const name of constructors) {
-    const Constructor = GLOBAL[name];
-    if (Constructor) {
-      assert.same(toString.call(new Constructor(1)), `[object ${ name }]`, `new ${ name }(1) -> \`${ name }\``);
-    }
+    assert.same(toString.call(new GLOBAL[name](1)), `[object ${ name }]`, `new ${ name }(1) -> \`${ name }\``);
   }
-  if (GLOBAL.DataView) {
-    assert.same(`${ new DataView(new ArrayBuffer(1)) }`, '[object DataView]', 'dataview -> `DataView`');
-  }
-  if (GLOBAL.Set) {
-    assert.same(`${ new Set() }`, '[object Set]', 'set -> `Set`');
-  }
-  if (GLOBAL.Map) {
-    assert.same(`${ new Map() }`, '[object Map]', 'map -> `Map`');
-  }
+  assert.same(`${ new DataView(new ArrayBuffer(1)) }`, '[object DataView]', 'dataview -> `DataView`');
+  assert.same(`${ new Set() }`, '[object Set]', 'set -> `Set`');
+  assert.same(`${ new Map() }`, '[object Map]', 'map -> `Map`');
   if (GLOBAL.WeakSet) {
     assert.same(`${ new WeakSet() }`, '[object WeakSet]', 'weakset -> `WeakSet`');
   }
-  if (GLOBAL.WeakMap) {
-    assert.same(`${ new WeakMap() }`, '[object WeakMap]', 'weakmap -> `WeakMap`');
-  }
+  assert.same(`${ new WeakMap() }`, '[object WeakMap]', 'weakmap -> `WeakMap`');
   if (GLOBAL.Promise) {
     assert.same(`${ new Promise(() => { /* empty */ }) }`, '[object Promise]', 'promise -> `Promise`');
   }
@@ -71,16 +60,14 @@ QUnit.test('Object#toString', assert => {
   if ([].entries) {
     assert.same(`${ [].entries() }`, '[object Array Iterator]', 'Array Iterator -> `Array Iterator`');
   }
-  if (GLOBAL.Set && Set.prototype.entries) {
+  if (Set.prototype.entries) {
     assert.same(`${ new Set().entries() }`, '[object Set Iterator]', 'Set Iterator -> `Set Iterator`');
   }
-  if (GLOBAL.Map && Map.prototype.entries) {
+  if (Map.prototype.entries) {
     assert.same(`${ new Map().entries() }`, '[object Map Iterator]', 'Map Iterator -> `Map Iterator`');
   }
   assert.same(`${ Math }`, '[object Math]', 'Math -> `Math`');
-  if (GLOBAL.JSON) {
-    assert.same(`${ JSON }`, '[object JSON]', 'JSON -> `JSON`');
-  }
+  assert.same(`${ JSON }`, '[object JSON]', 'JSON -> `JSON`');
   function Class() { /* empty */ }
   Class.prototype[Symbol.toStringTag] = 'Class';
   assert.same(`${ new Class() }`, '[object Class]', 'user class instance -> [Symbol.toStringTag]');

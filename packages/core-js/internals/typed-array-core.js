@@ -1,6 +1,5 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var isCallable = require('../internals/is-callable');
 var setPrototypeOf = require('../internals/object-set-prototype-of-simple');
 var TypedArrayConstructors = require('../internals/typed-array-constructors');
 
@@ -10,9 +9,10 @@ var TypedArrayPrototype = getPrototypeOf(Int8Array.prototype);
 var $TypeError = TypeError;
 var NativeTypedArrayConstructors = {};
 
-// WebKit bug - typed arrays constructors prototype is Object.prototype
-var INCORRECT_TYPED_ARRAY_CONSTRUCTOR = !isCallable(TypedArray) || TypedArray === Function.prototype;
-var INCORRECT_TYPED_ARRAY_PROTOTYPE = !TypedArrayPrototype || TypedArrayPrototype === Object.prototype;
+// old engines, like NodeJS 4 or Safari 9, have no `%TypedArray%`, the shared parent of typed arrays constructors and prototypes
+// two flags since in NodeJS 6 after `core-js@2` only the constructors, replaced by its wrappers, do not have this parent
+var INCORRECT_TYPED_ARRAY_CONSTRUCTOR = TypedArray === Function.prototype;
+var INCORRECT_TYPED_ARRAY_PROTOTYPE = TypedArrayPrototype === Object.prototype;
 
 if (INCORRECT_TYPED_ARRAY_CONSTRUCTOR) {
   // eslint-disable-next-line no-shadow -- safe
@@ -33,14 +33,11 @@ if (INCORRECT_TYPED_ARRAY_PROTOTYPE) {
 Object.keys(TypedArrayConstructors).forEach(function (name) {
   var Constructor = globalThis[name];
   if (Constructor) {
-    var Prototype = Constructor.prototype;
     if (INCORRECT_TYPED_ARRAY_CONSTRUCTOR) {
       setPrototypeOf(Constructor, TypedArray);
     }
-    // WebKit bug - extra object in Uint8ClampedArray prototype chain
-    // so use one more check instead of INCORRECT_TYPED_ARRAY_PROTOTYPE
-    if (getPrototypeOf(Prototype) !== TypedArrayPrototype) {
-      setPrototypeOf(Prototype, TypedArrayPrototype);
+    if (INCORRECT_TYPED_ARRAY_PROTOTYPE) {
+      setPrototypeOf(Constructor.prototype, TypedArrayPrototype);
     }
     NativeTypedArrayConstructors[name] = Constructor;
   }

@@ -4,7 +4,7 @@ import _Map from "@core-js/pure/actual/map/constructor";
 const iterator = _getIteratorMethod(_Map);
 const {
   Object: {
-    fromEntries
+    entries
   }
 } = globalThis;
-export { iterator, fromEntries };
+export { iterator, entries };

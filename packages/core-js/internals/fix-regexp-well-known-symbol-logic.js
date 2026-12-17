@@ -1,7 +1,6 @@
 'use strict';
 var call = require('../internals/function-call');
 var defineBuiltIn = require('../internals/define-built-in');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var hasOwn = require('../internals/has-own-property');
 var getInternalState = require('../internals/internal-state').get;
 var isSharedLegacyExec = require('../internals/regexp-exec-abstract').isSharedLegacyExec;
@@ -11,6 +10,7 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var SPECIES = wellKnownSymbol('species');
 var RegExpPrototype = RegExp.prototype;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // read the installed wrapper after `es.regexp.exec` so a pre-cached `internals/regexp-exec` does not diverge
 var regexpExec = RegExpPrototype.exec;
 
@@ -72,7 +72,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
   // and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
   var NULL_METHOD_BUG = !FORCED && fails(function () {
     var O = {};
-    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
     O[SYMBOL] = null;
     ''[KEY](O);
   });

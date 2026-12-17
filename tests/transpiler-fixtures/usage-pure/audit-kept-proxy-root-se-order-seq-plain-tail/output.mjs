@@ -8,4 +8,4 @@ const plain = {
   }
 };
 let m;
-export const seqPlainTail = (m = (c++, plain))?.self.Array.prototype.indexOf.call([1], 1);
+export const seqPlainTail = (m = (c++, plain))?.self.Array.prototype.reverse.call([1]);

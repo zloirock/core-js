@@ -263,10 +263,9 @@ QUnit.test('Iterator.zip, closing of iterators', assert => {
   }
 
   function throwingNext(name) {
-    return {
-      ...logReturn(name),
-      next() { throw error; },
-    };
+    const methods = logReturn(name);
+    methods.next = () => { throw error; };
+    return methods;
   }
 
   closed = [];

@@ -19,11 +19,10 @@ var nativeSlice = require('../internals/array-slice');
 var V8_VERSION = require('../internals/environment-v8-version');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
-// V8 3.15 - 3.29 can assign elements through inherited setters. Earlier versions can invoke
-// accessors just by listing the names on Object.prototype. In NodeJS, environment-v8-version returns 1 for V8 3.x.
+// V8 < 3.30 can assign elements through inherited setters. In NodeJS, environment-v8-version returns 1 for V8 3.x.
 // https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
 var versions = V8_VERSION === 1 && globalThis.process && globalThis.process.versions;
-var CHECK_PROTOTYPES = V8_VERSION >= 25 && V8_VERSION < 40 || versions && /^3\.(?:1[5-9]|2\d)\./.test(versions.v8);
+var CHECK_PROTOTYPES = V8_VERSION > 1 && V8_VERSION < 40 || versions && /^3\.2/.test(versions.v8);
 var ObjectPrototype = Object.prototype;
 var $Array = Array;
 var isArray = $Array.isArray;
@@ -93,14 +92,14 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       return nativeSlice(this, start, end);
     }
     // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);
-    // primitive bounds cannot shrink the array, and branching on `end === undefined` avoids IE <= 8 treating it as 0
+    // primitive bounds cannot shrink the array
     // Rhino 1.7.13 throws a Java exception in Array.isArray on an undefined receiver
     if (!CHECK_PROTOTYPES && !HAS_SPECIES_SUPPORT && this !== undefined && isArray(this)
       && isSimpleBound(start) && isSimpleBound(end)
       && ArrayPrototype.constructor === $Array
       && !hasOwn(this, 'constructor') && getPrototypeOf(this) === ArrayPrototype
       && ((Species = $Array[SPECIES]) === $Array || Species === undefined || Species === null)) {
-      return end === undefined ? nativeSlice(this, start) : nativeSlice(this, start, end);
+      return nativeSlice(this, start, end);
     }
     var O = toObject(this);
     var length = lengthOfArrayLike(O);

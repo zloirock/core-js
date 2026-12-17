@@ -1,7 +1,7 @@
 'use strict';
 // Paths are relative to test262/test. Keep individual tests here, not whole namespaces.
 module.exports = [
-  // ES3-compatible functions remain constructible (including the polyfills used on Node 22).
+  // ES5-compatible functions remain constructible (including the polyfills used on Node 22).
   'built-ins/Error/isError/is-a-constructor.js',
   'built-ins/Iterator/concat/non-constructible.js',
   'built-ins/Iterator/prototype/chunks/non-constructible.js',

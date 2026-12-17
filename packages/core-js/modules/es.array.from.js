@@ -30,7 +30,7 @@ var STOP = {};
 // a temporary method on a built-in prototype, which deoptimizes the prototype
 var LOSES_CALLBACK_ERROR = fails(function () {
   var iterable = {};
-  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
   iterable[ITERATOR] = function () {
     return { next: function () { return { done: false, value: 1 }; }, return: 1 };
   };

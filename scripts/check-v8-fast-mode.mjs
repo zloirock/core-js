@@ -11,15 +11,12 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 function green(text) {
   return `\u001B[32m${ text }\u001B[0m`;
 }
-
 function red(text) {
   return `\u001B[31m${ text }\u001B[0m`;
 }
-
 function yellow(text) {
   return `\u001B[33m${ text }\u001B[0m`;
 }
-
 function cyan(text) {
   return `\u001B[36m${ text }\u001B[0m`;
 }
@@ -85,8 +82,12 @@ function runWorker(args) {
   const keysBefore = targets.map(([, value]) => Reflect.ownKeys(value).length);
 
   for (const arg of args) {
-    if (arg.startsWith('--force=')) {
-      require('../packages/core-js/configurator.js')({ usePolyfill: arg.slice(8).split(',') });
+    if (arg === '--broken-number') {
+      // the wrapper of `Number` is installed when the native one does not parse binary literals;
+      // a proxy shares the native prototype without assigning it as a `.prototype` of one more function
+      globalThis.Number = new Proxy(Number, {
+        apply: (target, that, params) => params[0] === '0b1' ? NaN : Reflect.apply(target, that, params),
+      });
     } else {
       // eslint-disable-next-line import/no-dynamic-require -- entry paths are passed from parent process
       require(resolve(root, arg));
@@ -107,21 +108,23 @@ function runWorker(args) {
 if (process.argv[2] === '--worker') {
   runWorker(process.argv.slice(3));
 } else {
-  const script = fileURLToPath(import.meta.url);
+  const script = import.meta.filename;
   const bundle = 'packages/core-js-bundle/minified.js';
   const cases = [
     ['core-js', ['packages/core-js/index.js']],
+    ['core-js/full', ['packages/core-js/full/index.js']],
     ['core-js/stable', ['packages/core-js/stable/index.js']],
-    ['core-js-pure', ['packages/core-js-pure/index.js']],
-    ['core-js-pure/stable', ['packages/core-js-pure/stable/index.js']],
-    ['core-js (forced Number)', ['--force=Number', 'packages/core-js/index.js']],
+    ['@core-js/pure', ['packages/core-js-pure/index.js']],
+    ['@core-js/pure/full', ['packages/core-js-pure/full/index.js']],
+    ['@core-js/pure/stable', ['packages/core-js-pure/stable/index.js']],
+    ['core-js (replaced Number)', ['--broken-number', 'packages/core-js/index.js']],
   ];
 
   try {
     await access(resolve(root, bundle));
     cases.push(
-      ['core-js-bundle/minified (prebuilt)', [bundle]],
-      ['core-js + core-js-bundle/minified (prebuilt)', ['packages/core-js/index.js', bundle]],
+      ['@core-js/bundle/minified (prebuilt)', [bundle]],
+      ['core-js + @core-js/bundle/minified (prebuilt)', ['packages/core-js/index.js', bundle]],
     );
   } catch {
     console.log(yellow(`skipped ${ bundle } (not built)`));

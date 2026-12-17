@@ -2056,9 +2056,24 @@ const forbidModernBuiltIns = {
   'unicorn/prefer-structured-clone': OFF,
 };
 
+const restrictedWebGlobals = [
+  ...base['no-restricted-globals'],
+  'atob',
+  'btoa',
+  'clearImmediate',
+  'DOMException',
+  'queueMicrotask',
+  'setImmediate',
+  'structuredClone',
+  'URL',
+  'URLSearchParams',
+];
+
 const polyfills = {
   // old Node versions have neither these globals nor the `node:` protocol and the promise APIs
   ...reset(preferModernNodeBuiltIns, {}),
+  // disallow direct references to polyfillable web globals
+  'no-restricted-globals': [...restrictedWebGlobals, 'setInterval', 'setTimeout'],
   // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
   'no-restricted-syntax': [ERROR, {
     selector: 'Literal[raw=/[^\\x00-\\x7F]/]',
@@ -2093,11 +2108,10 @@ const polyfills = {
   'unicorn/prefer-url-can-parse': OFF,
 };
 
-const transpiledAndPolyfilled = {
+const transpiled = {
   ...noAsyncAwait,
   ...forbidSomeES2025Syntax,
-  // allow RegExp syntax handled by Babel
-  'es/no-regexp-duplicate-named-capturing-groups': OFF,
+  // allow RegExp modifiers handled by Babel
   'es/no-regexp-modifiers': OFF,
   // disallow RegExp literal flags that Babel leaves unchanged
   // es-x also rejects constructors used by polyfill tests and has no option to check only literals
@@ -2114,6 +2128,20 @@ const transpiledAndPolyfilled = {
   'es/no-async-iteration': ERROR,
   // disallow top-level `await`
   'es/no-top-level-await': ERROR,
+  // prefer lookarounds over capturing group that do not replace
+  'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
+  // enforce using named capture group in regular expression
+  'regexp/prefer-named-capture-group': OFF,
+  // enforce consistent naming of Unicode properties in regular expressions
+  'regexp/unicode-property': OFF,
+  // cloning a Date directly can lose milliseconds on older engines
+  'unicorn/consistent-date-clone': OFF,
+};
+
+const transpiledAndPolyfilled = {
+  ...transpiled,
+  // Babel's wrapper for duplicate named groups requires global WeakMap and Symbol.replace
+  'es/no-regexp-duplicate-named-capturing-groups': OFF,
   // unpolyfillable es2015 builtins
   'es/no-proxy': ERROR,
   'es/no-string-prototype-normalize': ERROR,
@@ -2124,14 +2152,6 @@ const transpiledAndPolyfilled = {
   'es/no-bigint': ERROR,
   // unpolyfillable es2021 builtins
   'es/no-weakrefs': ERROR,
-  // prefer lookarounds over capturing group that do not replace
-  'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
-  // enforce using named capture group in regular expression
-  'regexp/prefer-named-capture-group': OFF,
-  // enforce consistent naming of Unicode properties in regular expressions
-  'regexp/unicode-property': OFF,
-  // cloning a Date directly can lose milliseconds on older engines
-  'unicorn/consistent-date-clone': OFF,
   // prefer `BigInt` literals over the constructor
   'unicorn/prefer-bigint-literals': OFF,
   ...forbidCompletelyNonExistentBuiltIns,
@@ -2343,6 +2363,13 @@ const e2eUsagePure = {
   'unicorn/no-useless-spread': OFF,
   'unicorn/prefer-smaller-scope': OFF,
   'unicorn/require-module-specifiers': OFF,
+};
+
+const pureTests = {
+  ...transpiled,
+  ...forbidModernBuiltIns,
+  // Tests use the host timers for timeouts and scheduling.
+  'no-restricted-globals': restrictedWebGlobals,
 };
 
 const qunit = {
@@ -2846,6 +2873,7 @@ export default [
       'tests/compat/*.js',
       'tests/e2e-libs/harness/*.js',
       'tests/helpers/**/*.cjs',
+      'tests/karma/qunit-errors.js',
       'tests/unit-browser/*.js',
     ],
     ignores: ['**/*.md/**'],
@@ -2857,9 +2885,10 @@ export default [
   {
     files: [
       `packages/core-js?(-pure)/**/${ jsFile }`,
-      `tests/@(helpers|unit-pure|wpt-url-resources)/**/${ jsFile }`,
       'tests/compat/*-runner.js',
       'tests/e2e-libs/harness/*.js',
+      'tests/helpers/**/*.cjs',
+      'tests/karma/qunit-errors.js',
       'tests/unit-browser/*.js',
     ],
     rules: forbidModernBuiltIns,
@@ -2890,18 +2919,28 @@ export default [
   },
   {
     files: [
-      `tests/@(helpers|unit-@(global|pure)|e2e-usage-pure|wpt-url-resources)/**/${ jsFile }`,
+      `tests/@(unit-global|e2e-usage-pure)/**/${ jsFile }`,
       e2eUsagePureTSFiles,
       'tests/transpiler-integration/**/*.js',
     ],
+    languageOptions: {
+      sourceType: 'module',
+    },
+    rules: transpiledAndPolyfilled,
+  },
+  {
+    files: [
+      `tests/@(helpers|unit-pure|wpt-url-resources)/**/${ jsFile }`,
+    ],
     ignores: [
+      '**/*.md/**',
       // CommonJS helpers bypass the syntax-lowering loader in test bundles.
       'tests/helpers/**/*.cjs',
     ],
     languageOptions: {
       sourceType: 'module',
     },
-    rules: transpiledAndPolyfilled,
+    rules: pureTests,
   },
   {
     files: [
@@ -2986,7 +3025,8 @@ export default [
       '**/*.md/**',
       // These scripts run in the engines being tested.
       'tests/@(compat|unit-bun|unit-deno)/*.js',
-      'tests/compat/deno-runner.mjs',
+      'tests/compat/@(cloudflare|deno)-runner.mjs',
+      'tests/karma/qunit-errors.js',
       'tests/@(helpers|unit-@(browser|global|pure)|e2e-usage-pure|wpt-url-resources)/**',
       'tests/e2e-libs/harness/*.js',
       // inputs of the bundlers under test

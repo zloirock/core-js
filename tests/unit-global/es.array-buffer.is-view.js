@@ -9,9 +9,7 @@ QUnit.test('ArrayBuffer.isView', assert => {
   assert.looksNative(isView);
   assert.nonEnumerable(ArrayBuffer, 'isView');
   for (const { name, TypedArray } of TYPED_ARRAYS) {
-    if (TypedArray) {
-      assert.true(isView(new TypedArray([1])), `${ name } - true`);
-    }
+    assert.true(isView(new TypedArray([1])), `${ name } - true`);
   }
   assert.true(isView(new DataView(new ArrayBuffer(1))), 'DataView - true');
   assert.false(isView(new ArrayBuffer(1)), 'ArrayBuffer - false');

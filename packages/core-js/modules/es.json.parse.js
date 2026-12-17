@@ -16,12 +16,6 @@ var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
 var V8_VERSION = require('../internals/environment-v8-version');
 
-// In Chrome < 25 and NodeJS 0.10, only the descriptor exposes an own `__proto__` value.
-// Chrome 25-27 does not allow redefining this property.
-var V8_PROTO_READ_BUG = V8_VERSION && V8_VERSION < 25;
-// Safari <= 5.1 reports `__proto__` as own even before the first definition and ignores redefinitions.
-var SPECIAL_OWN_PROTO = hasOwn({}, '__proto__');
-
 var $Number = Number;
 var $SyntaxError = SyntaxError;
 var isArray = Array.isArray;
@@ -65,11 +59,7 @@ var $parse = function (source, reviver) {
 };
 
 var internalize = function (holder, name, reviver, node) {
-  var descriptor = V8_PROTO_READ_BUG && name === '__proto__' && getOwnPropertyDescriptor(holder, name);
-  var val;
-  if (!descriptor) val = holder[name];
-  else if (hasOwn(descriptor, 'value')) val = descriptor.value;
-  else if (descriptor.get) val = call(descriptor.get, holder);
+  var val = holder[name];
   var unmodified = node && sameValue(val, node.value);
   var context = unmodified && typeof node.source == 'string' ? { source: node.source } : {};
   var elementRecordsLen, keys, len, i, P;
@@ -88,13 +78,7 @@ var internalize = function (holder, name, reviver, node) {
       len = lengthOfArrayLike(keys);
       for (i = 0; i < len; i++) {
         P = keys[i];
-        var child;
-        if (!nodes) child = undefined;
-        else if (V8_PROTO_READ_BUG && P === '__proto__') {
-          var entry = getOwnPropertyDescriptor(nodes, P);
-          child = entry && entry.value;
-        } else child = hasOwn(nodes, P) ? nodes[P] : undefined;
-        internalizeProperty(val, P, internalize(val, P, reviver, child), unmodified);
+        internalizeProperty(val, P, internalize(val, P, reviver, nodes && hasOwn(nodes, P) ? nodes[P] : undefined), unmodified);
       }
     }
   }
@@ -102,18 +86,6 @@ var internalize = function (holder, name, reviver, node) {
 };
 
 var setProperty = function (object, key, value, update) {
-  if (key === '__proto__') {
-    if (SPECIAL_OWN_PROTO) {
-      // Deleting and recreating the key in Safari <= 5.1 moves it to the end even if the value is unchanged.
-      var descriptor = getOwnPropertyDescriptor(object, key);
-      if (descriptor) {
-        if (update && sameValue(descriptor.value, value)) return;
-        if (isExtensible && !isExtensible(object)) return;
-        delete object[key];
-      }
-      update = false;
-    } else if (V8_PROTO_READ_BUG) update = false; // Assignment bypasses the own property in Chrome < 25 and NodeJS 0.10.
-  }
   // Old WebKit moves an existing data property to the end when defineProperty changes its value.
   if (update) object[key] = value;
   else createProperty(object, key, value);
@@ -122,8 +94,7 @@ var setProperty = function (object, key, value, update) {
 var internalizeProperty = function (object, key, value, original) {
   // objects created by the parser cannot be proxies
   var method = !original && (value === undefined ? reflectDeleteProperty : reflectDefineProperty);
-  // In Safari <= 5.1 the Reflect.defineProperty polyfill also ignores redefinitions of `__proto__`.
-  if (method && (!SPECIAL_OWN_PROTO || key !== '__proto__' || value === undefined)) {
+  if (method) {
     if (value === undefined) method(object, key);
     else method(object, key, createPropertyDescriptor(0, value));
     return;
@@ -167,8 +138,7 @@ Context.prototype = {
           push(frame.nodes, node);
           push(frame.value, node.value);
         } else {
-          // In Safari <= 5.1 redefining `__proto__` directly would keep the first occurrence's value and source.
-          setProperty(frame.nodes, frame.key, node, false);
+          frame.nodes[frame.key] = node;
           setProperty(frame.value, frame.key, node.value, hasOwn(frame.value, frame.key));
         }
         i = this.until([',', frame.close], node.end);
@@ -276,7 +246,7 @@ var STALE_NUMBER_SOURCE = V8_VERSION >= 114 && V8_VERSION < 131;
 
 var dropStaleNumberSource = function (reviver) {
   return function (key, value, context) {
-    if (typeof value == 'number' && hasOwn(context, 'source') && !sameValue(Number(context.source), value)) context = {};
+    if (typeof value == 'number' && hasOwn(context, 'source') && !sameValue($Number(context.source), value)) context = {};
     return call(reviver, this, key, value, context);
   };
 };

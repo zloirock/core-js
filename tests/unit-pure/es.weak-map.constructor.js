@@ -1,4 +1,3 @@
-/* eslint-disable es/no-typed-arrays -- required for testing */
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 import { FREEZES_FUNCTION_PROTOTYPE, RHINO } from '../helpers/constants.js';
 
@@ -72,11 +71,9 @@ QUnit.test('WeakMap', assert => {
     assert.same(new Subclass().set(object, 2).get(object), 2, 'correct subclassing with native classes #3');
   }
 
-  if (typeof ArrayBuffer == 'function') {
-    const buffer = new ArrayBuffer(8);
-    const map = new WeakMap([[buffer, 8]]);
-    assert.true(map.has(buffer), 'works with ArrayBuffer keys');
-  }
+  const buffer = new ArrayBuffer(8);
+  const map = new WeakMap([[buffer, 8]]);
+  assert.true(map.has(buffer), 'works with ArrayBuffer keys');
 });
 
 QUnit.test('WeakMap#delete', assert => {
@@ -198,7 +195,7 @@ QUnit.test('WeakMap with frozen keys on a frozen instance', assert => {
 });
 
 // the native `freeze` leaves no metadata on the keys
-if (typeof Object.freeze == 'function') QUnit.test('WeakMap with frozen keys on an instance frozen by the native Object.freeze', assert => {
+QUnit.test('WeakMap with frozen keys on an instance frozen by the native Object.freeze', assert => {
   const key = Object.freeze({});
   const weakmap = Object.freeze(new WeakMap());
   const other = Object.freeze(new WeakMap());
@@ -224,7 +221,7 @@ QUnit.test('WeakMap constructor, iterator protocol', assert => {
 });
 
 // Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('WeakMap with a typed array key', assert => {
+QUnit[RHINO ? 'skip' : 'test']('WeakMap with a typed array key', assert => {
   const map = new WeakMap([[new Int8Array(2), 1]]);
   assert.false(map.has(new Int8Array(2)), 'an array with equal contents is another key');
   assert.same(map.get(new Int8Array(2)), undefined, 'no value for an array with equal contents');

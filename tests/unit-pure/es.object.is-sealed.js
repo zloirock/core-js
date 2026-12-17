@@ -1,6 +1,7 @@
 import { GLOBAL } from '../helpers/constants.js';
 
 import Symbol from '@core-js/pure/es/symbol';
+import WeakMap from '@core-js/pure/es/weak-map';
 import defineProperty from '@core-js/pure/es/object/define-property';
 import freeze from '@core-js/pure/es/object/freeze';
 import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
@@ -17,6 +18,15 @@ QUnit.test('Object.isSealed', assert => {
     assert.returns(() => isSealed(value), true, `returns true on ${ value }`);
   }
   assert.false(isSealed({}));
+  // IE11 reports a non-extensible object that was a key of a `WeakMap` as not sealed
+  const fixedKey = defineProperty({}, 'a', { value: 1 });
+  const configurableKey = { a: 1 };
+  const weakMap = new WeakMap();
+  weakMap.set(fixedKey, 1);
+  weakMap.set(configurableKey, 1);
+  assert.true(isSealed(preventExtensions(fixedKey)), 'non-extensible key of a WeakMap');
+  assert.false(isSealed(preventExtensions(configurableKey)), 'non-extensible key of a WeakMap with configurable property');
+  assert.true(weakMap.has(fixedKey), 'the key stays in the WeakMap');
   // V8 < 4.7 and Rhino < 1.7.14 ignore own symbol properties
   const sym = Symbol('isSealed');
   const nonExtensibleSymbol = {};

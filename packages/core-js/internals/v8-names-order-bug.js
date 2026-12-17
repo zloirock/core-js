@@ -8,6 +8,5 @@ module.exports = fails(function () {
   var index = 0;
   while (index < keys.length) object[keys.charAt(index)] = index++;
   delete object._;
-  // eslint-disable-next-line es/no-object-getownpropertynames -- required for testing
   return Object.getOwnPropertyNames(object).join('') !== keys;
 });

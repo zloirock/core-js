@@ -6,7 +6,6 @@ var anInstance = require('../internals/an-instance');
 var anObject = require('../internals/an-object');
 var isCallable = require('../internals/is-callable');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var createProperty = require('../internals/create-property');
 var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
@@ -21,6 +20,7 @@ var TO_STRING_TAG = wellKnownSymbol('toStringTag');
 var $TypeError = TypeError;
 var NativeIterator = globalThis[ITERATOR];
 var getPrototypeOf = Object.getPrototypeOf;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 
 // FF56- have non-standard global helper `Iterator`
 var FORCED = IS_PURE

@@ -1,12 +1,12 @@
 import {
   DENO_SEALED_ERROR_STACK_BUG,
-  FREEZES_ARRAY_LENGTH,
   FREEZES_FUNCTION_PROTOTYPE,
   GLOBAL,
 } from '../helpers/constants.js';
 import { includes } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
+import WeakMap from '@core-js/pure/es/weak-map';
 import defineProperty from '@core-js/pure/es/object/define-property';
 import freeze from '@core-js/pure/es/object/freeze';
 import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
@@ -25,13 +25,12 @@ QUnit.test('Object.isFrozen', assert => {
   }
   assert.false(isFrozen({}));
   // V8 6.1 - 15.3 skips `writable` of internal properties
-  if (FREEZES_ARRAY_LENGTH) {
-    assert.false(isFrozen(seal([])), 'sealed array');
-    assert.false(isFrozen(preventExtensions([])), 'non-extensible array');
-  }
+  // Safari 5.1 `Object.freeze([])` leaves `length` writable
+  assert.false(isFrozen(seal([])), 'sealed array');
+  assert.false(isFrozen(preventExtensions([])), 'non-extensible array');
   assert.true(isFrozen(freeze([])), 'frozen array');
   // an arrow function has no `prototype`
-  const fn = function () { /* empty */ };
+  function fn() { /* empty */ }
   if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(seal(fn)), 'sealed function');
   assert.true(isFrozen(freeze(fn)), 'frozen function');
   const args = function () {
@@ -58,6 +57,15 @@ QUnit.test('Object.isFrozen', assert => {
       assert.false(isFrozen(materializedError), 'sealed error with materialized stack');
     }
   }
+  // IE11 reports a non-extensible object that was a key of a `WeakMap` as not frozen
+  const fixedKey = defineProperty({}, 'a', { value: 1 });
+  const configurableKey = { a: 1 };
+  const weakMap = new WeakMap();
+  weakMap.set(fixedKey, 1);
+  weakMap.set(configurableKey, 1);
+  assert.true(isFrozen(preventExtensions(fixedKey)), 'non-extensible key of a WeakMap');
+  assert.false(isFrozen(preventExtensions(configurableKey)), 'non-extensible key of a WeakMap with configurable property');
+  assert.true(weakMap.has(fixedKey), 'the key stays in the WeakMap');
   // V8 < 4.7 and Rhino < 1.7.14 ignore own symbol properties
   const sym = Symbol('isFrozen');
   const sealedSymbol = {};

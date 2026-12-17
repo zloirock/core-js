@@ -12,13 +12,13 @@ import { nativeSubclass } from '../helpers/helpers.js';
 
 const { create, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn, setPrototypeOf } = Object;
 
-const canSetGetter = (key, value) => {
+function canSetGetter(key, value) {
   const re = /a/g;
   try {
     defineProperty(re, key, { configurable: true, get: () => value });
     return re[key] === value;
   } catch { return false; }
-};
+}
 const hasSourceGetter = !!getOwnPropertyDescriptor(RegExp.prototype, 'source')?.get;
 const canSetSourceGetter = canSetGetter('source', 'b');
 const canSetFlagsGetter = canSetGetter('flags', 'i');

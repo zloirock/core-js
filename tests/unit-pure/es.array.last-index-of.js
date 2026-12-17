@@ -19,7 +19,7 @@ QUnit.test('Array#lastIndexOf', assert => {
   assert.same(lastIndexOf({ 0: 1, length: -1 }, 1, '0'), -1, 'uses ToLength with primitive fromIndex');
   assert.same(lastIndexOf({ 0: 1, length: 4294967296 }, 1, 0), 0, 'uses ToLength at 2 ** 32');
   assert.same(
-    lastIndexOf({ 0: 1, 2147483646: 1, 4294967294: 1, 4294967295: 1, 4294967296: 1, length: 4294967297 }, 1, 4294967296),
+    lastIndexOf({ 0: 1, 4294967294: 1, 4294967295: 1, 4294967296: 1, length: 4294967297 }, 1, 4294967296),
     4294967296,
     'uses ToLength above 2 ** 32',
   );

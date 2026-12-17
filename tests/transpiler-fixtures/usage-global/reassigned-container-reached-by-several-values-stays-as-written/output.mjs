@@ -7,6 +7,8 @@ import "core-js/modules/es.promise.constructor";
 import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
 import "core-js/modules/es.promise.try";
+import "core-js/modules/es.parse-float";
+import "core-js/modules/es.parse-int";
 import "core-js/modules/es.number.constructor";
 import "core-js/modules/es.number.is-nan";
 import "core-js/modules/es.number.is-safe-integer";

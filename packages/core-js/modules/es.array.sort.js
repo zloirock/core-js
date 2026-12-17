@@ -2,7 +2,6 @@
 var $ = require('../internals/export');
 var hasIndex = require('../internals/array-has-index');
 var createProperty = require('../internals/create-property');
-var isArray = Array.isArray;
 var uncurryThis = require('../internals/function-uncurry-this');
 var aCallable = require('../internals/a-callable');
 var toObject = require('../internals/to-object');
@@ -11,12 +10,12 @@ var deletePropertyOrThrow = require('../internals/delete-property-or-throw');
 var toString = require('../internals/to-string');
 var fails = require('../internals/fails');
 var internalSort = require('../internals/array-sort');
-var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var FF = require('../internals/environment-ff-version');
 var IE_OR_EDGE = require('../internals/environment-is-ie-or-edge');
 var V8 = require('../internals/environment-v8-version');
 var WEBKIT = require('../internals/environment-webkit-version');
 
+var isArray = Array.isArray;
 var defineProperty = Object.defineProperty;
 var nativeSort = uncurryThis([].sort);
 
@@ -24,8 +23,6 @@ var nativeSort = uncurryThis([].sort);
 var FAILS_ON_NULL = fails(function () {
   [].sort(null);
 });
-// Old WebKit
-var STRICT_METHOD = arrayMethodIsStrict('sort');
 
 var STABLE_SORT = !fails(function () {
   // feature detection can be too slow, so check engines versions
@@ -78,7 +75,7 @@ var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && fails(function () {
   nativeSort(object, noop);
 });
 
-var FORCED = !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
+var FORCED = !FAILS_ON_NULL || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
 
 var getSortCompare = function (comparefn) {
   return function (x, y) {
@@ -107,7 +104,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
 
     if (STABLE_SORT && (!ACCESSES_SINGLE_ELEMENT || isArray(array))) {
-      return comparefn === undefined ? nativeSort(array) : nativeSort(array, comparefn);
+      return nativeSort(array, comparefn);
     }
 
     var items = [];
@@ -123,9 +120,6 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
         itemsLength++;
       }
     }
-
-    // Safari 5.1 does not update array `length` on `Object.defineProperty`
-    items.length = itemsLength;
 
     internalSort(items, getSortCompare(comparefn));
 

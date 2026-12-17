@@ -12,8 +12,10 @@ var USERAGENT = GLOBAL.navigator && GLOBAL.navigator.userAgent || '';
 var process = GLOBAL.process;
 var Bun = GLOBAL.Bun;
 var Deno = GLOBAL.Deno;
+var IS_BUN = !!Bun && typeof Bun.version == 'string';
 var versions = process && process.versions || Deno && Deno.version;
-var v8 = versions && versions.v8;
+// Bun is based on JavaScriptCore, but reports a V8 version for compatibility with NodeJS
+var v8 = versions && !IS_BUN && versions.v8;
 
 var match, V8_VERSION;
 
@@ -26,7 +28,7 @@ if (v8) {
 
 // BrowserFS NodeJS `process` polyfill incorrectly set `.v8` to `0.0`
 // so check `userAgent` even if `.v8` exists, but 0
-if (!V8_VERSION && USERAGENT) {
+if (!V8_VERSION && USERAGENT && !/Ladybird\//.test(USERAGENT)) {
   match = USERAGENT.match(/Edge\/(\d+)/);
   if (!match || match[1] >= 74) {
     match = USERAGENT.match(/Chrome\/(\d+)/);
@@ -35,19 +37,26 @@ if (!V8_VERSION && USERAGENT) {
 }
 
 // not `var webkit`: top-level names are globals of the page, and WebKit pages with message handlers have `window.webkit`
-match = USERAGENT.match(/AppleWebKit\/(\d+)\./);
+match = !/Ladybird\//.test(USERAGENT) && USERAGENT.match(/AppleWebKit\/(\d+)\./);
 var WEBKIT_VERSION = !!match && +match[1];
 
 var IS_BROWSER = typeof window == 'object' && typeof Deno != 'object';
-var IS_BUN = !!Bun && typeof Bun.version == 'string';
 var IS_DENO = typeof Deno == 'object' && Deno && typeof Deno.version == 'object';
 
 var IS_NODE = !IS_BUN && !IS_DENO && Object.prototype.toString.call(process) === '[object process]';
 
-// do not probe the allocation failure: these NodeJS versions crash instead of throwing
-var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node);
+// Cloudflare Workers and Google Apps Script run V8 but may not expose its version.
+var IS_CLOUDFLARE_OR_GAS = USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
+  || !IS_BROWSER && !IS_BUN && !IS_DENO && !IS_NODE && 'ScriptApp' in GLOBAL && 'Utilities' in GLOBAL;
 
-var WEBKIT_STRING_PAD_BUG = /Version\/10(?:\.\d+){1,2}(?: [\w./]+)?(?: Mobile\/\w+)? Safari\//.test(USERAGENT);
+// do not probe the allocation failure: these NodeJS and Deno versions crash instead of throwing
+var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node)
+  || IS_DENO && /^1\.(?:3[3-9]|4[0-3])\./.test(Deno.version.deno);
+
+var WEBKIT_STRING_PAD_BUG = WEBKIT_VERSION === 602;
+
+// do not probe it: such a call crashes Rhino with an out of memory error
+var V8_STRING_PAD_BUG = V8_VERSION && V8_VERSION < 70;
 
 function ITERATOR_RESULT_CHECK_SUPPORT() {
   // Same WebKit and pre-Safari 15 JSC detection as iterator-result-webkit-bug.
@@ -108,7 +117,11 @@ function PROMISE_STATICS_ITERATION() {
     };
     Promise.all(object).then(undefined, function () { /* empty */ });
   } catch (error) { /* empty */ }
-  return ITERATION_SUPPORT;
+  return ITERATION_SUPPORT && createIteratorStepErrorsTest(function (iterable) {
+    Promise.all(iterable).then(undefined, function () { /* empty */ });
+  })() && createNextReadOnceTest(function (iterable) {
+    Promise.all(iterable).then(undefined, function () { /* empty */ });
+  })();
 }
 
 function SYMBOLS_SUPPORT() {
@@ -130,6 +143,19 @@ function hasCorrectSymbolFallback(method, symbol) {
   return false;
 }
 
+// V8 5.0-6.3 (match, search), V8 5.0-5.9 (split, replace), Firefox 49 (search, split, replace),
+// and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
+function hasNullMethodFallback(method, symbol) {
+  var O = {};
+  O[symbol] = null;
+  try {
+    ''[method](O);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 function ACCEPTS_INVALID_URL(input) {
   try {
     return !!new URL(input);
@@ -137,14 +163,26 @@ function ACCEPTS_INVALID_URL(input) {
 }
 
 function URL_AND_URL_SEARCH_PARAMS_SUPPORT() {
+  // Deno before 1.44 loses this record key when `es.object.proto` installs the setter
+  if (IS_DENO) {
+    var key = '__proto__';
+    var missing = !(key in Object.prototype);
+    // eslint-disable-next-line no-extend-native -- emulate the polyfilled setter for this probe only
+    if (missing) Object.defineProperty(Object.prototype, key, { configurable: true, set: function () { /* empty */ } });
+    try {
+      if (new URLSearchParams(JSON.parse('{"__proto__":1}')).get(key) !== '1') return false;
+    } finally {
+      if (missing) delete Object.prototype[key];
+    }
+  }
   // eslint-disable-next-line unicorn/relative-url-style -- required for testing
   var url = new URL('b?a=1&b=2&c=3', 'https://a');
   var searchParams = url.searchParams;
   var result = '';
   url.pathname = 'c%20d';
-  searchParams.forEach(function (value, key) {
+  searchParams.forEach(function (value, name) {
     searchParams.delete('b');
-    result += key + value;
+    result += name + value;
   });
   return searchParams.sort
     && url.href === 'https://a/c%20d?a=1&c=3'
@@ -153,8 +191,8 @@ function URL_AND_URL_SEARCH_PARAMS_SUPPORT() {
     && searchParams[Symbol.iterator]
     && new URL('https://a@b').username === 'a'
     && new URLSearchParams(new URLSearchParams('a=b')).get('a') === 'b'
-    && new URL('https://тест').host === 'xn--e1aybc'
-    && new URL('https://a#б').hash === '#%D0%B1'
+    && new URL('https://\u0442\u0435\u0441\u0442').host === 'xn--e1aybc'
+    && new URL('https://a#\u0431').hash === '#%D0%B1'
     && result === 'a1c3'
     // throws in Safari 14.0-: https://bugs.webkit.org/show_bug.cgi?id=215734
     && new URL('https://x', undefined).host === 'x'
@@ -170,6 +208,9 @@ function URL_AND_URL_SEARCH_PARAMS_SUPPORT() {
     // hosts that are IPv4 addresses only after percent-decoding break URLs
     // in NodeJS 18.17 - 18.19, 20.0 - 20.11 and 21.0 - 21.6
     && new URL('http://127.0.0.%31').host === '127.0.0.1'
+    // Bun before 1.0.4 does not return the origin of the inner URL
+    // https://github.com/oven-sh/bun/pull/5825
+    && new URL('blob:https://a/b').origin === 'https://a'
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     && String(new URLSearchParams({ constructor: 1 })) === 'constructor=1';
 }
@@ -186,15 +227,19 @@ function createURLSearchParamsMethodTest(methodSupport) {
   };
 }
 
-// eslint-disable-next-line no-proto -- safe
-var PROTOTYPE_SETTING_AVAILABLE = Object.setPrototypeOf || {}.__proto__;
-
 function OBJECT_PROTOTYPE_ACCESSORS_SUPPORT() {
   try {
     Object.prototype.__defineSetter__.call(null, Math.random(), function () { /* empty */ });
   } catch (error) {
     return Object.prototype.__defineSetter__;
   }
+}
+
+function OBJECT_DEFINE_ACCESSOR_SUPPORT(name) {
+  if (!OBJECT_PROTOTYPE_ACCESSORS_SUPPORT()) return false;
+  var array = [1];
+  array[name]('0', function () { /* empty */ });
+  return Object.keys(array).length === 1;
 }
 
 function SAFE_ITERATION_CLOSING_SUPPORT() {
@@ -218,13 +263,53 @@ function SAFE_ITERATION_CLOSING_SUPPORT() {
   }
 }
 
-function DATA_VIEW_INT8_CONVERSION_BUG() {
-  var testView = new DataView(new ArrayBuffer(2));
-  testView.setInt8(0, 2147483648);
-  testView.setInt8(1, 2147483649);
+// the consumer should not close the iterator on errors from IteratorStepValue
+// V8 ~ Chrome 51-53 and Rhino, and for some consumers modern V8 and Hermes, close it
+function createIteratorStepErrorsTest(exec) {
+  return function () {
+    var closed = false;
+    var iterable = {};
+    iterable[Symbol.iterator] = function () {
+      return {
+        next: function () {
+          return Object.defineProperty({}, 'value', { get: function () { throw 1; } });
+        },
+        return: function () { closed = true; },
+      };
+    };
+    try {
+      exec(iterable);
+    } catch (error) {
+      // only the step error, not a missing method
+      if (error !== 1) return false;
+    }
+    return !closed;
+  };
+}
 
-  // NodeJS 0.11.4 and iOS Safari 7.x truncate large values incorrectly
-  return !testView.getInt8(0) && !!testView.getInt8(1);
+// the consumer should read `next` once, V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read it on each step
+function createNextReadOnceTest(exec) {
+  return function () {
+    var reread = false;
+    var called = false;
+    var iterable = {};
+    iterable[Symbol.iterator] = function () {
+      var iterator = {
+        next: function () {
+          var done = called;
+          called = true;
+          iterator.next = function () {
+            reread = true;
+            return { done: true };
+          };
+          return { done: done, value: [{}, {}] };
+        },
+      };
+      return iterator;
+    };
+    exec(iterable);
+    return called && !reread;
+  };
 }
 
 function TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS() {
@@ -249,7 +334,14 @@ function TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS() {
   };
 
   return new Int8Array(iterable)[0] === 1
-    && new Int8Array(new ArrayBuffer(2), 1, undefined).length === 1;
+    && new Int8Array(new ArrayBuffer(2), 1, undefined).length === 1
+    // Hermes closes the iterator on errors from the `value` getter of the iterator result
+    && createIteratorStepErrorsTest(function (it) {
+      new Int8Array(it);
+    })()
+    && createNextReadOnceTest(function (it) {
+      new Int8Array(it);
+    })();
 }
 
 // core-js gives the method of `Int8Array` to every typed array class, which FF34 `copyWithin`
@@ -277,14 +369,25 @@ function REGEXP_SOURCE_SUPPORT() {
 function createIsRegExpLogicTest(name) {
   return function () {
     var regexp = /./;
+    var object = {};
     try {
       '/./'[name](regexp);
-    } catch (error1) {
-      try {
-        regexp[Symbol.match] = false;
-        return '/./'[name](regexp);
-      } catch (error2) { /* empty */ }
-    } return false;
+      return false;
+    } catch (error1) { /* empty */ }
+    try {
+      regexp[Symbol.match] = false;
+      if (!'/./'[name](regexp)) return false;
+      // Rhino <= 1.9.3 ignores `Symbol.match` on ordinary objects.
+      object[Symbol.match] = true;
+    } catch (error2) {
+      return false;
+    }
+    try {
+      '/./'[name](object);
+      return false;
+    } catch (error3) {
+      return true;
+    }
   };
 }
 
@@ -299,6 +402,7 @@ function createStringTrimMethodTest(METHOD_NAME) {
   return function () {
     return !WHITESPACES[METHOD_NAME]()
       && NOT_WHITESPACES[METHOD_NAME]() === NOT_WHITESPACES
+      && !!'\u180E'[METHOD_NAME]()
       && WHITESPACES[METHOD_NAME].name === METHOD_NAME;
   };
 }
@@ -317,7 +421,7 @@ function createArrayMethodSpeciesTest(METHOD_NAME, args) {
 
 // V8 < 8.2 keeps -0 from a count that truncates to -0 (the deletion count of `splice`, the end of `slice`) for the
 // species constructor or the result `length`; its later builtins only while elements follow the start
-// https://github.com/v8/v8/commit/8c8bd658c6f3a765a73ac49e57b7b138a67db635
+// https://issues.chromium.org/issues/42200281
 function createArrayMethodNegativeZeroTest(METHOD_NAME) {
   return function () {
     var count;
@@ -357,16 +461,34 @@ function createSetLike(size) {
   };
 }
 
-function createSetLikeWithInfinitySize(size) {
-  return {
-    size: size,
-    has: function () {
-      return true;
-    },
-    keys: function () {
-      throw new Error('e');
-    },
-  };
+// a method using `keys` of a set-like object calls it without arguments and throws on a primitive result of its `next`
+// WebKit ~ Safari 26.2 - 26.6 and Bun 1.2.23 - 1.3.11 accept a primitive result of `keys().next()`
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+// WebKit ~ Safari < 18.4 and Bun < 1.1.31 pass an argument to `keys`
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+function setLikeKeysProtocolIsCorrect(METHOD_NAME) {
+  var keysArguments = -1;
+  var nextCalls = 0;
+  try {
+    // eslint-disable-next-line unicorn/no-collection-bracket-access -- ok
+    new Set([1])[METHOD_NAME]({
+      size: 0,
+      has: function () {
+        return false;
+      },
+      keys: function () {
+        keysArguments = arguments.length;
+        return {
+          next: function () {
+            return nextCalls++ ? { done: true } : 1;
+          },
+        };
+      },
+    });
+  } catch (error) {
+    return !keysArguments && nextCalls === 1;
+  }
+  return false;
 }
 
 /* eslint-disable unicorn/no-collection-bracket-access -- ok */
@@ -380,16 +502,23 @@ function createSetMethodTest(METHOD_NAME, callback) {
         new Set()[METHOD_NAME](createSetLike(-1));
         return false;
       } catch (error2) {
+        // `isSubsetOf` does not use `keys`
+        if (METHOD_NAME !== 'isSubsetOf' && !setLikeKeysProtocolIsCorrect(METHOD_NAME)) return false;
         if (!callback) return true;
-        // early V8 implementation bug
+        // V8 ~ Chrome < 128 and NodeJS < 22.10 convert an infinite size of a set-like object to int32
         // https://issues.chromium.org/issues/351332634
-        try {
-          new Set()[METHOD_NAME](createSetLikeWithInfinitySize(-Infinity));
-          return false;
-        } catch (error) {
-          var set = new Set([1, 2]);
-          return callback(set[METHOD_NAME](createSetLikeWithInfinitySize(Infinity)));
-        }
+        // V8 ~ Chrome < 130 and NodeJS < 24.0 convert a finite size of a set-like object to int32
+        // https://issues.chromium.org/issues/365705851
+        return callback(new Set([1, 2])[METHOD_NAME]({
+          // 2 ** 32, converted to 0 like `Infinity` in V8 ~ Chrome < 128
+          size: 4294967296,
+          has: function () {
+            return true;
+          },
+          keys: function () {
+            throw new Error('e');
+          },
+        }));
       }
     } catch (error) {
       return false;
@@ -429,6 +558,7 @@ function NATIVE_RAW_JSON() {
 }
 
 var DOMIterables = {
+  AudioTrackList: 0,
   CSSRuleList: 0,
   CSSStyleDeclaration: 0,
   CSSValueList: 0,
@@ -460,6 +590,7 @@ var DOMIterables = {
   TextTrackCueList: 0,
   TextTrackList: 0,
   TouchList: 0,
+  VideoTrackList: 0,
 };
 
 // Match the runtime's prototypes, including the separate classList prototype in old WebKit.
@@ -588,19 +719,28 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     alphabet.split('').forEach(function (chr) { B[chr] = chr; });
     return Object.assign({}, A)[symbol] === 7 && Object.keys(Object.assign({}, B)).join('') === alphabet;
   },
-  'es.object.define-getter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
-  'es.object.define-setter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
+  'es.object.define-getter': function () {
+    return OBJECT_DEFINE_ACCESSOR_SUPPORT('__defineGetter__');
+  },
+  'es.object.define-setter': function () {
+    return OBJECT_DEFINE_ACCESSOR_SUPPORT('__defineSetter__');
+  },
   'es.object.entries': function () {
     return OBJECT_ENUMERATION_SUPPORT('entries');
   },
   'es.object.freeze': function () {
-    return Object.freeze(true);
+    return Object.freeze(true) && !Object.getOwnPropertyDescriptor(Object.freeze(Object.seal([])), 'length').writable;
   },
-  'es.object.from-entries': function () {
-    return Object.fromEntries;
-  },
+  // https://issues.chromium.org/issues/585348296
+  // https://github.com/mozilla/rhino/issues/2627
+  'es.object.from-entries': [createIteratorStepErrorsTest(function (iterable) {
+    Object.fromEntries(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    Object.fromEntries(iterable);
+  })],
   'es.object.get-own-property-descriptor': function () {
-    return Object.getOwnPropertyDescriptor('qwe', '0');
+    var get = Object.getOwnPropertyDescriptor;
+    return get('qwe', '0') && get([1], [0]);
   },
   'es.object.get-own-property-descriptors': function () {
     return Object.getOwnPropertyDescriptors;
@@ -621,7 +761,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }).a.length === 1;
   },
   'es.object.has-own': function () {
-    return Object.hasOwn;
+    return Object.hasOwn('a', 0);
   },
   'es.object.is': function () {
     return Object.is;
@@ -630,16 +770,28 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return !Object.isExtensible('qwe');
   },
   'es.object.is-frozen': function () {
-    return Object.isFrozen('qwe');
+    if (!Object.isFrozen('qwe') || Object.isFrozen(Object.seal([]))) return false;
+    if (typeof Symbol == 'function') {
+      var object = {};
+      object[Symbol('s')] = 1;
+      if (Object.isFrozen(Object.seal(object))) return false;
+    }
+    return true;
   },
   'es.object.is-sealed': function () {
-    return Object.isSealed('qwe');
+    if (!Object.isSealed('qwe')) return false;
+    if (typeof Symbol == 'function') {
+      var object = {};
+      object[Symbol('s')] = 1;
+      if (Object.isSealed(Object.preventExtensions(object))) return false;
+    }
+    return true;
   },
   'es.object.keys': function () {
     return Object.keys('qwe');
   },
   'es.object.lookup-getter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
-  'es.object.lookup-setter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
+  'es.object.lookup-setter': [OBJECT_PROTOTYPE_ACCESSORS_SUPPORT, SYMBOLS_SUPPORT],
   'es.object.prevent-extensions': function () {
     return Object.preventExtensions(true);
   },
@@ -681,7 +833,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     } catch (error) { /* empty */ }
     function F() { /* empty */ }
     return Reflect.construct(function () { /* empty */ }, [], F) instanceof F
-      && Reflect.construct(Boolean, [], F) instanceof F;
+      // `Boolean` is checked only where `Object` fails, like in Rhino 1.9:
+      // in V8, the check on `Boolean` switches its prototype to the slow dictionary mode
+      && (Reflect.construct(Object, [], F) instanceof F || Reflect.construct(Boolean, [], F) instanceof F);
   },
   'es.reflect.define-property': function () {
     return !Reflect.defineProperty(Object.defineProperty({}, 1, { value: 1 }), 1, { value: 2 });
@@ -791,7 +945,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // V8 incorrectly closes iterators on step errors and retries failed cleanup.
     // https://issues.chromium.org/issues/511947515
     // This cannot be detected synchronously.
-    if (V8_VERSION && !IS_BUN) return;
+    if (V8_VERSION || IS_CLOUDFLARE_OR_GAS) return;
     // https://bugs.webkit.org/show_bug.cgi?id=271703
     var counter = 0;
     Array.fromAsync.call(function () {
@@ -834,13 +988,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && Math.log2(536870912) === 29;
   },
   'es.string.repeat': function () {
-    return String.prototype.repeat;
+    return String.prototype.repeat && !(V8_VERSION && V8_VERSION < 49);
   },
   'es.string.pad-end': function () {
-    return String.prototype.padEnd && !WEBKIT_STRING_PAD_BUG;
+    return String.prototype.padEnd && !WEBKIT_STRING_PAD_BUG && !V8_STRING_PAD_BUG;
   },
   'es.string.pad-start': function () {
-    return String.prototype.padStart && !WEBKIT_STRING_PAD_BUG;
+    return String.prototype.padStart && !WEBKIT_STRING_PAD_BUG && !V8_STRING_PAD_BUG;
   },
   'es.array.at': function () {
     return [].at && Array.prototype[Symbol.unscopables].at;
@@ -903,27 +1057,38 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // eslint-disable-next-line no-sparse-arrays -- testing
     return [1].flatMap(function () { return [, 1]; }).length === 1;
   }],
-  'es.array.from': [SAFE_ITERATION_CLOSING_SUPPORT, ITERATOR_RESULT_CHECK_SUPPORT],
+  'es.array.from': [SAFE_ITERATION_CLOSING_SUPPORT, ITERATOR_RESULT_CHECK_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    Array.from(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    Array.from(iterable);
+  }), function () {
+    // V8 ~ Chrome < 66 and Firefox < 77 lose an error of the callback when the iterator `return` is not callable
+    var marker = {};
+    var iterable = {};
+    iterable[Symbol.iterator] = function () {
+      return { next: function () { return { done: false, value: 1 }; }, return: 1 };
+    };
+    try {
+      Array.from(iterable, function () { throw marker; });
+    } catch (error) {
+      return error === marker;
+    }
+  }],
   'es.array.includes': function () {
     return Array(1).includes()
       && Array.prototype[Symbol.unscopables].includes
       // https://bugs.webkit.org/show_bug.cgi?id=309342
       // eslint-disable-next-line no-sparse-arrays -- testing
-      && ![, 1].includes(undefined, 1);
+      && ![, 1].includes(undefined, 1)
+      && ![].includes(0, { valueOf: function () { throw 1; } });
   },
   'es.array.index-of': function () {
-    try {
-      [].indexOf.call(null);
-    } catch (error) {
-      return 1 / [1].indexOf(1, -0) > 0;
-    }
+    return 1 / [1].indexOf(1, -0) > 0
+      && [].indexOf(0, { valueOf: function () { throw 1; } }) === -1
+      && [].indexOf.call({ 0: 0, length: -1 }, 0) === -1
+      && [].indexOf.call({ 0: 0, 4294967296: 0, length: 4294967297 }, 0, 4294967296) === 4294967296;
   },
   'es.array.join': function () {
-    try {
-      if (!Object.prototype.propertyIsEnumerable.call(Object('z'), 0)) return false;
-    } catch (error) {
-      return false;
-    }
     try {
       Array.prototype.join.call(null, '');
       return false;
@@ -938,11 +1103,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && [][Symbol.unscopables].keys;
   }],
   'es.array.last-index-of': function () {
-    try {
-      [].lastIndexOf.call(null);
-    } catch (error) {
-      return 1 / [1].lastIndexOf(1, -0) > 0;
-    }
+    return 1 / [1].lastIndexOf(1, -0) > 0
+      && [].lastIndexOf(0, { valueOf: function () { throw 1; } }) === -1
+      && [].lastIndexOf.call({ 0: 0, length: -1 }, 0, 0) === -1
+      && [].lastIndexOf.call({
+        0: 0,
+        4294967294: 0,
+        4294967295: 0,
+        4294967296: 0,
+        length: 4294967297,
+      }, 0, 4294967296) === 4294967296;
   },
   'es.array.map': createArrayMethodSpeciesTest('map', [Boolean]),
   'es.array.of': function () {
@@ -958,58 +1128,68 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   },
   'es.array.reduce': function () {
-    try {
-      Array.prototype.reduce.call(null, function () { /* empty */ }, 1);
-    } catch (error) {
-      return Array.prototype.reduce;
-    }
+    return Array.prototype.reduce;
   },
   'es.array.reduce-right': function () {
-    try {
-      Array.prototype.reduceRight.call(null, function () { /* empty */ }, 1);
-    } catch (error) {
-      return Array.prototype.reduceRight;
-    }
+    return Array.prototype.reduceRight;
   },
   'es.array.reverse': function () {
     var test = [1, 2];
     return String(test) !== String(test.reverse());
   },
-  'es.array.slice': [createArrayMethodSpeciesTest('slice'), createArrayMethodNegativeZeroTest('slice')],
+  'es.array.slice': [
+    createArrayMethodSpeciesTest('slice'),
+    createArrayMethodNegativeZeroTest('slice'),
+    function () {
+      // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6445-L6446
+      // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
+      // https://bugs.webkit.org/show_bug.cgi?id=211205
+      var result = [].slice.call({ length: 4294967298, 4294967295: 1, 4294967296: 2 }, 4294967295);
+      return result[0] === 1 && result[1] === 2;
+    },
+  ],
   'es.array.sort': function () {
+    function noop() { return 0; }
+    var sort = Array.prototype.sort;
     try {
-      Array.prototype.sort.call(null);
-    } catch (error1) {
-      try {
-        [1, 2, 3].sort(null);
-      } catch (error2) {
-        // stable sort
-        var array = [];
-        var result = '';
-        var code, chr, value, index;
+      [1, 2, 3].sort(null);
+    } catch (error) {
+      // https://github.com/tc39/ecma262/pull/4103
+      var defineProperty = Object.defineProperty;
+      var descriptor = { get: function () { throw new Error(); } };
+      var singleArray = defineProperty([0], 0, descriptor);
+      var singleObject = defineProperty({ length: 1 }, 0, descriptor);
+      sort.call(singleArray);
+      sort.call(singleArray, noop);
+      sort.call(singleObject);
+      sort.call(singleObject, noop);
 
-        // generate an array with more 512 elements (Chakra and old V8 fails only in this case)
-        for (code = 65; code < 76; code++) {
-          chr = String.fromCharCode(code);
-          switch (code) {
-            case 66: case 69: case 70: case 72: value = 3; break;
-            case 68: case 71: value = 4; break;
-            default: value = 2;
-          }
-          for (index = 0; index < 47; index++) {
-            array.push({ k: chr + index, v: value });
-          }
+      // stable sort
+      var array = [];
+      var result = '';
+      var code, chr, value, index;
+
+      // generate an array with more 512 elements (Chakra and old V8 fails only in this case)
+      for (code = 65; code < 76; code++) {
+        chr = String.fromCharCode(code);
+        switch (code) {
+          case 66: case 69: case 70: case 72: value = 3; break;
+          case 68: case 71: value = 4; break;
+          default: value = 2;
         }
-
-        array.sort(function (a, b) { return b.v - a.v; });
-
-        for (index = 0; index < array.length; index++) {
-          chr = array[index].k.charAt(0);
-          if (result.charAt(result.length - 1) !== chr) result += chr;
+        for (index = 0; index < 47; index++) {
+          array.push({ k: chr + index, v: value });
         }
-
-        return result === 'DGBEFHACIJK';
       }
+
+      array.sort(function (a, b) { return b.v - a.v; });
+
+      for (index = 0; index < array.length; index++) {
+        chr = array[index].k.charAt(0);
+        if (result.charAt(result.length - 1) !== chr) result += chr;
+      }
+
+      return result === 'DGBEFHACIJK';
     }
   },
   'es.array.species': [SYMBOLS_SUPPORT, function () {
@@ -1031,6 +1211,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return [].toReversed && Array.prototype[Symbol.unscopables].toReversed;
   },
   'es.array.to-sorted': function () {
+    // V8 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
+    // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.
+    // https://issues.chromium.org/issues/572892457
+    if (V8_VERSION ? V8_VERSION >= 106 : IS_CLOUDFLARE_OR_GAS) return;
     return [].toSorted && Array.prototype[Symbol.unscopables].toSorted;
   },
   'es.array.to-spliced': function () {
@@ -1103,7 +1287,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return ArrayBuffer.isView;
   },
   'es.array-buffer.slice': [function () {
-    return new ArrayBuffer(2).slice(1, undefined).byteLength;
+    // FF < 46 and Safari < 12.1 take `undefined` as 0;
+    // Rhino adds `byteLength` to negative fractional indices before truncating toward zero
+    // https://github.com/mozilla/rhino/issues/2684
+    var sliced = new ArrayBuffer(2).slice(-0.5, undefined);
+    // Rhino < 1.8 also loses the prototype of the result
+    return Object.getPrototypeOf(sliced) === ArrayBuffer.prototype && sliced.byteLength === 2;
   }, function () {
     // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
     if (typeof MessageChannel == 'undefined') return true;
@@ -1140,11 +1329,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return !ARRAY_BUFFER_TRANSFER_BUG && ArrayBuffer.prototype.transferToFixedLength;
   },
   'es.data-view.constructor': [function () {
+    return DataView.length === 1;
+  }, function () {
+    // Getters and setters must accept omitted arguments.
+    var view = new DataView(new ArrayBuffer(4));
+    view.setInt32();
+    return view.getInt32() === 0;
+  }, function () {
     try {
       DataView(new ArrayBuffer(1));
     } catch (error) {
-      return new DataView(new ArrayBuffer(1), undefined, undefined).byteLength === 1
-        && Object.getPrototypeOf(DataView.prototype) === Object.prototype;
+      return new DataView(new ArrayBuffer(1), undefined, undefined).byteLength === 1;
     }
   }, function () {
     // V8 ~ Chrome 50-53 follows ES2015: accepts a negative `byteLength` and rejects a non-integer `byteOffset`
@@ -1154,8 +1349,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return true;
     }
   }],
-  'es.data-view.set-int8': DATA_VIEW_INT8_CONVERSION_BUG,
-  'es.data-view.set-uint8': DATA_VIEW_INT8_CONVERSION_BUG,
   'es.data-view.get-float16': function () {
     return DataView.prototype.getFloat16;
   },
@@ -1166,8 +1359,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return DataView.prototype[Symbol.toStringTag] === 'DataView';
   },
   'es.date.to-json': function () {
-    return new Date(NaN).toJSON() === null
-      && Date.prototype.toJSON.call({ toISOString: function () { return 1; } }) === 1;
+    return new Date(NaN).toJSON() === null;
   },
   'es.date.to-primitive': [SYMBOLS_SUPPORT, function () {
     return Date.prototype[Symbol.toPrimitive];
@@ -1197,24 +1389,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.iterator.chunks': function () {
     return Iterator.prototype.chunks;
   },
-  'es.iterator.concat': function () {
-    // https://issues.chromium.org/issues/580293064
-    if (!Iterator.concat) return false;
-    var closed = false;
-    var iterable = {};
-    iterable[Symbol.iterator] = function () {
-      return {
-        next: function () { throw 1; },
-        return: function () { closed = true; return {}; },
-      };
-    };
-    try {
-      Iterator.concat(iterable).next();
-    } catch (error) {
-      return error === 1 && !closed;
-    }
-    return false;
-  },
+  // https://issues.chromium.org/issues/580293064
+  'es.iterator.concat': createIteratorStepErrorsTest(function (iterable) {
+    Iterator.concat(iterable).next();
+  }),
   'es.iterator.dispose': function () {
     return [].keys()[Symbol.dispose];
   },
@@ -1305,6 +1483,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     if (source !== unsafeInt || 1 / JSON.parse('-0 \t') !== -Infinity) return false;
     // V8 ~ Chrome 128-155, https://issues.chromium.org/issues/521080746
     if (!JSON.parse('{"`":0,"\\t":{"`":0,"\\\\":0}}')['\t']) return false;
+    // V8 ~ Chrome 114-130 can keep the source of a replaced number, https://issues.chromium.org/issues/367752279
+    // it depends on the state of the engine, so it can't be detected
+    if (V8_VERSION >= 114 && V8_VERSION < 131) return false;
     // IE accepts `01`, Hermes - `1.`, ChakraCore - `- 1`
     var malformedNumbers = ['01', '1.', '- 1'];
     for (var i = 0; i < malformedNumbers.length; i++) {
@@ -1327,7 +1508,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.json.to-string-tag': [SYMBOLS_SUPPORT, function () {
     return JSON[Symbol.toStringTag];
   }],
-  'es.map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new Map(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    new Map(iterable);
+  }), function () {
     var called = 0;
     var iterable = {
       next: function () {
@@ -1391,10 +1576,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.cbrt(27) === 3 && Math.cbrt(64) === 4;
   },
   'es.math.clz32': function () {
-    return Math.clz32;
+    // Rhino < 1.7.15 bug: https://github.com/mozilla/rhino/pull/1430
+    return Math.clz32 && Math.clz32(8) === 28;
   },
   'es.math.cosh': function () {
-    return Math.cosh(710) !== Infinity;
+    // V8 ~ Chrome < 53 bug
+    return Math.cosh(710.4758600739439) !== Infinity;
   },
   'es.math.expm1': function () {
     // Old FF bug
@@ -1409,18 +1596,23 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.fround;
   },
   'es.math.f16round': function () {
-    return Math.f16round;
+    // Rhino < 1.9.2 bug: https://github.com/mozilla/rhino/pull/2522
+    return Math.f16round && Math.f16round(3.0517578125e-5) === 3.0517578125e-5;
   },
   'es.math.hypot': function () {
     // eslint-disable-next-line math/no-static-infinity-calculations -- testing
-    return Math.hypot && Math.hypot(Infinity, NaN) === Infinity;
+    return Math.hypot && Math.hypot(Infinity, NaN) === Infinity
+      // Rhino < 1.9.2 bug: https://github.com/mozilla/rhino/pull/2522
+      && Math.hypot(1e300) !== Infinity;
   },
   'es.math.imul': function () {
     return Math.imul(0xFFFFFFFF, 5) === -5 && Math.imul.length === 2;
   },
   'es.math.log10': function () {
     // V8 ~ Chrome < 41 bug: https://issues.chromium.org/issues/42206893
-    return Math.log10(1e15) === 15;
+    return Math.log10(1e15) === 15
+      // V8 ~ Chrome 41-43 bug
+      && Math.log10(0.9999999999999999) !== 0;
   },
   'es.math.log1p': function () {
     // V8 ~ Chrome < 39 bug: https://issues.chromium.org/issues/42206797
@@ -1431,12 +1623,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.sign;
   },
   'es.math.sinh': function () {
-    return Math.sinh(-2e-17) === -2e-17;
+    return Math.sinh(-2e-17) === -2e-17
+      // V8 ~ Chrome < 53 bug
+      && Math.sinh(710.4758600739439) !== Infinity;
   },
   'es.math.sum-precise': function () {
     // https://github.com/WebKit/WebKit/pull/65558#issuecomment-6148380781
     if (Math.sumPrecise([-1]) !== -1 || Math.sumPrecise([-Number.MAX_VALUE]) !== -Number.MAX_VALUE) return false;
-    if (!PROTOTYPE_SETTING_AVAILABLE) return true;
     var setPrototypeOf = Object.setPrototypeOf || function (object, prototype) {
       // eslint-disable-next-line no-proto -- required for testing
       object.__proto__ = prototype;
@@ -1472,7 +1665,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       parseFloat(Object(Symbol.iterator));
     } catch (error) {
-      return 1 / parseFloat(WHITESPACES + '-0') === -Infinity;
+      return 1 / parseFloat(WHITESPACES + '-0') === -Infinity
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseFloat('\u180E1');
     }
   },
   'es.parse-int': function () {
@@ -1480,12 +1675,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       parseInt(Object(Symbol.iterator));
     } catch (error) {
       return parseInt(WHITESPACES + '08') === 8
-        && parseInt(WHITESPACES + '0x16') === 22;
+        && parseInt(WHITESPACES + '0x16') === 22
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseInt('\u180E1');
     }
   },
   'es.number.constructor': function () {
     // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
-    return Number(' 0o1') && Number('0b1') && !Number('+0x1');
+    return Number(' 0o1') && Number('0b1') && !Number('\u180E1');
   },
   'es.number.epsilon': function () {
     return Number.EPSILON;
@@ -1513,7 +1710,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       parseFloat(Object(Symbol.iterator));
     } catch (error) {
       return Number.parseFloat === parseFloat
-        && 1 / parseFloat(WHITESPACES + '-0') === -Infinity;
+        && 1 / parseFloat(WHITESPACES + '-0') === -Infinity
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseFloat('\u180E1');
     }
   },
   'es.number.parse-int': function () {
@@ -1522,44 +1721,34 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     } catch (error) {
       return Number.parseInt === parseInt
         && parseInt(WHITESPACES + '08') === 8
-        && parseInt(WHITESPACES + '0x16') === 22;
+        && parseInt(WHITESPACES + '0x16') === 22
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseInt('\u180E1');
     }
   },
   'es.number.to-exponential': function () {
-    try {
-      1.0.toExponential(Infinity);
-    } catch (error) {
-      try {
-        1.0.toExponential(-Infinity);
-      } catch (error2) {
-        Infinity.toExponential(Infinity);
-        NaN.toExponential(Infinity);
-        1.0.toExponential(100);
-        // Rhino 1.8.0-; 2.5e-323 is computed, Bun 0.1.1 parses subnormal literals as zero
-        return (5 * Number.MIN_VALUE).toExponential() === '2.5e-323'
-          && (5 * Number.MIN_VALUE).toExponential(0) === '2e-323'
-          && (-6.9e-11).toExponential(4) === '-6.9000e-11'
-          && 1.255.toExponential(2) === '1.25e+0'
-          // Chakra-based Edge
-          && 0.35.toExponential(0) === '3e-1'
-          // FF86-, V8 ~ Chrome 49-50
-          && (12345).toExponential(3) === '1.235e+4'
-          && (25).toExponential(0) === '3e+1';
-      }
-    }
+    Infinity.toExponential(Infinity);
+    NaN.toExponential(Infinity);
+    1.0.toExponential(100);
+    // Rhino 1.8.0-; 2.5e-323 is computed, Bun 0.1.1 parses subnormal literals as zero
+    return (5 * Number.MIN_VALUE).toExponential() === '2.5e-323'
+      && (5 * Number.MIN_VALUE).toExponential(0) === '2e-323'
+      && (-6.9e-11).toExponential(4) === '-6.9000e-11'
+      && 1.255.toExponential(2) === '1.25e+0'
+      // Chakra-based Edge
+      && 0.35.toExponential(0) === '3e-1'
+      // FF86-, V8 ~ Chrome 49-50
+      && (12345).toExponential(3) === '1.235e+4'
+      && (25).toExponential(0) === '3e+1';
   },
   'es.number.to-fixed': function () {
-    try {
-      Number.prototype.toFixed.call({});
-    } catch (error) {
-      1.0.toFixed(100);
-      return 0.00008.toFixed(3) === '0.000'
-        && 0.9.toFixed(0) === '1'
-        && 1.255.toFixed(2) === '1.25'
-        && 1000000000000000128.0.toFixed(0) === '1000000000000000128'
-        // Rhino 1.8.0-; 5.054e-321 is computed, Bun 0.1.1 parses subnormal literals as zero
-        && (1023 * Number.MIN_VALUE).toFixed(0) === '0';
-    }
+    1.0.toFixed(100);
+    return 0.00008.toFixed(3) === '0.000'
+      && 0.9.toFixed(0) === '1'
+      && 1.255.toFixed(2) === '1.25'
+      && 1000000000000000128.0.toFixed(0) === '1000000000000000128'
+      // Rhino 1.8.0-; 5.054e-321 is computed, Bun 0.1.1 parses subnormal literals as zero
+      && (1023 * Number.MIN_VALUE).toFixed(0) === '0';
   },
   'es.number.to-precision': function () {
     // Safari <11 && FF <50
@@ -1580,9 +1769,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var re1 = /a/g;
     var re2 = /a/g;
     re2[Symbol.match] = false;
-    // eslint-disable-next-line no-constant-binary-expression -- required for testing
-    return new RegExp(re1) !== re1
-      && RegExp(re1) === re1
+    return RegExp(re1) === re1
       && RegExp(re2) !== re2
       && String(RegExp(re1, 'i')) === '/a/i'
       && new RegExp('a', 'y') // just check that it doesn't throw
@@ -1595,19 +1782,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return RegExp('.', 's').dotAll;
   },
   'es.regexp.exec': [NCG_SUPPORT, function () {
-    var re1 = /a/;
-    var re2 = /b*/g;
     var reSticky = new RegExp('a', 'y');
     var reStickyAnchored = new RegExp('^a', 'y');
-    re1.exec('a');
-    re2.exec('a');
-    return re1.lastIndex === 0 && re2.lastIndex === 0
-      && reSticky.exec('abc')[0] === 'a'
+    var reStickyEnd = new RegExp('$', 'y');
+    return reSticky.exec('abc')[0] === 'a'
       && reSticky.exec('abc') === null
       && (reSticky.lastIndex = 1)
       && reSticky.exec('bac')[0] === 'a'
       && (reStickyAnchored.lastIndex = 2)
       && reStickyAnchored.exec('cba') === null
+      && reStickyEnd.exec('ab') === null
       && RegExp('.', 's').exec('\n');
   }],
   'es.regexp.flags': function () {
@@ -1660,15 +1844,26 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       execCalled = true;
       return /./.exec.apply(this, arguments);
     };
-    return re.test('abc') === true && execCalled;
+    var dotAll = RegExp('.', 's');
+    return re.test('abc') === true && execCalled && dotAll.dotAll && dotAll.test('\n') && dotAll.flags === 's';
   },
   'es.regexp.to-string': function () {
-    var source = Object.getOwnPropertyDescriptor(/a/, 'source');
-    return RegExp.prototype.toString.call({ source: 'a', flags: 'b' }) === '/a/b'
-      && RegExp.prototype.toString.name === 'toString'
-      && (!source || source.configurable || NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT());
+    var re = /a/;
+    var source = Object.getOwnPropertyDescriptor(re, 'source');
+    if (RegExp.prototype.toString.call({ source: 'a', flags: 'b' }) !== '/a/b'
+      || RegExp.prototype.toString.name !== 'toString') return false;
+    if (source && !source.configurable) return NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT();
+    Object.defineProperties(re, {
+      source: { value: 'b' },
+      flags: { value: 'i' },
+    });
+    return RegExp.prototype.toString.call(re) === '/b/i';
   },
-  'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new Set(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    new Set(iterable);
+  }), function () {
     var called = 0;
     var iterable = {
       next: function () {
@@ -1715,6 +1910,20 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var baseSet = new Set([1, 2, 3, 4]);
 
     return baseSet.difference(setLike).size === 3;
+  }, function () {
+    // V8 < 13.1 and some polyfills iterate the receiver instead of its copy in the `has` branch
+    // https://issues.chromium.org/issues/364871808
+    var baseSet = new Set([1, 2, 3]);
+    var calls = 0;
+    return baseSet.difference({
+      size: 10,
+      has: function () {
+        calls++;
+        baseSet.clear();
+        return false;
+      },
+      keys: function () { /* empty */ },
+    }).size === 3 && calls === 3;
   }],
   'es.set.intersection': [createSetMethodTest('intersection', function (result) {
     return result.size === 2 && result.has(1) && result.has(2);
@@ -1739,14 +1948,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     createSetMethodTestShouldGetKeysBeforeCloning('union'),
   ],
   'es.string.at': function () {
-    return '𠮷'.at(-2) === '\uD842';
+    return '\uD842\uDFB7'.at(-2) === '\uD842';
   },
   'es.string.code-point-at': function () {
     return String.prototype.codePointAt;
   },
   'es.string.ends-with': createIsRegExpLogicTest('endsWith'),
   'es.string.from-code-point': function () {
-    return String.fromCodePoint && String.fromCodePoint.length === 1;
+    var counter = 0;
+    String.fromCodePoint({ valueOf: function () { return counter++; } });
+    return counter === 1 && String.fromCodePoint.length === 1;
   },
   'es.string.includes': createIsRegExpLogicTest('includes'),
   'es.string.is-well-formed': function () {
@@ -1767,14 +1978,33 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
     re[Symbol.match]('');
 
+    // ChakraCore can split surrogate pairs after empty Unicode matches.
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'gu');
+    } catch (error) { /* no native u flag */ }
+
     // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
-    return ''.match(O) === 7 && execCalled && hasCorrectSymbolFallback('match', Symbol.match);
+    return ''.match(O) === 7
+      && execCalled
+      // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
+      && (!unicodeRe || '\uD83D\uDE00'.match(unicodeRe).length === 2)
+      && hasNullMethodFallback('match', Symbol.match)
+      && hasCorrectSymbolFallback('match', Symbol.match);
   },
   'es.string.match-all': function () {
     try {
       // eslint-disable-next-line regexp/no-missing-g-flag -- required for testing
       'a'.matchAll(/./);
-    } catch (error) {
+    } catch (error1) {
+      // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
+      var regExpLike = { flags: 'i' };
+      regExpLike[Symbol.match] = true;
+      try {
+        'a'.matchAll(regExpLike);
+        return false;
+      } catch (error2) { /* empty */ }
       var re = /a/g;
       var called = false;
       re.constructor = {};
@@ -1808,30 +2038,86 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return result;
     };
 
+    // ChakraCore and JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
+    // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
+    var unicodeRe, stickyRe, globalStickyRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'gu');
+    } catch (error) { /* no native u flag */ }
+    try {
+      stickyRe = RegExp('a', 'y');
+      stickyRe.lastIndex = 1;
+      // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
+      globalStickyRe = RegExp('a', 'gy');
+      globalStickyRe.lastIndex = 1;
+    } catch (error) { /* no native y flag */ }
+
     return ''.replace(O) === 7
       && execCalled
       // eslint-disable-next-line regexp/no-useless-dollar-replacements -- false positive
       && ''.replace(re2, '$<a>') === '7'
       // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
       && 'a'.replace(/./, '$0') === '$0'
-      && /./[Symbol.replace]('a', '$0') === '$0';
+      && /./[Symbol.replace]('a', '$0') === '$0'
+      // https://commits.webkit.org/264365@main
+      && (!unicodeRe || '\uD83D\uDE00'.replace(unicodeRe, '-') === '-\uD83D\uDE00-')
+      // Safari and Bun < 1.4.0 ignore lastIndex on non-global sticky replacements.
+      // https://bugs.webkit.org/show_bug.cgi?id=297193
+      && (!stickyRe || 'aa'.replace(stickyRe, 'b') === 'ab' && stickyRe.lastIndex === 2)
+      // Rhino 1.9.1-1.9.3 starts global sticky replacements at lastIndex.
+      && (!globalStickyRe || globalStickyRe[Symbol.replace]('aa', 'b') === 'bb' && globalStickyRe.lastIndex === 0)
+      && hasNullMethodFallback('replace', Symbol.replace);
   },
   'es.string.replace-all': function () {
-    return String.prototype.replaceAll;
+    // Safari 13.1 calls a null `@@replace`. Rhino 1.7.15-1.8.1 ignores it.
+    // es-shims string.prototype.replaceall 1.0.6 checks the global flag even when `@@match` is false.
+    // Some polyfills delegate to `String#replace`, replacing only the first literal match.
+    var re = /a/;
+    re[Symbol.match] = false;
+    re[Symbol.replace] = null;
+    // eslint-disable-next-line regexp/no-missing-g-flag -- `@@match` is false
+    if ('a/a//a/'.replaceAll(re, '') !== 'a') return false;
+    // JSC before Safari 16.5 / Bun 0.7.1 splits surrogate pairs after empty Unicode matches.
+    // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
+    // https://commits.webkit.org/264365@main
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'gu');
+    } catch (error) { return true; }
+    return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') === '-\uD83D\uDE00-';
   },
   'es.string.search': function () {
     var O = {};
     O[Symbol.search] = function () { return 7; };
 
-    var execCalled = false;
     var re = /a/;
+    var seen;
+    re.lastIndex = -0;
     re.exec = function () {
-      execCalled = true;
+      seen = this.lastIndex;
       return null;
     };
-    re[Symbol.search]('');
+    // A miss in native @@search crashes Rhino 1.7.13, even inside try/catch.
+    // https://github.com/mozilla/rhino/pull/927
+    re[Symbol.search]('a');
+    if (1 / seen !== Infinity || 1 / re.lastIndex !== -Infinity) return false;
+    re.lastIndex = 0;
+    Object.defineProperty(re, 'lastIndex', { writable: false });
+    re[Symbol.search]('a');
+    // https://bugs.webkit.org/show_bug.cgi?id=288832
+    var frozen = /a/;
+    frozen.lastIndex = -0;
+    Object.defineProperty(frozen, 'lastIndex', { writable: false });
+    try {
+      frozen[Symbol.search]('a');
+      return false;
+    } catch (error) { /* empty */ }
 
-    return ''.search(O) === 7 && execCalled && hasCorrectSymbolFallback('search', Symbol.search);
+    return ''.search(O) === 7
+      && hasNullMethodFallback('search', Symbol.search)
+      && hasCorrectSymbolFallback('search', Symbol.search);
   },
   'es.string.split': function () {
     var O = {};
@@ -1853,7 +2139,23 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     re2.exec = function () { return originalExec.apply(this, arguments); };
     var result = 'ab'.split(re2);
 
-    return ''.split(O) === 7 && execCalled && result.length === 2 && result[0] === 'a' && result[1] === 'b';
+    // ChakraCore can split surrogate pairs after empty Unicode matches.
+    var unicodeRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      unicodeRe = RegExp('(?:)', 'u');
+    } catch (error) { /* no native u flag */ }
+
+    var sticky = RegExp('a|bc', 'y');
+    return ''.split(O) === 7
+      && execCalled
+      && result.length === 2
+      && result[0] === 'a'
+      && result[1] === 'b'
+      && (!unicodeRe || '\uD83D\uDE00'.split(unicodeRe).length === 1)
+      // A patched exec makes native @@split repeat a forward search at each position in Safari 10-11.0.
+      && (sticky.exec('xa') === null || NCG_SUPPORT())
+      && hasNullMethodFallback('split', Symbol.split);
   },
   'es.string.starts-with': createIsRegExpLogicTest('startsWith'),
   'es.string.to-well-formed': function () {
@@ -1920,6 +2222,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     function () {
       return Int8Array.from;
     },
+    createNextReadOnceTest(function (iterable) {
+      Int8Array.from(iterable);
+    }),
   ],
   'es.typed-array.of': [
     TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS,
@@ -1955,9 +2260,30 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.typed-array.find-last': typedArrayMethodAcceptsOtherClasses('findLast'),
   'es.typed-array.find-last-index': typedArrayMethodAcceptsOtherClasses('findLastIndex'),
   'es.typed-array.for-each': typedArrayMethodAcceptsOtherClasses('forEach'),
-  'es.typed-array.includes': typedArrayMethodAcceptsOtherClasses('includes'),
+  'es.typed-array.includes': [typedArrayMethodAcceptsOtherClasses('includes'), function () {
+    var thrower = { valueOf: function () { throw 1; } };
+    if (new Int8Array(0).includes(0, thrower)
+      || new Int8Array(0).includes()
+      || new Int8Array(1).includes()) return false;
+    try {
+      new Int8Array(1).includes('x', thrower);
+    } catch (error) {
+      return error === 1;
+    }
+    return false;
+  }],
   'es.typed-array.index-of': [typedArrayMethodAcceptsOtherClasses('indexOf'), function () {
-    return 1 / new Int8Array(1).indexOf(0, -0) === Infinity;
+    var thrower = { valueOf: function () { throw 1; } };
+    if (1 / new Int8Array(1).indexOf(0, -0) !== Infinity
+      || new Int8Array(0).indexOf(0, thrower) !== -1
+      || new Int8Array(0).indexOf() !== -1
+      || new Int8Array(1).indexOf() !== -1) return false;
+    try {
+      new Int8Array(1).indexOf('x', thrower);
+    } catch (error) {
+      return error === 1;
+    }
+    return false;
   }],
   'es.typed-array.join': typedArrayMethodAcceptsOtherClasses('join'),
   'es.typed-array.keys': [typedArrayMethodAcceptsOtherClasses('keys'), function () {
@@ -1968,18 +2294,72 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   }],
   'es.typed-array.last-index-of': [typedArrayMethodAcceptsOtherClasses('lastIndexOf'), function () {
-    return 1 / new Int8Array(1).lastIndexOf(0, -0) === Infinity;
+    var thrower = { valueOf: function () { throw 1; } };
+    if (1 / new Int8Array(1).lastIndexOf(0, -0) !== Infinity
+      || new Int8Array(0).lastIndexOf(0, thrower) !== -1
+      || new Int8Array(0).lastIndexOf() !== -1
+      || new Int8Array(1).lastIndexOf() !== -1
+      || new Int8Array(2).lastIndexOf(0, undefined) !== 0) return false;
+    try {
+      new Int8Array(1).lastIndexOf('x', thrower);
+    } catch (error) {
+      return error === 1;
+    }
+    return false;
   }],
   'es.typed-array.map': typedArrayMethodAcceptsOtherClasses('map'),
   'es.typed-array.reduce': typedArrayMethodAcceptsOtherClasses('reduce'),
   'es.typed-array.reduce-right': typedArrayMethodAcceptsOtherClasses('reduceRight'),
   'es.typed-array.reverse': typedArrayMethodAcceptsOtherClasses('reverse'),
   'es.typed-array.set': function () {
+    function corruptsOverlap(target, source) {
+      source[2] = 1;
+      target.set(source, 1);
+      return target[3] !== 1;
+    }
     var array = new Uint8ClampedArray(3);
     array.set(1);
     array.set('2', 1);
     Int8Array.prototype.set.call(array, { length: 1, 0: 3 }, 2);
-    return array[0] === 0 && array[1] === 2 && array[2] === 3;
+    if (array[0] !== 0 || array[1] !== 2 || array[2] !== 3) return false;
+    // Rhino 1.9.0-1.9.3 loses the NaN payload on same-type copies.
+    var buffer = new ArrayBuffer(8);
+    var bits = new Uint32Array(buffer);
+    bits[0] = 0x7FDF0033;
+    new Float32Array(buffer).set(new Float32Array(buffer, 0, 1), 1);
+    if (bits[1] !== 0x7FDF0033) return false;
+    buffer = new ArrayBuffer(4);
+    if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+    // V8 < 6.2 reads properties of views of different types instead of their internal slots
+    var reads = 0;
+    var view = Object.defineProperty(new Uint8Array(buffer, 0, 1), 'BYTES_PER_ELEMENT', { get: function () {
+      return ++reads;
+    } });
+    new Int8Array(buffer).set(view, 1);
+    if (reads) return false;
+    var memory, other;
+    if (GLOBAL.SharedArrayBuffer) {
+      buffer = new GLOBAL.SharedArrayBuffer(8);
+      if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+      if (GLOBAL.SharedArrayBuffer.prototype.grow) {
+        var growable = new GLOBAL.SharedArrayBuffer(4, { maxByteLength: 8 });
+        if (corruptsOverlap(new Int8Array(growable), new Int8Array(growable, 0, 3))) return false;
+      }
+      if (GLOBAL.structuredClone) {
+        other = GLOBAL.structuredClone(buffer);
+        if (corruptsOverlap(new Uint16Array(buffer), new Uint8Array(other, 0, 3))) return false;
+      }
+    }
+    if (GLOBAL.WebAssembly && GLOBAL.WebAssembly.Memory) try {
+      memory = new GLOBAL.WebAssembly.Memory({ initial: 1, maximum: 2, shared: true });
+    } catch (error) { /* empty */ }
+    if (memory && !(memory.buffer instanceof ArrayBuffer)) {
+      buffer = memory.buffer;
+      if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+      memory.grow(1);
+      if (corruptsOverlap(new Uint16Array(buffer), new Uint8Array(memory.buffer, 0, 3))) return false;
+    }
+    return true;
   },
   'es.typed-array.slice': [typedArrayMethodAcceptsOtherClasses('slice'), function () {
     var array = new Int8Array(1);
@@ -2011,7 +2391,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
 
     for (index = 0; index < 516; index++) {
       if (array[index] !== expected[index]) return;
-    } return true;
+    }
+    // V8 12.4 - 13.4 with `Float16Array` enabled sorts its values by bits without a comparator
+    return typeof Float16Array != 'function' || new Float16Array([1, -1]).sort()[0] === -1;
   }],
   'es.typed-array.species': function () {
     // Constructor wrappers inherit this getter from %TypedArray%.
@@ -2034,7 +2416,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return new Int8Array(1)[Symbol.toStringTag] === 'Int8Array';
   },
   'es.typed-array.to-reversed': typedArrayMethodAcceptsOtherClasses('toReversed'),
-  'es.typed-array.to-sorted': typedArrayMethodAcceptsOtherClasses('toSorted'),
+  'es.typed-array.to-sorted': [typedArrayMethodAcceptsOtherClasses('toSorted'), function () {
+    // V8 12.4 - 13.4 with `Float16Array` enabled sorts its values by bits without a comparator
+    return typeof Float16Array != 'function' || new Float16Array([1, -1]).toSorted()[0] === -1;
+  }],
   'es.typed-array.values': [typedArrayMethodAcceptsOtherClasses('values'), function () {
     try {
       Int8Array.prototype.values.call([1]);
@@ -2151,7 +2536,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return false;
     }
   },
-  'es.weak-map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.weak-map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new WeakMap(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    new WeakMap(iterable);
+  }), function () {
     var key = Object.freeze([]);
     var called = 0;
     var iterable = {
@@ -2185,7 +2574,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return error instanceof TypeError;
     }
   },
-  'es.weak-set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.weak-set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new WeakSet(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    new WeakSet(iterable);
+  }), function () {
     var key = {};
     var called = 0;
     var iterable = {
@@ -2382,8 +2775,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
 
     var buffer = new ArrayBuffer(8);
+    // Cloudflare Workers accept duplicate transfers and cannot clone files.
+    try {
+      structuredClone(buffer, { transfer: [buffer, buffer] });
+      return false;
+    } catch (error) {
+      if (error.name !== 'DataCloneError' || buffer.byteLength !== 8) return false;
+    }
     var clone = structuredClone(buffer, { transfer: [buffer] });
     return buffer.byteLength === 0 && clone.byteLength === 8
+      && (typeof File != 'function' || structuredClone(new File([], 'test')) instanceof File)
       && checkErrorsCloning(structuredClone, Error)
       && checkErrorsCloning(structuredClone, DOMException)
       && checkNewErrorsCloningSemantic(structuredClone);
@@ -2393,14 +2794,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       URL.canParse();
     } catch (error) {
-      return URL.canParse.length === 1;
+      // Deno 1.33 - 1.37.1 defines it as non-enumerable
+      return URL.canParse.length === 1 && Object.prototype.propertyIsEnumerable.call(URL, 'canParse');
     }
   }],
   'web.url.parse': [URL_AND_URL_SEARCH_PARAMS_SUPPORT, function () {
     // Deno 2.9.8 still requires a URL receiver for a valid input.
     // https://github.com/denoland/deno/issues/37104
     var parse = URL.parse;
-    return parse('https://example.com/').href === 'https://example.com/';
+    return parse('https://example.com/').href === 'https://example.com/'
+      // NodeJS 22.1 - 22.4 defines it as non-enumerable
+      && Object.prototype.propertyIsEnumerable.call(URL, 'parse');
   }],
   'web.url-search-params.constructor': URL_AND_URL_SEARCH_PARAMS_SUPPORT,
   'web.url-search-params.delete': createURLSearchParamsMethodTest(function () {

@@ -41,7 +41,7 @@ var FORCED = SET_LIKE_INCORRECT_BEHAVIOR || fails(function () {
 }) || fails(function () {
   // V8 < 13.1 and some polyfills iterate the receiver instead of its copy in the `has` branch
   // https://issues.chromium.org/issues/364871808
-  // eslint-disable-next-line es/no-set -- testing
+  // eslint-disable-next-line unicorn/no-invalid-argument-count -- testing native Set.prototype.difference
   var baseSet = new Set([1, 2, 3]);
   var calls = 0;
   // eslint-disable-next-line es/no-set-prototype-difference -- testing
@@ -52,7 +52,7 @@ var FORCED = SET_LIKE_INCORRECT_BEHAVIOR || fails(function () {
       baseSet.clear();
       return false;
     },
-    keys: function () { /* empty */ }
+    keys: function () { /* empty */ },
   }).size !== 3 || calls !== 3;
 });
 

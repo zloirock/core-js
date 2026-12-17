@@ -6,7 +6,6 @@ var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var IS_PURE = require('../internals/is-pure');
 var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
-var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var anObject = require('../internals/an-object');
@@ -60,21 +59,15 @@ var AllSymbols = NATIVE_SYMBOL || shared('symbols');
 var ObjectPrototypeSymbols = NATIVE_SYMBOL || shared('op-symbols');
 var WellKnownSymbolsStore = shared('wks');
 
-// fallback for old Android, https://issues.chromium.org/issues/42210117
+// fallback for exotic environment objects, https://github.com/zloirock/core-js/issues/1289
 var fallbackDefineProperty = function (O, P, Attributes) {
   var ObjectPrototypeDescriptor = nativeGetOwnPropertyDescriptor(ObjectPrototype, P);
   if (ObjectPrototypeDescriptor) delete ObjectPrototype[P];
   nativeDefineProperty(O, P, Attributes);
   if (ObjectPrototypeDescriptor && O !== ObjectPrototype) {
     nativeDefineProperty(ObjectPrototype, P, ObjectPrototypeDescriptor);
-  } return O;
+  }
 };
-
-var setSymbolDescriptor = fails(function () {
-  return nativeObjectCreate(nativeDefineProperty({}, 'a', {
-    get: function () { return nativeDefineProperty(this, 'a', { value: 7 }).a; },
-  })).a !== 7;
-}) ? fallbackDefineProperty : nativeDefineProperty;
 
 var wrap = function (tag, description, setter) {
   var symbol = AllSymbols[tag] = nativeObjectCreate(SymbolPrototype);
@@ -87,17 +80,12 @@ var wrap = function (tag, description, setter) {
   return symbol;
 };
 
-// Safari <= 5.1 has a special own `__proto__` property on every object, but it is never a symbol tag
-var isSymbolKey = function (key) {
-  return key !== '__proto__' && hasOwn(AllSymbols, key);
-};
-
 var $defineProperty = function defineProperty(O, P, Attributes) {
   if (O === ObjectPrototype) $defineProperty(ObjectPrototypeSymbols, P, Attributes);
   anObject(O);
   var key = toPropertyKey(P);
   anObject(Attributes);
-  if (isSymbolKey(key)) {
+  if (hasOwn(AllSymbols, key)) {
     var state = enforceInternalState(O);
     var nonEnumerableSymbols = state.nes;
     // first definition - default non-enumerable; redefinition - preserve existing state
@@ -107,7 +95,7 @@ var $defineProperty = function defineProperty(O, P, Attributes) {
     } else {
       if (nonEnumerableSymbols) delete nonEnumerableSymbols[key];
       Attributes = nativeObjectCreate(Attributes, { enumerable: createPropertyDescriptor(0, false) });
-    } return setSymbolDescriptor(O, key, Attributes);
+    }
   } return nativeDefineProperty(O, key, Attributes);
 };
 
@@ -128,9 +116,9 @@ var $create = function create(O, Properties) {
 var $propertyIsEnumerable = function propertyIsEnumerable(V) {
   var P = toPropertyKey(V);
   var enumerable = call(nativePropertyIsEnumerable, this, P);
-  if (this === ObjectPrototype && isSymbolKey(P) && !hasOwn(ObjectPrototypeSymbols, P)) return false;
+  if (this === ObjectPrototype && hasOwn(AllSymbols, P) && !hasOwn(ObjectPrototypeSymbols, P)) return false;
   // check the symbol registry first - for other keys, an own property check is an extra observable proxy trap call
-  if (enumerable || !isSymbolKey(P) || !hasOwn(this, P)) return enumerable;
+  if (enumerable || !hasOwn(AllSymbols, P) || !hasOwn(this, P)) return enumerable;
   var nonEnumerableSymbols = getInternalState(this).nes;
   return nonEnumerableSymbols ? !nonEnumerableSymbols[P] : true;
 };
@@ -139,7 +127,7 @@ var $getOwnPropertyDescriptor = function getOwnPropertyDescriptor(O, P) {
   var it = toObject(O);
   var key = toPropertyKey(P);
   var descriptor = nativeGetOwnPropertyDescriptor(it, key);
-  if (descriptor && isSymbolKey(key)) {
+  if (descriptor && hasOwn(AllSymbols, key)) {
     // Native __defineGetter__ can leave the internal setter in place. Keep only the user's accessors.
     if (it === ObjectPrototype && hasOwn(descriptor, 'set') && descriptor.set
       && descriptor.set === getInternalState(AllSymbols[key]).setter) {
@@ -157,8 +145,7 @@ var $getOwnPropertyNames = function getOwnPropertyNames(O) {
   // Reuse the fresh array so inherited setters cannot intercept the filtered names.
   var count = 0;
   forEach(names, function (key) {
-    // Safari <= 5.1 reports `__proto__` as own on AllSymbols.
-    if (key === '__proto__' || !hasOwn(AllSymbols, key)) {
+    if (!hasOwn(AllSymbols, key)) {
       names[count] = key;
       count++;
     }
@@ -171,7 +158,7 @@ var $getOwnPropertySymbols = function (O) {
   var IS_OBJECT_PROTOTYPE = O === ObjectPrototype;
   var result = [];
   forEach(nativeGetOwnPropertyNames(IS_OBJECT_PROTOTYPE ? ObjectPrototypeSymbols : toObject(O)), function (key) {
-    if (isSymbolKey(key) && (!IS_OBJECT_PROTOTYPE || hasOwn(ObjectPrototype, key))) {
+    if (hasOwn(AllSymbols, key) && (!IS_OBJECT_PROTOTYPE || hasOwn(ObjectPrototype, key))) {
       push(result, AllSymbols[key]);
     }
   });
@@ -192,13 +179,13 @@ if (!NATIVE_SYMBOL) {
       if (nonEnumerableSymbols) delete nonEnumerableSymbols[tag];
       var descriptor = createPropertyDescriptor(1, value);
       try {
-        setSymbolDescriptor($this, tag, descriptor);
+        nativeDefineProperty($this, tag, descriptor);
       } catch (error) {
         if (!(error instanceof $RangeError)) throw error;
         fallbackDefineProperty($this, tag, descriptor);
       }
     };
-    setSymbolDescriptor(ObjectPrototype, tag, { configurable: true, set: setter });
+    nativeDefineProperty(ObjectPrototype, tag, { configurable: true, set: setter });
     return wrap(tag, description, setter);
   };
 

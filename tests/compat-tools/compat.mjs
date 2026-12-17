@@ -132,6 +132,7 @@ try {
   delete process.env.BROWSERSLIST;
   process.env.BROWSERSLIST_CONFIG = configFile;
   deepEqual(compat(options).targets, { 'es.array.at': { ie: '11' } }, 'BROWSERSLIST_CONFIG');
+  deepEqual(compat({ ...options, targets: { node: 0 } }).targets, { 'es.array.at': { node: '0' } }, 'numeric zero is an explicit target');
 } finally {
   process.env = env;
   await fs.remove(configPath);
@@ -276,7 +277,7 @@ deepEqual(compat({
     'es.array.to-spliced',
     'es.uint8-array.set-from-base64',
     'web.structured-clone',
-    'web.url',
+    'web.url.constructor',
   ],
   targets: { ladybird: '2026.48.2' },
 }), {
@@ -291,5 +292,27 @@ deepEqual(compat({
     'web.structured-clone': { ladybird: '2026.48.2' },
   },
 }, 'ladybird target');
+
+deepEqual(compat({
+  modules: ['arrow-functions', 'shorthand-properties'],
+  targets: { ladybird: '2026.48.2' },
+  __external: true,
+}).list, [], 'syntax for the ladybird target');
+
+// the polyfill of the constructors already has these methods
+for (const targets of [{ deno: '1.30' }, { gas: 'latest' }]) deepEqual(compat({
+  modules: /^web\.url-search-params\./,
+  targets,
+}).list, ['web.url-search-params.constructor'], `methods of polyfilled constructors, ${ JSON.stringify(targets) }`);
+
+// native constructors appeared in Cloudflare Workers with `size`, but without the `value` argument of the other methods
+deepEqual(compat({
+  modules: /^web\.url-search-params\./,
+  targets: { cloudflare: '2022.10.30' },
+}).list, [
+  'web.url-search-params.constructor',
+  'web.url-search-params.delete',
+  'web.url-search-params.has',
+], 'methods of constructors with a range of incomplete native versions');
 
 echo(chalk.green('compat tool tested'));

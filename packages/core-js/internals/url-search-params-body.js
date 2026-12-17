@@ -59,7 +59,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
     return !hasFormType(new NativeRequest('http://a', { method: 'POST', body: params })) || !hasFormType(new NativeResponse(params));
   })) return;
   if (isCallable(Headers)) {
-    var ArrayBuffer = getBuiltIn('ArrayBuffer');
+    var $ArrayBuffer = ArrayBuffer;
     var nativeFetch = globalThis.fetch;
     var RequestPrototype = NativeRequest && NativeRequest.prototype;
     var HeadersPrototype = Headers.prototype;
@@ -185,7 +185,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
         if (classof(body) === URL_SEARCH_PARAMS && (init === undefined || init === null || isObject(init))) {
           // Let the native constructor convert and validate the dictionary before extracting the body.
           // Old Chromium sets the string type for an `undefined` body.
-          var response = new NativeResponse(new ArrayBuffer(0), init);
+          var response = new NativeResponse(new $ArrayBuffer(0), init);
           init = {
             headers: wrapHeaders(responseHeaders ? responseHeaders(response) : response.headers),
             status: responseStatus ? responseStatus(response) : response.status,

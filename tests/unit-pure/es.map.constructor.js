@@ -1,4 +1,4 @@
-/* eslint-disable sonarjs/no-element-overwrite, es/no-typed-arrays -- required for testing */
+/* eslint-disable sonarjs/no-element-overwrite -- required for testing */
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
 import { RHINO } from '../helpers/constants.js';
 
@@ -61,11 +61,9 @@ QUnit.test('Map', assert => {
     assert.same(new Subclass().set(1, 2).get(1), 2, 'correct subclassing with native classes #3');
   }
 
-  if (typeof ArrayBuffer == 'function') {
-    const buffer = new ArrayBuffer(8);
-    const map = new Map([[buffer, 8]]);
-    assert.true(map.has(buffer), 'works with ArrayBuffer keys');
-  }
+  const buffer = new ArrayBuffer(8);
+  const map = new Map([[buffer, 8]]);
+  assert.true(map.has(buffer), 'works with ArrayBuffer keys');
 });
 
 QUnit.test('Map#clear', assert => {
@@ -428,7 +426,7 @@ QUnit.test('Map constructor, iterator protocol', assert => {
 });
 
 // Rhino hashes typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
+QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
   const key = new Int8Array(2);
   const map = new Map([[key, 1]]);
   key[0] = 9;
@@ -438,7 +436,7 @@ if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Map with a t
 });
 
 // the native `freeze` leaves no metadata on a key, so polyfilled collections keep such keys apart
-if (typeof Object.freeze == 'function') QUnit.test('Map with keys frozen by the native Object.freeze', assert => {
+QUnit.test('Map with keys frozen by the native Object.freeze', assert => {
   const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
   const map = new Map([[frozen[1], 1], [frozen[0], 0], [1, 'one'], [frozen[2], 2]]);
   assert.true(map.delete(frozen[0]), 'delete a key in the middle');

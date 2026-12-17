@@ -23,6 +23,7 @@
 @core-js/pure/full/object/get-prototype-of
 @core-js/pure/full/object/keys
 @core-js/pure/full/object/set-prototype-of
+@core-js/pure/full/parse-float
 @core-js/pure/full/parse-int
 @core-js/pure/full/reflect/construct
 @core-js/pure/full/regexp/instance/flags

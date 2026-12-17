@@ -1,5 +1,3 @@
-/* eslint-disable es/no-typed-arrays -- required for testing */
-
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 import { RHINO } from '../helpers/constants.js';
 
@@ -64,11 +62,9 @@ QUnit.test('WeakSet', assert => {
     assert.true(new Subclass().add(object).has(object), 'correct subclassing with native classes #3');
   }
 
-  if (typeof ArrayBuffer == 'function') {
-    const buffer = new ArrayBuffer(8);
-    const set = new WeakSet([buffer]);
-    assert.true(set.has(buffer), 'works with ArrayBuffer keys');
-  }
+  const buffer = new ArrayBuffer(8);
+  const set = new WeakSet([buffer]);
+  assert.true(set.has(buffer), 'works with ArrayBuffer keys');
 });
 
 QUnit.test('WeakSet#add', assert => {
@@ -118,7 +114,7 @@ QUnit.test('WeakSet constructor, iterator protocol', assert => {
 });
 
 // Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('WeakSet with a typed array value', assert => {
+QUnit[RHINO ? 'skip' : 'test']('WeakSet with a typed array value', assert => {
   const set = new WeakSet([new Int8Array(2)]);
   assert.false(set.has(new Int8Array(2)), 'an array with equal contents is another value');
 });

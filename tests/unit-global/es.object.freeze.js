@@ -1,6 +1,5 @@
 import {
   DENO_SEALED_ERROR_STACK_BUG,
-  FREEZES_ARRAY_LENGTH,
   FREEZES_FUNCTION_PROTOTYPE,
   GLOBAL,
   NATIVE,
@@ -28,12 +27,11 @@ QUnit.test('Object.freeze', assert => {
   if (getOwnPropertySymbols) assert.arrayEqual(getOwnPropertySymbols(freeze({})), []);
   if (ownKeys) assert.arrayEqual(ownKeys(freeze({})), []);
   // V8 6.1 - 15.3 freezes nothing in a sealed object whose only writable properties are internal
-  if (FREEZES_ARRAY_LENGTH) {
-    assert.false(getOwnPropertyDescriptor(freeze(seal([])), 'length').writable, 'sealed array');
-    assert.false(getOwnPropertyDescriptor(freeze(preventExtensions([])), 'length').writable, 'non-extensible array');
-  }
+  // Safari 5.1 `Object.freeze([])` leaves `length` writable
+  assert.false(getOwnPropertyDescriptor(freeze(seal([])), 'length').writable, 'sealed array');
+  assert.false(getOwnPropertyDescriptor(freeze(preventExtensions([])), 'length').writable, 'non-extensible array');
   // an arrow function has no `prototype`
-  const fn = function () { /* empty */ };
+  function fn() { /* empty */ }
   if (FREEZES_FUNCTION_PROTOTYPE) assert.false(getOwnPropertyDescriptor(freeze(seal(fn)), 'prototype').writable, 'sealed function');
   const args = function () {
     // eslint-disable-next-line prefer-rest-params -- required for testing

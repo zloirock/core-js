@@ -4,7 +4,7 @@ const {
     [(effect(), Symbol.iterator)]: iterator
   },
   Object: {
-    fromEntries
+    entries
   }
 } = globalThis;
-export { iterator, fromEntries };
+export { iterator, entries };

@@ -30,6 +30,14 @@ QUnit.test('String#replaceAll', assert => {
   assert.same('121314'.replaceAll('1', '$&'), '121314', '$&');
   assert.same('121314'.replaceAll('1', '$`'), '212312134', '$`');
   assert.same('121314'.replaceAll('1', "$'"), '213142314344', "$'");
+  Object.assign(String.prototype, { 1: '&', 2: '0' });
+  try {
+    assert.same('a'.replaceAll('a', '$'), '$', 'does not read past the end of the template');
+    assert.same('a'.replaceAll('a', '$0'), '$0', 'does not read past the end of a reference');
+  } finally {
+    delete String.prototype[1];
+    delete String.prototype[2];
+  }
 
   const symbol = Symbol('replaceAll test');
   assert.throws(() => replaceAll.call(symbol, 'a', 'b'), 'throws on symbol context');

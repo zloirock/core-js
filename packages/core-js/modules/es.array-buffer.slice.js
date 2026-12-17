@@ -1,7 +1,6 @@
 'use strict';
 var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this');
-var getPrototypeOf = Object.getPrototypeOf;
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var fails = require('../internals/fails');
 var TO_STRING_TAG_SUPPORT = require('../internals/to-string-tag-support');
@@ -22,7 +21,7 @@ var INCORRECT_SLICE = fails(function () {
   // https://github.com/mozilla/rhino/issues/2684
   var sliced = new $ArrayBuffer(2).slice(-0.5, undefined);
   // Rhino < 1.8 loses the prototype. In newer engines a species constructor can deliberately return one with a null prototype.
-  LOST_PROTOTYPE = getPrototypeOf(sliced) !== $ArrayBuffer.prototype;
+  LOST_PROTOTYPE = Object.getPrototypeOf(sliced) !== $ArrayBuffer.prototype;
   return LOST_PROTOTYPE || sliced.byteLength !== 2;
 }) || !PROPER_STRUCTURED_CLONE_TRANSFER && !fails(function () {
   // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
@@ -54,7 +53,7 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
     var result = nativeArrayBufferSlice(this, first, fin);
     // argument conversion or the species constructor may have detached the receiver
     if (checkDetached || !arrayBufferByteLength(this)) notDetached(this);
-      if (LOST_PROTOTYPE) setPrototypeOf(result, $ArrayBuffer.prototype);
+    if (LOST_PROTOTYPE) setPrototypeOf(result, $ArrayBuffer.prototype);
     return result;
   },
 });

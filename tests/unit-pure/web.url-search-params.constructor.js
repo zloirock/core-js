@@ -1,4 +1,4 @@
-import { GLOBAL, NODE, BUN, DENO_VERSION, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import { GLOBAL, NODE, BUN, DENO_VERSION, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 
 import create from '@core-js/pure/es/object/create';
@@ -459,15 +459,13 @@ QUnit.test('URLSearchParams USVString record collisions', assert => {
   assert.arrayEqual(log, ['\uD800', 'value', '\uDC00', 'value'], 'all colliding properties are read and converted');
   assert.arrayEqual(params.getAll('\uFFFD'), ['\uFFFD'], 'colliding values are well-formed');
 
-  if (REDEFINABLE_PROTO && !V8_PROTO_READ_BUG) {
-    const record = {};
-    defineProperty(record, '__proto__', { value: '1', enumerable: true });
-    defineProperty(record, '$__proto__', { value: '2', enumerable: true });
-    record.a = '3';
-    const entries = [];
-    new URLSearchParams(record).forEach((value, key) => entries.push([key, value]));
-    assert.arrayEqual(entries, [['__proto__', '1'], ['$__proto__', '2'], ['a', '3']], 'record with own __proto__ and $__proto__');
-  }
+  const protoRecord = {};
+  defineProperty(protoRecord, '__proto__', { value: '1', enumerable: true });
+  defineProperty(protoRecord, '$__proto__', { value: '2', enumerable: true });
+  protoRecord.a = '3';
+  const protoEntries = [];
+  new URLSearchParams(protoRecord).forEach((value, key) => protoEntries.push([key, value]));
+  assert.arrayEqual(protoEntries, [['__proto__', '1'], ['$__proto__', '2'], ['a', '3']], 'record with own __proto__ and $__proto__');
 });
 
 QUnit.test('URLSearchParams USVString methods', assert => {

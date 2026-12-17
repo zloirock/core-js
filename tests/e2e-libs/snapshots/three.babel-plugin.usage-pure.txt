@@ -44,6 +44,7 @@
 @core-js/pure/full/object/keys
 @core-js/pure/full/object/set-prototype-of
 @core-js/pure/full/object/values
+@core-js/pure/full/parse-float
 @core-js/pure/full/parse-int
 @core-js/pure/full/promise/constructor
 @core-js/pure/full/promise/resolve

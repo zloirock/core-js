@@ -6,6 +6,6 @@ function log() {}
 function eff() {}
 function getArr() { return [1]; }
 const { Array: { from } } = globalThis, { at, concat } = (log(), getArr());
-const { Array: { of } } = globalThis, { indexOf, [(k++, 'flat')]: fl } = getArr();
+const { Array: { of } } = globalThis, { reduceRight, [(k++, 'flat')]: fl } = getArr();
 var { Object: { entries: f4 } } = globalThis, { [(k4++, 'of')]: of4, other4 } = (eff(), Array);
-export { from, at, concat, of, indexOf, fl, f4, of4, other4 };
+export { from, at, concat, of, reduceRight, fl, f4, of4, other4 };

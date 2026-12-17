@@ -60,9 +60,9 @@ compat.getModulesListForTargetVersion({ version: true });
 
 compat.data['es.array.push'].android;
 compat.data['es.array.push'].firefox;
-compat.data['es.array.push'].cloudflare
-compat.data['es.array.push'].gas
-compat.data['es.array.push'].ladybird
+compat.data['es.array.push'].cloudflare;
+compat.data['es.array.push'].gas;
+compat.data['es.array.push'].ladybird;
 
 // @ts-expect-error
 compat.entries['es.array.map'][0] = 'not-a-module';

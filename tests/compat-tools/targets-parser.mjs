@@ -344,14 +344,17 @@ const TRACKED_ENGINES = new Set([
   'bun',
   'chrome',
   'chrome-android',
+  'cloudflare',
   'deno',
   'edge',
   'electron',
   'firefox',
   'firefox-android',
+  'gas',
   'hermes',
   'ie',
   'ios',
+  'ladybird',
   'node',
   'opera',
   'opera-android',
@@ -360,6 +363,7 @@ const TRACKED_ENGINES = new Set([
   'rhino',
   'safari',
   'samsung',
+  'yandex-android',
 ]);
 
 // browserslist queries that include engines we don't track must not throw on their

@@ -29,6 +29,7 @@
 @core-js/pure/full/object/get-prototype-of
 @core-js/pure/full/object/keys
 @core-js/pure/full/object/set-prototype-of
+@core-js/pure/full/parse-float
 @core-js/pure/full/promise
 @core-js/pure/full/promise/all
 @core-js/pure/full/promise/constructor

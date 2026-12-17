@@ -36,7 +36,7 @@ const {
   },
   _ref2 = getArr(),
   {
-    indexOf
+    reduceRight
   } = _ref2,
   fl = (k++, _flatMaybeArray(_ref2));
 var {
@@ -52,4 +52,4 @@ var {
   {
     other4
   } = Array;
-export { from, at, concat, of, indexOf, fl, f4, of4, other4 };
+export { from, at, concat, of, reduceRight, fl, f4, of4, other4 };

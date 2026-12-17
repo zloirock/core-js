@@ -1,15 +1,15 @@
 # Usage
 ## Installation
 ```sh
-npm install --save core-js@4.0.0-alpha.1
+npm install core-js@4.0.0-alpha.1
 # version without global namespace pollution
-npm install --save @core-js/pure@4.0.0-alpha.1
+npm install @core-js/pure@4.0.0-alpha.1
 # bundled global version
-npm install --save @core-js/bundle@4.0.0-alpha.1
+npm install @core-js/bundle@4.0.0-alpha.1
 ```
 
 ## Entry points
-You can import only the polyfills you need. CommonJS entry points are available for all polyfilled methods / constructors and namespaces. Just some examples:
+You can import only the polyfills you need using public CommonJS entry points for namespaces, proposals, constructors and individual methods (listed on each feature page). Some methods do not have separate entry points and are loaded through their constructor or family entry point instead - for example, `DataView.prototype.setInt8` is provided by `core-js/actual/data-view` (see [ECMAScript: Typed arrays]({docs-version}/docs/features/ecmascript/typed-arrays#h-entry-points)). Just some examples:
 
 ```ts
 // polyfill all actual features - stable ES, web standards and stage 3 ES proposals:
@@ -352,7 +352,7 @@ await Bun.build({
 > [`@core-js/babel-plugin`](#core-jsbabel-plugin) is recommended over `@babel/preset-env` for `core-js` polyfill injection.
 
 > [!NOTE]
-> `useBuiltIns` and `corejs` options described below are available only in Babel 7; in Babel 8, they were replaced with [`babel-plugin-polyfill-corejs3`](#babel-plugin-polyfill-corejs3). These options and `babel-plugin-polyfill-corejs3` are deprecated in favor of [`@core-js/babel-plugin`](#core-jsbabel-plugin).
+> `useBuiltIns` and `corejs` options described below are available only in Babel 7; in Babel 8, they were replaced with [`babel-plugin-polyfill-corejs3`](#babel-plugin-polyfill-corejs3). These options and `babel-plugin-polyfill-corejs3` are deprecated in favor of [`@core-js/babel-plugin`](#core-jsbabel-plugin) and do not accept `core-js@4` yet.
 
 Babel 7's [`@babel/preset-env`](https://github.com/babel/babel/tree/master/packages/babel-preset-env) accepts `core-js@2` and `core-js@3` with `useBuiltIns`. For `core-js@3`, specify the installed minor version, for example `corejs: '3.51'`. A bare `3` selects the modules available in 3.0.
 

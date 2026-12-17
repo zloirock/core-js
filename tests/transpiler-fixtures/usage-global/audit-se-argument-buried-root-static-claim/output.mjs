@@ -19,6 +19,7 @@ import "core-js/modules/es.array.species";
 import "core-js/modules/es.array.unscopables.flat";
 import "core-js/modules/es.array.unscopables.flat-map";
 import "core-js/modules/es.global-this";
+import "core-js/modules/es.parse-float";
 import "core-js/modules/es.number.parse-float";
 import "core-js/modules/es.set.constructor";
 import "core-js/modules/es.set.species";

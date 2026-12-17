@@ -2,7 +2,6 @@
 'use strict';
 var defineBuiltIn = require('../internals/define-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
-var hasOwn = require('../internals/has-own-property');
 var toUSVString = require('../internals/to-usv-string');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
 var ENVIRONMENT = require('../internals/environment');
@@ -51,16 +50,16 @@ if (params + '' !== 'a=2') {
           return;
         }
       }
-      if (!hasOwn(firstIndexes, k)) firstIndexes[k] = entries.length;
+      if (!(k in firstIndexes)) firstIndexes[k] = entries.length;
       push(entries, { key: k, value: v });
     });
     if (!matched) {
       // Even without a match, deleting must run the URL update steps.
-      while (hasOwn(firstIndexes, key)) key += '\0';
+      while (key in firstIndexes) key += '\0';
       if (ENVIRONMENT === 'BUN') append(this, key, '');
       return $delete(this, key);
     }
-    if (!hasOwn(firstIndexes, key)) return $delete(this, key);
+    if (!(key in firstIndexes)) return $delete(this, key);
     // Keep the prefix, extending the tail back over keys shared with it.
     var entriesLength = entries.length;
     var index = entriesLength;

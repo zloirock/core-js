@@ -21,7 +21,6 @@ QUnit.test('Array#splice', assert => {
   assert.deepEqual(array.splice(2, 2), [3, 4]);
   assert.deepEqual(array, [1, 2, 5]);
   array = [1, 2, 3, 4, 5];
-  // eslint-disable-next-line unicorn/no-unnecessary-splice -- test a negative delete count
   assert.deepEqual(array.splice(2, -2), []);
   assert.deepEqual(array, [1, 2, 3, 4, 5]);
   array = [1, 2, 3, 4, 5];
@@ -46,7 +45,7 @@ QUnit.test('Array#splice', assert => {
   array.constructor = { [Symbol.species]: function (length) {
     return { foo: length };
   } };
-  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties, unicorn/no-unnecessary-splice -- test species with no arguments
+  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.splice().foo, 0, '@@species');
   array[0] = 1;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
@@ -102,7 +101,6 @@ QUnit.test('Array#splice, zero-length species', assert => {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }
-  // eslint-disable-next-line unicorn/no-unnecessary-splice -- test a negative zero delete count
   assert.same([1, 2].splice(0, -0).length, 0, 'plain array `-0` count gives positive zero length');
   assert.same([1, 2].splice(0, '-0').length, 0, 'plain array `"-0"` count gives positive zero length');
   assert.deepEqual([1, 2, 3].splice(1, '1'), [2], 'plain array string count');

@@ -7,7 +7,6 @@
   "type": "commonjs",
   "description": "Standard library",
   "keywords": [
-    "ES3",
     "ES5",
     "ES6",
     "ES7",
@@ -23,7 +22,6 @@
     "ES2024",
     "ES2025",
     "ES2026",
-    "ECMAScript 3",
     "ECMAScript 5",
     "ECMAScript 6",
     "ECMAScript 7",

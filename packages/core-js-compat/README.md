@@ -6,7 +6,7 @@
 
 </div>
 
-**I highly recommend reading this: [So, what's next?](https://github.com/zloirock/core-js/blob/v4/docs/2023-02-14-so-whats-next.md)**
+**I highly recommend reading this: [So, what's next?](https://core-js.io/blog/2023-02-14-so-whats-next)**
 ---
 
 [`@core-js/compat` package](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) contains data about the necessity of [`core-js`](https://core-js.io) modules and API for getting a list of required core-js modules by browserslist query.
@@ -66,14 +66,17 @@ console.log(targets);
   bun: '0.4.0',             // Bun version
   chrome: '38',             // Chrome version
   'chrome-android': '38',   // Chrome for Android version
+  cloudflare: 'latest',     // Cloudflare Workers
   deno: '1.12',             // Deno version
   edge: '13',               // Edge version
   electron: '5.0',          // Electron framework version
   firefox: '15',            // Firefox version
   'firefox-android': '15',  // Firefox for Android version
+  gas: 'latest',            // Google Apps Script (V8)
   hermes: '0.11',           // Hermes version
   ie: '11',                 // Internet Explorer version
   ios: '13.0',              // iOS Safari version
+  ladybird: '2026.47.7',    // Ladybird version
   node: 'current',          // NodeJS version, you can use 'current' to set it to the currently used one
   opera: '25',              // Opera version
   'opera-android': '25',    // Opera for Android version
@@ -93,6 +96,10 @@ console.log(targets);
 });
 ```
 
+For Cloudflare Workers, write the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) with dots, e.g. `{ cloudflare: '2023.7.1' }` for `2023-07-01`, or use `'latest'` for the latest defaults. The date selects Web API defaults. ECMAScript support follows the current Workers runtime. Custom flags and pinned versions of `workerd` can require additional polyfills.
+
+For [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime), use `{ gas: 'latest' }`. This target covers a single snapshot of the V8 runtime. Apps Script does not support ES modules, so `esmodules: 'intersect'` excludes it.
+
 ### Additional API:
 
 ```js
@@ -101,6 +108,7 @@ import compat from '@core-js/compat/compat';
 compat({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
 
 // full compat data:
+// For Cloudflare Workers and Google Apps Script, '0' means support without a minimum version or date.
 import data from '@core-js/compat/data' with { type: 'json' };
 // => { [ModuleName]: { [EngineName]: EngineVersion } }
 

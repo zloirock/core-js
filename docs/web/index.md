@@ -73,9 +73,11 @@ import 'core-js/actual';
 
 await Promise.try(() => 42); // => 42
 
-Array.from(new Set([1, 2, 3]).union(new Set([3, 4, 5]))); // => [1, 2, 3, 4, 5]
+new Set([1, 2, 3]).union(new Set([3, 4, 5])); // => Set { 1, 2, 3, 4, 5 }
 
-[1, 2].flatMap(it => [it, it]); // => [1, 1, 2, 2]
+[3, 1, 2].toSorted(); // => [1, 2, 3]
+
+Math.sumPrecise([1e20, 0.1, -1e20]); // => 0.1
 
 Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
   .drop(1).take(5)
@@ -92,15 +94,17 @@ You can load only required features:
 import 'core-js/actual/promise';
 import 'core-js/actual/set';
 import 'core-js/actual/iterator';
-import 'core-js/actual/array/from';
-import 'core-js/actual/array/flat-map';
+import 'core-js/actual/array/to-sorted';
+import 'core-js/actual/math/sum-precise';
 import 'core-js/actual/structured-clone';
 
 await Promise.try(() => 42); // => 42
 
-Array.from(new Set([1, 2, 3]).union(new Set([3, 4, 5]))); // => [1, 2, 3, 4, 5]
+new Set([1, 2, 3]).union(new Set([3, 4, 5])); // => Set { 1, 2, 3, 4, 5 }
 
-[1, 2].flatMap(it => [it, it]); // => [1, 1, 2, 2]
+[3, 1, 2].toSorted(); // => [1, 2, 3]
+
+Math.sumPrecise([1e20, 0.1, -1e20]); // => 0.1
 
 Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
   .drop(1).take(5)
@@ -117,15 +121,17 @@ or use it without global namespace pollution:
 import Promise from '@core-js/pure/actual/promise';
 import Set from '@core-js/pure/actual/set';
 import Iterator from '@core-js/pure/actual/iterator';
-import from from '@core-js/pure/actual/array/from';
-import flatMap from '@core-js/pure/actual/array/flat-map';
+import toSorted from '@core-js/pure/actual/array/to-sorted';
+import sumPrecise from '@core-js/pure/actual/math/sum-precise';
 import structuredClone from '@core-js/pure/actual/structured-clone';
 
 await Promise.try(() => 42); // => 42
 
-from(new Set([1, 2, 3]).union(new Set([3, 4, 5]))); // => [1, 2, 3, 4, 5]
+new Set([1, 2, 3]).union(new Set([3, 4, 5])); // => Set { 1, 2, 3, 4, 5 }
 
-flatMap([1, 2], it => [it, it]); // => [1, 1, 2, 2]
+toSorted([3, 1, 2]); // => [1, 2, 3]
+
+sumPrecise([1e20, 0.1, -1e20]); // => 0.1
 
 Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
   .drop(1).take(5)
@@ -143,7 +149,7 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 ---
 
 <div class="sponsors">
-    <a href="https://opencollective.com/core-js/sponsor/0/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/0/avatar.svg" alt="Sponsor 1"></a><a href="https://opencollective.com/core-js/sponsor/1/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/1/avatar.svg" alt="Sponsor 2"></a><a href="https://opencollective.com/core-js/sponsor/2/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/2/avatar.svg" alt="Sponsor 3"></a><a href="https://opencollective.com/core-js/sponsor/3/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/3/avatar.svg" alt="Sponsor 4"></a><a href="https://opencollective.com/core-js/sponsor/4/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/4/avatar.svg" alt="Sponsor 5"></a><a href="https://opencollective.com/core-js/sponsor/5/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/5/avatar.svg" alt="Sponsor 6"></a><a href="https://opencollective.com/core-js/sponsor/6/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/6/avatar.svg" alt="Sponsor 7"></a><a href="https://opencollective.com/core-js/sponsor/7/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/7/avatar.svg" alt="Sponsor 8"></a><a href="https://opencollective.com/core-js/sponsor/8/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/8/avatar.svg" alt="Sponsor 9"></a><a href="https://opencollective.com/core-js/sponsor/9/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/9/avatar.svg" alt="Sponsor 10"></a><a href="https://opencollective.com/core-js/sponsor/10/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/10/avatar.svg" alt="Sponsor 11"></a><a href="https://opencollective.com/core-js/sponsor/11/website" target="_blank"><img src="https://opencollective.com/core-js/sponsor/11/avatar.svg" alt="Sponsor 12"></a>
+    <a href="https://opencollective.com/core-js/sponsor/0/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/0/avatar.svg" alt="Sponsor 1"></a><a href="https://opencollective.com/core-js/sponsor/1/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/1/avatar.svg" alt="Sponsor 2"></a><a href="https://opencollective.com/core-js/sponsor/2/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/2/avatar.svg" alt="Sponsor 3"></a><a href="https://opencollective.com/core-js/sponsor/3/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/3/avatar.svg" alt="Sponsor 4"></a><a href="https://opencollective.com/core-js/sponsor/4/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/4/avatar.svg" alt="Sponsor 5"></a><a href="https://opencollective.com/core-js/sponsor/5/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/5/avatar.svg" alt="Sponsor 6"></a><a href="https://opencollective.com/core-js/sponsor/6/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/6/avatar.svg" alt="Sponsor 7"></a><a href="https://opencollective.com/core-js/sponsor/7/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/7/avatar.svg" alt="Sponsor 8"></a><a href="https://opencollective.com/core-js/sponsor/8/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/8/avatar.svg" alt="Sponsor 9"></a><a href="https://opencollective.com/core-js/sponsor/9/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/9/avatar.svg" alt="Sponsor 10"></a><a href="https://opencollective.com/core-js/sponsor/10/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/10/avatar.svg" alt="Sponsor 11"></a><a href="https://opencollective.com/core-js/sponsor/11/website" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/sponsor/11/avatar.svg" alt="Sponsor 12"></a>
 </div>
 
 ---
@@ -151,7 +157,7 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 <div align="center">
     <details>
         <summary>More backers</summary>
-        <a href="https://opencollective.com/core-js#backers" target="_blank"><img src="https://opencollective.com/core-js/backers.svg?width=890" alt="Backers"></a>
+        <a href="https://opencollective.com/core-js#backers" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/backers.svg?width=890" alt="Backers"></a>
     </details>
 </div>
 

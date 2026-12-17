@@ -136,3 +136,13 @@ declare const touchList: TouchList;
 const tlIterator: IterableIterator<Touch> = touchList[Symbol.iterator]();
 // @ts-expect-error
 const tlWrong: IterableIterator<TouchList> = touchList[Symbol.iterator]();
+
+declare const audioTrackList: AudioTrackList;
+const atlIterator: IterableIterator<AudioTrack> = audioTrackList[Symbol.iterator]();
+// @ts-expect-error
+const atlWrong: IterableIterator<AudioTrackList> = audioTrackList[Symbol.iterator]();
+
+declare const videoTrackList: VideoTrackList;
+const vtlIterator: IterableIterator<VideoTrack> = videoTrackList[Symbol.iterator]();
+// @ts-expect-error
+const vtlWrong: IterableIterator<VideoTrackList> = videoTrackList[Symbol.iterator]();

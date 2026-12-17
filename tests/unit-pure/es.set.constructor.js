@@ -1,4 +1,4 @@
-/* eslint-disable sonarjs/no-element-overwrite, es/no-typed-arrays -- required for testing */
+/* eslint-disable sonarjs/no-element-overwrite -- required for testing */
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
 import { RHINO } from '../helpers/constants.js';
 
@@ -81,11 +81,9 @@ QUnit.test('Set', assert => {
     assert.true(new Subclass().add(2).has(2), 'correct subclassing with native classes #3');
   }
 
-  if (typeof ArrayBuffer == 'function') {
-    const buffer = new ArrayBuffer(8);
-    set = new Set([buffer]);
-    assert.true(set.has(buffer), 'works with ArrayBuffer keys');
-  }
+  const buffer = new ArrayBuffer(8);
+  set = new Set([buffer]);
+  assert.true(set.has(buffer), 'works with ArrayBuffer keys');
 });
 
 QUnit.test('Set rejects non-object iterator results', assert => {
@@ -443,7 +441,7 @@ QUnit.test('Set constructor, iterator protocol', assert => {
 });
 
 // Rhino hashes typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Set with a typed array value', assert => {
+QUnit[RHINO ? 'skip' : 'test']('Set with a typed array value', assert => {
   const value = new Int8Array(2);
   const set = new Set([value]);
   value[0] = 9;
@@ -453,7 +451,7 @@ if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Set with a t
 });
 
 // the native `freeze` leaves no metadata on a value, so polyfilled collections keep such values apart
-if (typeof Object.freeze == 'function') QUnit.test('Set with values frozen by the native Object.freeze', assert => {
+QUnit.test('Set with values frozen by the native Object.freeze', assert => {
   const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
   const set = new Set([frozen[0], frozen[1], 1, frozen[2]]);
   assert.true(set.delete(frozen[0]), 'delete the first value');

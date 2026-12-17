@@ -1,13 +1,13 @@
 import Promise from '@core-js/pure/es/promise';
-import Symbol from 'core-js-pure/es/symbol';
+import Symbol from '@core-js/pure/es/symbol';
 import defineProperty from '@core-js/pure/es/object/define-property';
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import hasOwn from 'core-js-pure/es/object/has-own';
+import freeze from '@core-js/pure/es/object/freeze';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import hasOwn from '@core-js/pure/es/object/has-own';
 import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 import ITERATOR from '@core-js/pure/es/symbol/iterator';
 import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
-import { FREEZES_ARRAY_LENGTH, GLOBAL, RHINO } from './constants.js';
+import { GLOBAL, RHINO } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
 export function checkErrorStack(assert, createError) {
@@ -193,7 +193,9 @@ export function createIterable(elements, methods) {
 // a consumer of an iterable should not close the iterator on errors from IteratorStepValue
 function createIteratorStepErrorCases() {
   const expectedError = new Error('iterator step');
-  function isExpectedError(error) { return error === expectedError; }
+  function isExpectedError(error) {
+    return error === expectedError;
+  }
   const cases = [
     { next: () => { throw expectedError; }, expected: isExpectedError, message: 'next throws' },
     { next: () => 42, expected: error => error instanceof TypeError, message: 'next returns a primitive' },
@@ -325,7 +327,7 @@ function arrayFromView(view) {
 }
 
 export function arrayFromArrayLike(source) {
-  if (GLOBAL.ArrayBuffer?.isView?.(source)) return arrayFromView(source);
+  if (ArrayBuffer.isView?.(source)) return arrayFromView(source);
   const { length } = source;
   const result = Array(length);
   for (let index = 0; index < length; index++) {
@@ -390,7 +392,9 @@ function createTrapProxy(target, ops) {
 
 // TC39 ecma262#4103: `Array.prototype.sort` returns `ToObject(this)` without accessing indexed properties when `length <= 1`
 export function checkArraySortSingleElement(assert, callSort) {
-  function noop() { return 0; }
+  function noop() {
+    return 0;
+  }
 
   assert.throws(() => callSort([10], null), TypeError, 'throws on null comparator for length 1');
   assert.throws(() => callSort([], null), TypeError, 'throws on null comparator for length 0');
@@ -406,9 +410,7 @@ export function checkArraySortSingleElement(assert, callSort) {
   assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
   assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
   assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
-  if (FREEZES_ARRAY_LENGTH) {
-    assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
-  }
+  assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
 
   assert.throws(() => callSort(defineProperty({}, 'length', {
     get() {
@@ -562,13 +564,6 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
   // Rhino 1.8+ keeps its native `toSorted` (which writes via `[[Set]]`) and exposes static `Array.findLast` in every language mode.
   // eslint-disable-next-line es/no-nonstandard-array-properties -- Rhino 1.8+ detection
   if (!(RHINO && typeof Array.findLast == 'function')) {
-    let indexedAccessorsWork = false;
-    try {
-      const probe = [];
-      defineProperty(probe, 0, { configurable: true, get() { return 42; }, set() { /* empty */ } });
-      indexedAccessorsWork = probe[0] === 42 && delete probe[0];
-    } catch { /* empty */ }
-
     function withIndex(holder, key, descriptor, fn) {
       const prevLength = ArrayPrototype.length;
       try {
@@ -592,7 +587,7 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
     ];
     if (sym) singleCases.push(['[Symbol]', () => [sym], sym]);
 
-    if (indexedAccessorsWork) for (const [label, holder] of [['Array.prototype', ArrayPrototype], ['Object.prototype', Object.prototype]]) {
+    for (const [label, holder] of [['Array.prototype', ArrayPrototype], ['Object.prototype', Object.prototype]]) {
       let reads = 0;
       let writes = 0;
       const accessor = {

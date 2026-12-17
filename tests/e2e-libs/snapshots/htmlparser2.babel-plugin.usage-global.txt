@@ -48,6 +48,7 @@ core-js/modules/es.object.has-own
 core-js/modules/es.object.keys
 core-js/modules/es.object.set-prototype-of
 core-js/modules/es.object.to-string
+core-js/modules/es.parse-float
 core-js/modules/es.parse-int
 core-js/modules/es.promise.catch
 core-js/modules/es.promise.constructor

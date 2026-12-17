@@ -13,8 +13,8 @@ var FORCED = fails(function () {
     // eslint-disable-next-line no-sparse-arrays, es/no-array-prototype-includes -- detection
     || [, 1].includes(undefined, 1)
     // Third-party shims (e.g. `array-includes`) convert `fromIndex` on an empty array
-    // eslint-disable-next-line no-throw-literal, es/no-array-prototype-includes, unicorn/no-unnecessary-boolean-comparison -- expect false
-    || [].includes(0, { valueOf: function () { throw 1; } }) !== false;
+    // eslint-disable-next-line no-throw-literal, es/no-array-prototype-includes -- detection
+    || [].includes(0, { valueOf: function () { throw 1; } });
 });
 
 // `Array.prototype.includes` method

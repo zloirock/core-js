@@ -50,7 +50,7 @@ export const FIREFOX_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 116 && FIREFO
 
 // Safari 6.1-11.0, iOS 7-11.2 and PhantomJS 2 use push for Object.getOwnPropertyNames, invoking inherited setters.
 // https://github.com/apple-oss-distributions/JavaScriptCore/blob/JavaScriptCore-7605.1.33.0.2/runtime/ObjectConstructor.cpp#L877
-export const WEBKIT_NAMES_SETTER_BUG = /Version\/(?:6\.[12]|[7-9]|10|11\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:10|11_[0-2]|[7-9])\D|PhantomJS\/2\./.test(GLOBAL.navigator?.userAgent);
+export const WEBKIT_NAMES_SETTER_BUG = /Version\/(?:7\.1|[89]|10|11\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:10|11_[0-2]|[89])\D/.test(GLOBAL.navigator?.userAgent);
 
 // Safari 10-14.0 / iOS 10-14.4 move proxy symbol keys after string keys.
 // https://bugs.webkit.org/show_bug.cgi?id=216227
@@ -96,15 +96,10 @@ const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 // NodeJS 0.11.0-0.11.14 and 7.0-8.6 can format the stack header before DOMException sets the error name.
 // https://github.com/nodejs/node/blob/v0.11.15/deps/v8/src/messages.js#L1126
 // https://github.com/nodejs/node/blob/v8.7.0/deps/v8/src/builtins/builtins-error.cc#L61-L76
-export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER && (
-  nodeVersion[0] === '0' && nodeVersion[1] === '11' && nodeVersion[2] < 15
-  || nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7
-);
+export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER
+  && (nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7);
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
-// Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
-// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
-export const V8_SLICE_SETTER_BUG = /^3\.(?:\d|1[0-4])\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 25;
 // V8 11.1-11.3 (Chrome 111-113, NodeJS 20): a length-tracking view can't be created on a resizable buffer
 // with a byte length that is not a multiple of the element size, https://github.com/v8/v8/commit/b21c7b097995
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;
@@ -174,29 +169,12 @@ for (const name of ['BigInt64Array', 'BigUint64Array']) if (GLOBAL[name] && GLOB
   $: BigInt,
 });
 
-export const LITTLE_ENDIAN = (() => {
-  try {
-    return new GLOBAL.Uint8Array(new GLOBAL.Uint16Array([1]).buffer)[0] === 1;
-  } catch {
-    return true;
-  }
-})();
-
-// Safari 5.1 `Object.freeze([])` leaves `length` writable.
-export const FREEZES_ARRAY_LENGTH = !function () {
-  try {
-    // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
-    return Object.getOwnPropertyDescriptor(Object.freeze([]), 'length').writable;
-  } catch {
-    return true;
-  }
-}();
+export const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 // Safari 5.1 and Hermes `Object.freeze(fn)` leave unmaterialized `prototype` writable.
 export const FREEZES_FUNCTION_PROTOTYPE = !function () {
   try {
     function fn() { /* empty */ }
-    // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
     return Object.getOwnPropertyDescriptor(Object.freeze(fn), 'prototype').writable;
   } catch {
     return true;

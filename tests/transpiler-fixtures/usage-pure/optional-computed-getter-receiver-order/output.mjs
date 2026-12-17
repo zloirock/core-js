@@ -25,4 +25,4 @@ Object.defineProperty(other, 'at', {
     };
   }
 });
-export const callOptional = _atMaybeArray(_ref3 = other)?.call(_ref3, 0)?.indexOf('first');
+export const callOptional = _atMaybeArray(_ref3 = other)?.call(_ref3, 0)?.reverse();
