@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 QUnit.test('Array#indexOf', assert => {
   const { indexOf } = Array.prototype;
@@ -22,7 +22,7 @@ QUnit.test('Array#indexOf', assert => {
   assert.same(indexOf.call({ 0: 1, length: -1 }, 1, '0'), -1, 'uses ToLength with primitive fromIndex');
   assert.same(indexOf.call({ 0: 1, length: 4294967296 }, 1), 0, 'uses ToLength at 2 ** 32');
   assert.same(indexOf.call({ 0: 1, 4294967296: 1, length: 4294967297 }, 1, 4294967296), 4294967296, 'uses ToLength above 2 ** 32');
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => indexOf.call(null, 0), TypeError);
     assert.throws(() => indexOf.call(undefined, 0), TypeError);
   }

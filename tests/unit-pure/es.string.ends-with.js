@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import endsWith from 'core-js-pure/es/string/ends-with';
@@ -25,7 +25,7 @@ QUnit.test('String#endsWith', assert => {
     assert.throws(() => endsWith('a', symbol), 'throws on symbol argument');
   }
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => endsWith(null, '.'), TypeError);
     assert.throws(() => endsWith(undefined, '.'), TypeError);
   }

@@ -1,4 +1,4 @@
-import { GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL, STRICT_CALL } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -28,7 +28,7 @@ QUnit.test('String#startsWith', assert => {
     assert.throws(() => startsWith.call('a', symbol), 'throws on symbol argument');
   }
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => startsWith.call(null, '.'), TypeError);
     assert.throws(() => startsWith.call(undefined, '.'), TypeError);
   }

@@ -323,6 +323,7 @@
 - Polyfill internals
   - *Fixed loading of `core-js` switching built-ins to the slow dictionary mode in V8: `Number.prototype`, `Boolean.prototype`, `Array.prototype[@@unscopables]` and objects with replaced native methods, like `Object` and `Array` in modern versions*
   - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` and rejecting ordinary objects with `Symbol.toStringTag === 'Symbol'`, and fixed `Object(Symbol())` conversion in ChakraCore
+  - Fixed some `Array` and `String` polyfills throwing a Java exception instead of a `TypeError` on an `undefined` receiver in Rhino 1.7.13
   - Removed a redundant `Function.prototype.call` layer in internal `uncurryThis`, avoiding local-variable corruption in the Rhino 1.8 interpreter (such as broken `$<name>` substitutions in `String.prototype.replace`)
   - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Added a workaround for webpack 4 property getters that prevented browser bundles containing the NodeJS `MessageChannel` fallback from loading in IE8-

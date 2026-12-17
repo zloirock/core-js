@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import startsWith from 'core-js-pure/es/string/starts-with';
@@ -24,7 +24,7 @@ QUnit.test('String#startsWith', assert => {
     assert.throws(() => startsWith('a', symbol), 'throws on symbol argument');
   }
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => startsWith(null, '.'), TypeError);
     assert.throws(() => startsWith(undefined, '.'), TypeError);
   }

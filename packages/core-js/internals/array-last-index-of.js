@@ -47,7 +47,8 @@ module.exports = FORCED ? function lastIndexOf(searchElement /* , fromIndex = @[
   // convert -0 to +0, keep the native fast path when `this` and `fromIndex` avoid native bugs;
   // check the receiver explicitly because `Reflect.apply` in Rhino does not throw on nullish `this`
   if (STRICT_METHOD
-    && (!INCORRECT_TO_LENGTH || isArray(this))
+    // Rhino 1.7.13 throws a Java exception in Array.isArray on an undefined receiver
+    && (!INCORRECT_TO_LENGTH || this !== undefined && isArray(this))
     && (!IGNORES_UNDEFINED || arguments.length < 2 || fromIndex !== undefined)
     && (!CONVERTS_FROM_INDEX_OF_EMPTY
       || fromIndex === undefined || fromIndex === null || type === 'number' || type === 'string' || type === 'boolean')) {

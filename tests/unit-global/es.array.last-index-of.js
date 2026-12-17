@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 QUnit.test('Array#lastIndexOf', assert => {
   const { lastIndexOf } = Array.prototype;
@@ -27,7 +27,7 @@ QUnit.test('Array#lastIndexOf', assert => {
     4294967296,
     'uses ToLength above 2 ** 32',
   );
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => lastIndexOf.call(null, 0), TypeError);
     assert.throws(() => lastIndexOf.call(undefined, 0), TypeError);
   }

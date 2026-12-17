@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import includes from 'core-js-pure/es/string/includes';
@@ -16,7 +16,7 @@ QUnit.test('String#includes', assert => {
     assert.throws(() => includes('a', symbol), 'throws on symbol argument');
   }
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => includes(null, '.'), TypeError);
     assert.throws(() => includes(undefined, '.'), TypeError);
   }

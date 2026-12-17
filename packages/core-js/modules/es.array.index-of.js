@@ -33,7 +33,8 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     var fromIndex = arguments.length > 1 ? arguments[1] : undefined;
     var type = typeof fromIndex;
     return STRICT_METHOD
-      && (!INCORRECT_TO_LENGTH || isArray(this))
+      // Rhino 1.7.13 throws a Java exception in Array.isArray on an undefined receiver
+      && (!INCORRECT_TO_LENGTH || this !== undefined && isArray(this))
       && (!CONVERTS_FROM_INDEX_OF_EMPTY
         || fromIndex === undefined || fromIndex === null || type === 'number' || type === 'string' || type === 'boolean')
       // convert -0 to +0, keep the native fast path when `this` and `fromIndex` avoid native bugs

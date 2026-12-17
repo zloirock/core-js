@@ -216,11 +216,15 @@ try {
   REDEFINABLE_PROTO = true;
 } catch { /* empty */ }
 
-export const STRICT_THIS = (function () {
+function getThis() {
   return this;
-})();
+}
 
+export const STRICT_THIS = getThis();
 export const STRICT = !STRICT_THIS;
+// In Rhino 1.7.13-1.9.3, a plain call gets the global object even in strict mode.
+// In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
+export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
 
 export const FREEZING = !function () {
   try {

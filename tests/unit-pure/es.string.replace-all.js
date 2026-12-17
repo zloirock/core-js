@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import replaceAll from 'core-js-pure/es/string/replace-all';
@@ -36,7 +36,7 @@ QUnit.test('String#replaceAll', assert => {
   assert.throws(() => replaceAll('a', symbol, 'b'), 'throws on symbol argument 1');
   assert.throws(() => replaceAll('a', 'b', symbol), 'throws on symbol argument 2');
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => replaceAll(null, 'a', 'b'), TypeError);
     assert.throws(() => replaceAll(undefined, 'a', 'b'), TypeError);
   }

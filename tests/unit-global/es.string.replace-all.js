@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
 
 QUnit.test('String#replaceAll', assert => {
   const { replaceAll } = String.prototype;
@@ -38,7 +38,7 @@ QUnit.test('String#replaceAll', assert => {
   assert.throws(() => replaceAll.call('a', symbol, 'b'), 'throws on symbol argument 1');
   assert.throws(() => replaceAll.call('a', 'b', symbol), 'throws on symbol argument 2');
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => replaceAll.call(null, 'a', 'b'), TypeError);
     assert.throws(() => replaceAll.call(undefined, 'a', 'b'), TypeError);
   }

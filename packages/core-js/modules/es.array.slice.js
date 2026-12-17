@@ -95,7 +95,9 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
     // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);
     // primitive bounds cannot shrink the array, and branching on `end === undefined` avoids IE <= 8 treating it as 0
-    if (!CHECK_PROTOTYPES && !HAS_SPECIES_SUPPORT && isArray(this) && isSimpleBound(start) && isSimpleBound(end)
+    // Rhino 1.7.13 throws a Java exception in Array.isArray on an undefined receiver
+    if (!CHECK_PROTOTYPES && !HAS_SPECIES_SUPPORT && this !== undefined && isArray(this)
+      && isSimpleBound(start) && isSimpleBound(end)
       && ArrayPrototype.constructor === $Array
       && !hasOwn(this, 'constructor') && getPrototypeOf(this) === ArrayPrototype
       && ((Species = $Array[SPECIES]) === $Array || Species === undefined || Species === null)) {

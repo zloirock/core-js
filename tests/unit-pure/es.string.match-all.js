@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import from from 'core-js-pure/es/array/from';
@@ -167,7 +167,7 @@ QUnit.test('String#matchAll', assert => {
     assert.throws(() => matchAll('a', Symbol('matchAll test')), 'throws on symbol argument');
   }
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => matchAll(null, /./g), TypeError, 'Throws on null as `this`');
     assert.throws(() => matchAll(undefined, /./g), TypeError, 'Throws on undefined as `this`');
   }

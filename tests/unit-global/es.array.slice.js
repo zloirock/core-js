@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 QUnit.test('Array#slice', assert => {
@@ -31,7 +31,7 @@ QUnit.test('Array#slice', assert => {
   if (list) {
     assert.returns(() => isArray(slice.call(list)), true, 'works on NodeList');
   }
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => slice.call(null), TypeError);
     assert.throws(() => slice.call(undefined), TypeError);
   }
