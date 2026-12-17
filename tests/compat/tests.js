@@ -50,8 +50,9 @@ var IS_NODE = !IS_BUN && !IS_DENO && Object.prototype.toString.call(process) ===
 var IS_CLOUDFLARE_OR_GAS = USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
   || !IS_BROWSER && !IS_BUN && !IS_DENO && !IS_NODE && 'ScriptApp' in GLOBAL && 'Utilities' in GLOBAL;
 
-// do not probe the allocation failure: these NodeJS versions crash instead of throwing
-var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node);
+// do not probe the allocation failure: these NodeJS and Deno versions crash instead of throwing
+var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node)
+  || IS_DENO && /^1\.(?:3[3-9]|4[0-3])\./.test(Deno.version.deno);
 
 var WEBKIT_STRING_PAD_BUG = WEBKIT_VERSION === 602;
 
