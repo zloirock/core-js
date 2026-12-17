@@ -1397,7 +1397,7 @@ QUnit.module('structuredClone', () => {
     if (!structuredClone.sham && typeof MessageChannel == 'function') scenarios.push('mixed-first', 'mixed-last');
     // Native engines can reject detached resources before the transfer phase; test partial order in the fallback.
     if (structuredClone.sham) scenarios.push('detached-last', 'closed-first', 'closed-last');
-    for (const scenario of scenarios) tasks.push(Promise.resolve().then(create).then(source => {
+    for (const scenario of scenarios) tasks.push(Promise.try(create).then(source => {
       let copy;
       try {
         switch (scenario) {

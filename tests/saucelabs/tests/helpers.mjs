@@ -535,7 +535,7 @@ async function runFake({
 {
   // a step of the cancelled job kills the runner by the path of its entry
   const workflow = await readFile('.github/workflows/build-and-deploy-pages.yml', 'utf8');
-  const { scripts } = JSON.parse(await readFile('package.json', 'utf8'));
+  const { scripts } = JSON.parse(await readFile('package.json'));
   const pattern = /pkill -KILL -f (?<pattern>\S+)/.exec(workflow)?.groups.pattern;
   ok(pattern && scripts['test-saucelabs'].includes(pattern), 'the cancelled job kills the runner that the test-saucelabs script starts');
 }

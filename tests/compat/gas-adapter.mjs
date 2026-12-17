@@ -31,7 +31,7 @@ if (!json) {
   }
 }
 
-const settings = await readFile(join(homedir(), '.config/core-js/gas.json'), 'utf8');
+const settings = await readFile(join(homedir(), '.config/core-js/gas.json'));
 let config;
 try {
   config = JSON.parse(settings);

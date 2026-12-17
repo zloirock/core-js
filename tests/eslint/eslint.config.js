@@ -594,6 +594,8 @@ const base = {
   'unicorn/consistent-empty-array-spread': ERROR,
   // enforce consistent style for element existence checks with `indexOf()`, `lastIndexOf()`, `findIndex()`, and `findLastIndex()`
   'unicorn/consistent-existence-index-check': ERROR,
+  // enforce consistent JSON file reads before `JSON.parse()`
+  'unicorn/consistent-json-file-read': [ERROR, 'buffer'],
   // enforce consistent style for escaping ${ in template literals
   'unicorn/consistent-template-literal-escape': ERROR,
   // enforce correct `Error` subclassing
@@ -602,6 +604,8 @@ const base = {
   'unicorn/error-message': ERROR,
   // require escape sequences to use uppercase values
   'unicorn/escape-case': [ERROR, 'uppercase'],
+  // enforce or disallow explicit delay argument for `setTimeout()` and `setInterval()`
+  'unicorn/explicit-timer-delay': [ERROR, 'always'],
   // enforce a case style for filenames
   'unicorn/filename-case': [ERROR, { case: 'kebabCase' }],
   // guard optional loop sources instead of allocating empty collections
@@ -851,6 +855,8 @@ const base = {
     octal: { minimumDigits: 0, groupLength: 4 },
     hexadecimal: { minimumDigits: 0, groupLength: 2 },
   }],
+  // prefer `AggregateError` when throwing collected errors
+  'unicorn/prefer-aggregate-error': ERROR,
   // prefer `.find()` over the first element from `.filter()`
   'unicorn/prefer-array-find': [ERROR, { checkFromLast: true }],
   // use `.flat()` to flatten an array of arrays
@@ -891,6 +897,8 @@ const base = {
   'unicorn/prefer-direct-iteration': ERROR,
   // prefer `else if` over adjacent `if` statements with related conditions
   'unicorn/prefer-else-if': ERROR,
+  // prefer `Error.isError()` when checking for errors
+  'unicorn/prefer-error-is-error': ERROR,
   // prefer `EventTarget` over `EventEmitter`
   'unicorn/prefer-event-target': ERROR,
   // prefer flat `Math.min()` and `Math.max()` calls over nested calls
@@ -926,12 +934,20 @@ const base = {
   'unicorn/prefer-negative-index': ERROR,
   // prefer using the `node:` protocol when importing Node builtin modules
   'unicorn/prefer-node-protocol': ERROR,
+  // prefer `Object.defineProperties()` over multiple `Object.defineProperty()` calls
+  'unicorn/prefer-object-define-properties': ERROR,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object
   'unicorn/prefer-object-from-entries': ERROR,
   // prefer the most specific `Object` iterable method
   'unicorn/prefer-object-iterable-methods': ERROR,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': ERROR,
+  // prefer `Promise.try()` over promise-wrapping boilerplate
+  'unicorn/prefer-promise-try': ERROR,
+  // prefer `Promise.withResolvers()` when extracting resolver functions from `new Promise()`
+  'unicorn/prefer-promise-with-resolvers': ERROR,
+  // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
+  'unicorn/prefer-queue-microtask': ERROR,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
   'unicorn/prefer-regexp-escape': ERROR,
   // prefer `Response.json()` over `new Response(JSON.stringify())`
@@ -1400,6 +1416,8 @@ const useES3Syntax = {
   'unicorn/prefer-default-parameters': OFF,
   // prefer using a logical operator over a ternary
   'unicorn/prefer-logical-operator-over-ternary': OFF,
+  // The autofix adds a trailing comma that ES3 cannot parse.
+  'unicorn/prefer-object-define-properties': OFF,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': OFF,
 };
@@ -1704,6 +1722,8 @@ const baseRules = {
   ...base,
   ...forbidNonStandardBuiltIns,
   ...forbidESAnnexBBuiltIns,
+  // Keep this out of base so Markdown examples inherit their package's JSON import restrictions.
+  'unicorn/prefer-json-import': ERROR,
 };
 
 function reset(rules, defaults = baseRules) {
@@ -1896,6 +1916,8 @@ const forbidES2021BuiltIns = {
   'es/no-regexp-unicode-property-escapes-2021': ERROR,
   'es/no-string-prototype-replaceall': ERROR,
   'es/no-weakrefs': ERROR,
+  // prefer `AggregateError` when throwing collected errors
+  'unicorn/prefer-aggregate-error': OFF,
   // enforce combining multiple single-character replacements into a single `String#replaceAll()` with a regular expression
   'unicorn/prefer-single-replace': OFF,
   // prefer `String#replaceAll()` over regex searches with the global flag
@@ -1940,6 +1962,8 @@ const forbidES2024BuiltIns = {
   'es/no-string-prototype-towellformed': ERROR,
   // prefer `Object.groupBy()` or `Map.groupBy()` over reduce-based grouping
   'unicorn/prefer-group-by': OFF,
+  // prefer `Promise.withResolvers()` when extracting resolver functions from `new Promise()`
+  'unicorn/prefer-promise-with-resolvers': OFF,
 };
 
 const forbidES2025BuiltIns = {
@@ -1971,6 +1995,8 @@ const forbidES2025BuiltIns = {
   'unicorn/prefer-iterator-helpers': OFF,
   // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
   'unicorn/prefer-iterator-to-array': OFF,
+  // prefer `Promise.try()` over promise-wrapping boilerplate
+  'unicorn/prefer-promise-try': OFF,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
   'unicorn/prefer-regexp-escape': OFF,
   // prefer `Set` methods for `Set` operations
@@ -2005,6 +2031,8 @@ const forbidES2026BuiltIns = {
   'math/prefer-math-sum-precise': OFF,
   // prefer `Array.fromAsync()` over for await-of array accumulation
   'unicorn/prefer-array-from-async': OFF,
+  // prefer `Error.isError()` when checking for errors
+  'unicorn/prefer-error-is-error': OFF,
   // prefer `.getOrInsertComputed()` when the default value has side effects
   'unicorn/prefer-get-or-insert-computed': OFF,
 };
@@ -2079,6 +2107,8 @@ const forbidSomeES2025Syntax = {
   'es/no-dynamic-import-options': ERROR,
   'es/no-trailing-dynamic-import-commas': ERROR,
   'es/no-json-modules': ERROR,
+  // prefer JSON imports over reading and parsing JSON files
+  'unicorn/prefer-json-import': OFF,
 };
 
 const forbidModernBuiltIns = {
@@ -2106,6 +2136,8 @@ const forbidModernBuiltIns = {
   ...forbidES2023IntlBuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
+  // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
+  'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
 };
@@ -2249,6 +2281,8 @@ const nodePackages = {
   'unicorn/prefer-logical-operator-over-ternary': OFF,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': OFF,
+  // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
+  'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
   'es/no-atomics': ERROR,
@@ -2372,6 +2406,8 @@ const tests = {
   'unicorn/no-unused-iterator-helper': OFF,
   // prefer `.at()` method for index access and `String#charAt()`
   'unicorn/prefer-at': OFF,
+  // prefer `Error.isError()` when checking for errors
+  'unicorn/prefer-error-is-error': OFF,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
   'unicorn/prefer-includes': OFF,
   // prefer `URL.canParse()` over constructing a `URL` in a try/catch for validation
@@ -2385,6 +2421,8 @@ const pureTests = {
   ...forbidModernBuiltIns,
   // Tests use the host timers for timeouts and scheduling.
   'no-restricted-globals': restrictedWebGlobals,
+  // Pure tests cannot rely on Object.defineProperties.
+  'unicorn/prefer-object-define-properties': OFF,
   // Pure tests cannot rely on the global URLSearchParams.
   'unicorn/prefer-url-search-parameters': OFF,
 };

@@ -60,6 +60,7 @@ if (DESCRIPTORS) {
       assert.arrayEqual(it, [1, 2], 'initial array-like length is preserved');
       const values = [1, 2];
       return TypedArray.fromAsync(createIterable(values), (value, index) => {
+        // eslint-disable-next-line unicorn/prefer-promise-try -- defer the mutation to a microtask
         if (index === 0) Promise.resolve().then(() => { values[1] = 3; });
         return value;
       });

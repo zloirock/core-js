@@ -25,6 +25,7 @@ if (DESCRIPTORS) QUnit.test('Promise operations order', assert => {
   const EXPECTED_ORDER = 'DEHAFGBC';
   const async = assert.async();
   let result = '';
+  // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
   const promise1 = new Promise(resolve => {
     $resolve = resolve;
   });
@@ -44,6 +45,7 @@ if (DESCRIPTORS) QUnit.test('Promise operations order', assert => {
     assert.same(result, EXPECTED_ORDER);
     async();
   });
+  // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
   const promise2 = new Promise(resolve => {
     $resolve2 = resolve;
   });

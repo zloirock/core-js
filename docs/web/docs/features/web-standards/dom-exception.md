@@ -50,6 +50,7 @@ core-js/stable|actual|full/dom-exception/to-string-tag
 ```
 
 ## Examples
+<!-- eslint-disable unicorn/prefer-error-is-error -- demonstrate DOMException inheritance from Error -->
 ```js
 const exception = new DOMException('error', 'DataCloneError');
 exception.name;                            // => 'DataCloneError'

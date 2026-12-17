@@ -2388,7 +2388,7 @@ if (GLOBAL.document && typeof fetch == 'function') QUnit.test('URLSearchParams w
   const input = { toString() { assert.avoid('must validate the receiver first'); } };
   const init = { method: 'POST', body: new URLSearchParams('a=1') };
   return Promise.all([[input], [input, init]].map(args => {
-    return new Promise(resolve => resolve(fetch.call({}, ...args))).then(() => {
+    return Promise.try(() => fetch.call({}, ...args)).then(() => {
       assert.true(false, 'must reject');
     }, error => {
       assert.same(error.name, 'TypeError', 'rejects an invalid receiver');
