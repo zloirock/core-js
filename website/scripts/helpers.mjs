@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 const exec = promisify(childProcess.exec);
 // a branch name goes to a command as an argument, never through a shell: git allows `$`, `;`, `(`, quotes and alike in it
 const execFile = promisify(childProcess.execFile);
+const utf8 = new TextDecoder();
 
 const BABEL_PATH = 'website/node_modules/@babel/standalone/babel.min.js';
 const BUNDLE_NAME = 'core-js-bundle.js';
@@ -237,7 +238,7 @@ export async function getDefaultVersion(versionFile) {
 
 export async function readJSON(filePath) {
   const buffer = await readFile(filePath);
-  return JSON.parse(buffer);
+  return JSON.parse(utf8.decode(buffer));
 }
 
 export function isNonEmptyString(value) {
