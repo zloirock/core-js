@@ -534,6 +534,8 @@ const base = {
   'node/prefer-global/timers': [ERROR, ALWAYS],
   'node/prefer-global/url-search-params': [ERROR, ALWAYS],
   'node/prefer-global/url': [ERROR, ALWAYS],
+  // prefer `node:assert/strict` over `node:assert`
+  'node/prefer-import/assert-strict': ERROR,
   // prefer promises
   'node/prefer-promises/dns': ERROR,
   'node/prefer-promises/fs': ERROR,
@@ -2169,6 +2171,7 @@ const legacyNodeBuiltIns = {
   'node/prefer-global/url-search-params': OFF,
   'node/prefer-global/url': OFF,
   // older Node versions require bare built-in module names
+  'node/prefer-import/assert-strict': OFF,
   'node/prefer-node-protocol': OFF,
   'unicorn/prefer-node-protocol': OFF,
   // the promise APIs for dns and fs are unavailable
@@ -2337,6 +2340,8 @@ const nodePackages = {
 };
 
 const nodeDev = {
+  // prefer `process.getBuiltinModule()` for loading built-in modules
+  'node/prefer-process-get-builtin-module': [ERROR, { version: DEV_NODE_VERSIONS }],
   // disallow unsupported ECMAScript syntax on the specified version
   'node/no-unsupported-features/es-syntax': [ERROR, { version: DEV_NODE_VERSIONS }],
   // disallow unsupported ECMAScript built-ins on the specified version
@@ -2362,6 +2367,14 @@ const nodeScripts = {
   ...nodeDev,
   // ReDoS vulnerability check
   'redos/no-vulnerable': OFF,
+};
+
+const nodeLegacy = {
+  ...legacyNodeBuiltIns,
+  // check syntax and built-ins against the Node version running the compat probes
+  'node/no-unsupported-features/es-syntax': ERROR,
+  'node/no-unsupported-features/es-builtins': ERROR,
+  'node/no-unsupported-features/node-builtins': [ERROR, { allowExperimental: false }],
 };
 
 const tests = {
@@ -3057,6 +3070,11 @@ export default [
       `scripts/usage/**/${ jsFile }`,
     ],
     rules: playwright,
+  },
+  {
+    files: ['tests/compat/node-runner.js'],
+    settings: { node: { version: '>=0.11.4' } },
+    rules: nodeLegacy,
   },
   {
     files: ['@(packages|scripts|website)/**/*.{cjs,js,mjs}'],

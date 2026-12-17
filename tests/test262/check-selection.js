@@ -1,6 +1,6 @@
 'use strict';
-const { relative } = require('node:path');
-const { parseArgs } = require('node:util');
+const { relative } = process.getBuiltinModule('node:path');
+const { parseArgs } = process.getBuiltinModule('node:util');
 const { Minimatch } = require('minimatch');
 const preprocess = require('./preprocessor');
 
