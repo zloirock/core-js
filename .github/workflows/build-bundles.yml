@@ -62,6 +62,6 @@ jobs:
           host: ${{ secrets.REMOTE_HOST }}
           username: ci
           key: ${{ secrets.CI_SSH_KEY }}
-          source: "packages/core-js-bundle/core-js-bundle.js,packages/core-js-bundle/core-js-bundle-esmodules.js,packages/core-js-bundle/commit"
-          target: "/var/www/core-js/bundles/${{ steps.extract_branch.outputs.branch }}/"
+          source: 'packages/core-js-bundle/core-js-bundle.js,packages/core-js-bundle/core-js-bundle-esmodules.js,packages/core-js-bundle/commit'
+          target: '/var/www/core-js/bundles/${{ steps.extract_branch.outputs.branch }}/'
           strip_components: 2
