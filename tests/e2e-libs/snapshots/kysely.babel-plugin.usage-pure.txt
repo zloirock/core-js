@@ -37,11 +37,13 @@
 @core-js/pure/full/object/define-property
 @core-js/pure/full/object/entries
 @core-js/pure/full/object/freeze
+@core-js/pure/full/object/from-entries
 @core-js/pure/full/object/get-own-property-descriptor
 @core-js/pure/full/object/get-own-property-descriptors
 @core-js/pure/full/object/get-own-property-symbols
 @core-js/pure/full/object/get-prototype-of
 @core-js/pure/full/object/has-own
+@core-js/pure/full/object/is-extensible
 @core-js/pure/full/object/is-frozen
 @core-js/pure/full/object/keys
 @core-js/pure/full/object/set-prototype-of

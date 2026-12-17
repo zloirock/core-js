@@ -43,7 +43,7 @@
     "@core-js/compat": "4.0.0-alpha.1",
     "@swc/core": "^1.16.31",
     "core-js": "4.0.0-alpha.1",
-    "rolldown": "^1.5.0"
+    "rolldown": "^1.5.1"
   },
   "engines": {
     "node": "^22.18.0 || >=24.11.0"

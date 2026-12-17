@@ -4,7 +4,7 @@ Real third-party libraries taken to the polyfill floor and executed there: each 
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0` under `zx` through `npm run zxi`. The page programs under `harness/` are hand-written ES5, bound in ESLint to ES5 syntax and to the forbidden built-ins.
+Node `^22.22.0 || >=24.11.0` under `zx` through `npm run zxi`. The page programs under `harness/` are hand-written ES5, bound in ESLint to ES5 syntax and to the forbidden built-ins.
 
 - `npm run test-e2e-libs` chains `test-e2e-libs-check-exercise`, `test-e2e-libs-runtime` and `test-e2e-libs-karma-run`. The three inner scripts each take a library name as a positional filter (and `test-e2e-libs-check-exercise` also accepts an exercise file path), as in `npm run test-e2e-libs-runtime three`
 - It is not part of `npm test` (and is ignored by `scripts/prepare-monorepo.mjs` so `npm run refresh` leaves its lockfile intact): the `e2e-libs` CI job runs it, and locally it and its dependency updates are run by hand

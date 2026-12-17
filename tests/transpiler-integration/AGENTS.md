@@ -4,7 +4,7 @@ Real-bundler checks for `@core-js/babel-plugin` and `@core-js/unplugin`: every s
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0`, with bundler ranges in `package.json` and exact versions locked in `package-lock.json`. Run with `npm run test-transpiler-integration`. Most cases build into a temporary directory and run in isolation.
+Node `^22.22.0 || >=24.11.0`, with bundler ranges in `package.json` and exact versions locked in `package-lock.json`. Run with `npm run test-transpiler-integration`. Most cases build into a temporary directory and run in isolation.
 
 ## Layout
 

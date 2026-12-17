@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "engines": {
-    "node": "^22.18.0 || >=24.11.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "devDependencies": {
     "@babel/core": "^8.1.8",
@@ -36,7 +36,7 @@
     "htmlparser2": "^12.0.0",
     "ical.js": "2.2.1",
     "immutable": "^5.2.1",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "liquidjs": "^10.31.0",
     "lodash-es": "^4.18.1",
     "markdown-it": "15.0.2",
@@ -44,7 +44,7 @@
     "ml-matrix": "^6.15.1",
     "nth-check": "^3.0.1",
     "planck": "1.4.2",
-    "rollup": "^4.71.1",
+    "rollup": "^5.0.2",
     "rxjs": "^7.8.2",
     "svg-pathdata": "^8.0.0",
     "three": "~0.186.1",

@@ -61,11 +61,13 @@ core-js/modules/es.number.to-fixed
 core-js/modules/es.object.assign
 core-js/modules/es.object.entries
 core-js/modules/es.object.freeze
+core-js/modules/es.object.from-entries
 core-js/modules/es.object.get-own-property-descriptor
 core-js/modules/es.object.get-own-property-descriptors
 core-js/modules/es.object.get-own-property-symbols
 core-js/modules/es.object.get-prototype-of
 core-js/modules/es.object.has-own
+core-js/modules/es.object.is-extensible
 core-js/modules/es.object.is-frozen
 core-js/modules/es.object.keys
 core-js/modules/es.object.set-prototype-of

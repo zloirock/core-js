@@ -64,7 +64,8 @@ async function assertRefsDeclared(code, label, sourceType) {
 // Every bundle owns its globals and module cache. Even a previous global cell must not
 // supply a missing polyfill to the next cell; the worker exits before the directory is removed.
 // Compare before serialization: JSON alone hides boxed primitives and custom toJSON methods.
-// Use a fixed assertion message because Node's value diff can need stripped built-ins.
+// The worker reports only the error name. Node 22.22.0's AssertionError itself needs Array#includes,
+// which the stripped realm deliberately removes.
 async function verifyResult(code, label, expression, expected, ext = '.mjs', {
   strip = false,
   keepStatics = [],
@@ -85,14 +86,13 @@ async function verifyResult(code, label, expression, expected, ext = '.mjs', {
       await writeFile(target, chunk.code);
     }
     const probe = join(dir, 'probe.mjs');
-    await writeFile(probe, `import { AssertionError } from 'node:assert/strict';
-      import { isDeepStrictEqual } from 'node:util';
+    await writeFile(probe, `import { isDeepStrictEqual } from 'node:util';
       ${ beforeLoad }
       const mod = await import(${ JSON.stringify(pathToFileURL(file).href) });
       const results = mod.results ?? mod.default?.results ?? mod.default ?? mod;
       export const r = ${ expression };
       if (!isDeepStrictEqual(r, ${ JSON.stringify(expected) })) {
-        throw new AssertionError({ message: 'Unexpected bundle result' });
+        throw Object.assign(new Error('Unexpected bundle result'), { name: 'AssertionError' });
       }
       export const effects = [];`);
     deepEqual(
