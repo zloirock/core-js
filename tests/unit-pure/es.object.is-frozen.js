@@ -24,6 +24,8 @@ QUnit.test('Object.isFrozen', assert => {
     assert.returns(() => isFrozen(value), true, `returns true on ${ value }`);
   }
   assert.false(isFrozen({}));
+  const object = defineProperty({}, 'length', { value: 1, configurable: true });
+  assert.false(isFrozen(preventExtensions(object)), 'object with configurable length');
   // V8 6.1 - 15.3 skips `writable` of internal properties
   // Safari 5.1 `Object.freeze([])` leaves `length` writable
   assert.false(isFrozen(seal([])), 'sealed array');

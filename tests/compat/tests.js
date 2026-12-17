@@ -771,6 +771,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.object.is-frozen': function () {
     if (!Object.isFrozen('qwe') || Object.isFrozen(Object.seal([]))) return false;
+    // IE11 and ChakraCore misreport non-extensible WeakMap keys.
+    if (typeof WeakMap == 'function') {
+      var key = {};
+      new WeakMap().set(key, 1);
+      if (!Object.isFrozen(Object.preventExtensions(key))) return false;
+    }
     if (typeof Symbol == 'function') {
       var object = {};
       object[Symbol('s')] = 1;
@@ -780,6 +786,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.object.is-sealed': function () {
     if (!Object.isSealed('qwe')) return false;
+    // IE11 and ChakraCore misreport non-extensible WeakMap keys.
+    if (typeof WeakMap == 'function') {
+      var key = {};
+      new WeakMap().set(key, 1);
+      if (!Object.isSealed(Object.preventExtensions(key))) return false;
+    }
     if (typeof Symbol == 'function') {
       var object = {};
       object[Symbol('s')] = 1;

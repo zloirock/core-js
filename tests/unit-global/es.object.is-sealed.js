@@ -12,8 +12,13 @@ QUnit.test('Object.isSealed', assert => {
     assert.returns(() => isSealed(value), true, `returns true on ${ value }`);
   }
   assert.false(isSealed({}));
+  const object = defineProperty({}, 'length', { value: 1, configurable: true });
+  assert.false(isSealed(preventExtensions(object)), 'object with configurable length');
   if (NATIVE) assert.true(isSealed(seal({})));
-  // IE11 reports a non-extensible object that was a key of a `WeakMap` as not sealed
+  function fn() { /* empty */ }
+  assert.true(isSealed(seal(fn)), 'sealed function');
+  assert.true(isSealed(freeze(fn)), 'frozen function');
+  // IE11 and ChakraCore report a non-extensible WeakMap key as not sealed
   const fixedKey = defineProperty({}, 'a', { value: 1 });
   const configurableKey = { a: 1 };
   const weakMap = new WeakMap();

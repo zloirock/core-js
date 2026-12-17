@@ -2,12 +2,15 @@ import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveItera
 import { FREEZES_FUNCTION_PROTOTYPE, RHINO } from '../helpers/constants.js';
 
 import getIteratorMethod from '@core-js/pure/es/get-iterator-method';
+import defineProperty from '@core-js/pure/es/object/define-property';
 import freeze from '@core-js/pure/es/object/freeze';
 import isFrozen from '@core-js/pure/es/object/is-frozen';
 import isSealed from '@core-js/pure/es/object/is-sealed';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
 import getOwnPropertyNames from '@core-js/pure/es/object/get-own-property-names';
 import getOwnPropertySymbols from '@core-js/pure/es/object/get-own-property-symbols';
 import keys from '@core-js/pure/es/object/keys';
+import preventExtensions from '@core-js/pure/es/object/prevent-extensions';
 import seal from '@core-js/pure/es/object/seal';
 import ownKeys from '@core-js/pure/es/reflect/own-keys';
 import Symbol from '@core-js/pure/es/symbol';
@@ -156,6 +159,7 @@ QUnit.test('WeakMap#set', assert => {
   weakmap.set(array, 42);
   assert.same(weakmap.get(array), 42, 'works with frozen arrays #1');
   assert.true(isFrozen(array), 'works with frozen arrays #2');
+  assert.true(isSealed(array), 'a frozen array stays sealed');
   // ChakraCore loses the integrity level of such keys in `set`
   const afterDelete = { a: 1, b: 2 };
   delete afterDelete.a;
@@ -172,11 +176,36 @@ QUnit.test('WeakMap#set', assert => {
   for (const key of frozenKeys) assert.same(weakmap.get(key), 42, 'works with frozen non-array keys #1');
   assert.same(weakmap.get(sealed), 42, 'works with sealed keys #1');
   assert.same(weakmap.get(sealedFunction), 42, 'works with sealed functions #1');
-  for (const key of frozenKeys) assert.true(isFrozen(key), 'works with frozen non-array keys #2');
+  for (const key of frozenKeys) {
+    assert.true(isFrozen(key), 'works with frozen non-array keys #2');
+    assert.true(isSealed(key), 'a frozen key stays sealed');
+  }
   assert.true(isSealed(sealed), 'works with sealed keys #2');
   assert.false(isFrozen(sealed), 'works with sealed keys #3');
   assert.true(isSealed(sealedFunction), 'works with sealed functions #2');
   if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(sealedFunction), 'works with sealed functions #3');
+  // Make length the only property that can change the integrity level of this key.
+  for (const [descriptor, frozen, sealedKey, label] of [
+    [{ value: 42, configurable: true }, false, false, 'configurable length'],
+    [{ get() { return 42; }, configurable: true }, false, false, 'configurable length accessor'],
+    [{ value: 42, writable: true, configurable: false }, false, true, 'writable length'],
+    [{ value: 42, writable: false, configurable: false }, true, true, 'fixed length'],
+  ]) {
+    function fn() { /* empty */ }
+    if (!getOwnPropertyDescriptor(fn, 'length')?.configurable) break;
+    for (const name of getOwnPropertyNames(fn)) {
+      if (name === 'length') continue;
+      const property = getOwnPropertyDescriptor(fn, name);
+      if (property.configurable || property.writable) {
+        defineProperty(fn, name, 'value' in property ? { configurable: false, writable: false } : { configurable: false });
+      }
+    }
+    defineProperty(fn, 'length', descriptor);
+    weakmap.set(fn, 42);
+    preventExtensions(fn);
+    assert.same(isFrozen(fn), frozen, `isFrozen on a key with ${ label }`);
+    assert.same(isSealed(fn), sealedKey, `isSealed on a key with ${ label }`);
+  }
 });
 
 QUnit.test('WeakMap with frozen keys on a frozen instance', assert => {

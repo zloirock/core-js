@@ -29,7 +29,8 @@ var SYMBOL_KEYS_BUG = !!$getOwnPropertySymbols && !fails(function () {
   object[$Symbol()] = 1;
   return !$isFrozen($seal(object));
 });
-// IE11 reports a non-extensible object that was a key of a `WeakMap` as not frozen, `core-js` keeps its metadata there
+// IE11 and ChakraCore report a non-extensible WeakMap key as not frozen.
+// This also affects objects with core-js metadata in a WeakMap.
 var WEAK_MAP_KEY_BUG = fails(function () {
   var key = {};
   new $WeakMap().set(key, 1);
@@ -46,13 +47,20 @@ $({ target: 'Object', stat: true, forced: FORCED }, {
     if (ARRAY_BUFFER_NON_EXTENSIBLE && classof(it) === 'ArrayBuffer') return true;
     if (WEAK_MAP_KEY_BUG ? $isExtensible(it) : !$isFrozen(it)) return false;
     if (INTERNAL_PROPERTIES_BUG && writableInternalKeys(it).length) return false;
+    var checkNative = false;
     if (WEAK_MAP_KEY_BUG || SYMBOL_KEYS_BUG) {
       var keys = WEAK_MAP_KEY_BUG ? ownKeys(it) : $getOwnPropertySymbols(it);
       for (var i = 0; i < keys.length; i++) {
         var descriptor = $getOwnPropertyDescriptor(it, keys[i]);
-        if (descriptor && (descriptor.configurable || descriptor.writable)) return false;
+        if (!descriptor) continue;
+        if (descriptor.writable) return false;
+        if (descriptor.configurable) {
+          // ChakraCore can report a configurable length even on a frozen function.
+          if (!WEAK_MAP_KEY_BUG || keys[i] !== 'length' || typeof it != 'function') return false;
+          checkNative = true;
+        }
       }
     }
-    return true;
+    return !checkNative || $isFrozen(it);
   },
 });

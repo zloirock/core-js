@@ -11,7 +11,6 @@ var setInternalState = require('../internals/internal-state').set;
 var internalStateGetterFor = require('../internals/internal-state-getter-for');
 // IE11 WeakMap does not support adding frozen keys, detection of this crashes some IE versions
 var IS_IE11 = require('../internals/environment-is-ie11');
-// adding frozen arrays to WeakMap in Chakra Edge unfreeze them
 var WEAK_COLLECTIONS_UNFREEZING_BUG = require('../internals/weak-collections-unfreezing-bug');
 
 var Map = MapNativeModule.Map;
@@ -29,10 +28,8 @@ var weakMapDelete = WeakMapNativeModule.remove;
 var $Object = Object;
 // eslint-disable-next-line es/no-object-isextensible -- safe
 var isExtensible = $Object.isExtensible;
-// eslint-disable-next-line es/no-object-isfrozen -- safe
-var isFrozen = $Object.isFrozen;
-// eslint-disable-next-line es/no-object-issealed -- safe
-var isSealed = $Object.isSealed;
+var isFrozen = WeakMapNativeModule.isFrozen;
+var isSealed = WeakMapNativeModule.isSealed;
 var freeze = $Object.freeze;
 var seal = $Object.seal;
 
@@ -61,7 +58,7 @@ module.exports = {
       // not only arrays: functions, `arguments`, wrappers, errors and objects with indices or deleted keys
       if (WEAK_COLLECTIONS_UNFREEZING_BUG && !isExtensible(key)) {
         if (isFrozen(key)) {
-          check = isFrozen;
+          check = WEAK_COLLECTIONS_UNFREEZING_BUG === 2 ? isSealed : isFrozen;
           restore = freeze;
         } else if (isSealed(key)) {
           check = isSealed;
@@ -73,7 +70,7 @@ module.exports = {
       } else {
         weakMapSet(state.weakmap, key, value);
       }
-      // only if the native `set` has reset it: a proxy key can refuse it
+      // Restore only a lost integrity level: a proxy key can refuse it.
       if (restore && !check(key)) restore(key);
       return that;
     };
