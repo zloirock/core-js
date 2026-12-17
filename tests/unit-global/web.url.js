@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/relative-url-style -- required for testing */
+/* eslint-disable unicorn/prefer-url-href, unicorn/relative-url-style -- required for testing */
 import { checkNoArraySpecies } from '../helpers/helpers.js';
 import { BUN, DESCRIPTORS, GLOBAL, NODE, DENO, DENO_URL_READS_SPECIES, DENO_VERSION } from '../helpers/constants.js';
 import urlTestData from '../wpt-url-resources/urltestdata.js';

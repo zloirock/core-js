@@ -1104,7 +1104,7 @@ QUnit[NODE_OPAQUE_PATH_SPACES ? 'skip' : 'test']('URLSearchParams#delete with va
     const url = new URL(`data:space    ?${ query }`);
     const { pathname } = url;
     url.searchParams.delete('a', 'remove');
-    assert.same(String(url), `data:${ pathname }?${ expected }`, query);
+    assert.same(url.href, `data:${ pathname }?${ expected }`, query);
   }
 });
 

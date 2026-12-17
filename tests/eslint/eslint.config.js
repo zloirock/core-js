@@ -630,8 +630,12 @@ const base = {
   'unicorn/no-async-promise-finally': ERROR,
   // disallow using `await` in `Promise` method parameters
   'unicorn/no-await-in-promise-methods': ERROR,
+  // disallow unnecessary `Blob` to `File` conversion
+  'unicorn/no-blob-to-file': ERROR,
   // disallow boolean-returning sort comparators
   'unicorn/no-boolean-sort-comparator': ERROR,
+  // prefer drawing canvases directly instead of converting them to images
+  'unicorn/no-canvas-to-image': ERROR,
   // disallow rewriting the message of a caught error before rethrowing it
   'unicorn/no-caught-error-message-rewrite': ERROR,
   // disallow chained comparisons such as `a < b < c`
@@ -669,6 +673,8 @@ const base = {
   'unicorn/no-impossible-length-comparison': ERROR,
   // disallow overriding only one half of an inherited getter and setter pair
   'unicorn/no-incomplete-accessor-override': ERROR,
+  // disallow incorrect `querySelector()` and `querySelectorAll()` usage
+  'unicorn/no-incorrect-query-selector': ERROR,
   // disallow incorrect template literal interpolation syntax
   'unicorn/no-incorrect-template-string-interpolation': ERROR,
   // disallow `instanceof` with built-in objects
@@ -681,6 +687,8 @@ const base = {
   'unicorn/no-invalid-dom-token': ERROR,
   // disallow invalid options in `fetch` and `Request`
   'unicorn/no-invalid-fetch-options': ERROR,
+  // disallow invalid `accept` values on file inputs
+  'unicorn/no-invalid-file-input-accept': ERROR,
   // disallow invalid or ignored `Intl` options
   'unicorn/no-invalid-intl-options': ERROR,
   // disallow invalid property descriptors and unknown descriptor fields
@@ -697,6 +705,10 @@ const base = {
   'unicorn/no-invalid-url-protocol-comparison': ERROR,
   // disallow invalid implementations of well-known symbol methods
   'unicorn/no-invalid-well-known-symbol-methods': ERROR,
+  // disallow accessing `event.currentTarget` after the synchronous event dispatch has finished
+  'unicorn/no-late-current-target-access': ERROR,
+  // disallow event-control method calls after the synchronous event dispatch has finished
+  'unicorn/no-late-event-control': ERROR,
   // disallow empty lines at the beginning of a file
   'unicorn/no-leading-empty-lines': ERROR,
   // disallow `if` statements as the only statement in `if` blocks without `else`
@@ -755,6 +767,8 @@ const base = {
   'unicorn/no-unnecessary-boolean-comparison': ERROR,
   // disallow passing arguments that repeat their default values
   'unicorn/no-unnecessary-default-arguments': ERROR,
+  // disallow unnecessary options in `fetch()` and `new Request()`
+  'unicorn/no-unnecessary-fetch-options': ERROR,
   // disallow unnecessary nested ternary expressions
   'unicorn/no-unnecessary-nested-ternary': ERROR,
   // disallow using `.length` or `Infinity` as the end argument of `{ Array, String, %TypedArray% }#slice()`
@@ -960,6 +974,12 @@ const base = {
   'unicorn/prefer-switch': [ERROR, { minimumCases: 3 }],
   // prefer the unary minus operator over multiplying or dividing by `-1`
   'unicorn/prefer-unary-minus': ERROR,
+  // prefer `URL.canParse()` over constructing a `URL` in a try/catch for validation
+  'unicorn/prefer-url-can-parse': ERROR,
+  // prefer `URL#href` over stringifying a `URL`
+  'unicorn/prefer-url-href': ERROR,
+  // prefer `URLSearchParams` over manually splitting query strings
+  'unicorn/prefer-url-search-parameters': ERROR,
   // prefer putting the condition in the while statement
   'unicorn/prefer-while-loop-condition': ERROR,
   // enforce consistent relative `URL` style
@@ -2104,6 +2124,9 @@ const legacyNodeBuiltIns = {
   'node/prefer-promises/fs': OFF,
   // EventEmitter predates the global EventTarget
   'unicorn/prefer-event-target': OFF,
+  // Older Node versions lack URL.canParse and the global URLSearchParams.
+  'unicorn/prefer-url-can-parse': OFF,
+  'unicorn/prefer-url-search-parameters': OFF,
 };
 
 const restrictedWebGlobals = [
@@ -2351,6 +2374,8 @@ const tests = {
   'unicorn/prefer-at': OFF,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
   'unicorn/prefer-includes': OFF,
+  // prefer `URL.canParse()` over constructing a `URL` in a try/catch for validation
+  'unicorn/prefer-url-can-parse': OFF,
   // ReDoS vulnerability check
   'redos/no-vulnerable': OFF,
 };
@@ -2360,6 +2385,8 @@ const pureTests = {
   ...forbidModernBuiltIns,
   // Tests use the host timers for timeouts and scheduling.
   'no-restricted-globals': restrictedWebGlobals,
+  // Pure tests cannot rely on the global URLSearchParams.
+  'unicorn/prefer-url-search-parameters': OFF,
 };
 
 const qunit = {

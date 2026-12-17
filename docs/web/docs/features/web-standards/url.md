@@ -56,6 +56,7 @@ core-js(-pure)/stable|actual|full/url-search-params
 ```
 
 ## Examples
+<!-- eslint-disable unicorn/prefer-url-href -- demonstrate URL.prototype.toString -->
 ```js
 URL.canParse('https://login:password@example.com:8080/?a=1&b=2&a=3&c=4#fragment'); // => true
 URL.canParse('https'); // => false
