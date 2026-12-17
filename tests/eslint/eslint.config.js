@@ -455,8 +455,6 @@ const base = {
   'no-with': ERROR,
   // require or disallow method and property shorthand syntax for object literals
   'object-shorthand': ERROR,
-  // require assignment operator shorthand where possible
-  'operator-assignment': [ERROR, 'always'],
   // require using arrow functions for callbacks
   'prefer-arrow-callback': ERROR,
   // require const declarations for variables that are never reassigned after declared
