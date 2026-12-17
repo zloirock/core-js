@@ -2563,6 +2563,8 @@ const json = {
 const packageJSON = {
   // enforce that names for bin properties are in kebab case
   'package-json/bin-name-casing': ERROR,
+  // use the canonical spellings `license` and `bundleDependencies`
+  'package-json/consistent-property-aliases': ERROR,
   // enforce consistent format for the exports field (implicit or explicit subpaths)
   'package-json/exports-subpaths-style': [ERROR, { prefer: 'explicit' }],
   // reports on unnecessary empty arrays and objects
@@ -2703,8 +2705,15 @@ const packagesPackageJSON = {
   'package-json/require-type': ERROR,
   // requires the `version` property to be present
   'package-json/require-version': ERROR,
+  // disallow npm dist-tags such as `latest` and `next` in package dependencies
+  'package-json/restrict-dist-tags': [ERROR, { allowed: [] }],
   // enforce that package names are valid npm package names
   'package-json/valid-name': ERROR,
+};
+
+const scopedPackageJSON = {
+  // only the main `core-js` package is unscoped
+  'package-json/prefer-scoped-name': [ERROR, { preferred: '@core-js' }],
 };
 
 const transpilerPerfPackageJSON = {
@@ -3190,6 +3199,10 @@ export default [
   {
     files: ['packages/*/package.json'],
     rules: packagesPackageJSON,
+  },
+  {
+    files: ['packages/core-js-*/package.json'],
+    rules: scopedPackageJSON,
   },
   {
     files: ['packages/core-js-bundle/package.json'],
