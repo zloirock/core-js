@@ -53,7 +53,9 @@ QUnit.test('Function.isConstructor', assert => {
     // A preloaded Reflect.construct sham can read proxy properties in old Firefox.
     const pureProxyAssert = GLOBAL.Reflect?.construct?.sham ? assert.skip : proxyAssert;
     const calls = [];
-    const constructor = function () { assert.avoid('constructor must not be called'); };
+    function constructor() {
+      assert.avoid('constructor must not be called');
+    }
     const logging = new Proxy(constructor, {
       get(target, key) {
         calls.push(key);
@@ -71,7 +73,7 @@ QUnit.test('Function.isConstructor', assert => {
     assert.false(pureIsConstructor(nonConstructor), 'pure after global: proxy non-constructor');
     pureProxyAssert.arrayEqual(calls, [], 'pure after global: does not read properties of a non-constructor');
 
-    const fail = () => { throw new Error('proxy trap'); };
+    function fail() { throw new Error('proxy trap'); }
     proxyAssert.true(isConstructor(new Proxy(constructor, { get: fail, apply: fail, construct: fail })), 'does not invoke proxy traps');
     pureProxyAssert.true(pureIsConstructor(new Proxy(constructor, { get: fail, apply: fail, construct: fail })), 'pure after global: does not invoke proxy traps');
     assert.false(isConstructor(new Proxy(Function.prototype.call, { get: fail, construct: fail })), 'construct trap does not make a non-constructor constructible');

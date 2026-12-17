@@ -385,7 +385,7 @@ QUnit.test('URLSearchParams sequence conversion errors', assert => {
     let nextCalls = 0;
     let innerReturns = 0;
     let outerReturns = 0;
-    const fail = () => { throw error; };
+    function fail() { throw error; }
     const pair = createIterable([], {
       next() {
         nextCalls++;
@@ -1705,7 +1705,14 @@ QUnit[ITERATORS_STAY_DONE ? 'skip' : 'test']('URLSearchParams iterators after ex
     const iterator = params[method]();
     const name = String(method);
     const done = { value: undefined, done: true };
-    const result = (key, value) => ({ value: method === 'keys' ? key : method === 'values' ? value : [key, value], done: false });
+    function result(key, value) {
+      return {
+        value: method === 'keys'
+          ? key
+          : method === 'values' ? value : [key, value],
+        done: false,
+      };
+    }
 
     assert.deepEqual(iterator.next(), done, `${ name }: empty`);
     assert.deepEqual(iterator.next(), done, `${ name }: empty, repeated`);
@@ -1725,7 +1732,14 @@ if (DESCRIPTORS) QUnit[ITERATORS_STAY_DONE ? 'skip' : 'test']('URLSearchParams i
     const iterator = url.searchParams[method]();
     const name = String(method);
     const done = { value: undefined, done: true };
-    const result = (key, value) => ({ value: method === 'keys' ? key : method === 'values' ? value : [key, value], done: false });
+    function result(key, value) {
+      return {
+        value: method === 'keys'
+          ? key
+          : method === 'values' ? value : [key, value],
+        done: false,
+      };
+    }
 
     assert.deepEqual(iterator.next(), result('a', '1'), `${ name }: first entry`);
     assert.deepEqual(iterator.next(), done, `${ name }: exhausted`);
@@ -1815,7 +1829,9 @@ const NATIVE_BODIES = typeof GLOBAL.Request == 'function' && typeof GLOBAL.Respo
 
 if (NATIVE_BODIES) QUnit[BODY_UNSUPPORTED ? 'skip' : 'test']('URLSearchParams with native Request and Response', assert => {
   const FORM = 'application/x-www-form-urlencoded;charset=UTF-8';
-  const body = params => new GLOBAL.Response(params).text();
+  function body(params) {
+    return new GLOBAL.Response(params).text();
+  }
   // untouched after the construction
   const created = new URLSearchParams('c=3&b=2&a=1');
   // changed by the methods that add, replace and remove by name

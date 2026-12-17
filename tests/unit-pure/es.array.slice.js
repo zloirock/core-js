@@ -151,7 +151,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   const hasOwn = Object.prototype.hasOwnProperty;
   for (const args of [[1, 0], [0, 0]]) {
     for (const onPrototype of PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
-      const sliceWith = createResult => {
+      function sliceWith(createResult) {
         const array = [1, 2];
         function Species() {
           return createResult();
@@ -165,7 +165,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
           array.constructor = constructor;
         }
         return slice(array, ...args);
-      };
+      }
       assert.same(sliceWith(() => ({ length: 5 })).length, 0, 'overwrites preset own length on empty slice');
       const inherited = sliceWith(() => create({ length: 5 }));
       assert.same(inherited.length, 0, 'overwrites inherited length on empty slice');

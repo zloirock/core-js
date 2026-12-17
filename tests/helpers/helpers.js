@@ -195,7 +195,7 @@ export function createIterable(elements, methods) {
 // a consumer of an iterable should not close the iterator on errors from IteratorStepValue
 function createIteratorStepErrorCases() {
   const expectedError = new Error('iterator step');
-  const isExpectedError = error => error === expectedError;
+  function isExpectedError(error) { return error === expectedError; }
   const cases = [
     { next: () => { throw expectedError; }, expected: isExpectedError, message: 'next throws' },
     { next: () => 42, expected: error => error instanceof TypeError, message: 'next returns a primitive' },
@@ -393,7 +393,7 @@ function createTrapProxy(target, ops) {
 
 // TC39 ecma262#4103: `Array.prototype.sort` returns `ToObject(this)` without accessing indexed properties when `length <= 1`
 export function checkArraySortSingleElement(assert, callSort) {
-  const noop = () => 0;
+  function noop() { return 0; }
 
   assert.throws(() => callSort([10], null), TypeError, 'throws on null comparator for length 1');
   assert.throws(() => callSort([], null), TypeError, 'throws on null comparator for length 0');
@@ -578,7 +578,7 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
       indexedAccessorsWork = probe[0] === 42 && delete probe[0];
     } catch { /* empty */ }
 
-    const withIndex = (holder, key, descriptor, fn) => {
+    function withIndex(holder, key, descriptor, fn) {
       const prevLength = ArrayPrototype.length;
       try {
         if (descriptor) defineProperty(holder, key, descriptor);
@@ -587,8 +587,10 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
         delete holder[key];
         if (holder === ArrayPrototype) ArrayPrototype.length = prevLength;
       }
-    };
-    const withIndex0 = (holder, descriptor, fn) => withIndex(holder, 0, descriptor, fn);
+    }
+    function withIndex0(holder, descriptor, fn) {
+      return withIndex(holder, 0, descriptor, fn);
+    }
 
     const singleCases = [
       ['[7]', () => [7], 7],

@@ -138,7 +138,7 @@ QUnit.test('Array#sort', assert => {
 QUnit.test('Array#sort, cold merge branches after warmup', assert => {
   const warm = [];
   for (let i = 0; i < 128; i++) warm.push({ v: 127 - i });
-  const byValue = (a, b) => a.v - b.v;
+  function byValue(a, b) { return a.v - b.v; }
   for (let round = 0; round < 5; round++) sort(warm.slice(), byValue);
 
   const values = [];

@@ -425,10 +425,10 @@ QUnit.test('JSON.parse', assert => {
               return false;
             },
           });
-          const revive = function (key, value) {
+          function revive(key, value) {
             if (key === 'before') this.target = proxy;
             return key === name ? operation === 'deleteProperty' ? undefined : 2 : value;
-          };
+          }
           if (abrupt) {
             assert.throws(() => parse('{"before":0,"target":0}', revive), caught => caught === error, `proxy abrupt ${ operation } ${ array }`);
           } else {
@@ -462,10 +462,10 @@ QUnit.test('JSON.parse', assert => {
 
 QUnit.test('JSON.parse deeply nested containers', assert => {
   let depth = 5000;
-  const document = value => {
+  function document(value) {
     const layers = Array(depth + 1);
     return `${ layers.join('[{"child":') }${ value }${ layers.join('}]') }`;
-  };
+  }
   // Older native parsers limit nesting even for plain JSON.
   try { parse(document('{"leaf":0}')); } catch (error) {
     if (!(error instanceof RangeError)) throw error;
@@ -479,7 +479,9 @@ QUnit.test('JSON.parse deeply nested containers', assert => {
 });
 
 QUnit.test('JSON.parse source access', assert => {
-  const spy = (k, v, { source: $source }) => source = $source;
+  function spy(k, v, { source: $source }) {
+    return source = $source;
+  }
   let source;
   parse('1234', spy);
   assert.same(source, '1234', '1234');

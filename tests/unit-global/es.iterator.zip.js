@@ -198,16 +198,18 @@ QUnit.test('Iterator.zip', assert => {
   assert.deepEqual(from(zip([[1]], { padding: 'a' })), [[1]], 'ignores padding in other modes');
   if (DESCRIPTORS) {
     let valueRead = false;
-    const exhausted = () => ({
-      next() {
-        return defineProperty({ done: true }, 'value', {
-          get() {
-            valueRead = true;
-            throw new Error('The value of a done result must not be read');
-          },
-        });
-      },
-    });
+    function exhausted() {
+      return {
+        next() {
+          return defineProperty({ done: true }, 'value', {
+            get() {
+              valueRead = true;
+              throw new Error('The value of a done result must not be read');
+            },
+          });
+        },
+      };
+    }
     assert.deepEqual(from(zip([exhausted(), [1, 2]])), [], 'shortest');
     assert.deepEqual(from(zip([[1], exhausted()], { mode: 'longest' })), [[1, undefined]], 'longest');
     assert.deepEqual(from(zip([exhausted(), exhausted()], { mode: 'strict' })), [], 'strict');
@@ -252,17 +254,21 @@ QUnit.test('Iterator.zip, closing of iterators', assert => {
   const error = new Error('zip');
   let closed;
 
-  const logReturn = name => ({
-    return() {
-      closed.push(name);
-      return {};
-    },
-  });
+  function logReturn(name) {
+    return {
+      return() {
+        closed.push(name);
+        return {};
+      },
+    };
+  }
 
-  const throwingNext = name => ({
-    ...logReturn(name),
-    next() { throw error; },
-  });
+  function throwingNext(name) {
+    return {
+      ...logReturn(name),
+      next() { throw error; },
+    };
+  }
 
   closed = [];
   from(zip([createIterator([1], logReturn('a')), createIterator([], logReturn('b')), createIterator([1], logReturn('c'))]));

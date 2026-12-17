@@ -163,8 +163,6 @@ const base = {
     onlyDeclarations: true,
     ignoreDestructuring: true,
   }],
-  // require logical assignment operator shorthand
-  'logical-assignment-operators': [ERROR, ALWAYS],
   // enforce a maximum depth that blocks can be nested
   'max-depth': [ERROR, { max: 5 }],
   // enforce a maximum depth that callbacks can be nested
@@ -295,8 +293,6 @@ const base = {
   'no-with': ERROR,
   // require or disallow method and property shorthand syntax for object literals
   'object-shorthand': ERROR,
-  // require assignment operator shorthand where possible
-  'operator-assignment': [ERROR, 'always'],
   // require using arrow functions for callbacks
   'prefer-arrow-callback': ERROR,
   // require const declarations for variables that are never reassigned after declared
@@ -588,14 +584,22 @@ const base = {
   'unicorn/catch-error-name': [ERROR, { name: ERROR, ignore: [/^err/] }],
   // enforce consistent assertion style with `node:assert`
   'unicorn/consistent-assert': ERROR,
+  // enforce consistent spelling of compound words in identifiers
+  'unicorn/consistent-compound-words': ERROR,
   // prefer passing `Date` directly to the constructor when cloning
   'unicorn/consistent-date-clone': ERROR,
   // prefer consistent types when spreading a ternary in an array literal
   'unicorn/consistent-empty-array-spread': ERROR,
   // enforce consistent style for element existence checks with `indexOf()`, `lastIndexOf()`, `findIndex()`, and `findLastIndex()`
   'unicorn/consistent-existence-index-check': ERROR,
+  // enforce consistent decorator position on exported classes
+  'unicorn/consistent-export-decorator-position': [ERROR, 'above'],
+  // enforce function syntax by role
+  'unicorn/consistent-function-style': [ERROR, { namedFunctions: 'declaration' }],
   // enforce consistent JSON file reads before `JSON.parse()`
   'unicorn/consistent-json-file-read': [ERROR, 'buffer'],
+  // enforce consistent optional chaining for same-base member access
+  'unicorn/consistent-optional-chaining': ERROR,
   // enforce consistent style for escaping ${ in template literals
   'unicorn/consistent-template-literal-escape': ERROR,
   // enforce correct `Error` subclassing
@@ -610,6 +614,10 @@ const base = {
   'unicorn/filename-case': [ERROR, { case: 'kebabCase' }],
   // guard optional loop sources instead of allocating empty collections
   'unicorn/iteration-fallback-style': [ERROR, 'guard'],
+  // require or disallow logical assignment operator shorthand
+  'unicorn/logical-assignment-operators': [ERROR, ALWAYS],
+  // limit the depth of nested calls
+  'unicorn/max-nested-calls': [ERROR, { max: 5 }],
   // enforce specifying rules to disable in `eslint-disable` comments
   'unicorn/no-abusive-eslint-disable': ERROR,
   // disallow recursive access to `this` within getters and setters
@@ -785,6 +793,8 @@ const base = {
   'unicorn/no-unreadable-array-destructuring': ERROR,
   // disallow unreadable IIFEs
   'unicorn/no-unreadable-iife': ERROR,
+  // disallow unreadable object destructuring
+  'unicorn/no-unreadable-object-destructuring': ERROR,
   // keep the byte offset and length when converting a buffer view
   'unicorn/no-unsafe-buffer-conversion': ERROR,
   // disallow serializing values that JSON drops or changes
@@ -855,6 +865,8 @@ const base = {
     octal: { minimumDigits: 0, groupLength: 4 },
     hexadecimal: { minimumDigits: 0, groupLength: 2 },
   }],
+  // require assignment operator shorthand where possible
+  'unicorn/operator-assignment': [ERROR, ALWAYS],
   // prefer `AggregateError` when throwing collected errors
   'unicorn/prefer-aggregate-error': ERROR,
   // prefer `.find()` over the first element from `.filter()`
@@ -911,6 +923,8 @@ const base = {
   'unicorn/prefer-group-by': ERROR,
   // prefer moving code shared by all branches of an `if` statement out of the branches
   'unicorn/prefer-hoisting-branch-code': ERROR,
+  // prefer identifiers over string literals in import and export specifiers
+  'unicorn/prefer-identifier-import-export-specifiers': ERROR,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
   'unicorn/prefer-includes': ERROR,
   // prefer iterator helpers over temporary arrays from iterators
@@ -936,6 +950,8 @@ const base = {
   'unicorn/prefer-node-protocol': ERROR,
   // prefer `Object.defineProperties()` over multiple `Object.defineProperty()` calls
   'unicorn/prefer-object-define-properties': ERROR,
+  // prefer object destructuring defaults over default object literals with spread
+  'unicorn/prefer-object-destructuring-defaults': ERROR,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object
   'unicorn/prefer-object-from-entries': ERROR,
   // prefer the most specific `Object` iterable method
@@ -962,6 +978,8 @@ const base = {
   'unicorn/prefer-simplified-conditions': ERROR,
   // prefer a single `Array#some()` or `Array#every()` with a combined predicate
   'unicorn/prefer-single-array-predicate': ERROR,
+  // prefer a single object destructuring declaration per local const source
+  'unicorn/prefer-single-object-destructuring': ERROR,
   // enforce combining multiple single-character replacements into a single `String#replaceAll()` with a regular expression
   'unicorn/prefer-single-replace': ERROR,
   // prefer declaring variables in the smallest possible scope
@@ -1364,8 +1382,6 @@ const useES3Syntax = {
   ...noAsyncAwait,
   // encourages use of dot notation whenever possible
   'dot-notation': [ERROR, { allowKeywords: false }],
-  // disallow logical assignment operator shorthand
-  'logical-assignment-operators': [ERROR, NEVER],
   // disallow function or variable declarations in nested blocks
   'no-inner-declarations': ERROR,
   // disallow specified syntax
@@ -1406,6 +1422,8 @@ const useES3Syntax = {
   'regexp/unicode-property': OFF,
   // cloning a Date directly can lose milliseconds on older engines
   'unicorn/consistent-date-clone': OFF,
+  // require or disallow logical assignment operator shorthand
+  'unicorn/logical-assignment-operators': OFF,
   // IE8's native splice requires an explicit delete count
   'unicorn/no-unnecessary-array-splice-count': OFF,
   // prefer block statements over IIFEs used only for scoping
@@ -2194,6 +2212,8 @@ const polyfills = {
   'regexp/prefer-regexp-test': OFF,
   // shorthand promises should be used
   'sonarjs/prefer-promise-shorthand': OFF,
+  // enforce function syntax by role
+  'unicorn/consistent-function-style': [ERROR, { namedFunctions: 'function-expression' }],
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': OFF,
   // disallow referencing methods without calling them
@@ -2264,7 +2284,7 @@ const tooling = {
 const nodePackages = {
   ...legacyNodeBuiltIns,
   // disallow logical assignment operator shorthand
-  'logical-assignment-operators': [ERROR, NEVER],
+  'unicorn/logical-assignment-operators': [ERROR, NEVER],
   // disallow unsupported ECMAScript syntax on the specified version
   'node/no-unsupported-features/es-syntax': [ERROR, { version: PACKAGES_NODE_VERSIONS }],
   // disallow unsupported ECMAScript built-ins on the specified version
@@ -2965,7 +2985,11 @@ export default [
     files: [
       '**/postinstall.js',
     ],
-    rules: reset(forbidES5BuiltIns),
+    rules: {
+      ...reset(forbidES5BuiltIns),
+      // The install script uses function declarations like other Node scripts.
+      'unicorn/consistent-function-style': base['unicorn/consistent-function-style'],
+    },
   },
   {
     files: [

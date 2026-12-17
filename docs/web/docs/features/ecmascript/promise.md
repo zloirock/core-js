@@ -152,7 +152,9 @@ d.promise.then(console.log); // -> 42
 
 ## Examples with async functions
 ```js
-let delay = time => new Promise(resolve => setTimeout(resolve, time));
+function delay(time) {
+  return new Promise(resolve => setTimeout(resolve, time));
+}
 
 async function sleepRandom(time) {
   await delay(time * 1e3);

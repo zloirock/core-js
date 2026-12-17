@@ -41,7 +41,9 @@ QUnit.test('ArrayBuffer#slice', assert => {
   if (typeof SharedArrayBuffer == 'function') {
     assert.throws(() => slice.call(new SharedArrayBuffer(4), 0, 2), TypeError, 'SharedArrayBuffer receiver');
   }
-  const detach = it => structuredClone(it, { transfer: [it] });
+  function detach(it) {
+    return structuredClone(it, { transfer: [it] });
+  }
   const detached = new ArrayBuffer(8);
   try {
     detach(detached);

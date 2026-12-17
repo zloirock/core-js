@@ -59,7 +59,7 @@ var WEBKIT_STRING_PAD_BUG = WEBKIT_VERSION === 602;
 // do not probe it: such a call crashes Rhino with an out of memory error
 var V8_STRING_PAD_BUG = V8_VERSION && V8_VERSION < 70;
 
-var ITERATOR_RESULT_CHECK_SUPPORT = function () {
+function ITERATOR_RESULT_CHECK_SUPPORT() {
   // Same WebKit and pre-Safari 15 JSC detection as iterator-result-webkit-bug.
   if (!WEBKIT_VERSION || WEBKIT_VERSION <= 537) return true;
   try {
@@ -70,13 +70,13 @@ var ITERATOR_RESULT_CHECK_SUPPORT = function () {
   } catch (error) {
     return true;
   }
-};
+}
 
-var DESCRIPTORS_SUPPORT = function () {
+function DESCRIPTORS_SUPPORT() {
   return Object.defineProperty({}, 'a', {
     get: function () { return 7; }
   }).a === 7;
-};
+}
 
 var DESCRIPTORS = function () {
   try {
@@ -86,7 +86,7 @@ var DESCRIPTORS = function () {
   }
 }();
 
-var OBJECT_ENUMERATION_SUPPORT = function (name) {
+function OBJECT_ENUMERATION_SUPPORT(name) {
   var method = Object[name];
   if (!method || !DESCRIPTORS) return !!method;
   var defineProperty = Object.defineProperty;
@@ -100,18 +100,18 @@ var OBJECT_ENUMERATION_SUPPORT = function (name) {
   if (name === 'assign') method({}, source);
   else method(source);
   return read === 'b';
-};
+}
 
-var V8_PROTOTYPE_DEFINE_BUG = function () {
+function V8_PROTOTYPE_DEFINE_BUG() {
   return Object.defineProperty(function () { /* empty */ }, 'prototype', {
     value: 42,
     writable: false
   }).prototype === 42;
-};
+}
 
-var PROMISES_SUPPORT = function () {
+function PROMISES_SUPPORT() {
   var promise = new Promise(function (resolve) { resolve(1); });
-  var empty = function () { /* empty */ };
+  function empty() { /* empty */ }
   var FakePromise = (promise.constructor = {})[Symbol.species] = function (exec) {
     exec(empty, empty);
   };
@@ -120,13 +120,13 @@ var PROMISES_SUPPORT = function () {
     && V8_VERSION !== 66
     // Replacing Deno's native Promise for rejection tracking breaks host APIs.
     && (!IS_BROWSER || typeof PromiseRejectionEvent == 'function');
-};
+}
 
-var PROMISE_SPECIES_AND_TAG_SUPPORT = function () {
+function PROMISE_SPECIES_AND_TAG_SUPPORT() {
   return Promise[Symbol.species] === Promise && Promise.prototype[Symbol.toStringTag] === 'Promise';
-};
+}
 
-var PROMISE_STATICS_ITERATION = function () {
+function PROMISE_STATICS_ITERATION() {
   var ITERATION_SUPPORT = false;
   try {
     var object = {};
@@ -144,18 +144,18 @@ var PROMISE_STATICS_ITERATION = function () {
   })() && createNextReadOnceTest(function (iterable) {
     Promise.all(iterable).then(undefined, function () { /* empty */ });
   })();
-};
+}
 
-var SYMBOLS_SUPPORT = function () {
+function SYMBOLS_SUPPORT() {
   return Object.getOwnPropertySymbols && String(Symbol('symbol detection')) && !(V8_VERSION && V8_VERSION < 41);
-};
+}
 
 var SYMBOL_REGISTRY = [SYMBOLS_SUPPORT, function () {
   return Symbol['for'] && Symbol.keyFor;
 }];
 
 // Firefox 49-52 accepts a symbol in the RegExpCreate fallback of match and search.
-var hasCorrectSymbolFallback = function (method, symbol) {
+function hasCorrectSymbolFallback(method, symbol) {
   if (typeof symbol != 'symbol') return true;
   try {
     ''[method](symbol);
@@ -163,11 +163,11 @@ var hasCorrectSymbolFallback = function (method, symbol) {
     return error instanceof TypeError;
   }
   return false;
-};
+}
 
 // V8 5.0-6.3 (match, search), V8 5.0-5.9 (split, replace), Firefox 49 (search, split, replace),
 // and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
-var hasNullMethodFallback = function (method, symbol) {
+function hasNullMethodFallback(method, symbol) {
   var O = {};
   O[symbol] = null;
   try {
@@ -176,13 +176,13 @@ var hasNullMethodFallback = function (method, symbol) {
   } catch (error) {
     return false;
   }
-};
+}
 
-var ACCEPTS_INVALID_URL = function (input) {
+function ACCEPTS_INVALID_URL(input) {
   try {
     return !!new URL(input);
   } catch (error) { /* empty */ }
-};
+}
 
 // The first part of the `URL` and `URLSearchParams` detection: what it was before the checks of hosts,
 // non-special URLs, blob origins and record keys. The modules that only add a method to the native constructors keep
@@ -190,7 +190,7 @@ var ACCEPTS_INVALID_URL = function (input) {
 // TODO: In `core-js@4`, merge it back into `URL_AND_URL_SEARCH_PARAMS_SUPPORT`: test those modules as
 // "the constructors are polyfilled or the method is supported" and set their compat data to the first versions
 // from which that always holds
-var URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY = function () {
+function URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY() {
   // eslint-disable-next-line unicorn/relative-url-style -- required for testing
   var url = new URL('b?a=1&b=2&c=3', 'https://a');
   var searchParams = url.searchParams;
@@ -212,9 +212,9 @@ var URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY = function () {
     && result === 'a1c3'
     // throws in Safari 14.0-: https://bugs.webkit.org/show_bug.cgi?id=215734
     && new URL('https://x', undefined).host === 'x';
-};
+}
 
-var URL_AND_URL_SEARCH_PARAMS_SUPPORT = function () {
+function URL_AND_URL_SEARCH_PARAMS_SUPPORT() {
   // Deno before 1.44 loses this record key when `es.object.proto` installs the setter
   if (IS_DENO) {
     var key = '__proto__';
@@ -245,12 +245,12 @@ var URL_AND_URL_SEARCH_PARAMS_SUPPORT = function () {
     && new URL('blob:https://a/b').origin === 'https://a'
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     && String(new URLSearchParams({ constructor: 1 })) === 'constructor=1';
-};
+}
 
 // eslint-disable-next-line no-proto -- safe
 var PROTOTYPE_SETTING_AVAILABLE = Object.setPrototypeOf || {}.__proto__;
 
-var OBJECT_PROTOTYPE_ACCESSORS_SUPPORT = function () {
+function OBJECT_PROTOTYPE_ACCESSORS_SUPPORT() {
   // the detection crashes old WebKit, so the module forces the polyfill there
   // https://github.com/zloirock/core-js/issues/232
   if (WEBKIT_VERSION && WEBKIT_VERSION < 535) return false;
@@ -259,9 +259,9 @@ var OBJECT_PROTOTYPE_ACCESSORS_SUPPORT = function () {
   } catch (error) {
     return Object.prototype.__defineSetter__;
   }
-};
+}
 
-var SAFE_ITERATION_CLOSING_SUPPORT = function () {
+function SAFE_ITERATION_CLOSING_SUPPORT() {
   var SAFE_CLOSING = false;
   try {
     var called = 0;
@@ -280,7 +280,7 @@ var SAFE_ITERATION_CLOSING_SUPPORT = function () {
   } catch (error) {
     return SAFE_CLOSING;
   }
-};
+}
 
 // the consumer should not close the iterator on errors from IteratorStepValue
 // V8 ~ Chrome 51-53 and Rhino, and for some consumers modern V8 and Hermes, close it
@@ -331,9 +331,9 @@ function createNextReadOnceTest(exec) {
   };
 }
 
-var ARRAY_BUFFER_SUPPORT = function () {
+function ARRAY_BUFFER_SUPPORT() {
   return ArrayBuffer && DataView;
-};
+}
 
 var TYPED_ARRAY_CONSTRUCTORS_LIST = {
   Int8Array: 1,
@@ -347,12 +347,12 @@ var TYPED_ARRAY_CONSTRUCTORS_LIST = {
   Float64Array: 8
 };
 
-var ARRAY_BUFFER_VIEWS_SUPPORT = function () {
+function ARRAY_BUFFER_VIEWS_SUPPORT() {
   for (var constructor in TYPED_ARRAY_CONSTRUCTORS_LIST) if (!GLOBAL[constructor]) return false;
   return ARRAY_BUFFER_SUPPORT();
-};
+}
 
-var TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS = function () {
+function TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS() {
   try {
     return !Int8Array(1);
   } catch (error) { /* empty */ }
@@ -382,12 +382,12 @@ var TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS = function () {
     && createNextReadOnceTest(function (it) {
       new Int8Array(it);
     })();
-};
+}
 
-var TYPED_ARRAY_SPECIES_AND_TAG_SUPPORT = function () {
+function TYPED_ARRAY_SPECIES_AND_TAG_SUPPORT() {
   // constructors inherit both from %TypedArray%
   return Int8Array[Symbol.species] === Int8Array && new Int8Array(1)[Symbol.toStringTag] === 'Int8Array';
-};
+}
 
 function NCG_SUPPORT() {
   var re = RegExp('(?<a>b)');
@@ -471,10 +471,10 @@ function createArrayMethodNegativeZeroTest(METHOD_NAME) {
 }
 
 function createSpliceTestObject() {
+  function stop() { throw new Error('Unexpected index access'); }
   // eslint-disable-next-line math/prefer-number-max-safe-integer -- also used in engines without Number.MAX_SAFE_INTEGER
   var O = { length: 0x1FFFFFFFFFFFFF };
   if (DESCRIPTORS) {
-    var stop = function () { throw new Error('Unexpected index access'); };
     var guard = { get: stop, set: stop };
     Object.defineProperty(O, 0, guard);
     Object.defineProperty(O, O.length - 3, guard);
@@ -947,6 +947,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   },
   'es.array.sort': function () {
+    function noop() { return 0; }
     var sort = Array.prototype.sort;
     try {
       sort.call(null);
@@ -959,7 +960,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
         // https://github.com/tc39/ecma262/pull/4103
         if (DESCRIPTORS) {
           var defineProperty = Object.defineProperty;
-          var noop = function () { return 0; };
           var descriptor = { get: function () { throw new Error(); } };
           var singleArray = defineProperty([0], 0, descriptor);
           var singleObject = defineProperty({ length: 1 }, 0, descriptor);
@@ -1049,13 +1049,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Array.prototype[Symbol.unscopables].flatMap;
   },
   'es.array.unshift': function () {
+    var touched = false;
+    function accessor() { touched = true; }
     if ([].unshift(0) !== 1) return false;
     try {
       Object.defineProperty([], 'length', { writable: false }).unshift();
     } catch (error) {
       if (!(error instanceof TypeError)) return false;
-      var touched = false;
-      var accessor = function () { touched = true; };
       [].unshift.call(Object.defineProperty({ length: 1 }, 0, { get: accessor, set: accessor }));
       // an engine that moves elements without arguments would iterate up to a huge length
       return !touched && [].unshift.call({ length: 0x100000000 }) === 4294967296;
@@ -1911,12 +1911,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var calls = '';
     var expected = INDICES_SUPPORT ? 'dgimsy' : 'gimsy';
 
-    var addGetter = function (key, chr) {
+    function addGetter(key, chr) {
       Object.defineProperty(O, key, { get: function () {
         calls += chr;
         return true;
       } });
-    };
+    }
 
     var pairs = {
       dotAll: 's',

@@ -125,7 +125,7 @@ if (GLOBAL.JSON?.stringify) {
       // an array proxy could be revoked by `toJSON` of its element, the elements after it are not readable
       // Rhino serializes array proxies as objects
       if (!FIREFOX_EMPTY_PROXY_ARRAYS && !RHINO) {
-        const revokedByElement = (...rest) => {
+        function revokedByElement(...rest) {
           // eslint-disable-next-line es/no-proxy -- testing
           const { proxy, revoke } = Proxy.revocable([{
             toJSON() {
@@ -134,7 +134,7 @@ if (GLOBAL.JSON?.stringify) {
             },
           }, ...rest], {});
           return proxy;
-        };
+        }
         assert.same(stringify(revokedByElement(), ['a']), '[1]', 'replacer-array-revoked-proxy-1');
         assert.same(stringify({ a: revokedByElement() }, ['a']), '{"a":[1]}', 'replacer-array-revoked-proxy-2');
         assert.throws(() => stringify(revokedByElement(2), ['a']), TypeError, 'replacer-array-revoked-proxy-3');

@@ -550,7 +550,7 @@ for (const limits of [{ organization: 2, team: 3 }, { organization: 3, team: 2 }
   equal(pollDelays.length, 2, 'sends no command to a page before the polling interval passes #1');
   // a timer may fire a little early
   ok(pollDelays.every(delay => delay > 90), 'sends no command to a page before the polling interval passes #2');
-  const { pollDelays: [byDefault] } = await runFake({ polling: {} });
+  const [byDefault] = (await runFake({ polling: {} })).pollDelays;
   ok(byDefault > 4900, 'sends no command to a page before the polling interval passes #3');
 }
 

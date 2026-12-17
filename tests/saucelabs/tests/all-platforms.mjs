@@ -78,8 +78,20 @@ function entry(browser, version, os, device, backend = 'webdriver') {
 }
 
 {
-  const emulator = version => ({ ...entry('android', version, 'Linux', 'Medium Phone', 'appium'), long_name: 'Google Medium Phone Emulator' });
-  const simulator = (browser, version) => ({ ...entry(browser, version, 'Mac 11', 'iPhone Simulator', 'appium'), long_name: 'iPhone Simulator' });
+  function emulator(version) {
+    return {
+      ...entry('android', version, 'Linux', 'Medium Phone', 'appium'),
+      long_name: 'Google Medium Phone Emulator',
+    };
+  }
+
+  function simulator(browser, version) {
+    return {
+      ...entry(browser, version, 'Mac 11', 'iPhone Simulator', 'appium'),
+      long_name: 'iPhone Simulator',
+    };
+  }
+
   const platforms = fromCatalog([
     emulator('8.1'),
     emulator('9.0'),

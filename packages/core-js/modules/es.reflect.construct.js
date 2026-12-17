@@ -25,7 +25,7 @@ var push = [].push;
 // `Boolean` is checked only where `Object` fails, like in Rhino 1.9, where `Object` ignores `newTarget`:
 // in V8, the check on a constructor of a primitive wrapper switches its prototype to the slow dictionary mode
 var NEW_TARGET_BUG = fails(function () {
-  function F() { /* empty */ }
+  var F = function () { /* empty */ };
   return !(nativeConstruct(function () { /* empty */ }, [], F) instanceof F)
     || !(nativeConstruct(Object, [], F) instanceof F || nativeConstruct(Boolean, [], F) instanceof F);
 });

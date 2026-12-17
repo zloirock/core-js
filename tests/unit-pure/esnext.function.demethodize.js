@@ -7,12 +7,12 @@ QUnit.test('Function#demethodize', assert => {
   assert.deepEqual(demethodize(Array.prototype.slice)([1, 2, 3], 1), [2, 3]);
   // Rhino 1.8 interpreter bug: `bind.bind(call, call)` lost locals after an uncurried native call followed by a JS call
   const stringSlice = demethodize(String.prototype.slice);
-  const identity = it => it;
-  const preserveLocals = () => {
+  function identity(it) { return it; }
+  function preserveLocals() {
     const sliced = stringSlice('abc', 1);
     const marker = 42;
     identity(0);
     return [sliced, marker];
-  };
+  }
   assert.deepEqual(preserveLocals(), ['bc', 42], 'preserves caller locals across subsequent calls');
 });

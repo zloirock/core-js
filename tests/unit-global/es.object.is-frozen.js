@@ -22,7 +22,7 @@ QUnit.test('Object.isFrozen', assert => {
     }
     assert.true(isFrozen(freeze([])), 'frozen array');
     // an arrow function has no `prototype`
-    const fn = function () { /* empty */ };
+    function fn() { /* empty */ }
     if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(seal(fn)), 'sealed function');
     assert.true(isFrozen(freeze(fn)), 'frozen function');
     const args = function () {

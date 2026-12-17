@@ -16,9 +16,18 @@ const CURRENT_YEAR = NOW.getFullYear();
 function updateVersionDocs(text) {
   if (PREV_VERSION === NEW_VERSION) return text;
 
-  const replaceMinor = version => version === PREV_VERSION_MINOR ? NEW_VERSION_MINOR : version;
+  function replaceMinor(version) {
+    return version === PREV_VERSION_MINOR ? NEW_VERSION_MINOR : version;
+  }
+
   const installVersion = /(?<=\bnpm (?:i|install)(?: --save)? ["']?(?:core-js(?:-bundle|-pure)?|@core-js\/[\w-]+)@)(?<minor>\d+\.\d+)\.\d+(?<suffix>[\w+\-.]*)/g;
-  const updateVersionOption = options => options.replace(/(?<=(?:["']version["']|\bversion)\s*:\s*["'])\d+\.\d+(?=["'])/, replaceMinor);
+
+  function updateVersionOption(options) {
+    return options.replace(
+      /(?<=(?:["']version["']|\bversion)\s*:\s*["'])\d+\.\d+(?=["'])/,
+      replaceMinor,
+    );
+  }
 
   return text
     .replaceAll(installVersion, (version, minor, suffix) => {

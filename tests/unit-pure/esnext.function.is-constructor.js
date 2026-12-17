@@ -49,7 +49,9 @@ QUnit.test('Function.isConstructor', assert => {
     const proxyAssert = GLOBAL.Reflect?.construct?.sham || /Edge\//.test(GLOBAL.navigator?.userAgent) || GLOBAL.process?.versions?.chakracore
       ? assert.skip : assert;
     const calls = [];
-    const constructor = function () { assert.avoid('constructor must not be called'); };
+    function constructor() {
+      assert.avoid('constructor must not be called');
+    }
     const logging = new Proxy(constructor, {
       get(target, key) {
         calls.push(key);
@@ -63,7 +65,7 @@ QUnit.test('Function.isConstructor', assert => {
     assert.false(isConstructor(nonConstructor), 'proxy non-constructor');
     proxyAssert.arrayEqual(calls, [], 'does not read properties of a non-constructor');
 
-    const fail = () => { throw new Error('proxy trap'); };
+    function fail() { throw new Error('proxy trap'); }
     proxyAssert.true(isConstructor(new Proxy(constructor, { get: fail, apply: fail, construct: fail })), 'does not invoke proxy traps');
     assert.false(isConstructor(new Proxy(Function.prototype.call, { get: fail, construct: fail })), 'construct trap does not make a non-constructor constructible');
 

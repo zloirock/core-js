@@ -67,9 +67,11 @@ module.exports = async function ({
         String(source).replace(/function __webpack_require__/, 'var __webpack_require__ = function ')
       } }();\n`;
     } else {
-      const template = it => format === 'esm'
-        ? `import 'core-js/modules/${ it }.js';\n`
-        : `require('core-js/modules/${ it }');\n`;
+      function template(it) {
+        return format === 'esm'
+          ? `import 'core-js/modules/${ it }.js';\n`
+          : `require('core-js/modules/${ it }');\n`;
+      }
       code = list.map(template).join('');
     }
   }

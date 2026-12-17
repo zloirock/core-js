@@ -244,7 +244,7 @@ export const FREEZES_ARRAY_LENGTH = FREEZING && !function () {
 // Safari 5.1 and Hermes `Object.freeze(fn)` leave unmaterialized `prototype` writable.
 export const FREEZES_FUNCTION_PROTOTYPE = FREEZING && !function () {
   try {
-    const fn = function () { /* empty */ };
+    function fn() { /* empty */ }
     // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
     return Object.getOwnPropertyDescriptor(Object.freeze(fn), 'prototype').writable;
   } catch {

@@ -7,7 +7,7 @@ var shared = require('../internals/shared-store');
 var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
 var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 
-// Babel recognizes its `typeof` helper directive only at the start of a function declaration.
+// eslint-disable-next-line unicorn/consistent-function-style -- Babel reads the typeof directive on declarations
 function isNativeSymbol(it) {
   '@babel/helpers - typeof';
   return typeof it == 'symbol';

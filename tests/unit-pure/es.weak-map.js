@@ -172,7 +172,7 @@ QUnit.test('WeakMap#set', assert => {
   seal(sealed);
   weakmap.set(sealed, 42);
   // an arrow function has no `prototype` and is frozen by `seal`
-  const sealedFunction = function () { /* empty */ };
+  function sealedFunction() { /* empty */ }
   seal(sealedFunction);
   weakmap.set(sealedFunction, 42);
   for (const key of frozenKeys) assert.same(weakmap.get(key), 42, 'works with frozen non-array keys #1');

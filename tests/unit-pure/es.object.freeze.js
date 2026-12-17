@@ -34,7 +34,7 @@ QUnit.test('Object.freeze', assert => {
       assert.false(getOwnPropertyDescriptor(freeze(preventExtensions([])), 'length').writable, 'non-extensible array');
     }
     // an arrow function has no `prototype`
-    const fn = function () { /* empty */ };
+    function fn() { /* empty */ }
     if (FREEZES_FUNCTION_PROTOTYPE) assert.false(getOwnPropertyDescriptor(freeze(seal(fn)), 'prototype').writable, 'sealed function');
     const args = function () {
       // eslint-disable-next-line prefer-rest-params -- required for testing

@@ -55,7 +55,9 @@ QUnit.test('DOMException', assert => {
 
   const message = 'wrapped:\n    at fake (lib.js:1:1)\n    at outer (app.js:2:2)';
   const probe = new Error('probe');
-  const readStack = text => new DOMException(text, 'DataError').stack;
+  function readStack(text) {
+    return new DOMException(text, 'DataError').stack;
+  }
   const stack = readStack(message);
   if (typeof stack == 'string' && typeof probe.stack == 'string' && probe.stack.indexOf('Error: probe') === 0) {
     assert.notSame(stack.indexOf(message), -1, 'stack keeps the multiline message');

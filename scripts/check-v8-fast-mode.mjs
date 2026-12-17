@@ -8,20 +8,31 @@ import { promisify } from 'node:util';
 const execFile = promisify(execFileCallback);
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-const green = text => `\u001B[32m${ text }\u001B[0m`;
-const red = text => `\u001B[31m${ text }\u001B[0m`;
-const yellow = text => `\u001B[33m${ text }\u001B[0m`;
-const cyan = text => `\u001B[36m${ text }\u001B[0m`;
+function green(text) {
+  return `\u001B[32m${ text }\u001B[0m`;
+}
+
+function red(text) {
+  return `\u001B[31m${ text }\u001B[0m`;
+}
+
+function yellow(text) {
+  return `\u001B[33m${ text }\u001B[0m`;
+}
+
+function cyan(text) {
+  return `\u001B[36m${ text }\u001B[0m`;
+}
 
 function collectTargets() {
   const targets = [];
   const seen = new Set();
-  const add = (name, value) => {
+  function add(name, value) {
     if (value !== null && (typeof value == 'object' || typeof value == 'function') && !seen.has(value)) {
       seen.add(value);
       targets.push([name, value]);
     }
-  };
+  }
 
   for (const name of Object.getOwnPropertyNames(globalThis)) {
     if (/^(?:Buffer|console|exports|global|globalThis|module|process|require)$/.test(name)) continue;

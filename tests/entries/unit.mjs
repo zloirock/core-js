@@ -1019,7 +1019,7 @@ for (PATH of ['core-js-pure', 'core-js']) {
     const observableValues = [];
     Observable.from([1, 2]).subscribe(value => observableValues.push(value));
     deepEqual(observableValues, [1, 2]);
-    const metadataTarget = function () { /* empty */ };
+    function metadataTarget() { /* empty */ }
     const metadataChild = Object.create(metadataTarget);
     ok(load(NS, 'reflect/define-metadata')('key', 42, metadataTarget) === undefined);
     const deleteMetadata = load(NS, 'reflect/delete-metadata');

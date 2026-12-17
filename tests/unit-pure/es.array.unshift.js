@@ -11,7 +11,7 @@ QUnit.test('Array#unshift', assert => {
 
   let touched = false;
   if (DESCRIPTORS) {
-    const accessor = () => { touched = true; };
+    function accessor() { touched = true; }
     unshift.call(defineProperty({ length: 1 }, 0, { get: accessor, set: accessor }));
     assert.false(touched, 'elements are not touched without arguments');
   }
