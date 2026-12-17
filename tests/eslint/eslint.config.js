@@ -25,7 +25,7 @@ import pluginStylistic from '@stylistic/eslint-plugin';
 import pluginTypeScript from '@typescript-eslint/eslint-plugin';
 import pluginTSDoc from 'eslint-plugin-tsdoc';
 import pluginUnicorn from 'eslint-plugin-unicorn';
-import { yaml as pluginYaml } from 'eslint-yaml';
+import pluginYML from 'eslint-plugin-yml';
 import { blogPosts, ignores } from './ignores.js';
 
 const PACKAGES_NODE_VERSIONS = '^22.18.0 || >=24.11.0';
@@ -2522,8 +2522,51 @@ const typeDefinitionsTests = {
 };
 
 const yaml = {
-  // disallow empty mapping values
-  'yaml/no-empty-mapping-value': ERROR,
+  // keep one document per file and reject explicit null mapping values, even with an anchor or tag
+  'no-restricted-syntax': [
+    ERROR,
+    {
+      selector: [
+        ':matches(YAMLPair, YAMLPair > YAMLWithMeta.value[tag=null]) > YAMLScalar.value[value=type(object)]',
+        'YAMLPair > YAMLWithMeta.value[tag.tag="tag:yaml.org,2002:null"][value!=null]',
+      ].join(', '),
+      message: 'Explicit null mapping values are not allowed.',
+    },
+    {
+      selector: 'YAMLDocument + YAMLDocument',
+      message: 'Only one YAML document per file is allowed.',
+    },
+  ],
+  // share encoding, line endings and comma spacing with JavaScript
+  'unicode-bom': baseStyle['unicode-bom'],
+  '@stylistic/comma-spacing': baseStyle['@stylistic/comma-spacing'],
+  '@stylistic/eol-last': baseStyle['@stylistic/eol-last'],
+  '@stylistic/linebreak-style': baseStyle['@stylistic/linebreak-style'],
+  // prefer HTTPS for public URLs
+  'unicorn/prefer-https': ERROR,
+  // require string keys and non-empty documents, mapping values and sequence entries
+  'yml/require-string-key': ERROR,
+  'yml/no-empty-document': ERROR,
+  'yml/no-empty-mapping-value': ERROR,
+  'yml/no-empty-sequence-entry': ERROR,
+  // check indentation and whitespace
+  'yml/indent': [ERROR, 2],
+  'yml/key-spacing': [ERROR, { beforeColon: false, afterColon: true }],
+  'yml/no-irregular-whitespace': [ERROR, { skipQuotedScalars: false }],
+  'yml/no-multiple-empty-lines': [ERROR, { max: 1, maxBOF: 0, maxEOF: 0 }],
+  'yml/no-tab-indent': ERROR,
+  'yml/no-trailing-spaces': ERROR,
+  // prefer single quotes and require a space after the comment marker
+  'yml/quotes': [ERROR, { prefer: 'single', avoidEscape: true }],
+  'yml/spaced-comment': [ERROR, ALWAYS],
+  // disallow unnecessary line breaks after ':' and '-'
+  'yml/block-mapping-colon-indicator-newline': ERROR,
+  'yml/block-sequence-hyphen-indicator-newline': ERROR,
+  // enforce consistent line breaks and spacing inside flow collections
+  'yml/flow-mapping-curly-newline': ERROR,
+  'yml/flow-mapping-curly-spacing': [ERROR, ALWAYS, { emptyObjects: NEVER }],
+  'yml/flow-sequence-bracket-newline': ERROR,
+  'yml/flow-sequence-bracket-spacing': [ERROR, NEVER],
 };
 
 const json = {
@@ -3169,8 +3212,12 @@ export default [
   },
   {
     files: ['**/*.{yaml,yml}'],
-    language: 'yaml/yaml',
-    plugins: { yaml: pluginYaml },
+    language: 'yml/yaml',
+    plugins: {
+      '@stylistic': pluginStylistic,
+      unicorn: pluginUnicorn,
+      yml: pluginYML,
+    },
     rules: yaml,
   },
   {

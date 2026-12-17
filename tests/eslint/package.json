@@ -28,7 +28,7 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-tsdoc": "^0.5.4",
     "eslint-plugin-unicorn": "^81.0.2",
-    "eslint-yaml": "^0.1.0",
+    "eslint-plugin-yml": "^3.10.1",
     "globals": "^17.15.0",
     "typescript": "^6.0.3"
   }
