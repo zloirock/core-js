@@ -94,18 +94,23 @@ QUnit.test('ArrayBuffer#slice', assert => {
   }
   if (typeof Object.setPrototypeOf == 'function' && typeof Symbol == 'function' && Symbol.species) {
     const source = new ArrayBuffer(4);
-    let speciesResult;
+    let speciesResult, speciesPrototype;
     source.constructor = {
       // eslint-disable-next-line object-shorthand -- constructor
       [Symbol.species]: function (length) {
-        speciesResult = Object.setPrototypeOf(new ArrayBuffer(length), null);
+        speciesResult = new ArrayBuffer(length);
+        try {
+          // Firefox < 63 rejects changing the prototype of an ArrayBuffer
+          Object.setPrototypeOf(speciesResult, null);
+        } catch { /* empty */ }
+        speciesPrototype = Object.getPrototypeOf(speciesResult);
         return speciesResult;
       },
     };
     const result = source.slice(1, 2);
     if (speciesResult) {
       assert.same(result, speciesResult, 'returns the species result');
-      assert.same(Object.getPrototypeOf(result), null, 'preserves the prototype set by the species constructor');
+      assert.same(Object.getPrototypeOf(result), speciesPrototype, 'preserves the prototype of the species result');
     }
   }
   if (DESCRIPTORS) {
@@ -135,7 +140,7 @@ QUnit.test('ArrayBuffer#slice', assert => {
         },
       });
       try {
-        // SpiderMonkey ~ Firefox 20 rejects changing the prototype of an ArrayBuffer
+        // Firefox < 63 rejects changing the prototype of an ArrayBuffer
         Object.setPrototypeOf(subclassed, proto);
       } catch { /* empty */ }
       if (Object.getPrototypeOf(subclassed) === proto) {
