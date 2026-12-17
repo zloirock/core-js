@@ -2,8 +2,8 @@
   "name": "tests/eslint",
   "type": "module",
   "devDependencies": {
-    "@eslint/markdown": "^9.0.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint/markdown": "^9.0.0",
     "@stylistic/eslint-plugin": "^6.1.0",
     "confusing-browser-globals": "^1.0.11",
     "eslint": "^10.17.0",
@@ -27,7 +27,6 @@
     "eslint-plugin-unicorn": "^81.0.2",
     "eslint-plugin-yml": "^3.10.1",
     "globals": "^17.15.0",
-    "jsonc-eslint-parser": "^3.3.2",
     "typescript": "^6.0.3"
   }
 }
