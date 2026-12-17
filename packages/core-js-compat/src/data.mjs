@@ -190,8 +190,6 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/15821
     // bun: '1.1.39',
     chrome: '134',
-    // Error.isError returns false for DOMException in Cloudflare Workers
-    cloudflare: false,
     firefox: '138',
     hermes: '250829098.0.0',
     ladybird: '2026.47.7',
@@ -1315,7 +1313,7 @@ export const data = {
   },
   'es.math.sum-precise': {
     // https://bugs.webkit.org/show_bug.cgi?id=315450
-    bun: '1.4.5', // '1.2.18',
+    // bun: '1.2.18',
     // https://issues.chromium.org/issues/500536164
     // https://issues.chromium.org/issues/572987948
     chrome: '158', // '147',
@@ -3675,6 +3673,8 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     node: '0.0.1',
+    // React Native 0.77+ exposes NodeList with a custom forEach
+    'react-native': false,
     rhino: '1.7.13',
     safari: '10.0',
   },
@@ -3690,6 +3690,8 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     node: '0.0.1',
+    // React Native 0.77+ exposes NodeList with a custom iterator and no @@toStringTag
+    'react-native': false,
     rhino: '1.7.13',
     safari: '13.1',
   },
@@ -3701,6 +3703,7 @@ export const data = {
     firefox: '37',
     ladybird: '2026.47.7',
     node: '17.0',
+    'react-native': '0.89',
     safari: '11.1',
   },
   'web.dom-exception.stack': {
@@ -3710,12 +3713,13 @@ export const data = {
     ie: '10',
     ladybird: '2026.47.7',
     node: '17.0',
+    'react-native': '0.89',
     safari: '27.3',
   },
   'web.dom-exception.to-string-tag': {
     bun: '0.1.1',
     chrome: '49',
-    cloudflare: '2024.9.26',
+    cloudflare: true,
     deno: '1.7',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1277799
     firefox: '78',
@@ -3859,6 +3863,7 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/9250
     bun: '1.1.0', // '1.0.2',
     chrome: '130', // '120', shared URL constructor detection
+    cloudflare: '2022.10.31',
     // Deno 1.33 - 1.37.1 defines it as non-enumerable
     deno: '1.44', // '1.37.2', '1.33.2', shared URL constructor detection
     firefox: '133', // '115', shared URL constructor detection

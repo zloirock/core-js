@@ -465,7 +465,6 @@
     - `Math.tanh` marked as properly supported from Chrome 48 because earlier versions return `NaN` for large arguments and `0` for tiny ones
     - `Math.{ cosh, sinh }` marked as properly supported from Chrome 53, `Math.atanh` - from Chrome 53 and Rhino 1.9.2, `Math.log1p` - from Chrome 39, `Math.{ acosh, asinh, atanh, expm1, log1p }` - from FF48 because earlier versions lose precision
     - `Math.sumPrecise` marked as properly supported from [V8 ~ Chrome 158](https://github.com/v8/v8/commit/b8851805ce36c5db7c2be14d94bef42b8baf5dbf) where the bug with modified prototypes of array iterators was fixed
-    - `Math.sumPrecise` marked as properly supported from Bun 1.4.5 after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
   - Other ECMAScript built-ins
     - `Error.prototype.toString` marked as supported from Safari 7.1 and iOS 8.0 instead of Safari 8.0 and iOS 9.0
     - `Function.prototype.bind` marked as supported from Safari 5.1.4 instead of 5.1 and iOS 6.0 instead of 5.0 because Safari 5.1-5.1.3 and iOS 5 lack the method
@@ -519,6 +518,8 @@
       - Hermes 0.1.1 for `globalThis` and 0.10 for `Math.log2` (earlier versions lose precision on powers of two)
       - Hermes 250829098.0.0 / React Native 0.84 for `Symbol.asyncIterator`, `Error.isError`, `Set.prototype.{ difference, intersection, isDisjointFrom, isSubsetOf, isSupersetOf, symmetricDifference, union }` and `String.prototype.{ isWellFormed, toWellFormed }`
       - Hermes 260318099.0.0 / React Native 0.88 for `Symbol.prototype.description`, `ArrayBuffer.prototype.detached`, `Iterator`, `Iterator.from`, `Iterator.prototype.{ every, filter, find, flatMap, forEach, map, reduce, some, toArray }`, `Map.groupBy`, `Object.groupBy` and `Math.sumPrecise`
+      - [React Native 0.89](https://reactnative.dev/blog/2026/12/09/react-native-0.89#structuredclone-and-domexception) for the `DOMException` constructor and its `.stack` property
+      - React Native builds now include the DOM collection polyfills because React Native 0.77 added a global `NodeList` with its own `forEach` and iterator and no `@@toStringTag`
     - Fixed IE compat data: `%TypedArray%.prototype.subarray` marked as supported from IE11, the `DOMException` `.stack` patch is no longer required in IE10+
     - Corrected minimum NodeJS versions in the compat data
       - 0.11.0 for `Array.prototype.{ reduce, reduceRight }` because the Chrome 80-82 regression did not affect NodeJS
