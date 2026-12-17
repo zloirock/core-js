@@ -13,6 +13,7 @@ QUnit.test('ArrayBuffer#slice', assert => {
   const buffer = arrayToBuffer([1, 2, 3, 4, 5]);
   assert.true(buffer instanceof ArrayBuffer, 'correct buffer');
   assert.same(new ArrayBuffer(0).slice().byteLength, 0, 'an empty buffer is not detached');
+  assert.same(buffer.slice(0, 0).slice().byteLength, 0, 'can slice an empty result again');
   assert.notSame(buffer.slice(), buffer, 'returns new buffer');
   assert.true(buffer.slice() instanceof ArrayBuffer, 'correct instance');
   assert.arrayEqual(bufferToArray(buffer.slice()), [1, 2, 3, 4, 5]);
@@ -86,6 +87,22 @@ QUnit.test('ArrayBuffer#slice', assert => {
         speciesError = error;
       }
       if (speciesCalled) assert.true(speciesError instanceof TypeError, 'detached during species construction');
+    }
+  }
+  if (typeof Object.setPrototypeOf == 'function' && typeof Symbol == 'function' && Symbol.species) {
+    const source = new ArrayBuffer(4);
+    let speciesResult;
+    source.constructor = {
+      // eslint-disable-next-line object-shorthand -- constructor
+      [Symbol.species]: function (length) {
+        speciesResult = Object.setPrototypeOf(new ArrayBuffer(length), null);
+        return speciesResult;
+      },
+    };
+    const result = source.slice(1, 2);
+    if (speciesResult) {
+      assert.same(result, speciesResult, 'returns the species result');
+      assert.same(Object.getPrototypeOf(result), null, 'preserves the prototype set by the species constructor');
     }
   }
   if (DESCRIPTORS) {

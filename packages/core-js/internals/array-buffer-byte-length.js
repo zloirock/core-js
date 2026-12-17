@@ -5,12 +5,18 @@ var getOwnPropertyDescriptor = require('../internals/object-get-own-property-des
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var getInternalState = require('../internals/internal-state').get;
 var classof = require('../internals/classof-raw');
+var isPrototypeOf = require('../internals/object-is-prototype-of');
+var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 
 var ArrayBuffer = globalThis.ArrayBuffer;
 var DataView = globalThis.DataView;
 var TypeError = globalThis.TypeError;
 var POLYFILLED_ARRAY_BUFFER = !ArrayBuffer || getInternalState(new ArrayBuffer(0)).type === 'ArrayBuffer';
 var byteLength = !POLYFILLED_ARRAY_BUFFER && uncurryThisAccessor(ArrayBuffer.prototype, 'byteLength', 'get');
+
+// Safari 10 supports native @@toStringTag but has no byteLength getter.
+// A previous copy of core-js can emulate tags in old NodeJS, where DataView rejects empty buffers.
+var CHECK_WITH_VIEW = !POLYFILLED_ARRAY_BUFFER && USE_SYMBOL_AS_UID && DataView && !('byteLength' in ArrayBuffer.prototype);
 
 // Includes
 // - Perform ? RequireInternalSlot(O, [[ArrayBufferData]]).
@@ -23,7 +29,11 @@ module.exports = function (O) {
   var prototype = POLYFILLED_ARRAY_BUFFER && getNativePrototype(O);
   var getByteLength = prototype && uncurryThisAccessor(prototype, 'byteLength', 'get');
   if (getByteLength) return getByteLength(O);
-  if (classof(O) !== 'ArrayBuffer') throw new TypeError('ArrayBuffer expected');
+  // A subclass can override the tag. DataView checks the internal slot but also accepts shared buffers.
+  if (!(CHECK_WITH_VIEW && isPrototypeOf(ArrayBuffer.prototype, O)) && classof(O) !== 'ArrayBuffer') {
+    throw new TypeError('ArrayBuffer expected');
+  }
+  if (CHECK_WITH_VIEW) return new DataView(O).byteLength;
   var descriptor = getOwnPropertyDescriptor(O, 'byteLength');
   if (POLYFILLED_ARRAY_BUFFER) {
     // IE10-11 and old Firefox expose byteLength as a non-configurable own data property.

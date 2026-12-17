@@ -8,6 +8,8 @@ var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
+var setPrototypeOf = require('../internals/object-set-prototype-of');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var fails = require('../internals/fails');
 var uid = require('../internals/uid');
 var isCallable = require('../internals/is-callable');
@@ -35,6 +37,7 @@ var mapIterate = require('../internals/map-iterate');
 var setIterate = require('../internals/set-iterate');
 var detachTransferable = require('../internals/detach-transferable');
 var isDetached = require('../internals/array-buffer-is-detached');
+var arrayBufferByteLength = require('../internals/array-buffer-byte-length');
 var copyBytes = require('../internals/array-buffer-copy-bytes');
 var ENVIRONMENT = require('../internals/environment');
 var ERROR_STACK_INSTALLABLE = require('../internals/error-stack-installable');
@@ -259,28 +262,25 @@ var cloneBuffer = function (value, map, $type) {
     // native `slice` reads the source constructor and can allocate in another realm
     if (isCallable(slice) && !hasOwn(value, 'constructor') && getPrototypeOf(value) === prototype) {
       clone = call(slice, value, 0);
+      // Rhino < 1.8 returns a buffer without a prototype.
+      if (setPrototypeOf && getPrototypeOf(clone) === null) setPrototypeOf(clone, prototype);
     } else {
       // use `DataView` in IE10, where `ArrayBuffer#slice` is missing (FF<12 has neither)
       var DataView = !resizable && globalThis.DataView;
       if (!resizable && !DataView) throwUnpolyfillable(type);
       var getByteLength = getBufferGetter(prototype, 'byteLength');
-      // in IE10-11, `byteLength` is a non-configurable own data property
-      var length = getByteLength ? getByteLength(value) : value.byteLength;
+      var length = getByteLength ? getByteLength(value) : arrayBufferByteLength(value);
       var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
       clone = new ArrayBuffer(length, options);
       if (resizable) {
         // older V8 limits resizable buffers to the maximum typed array length even when fixed buffers can be larger
         // https://github.com/nodejs/node/blob/v20.0.0/deps/v8/src/builtins/builtins-arraybuffer.cc#L72-L84
         copyBytes(value, clone, length);
-      } else {
+      } else if (length) {
+        // NodeJS < 0.11.4 rejects empty buffers and defines the methods on each `DataView` instance.
         if (!source) source = new DataView(value);
         target = new DataView(clone);
-        // in NodeJS 0.11.0-0.11.3 the `DataView` polyfill copies these methods from an instance to the prototype
-        var getUint8 = DataView.prototype.getUint8;
-        var setUint8 = DataView.prototype.setUint8;
-        for (var i = 0; i < length; i++) {
-          call(setUint8, target, i, call(getUint8, source, i));
-        }
+        for (var i = 0; i < length; i++) target.setUint8(i, source.getUint8(i));
       }
     }
     if (exposed) {
@@ -309,9 +309,16 @@ var cloneView = function (value, type, map) {
   var getViewProperty = function (key) {
     var get = getBufferGetter(prototype, key);
     if (get) return get(value);
-    // in FF15 native `DataView` descriptor lookup throws even after the polyfill loads (fixed in FF16)
-    // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
-    if (isDataView && hasOwn(value, key) && prototype && key in prototype) throwUnpolyfillable(type);
+    if (isDataView && hasOwn(value, key) && prototype && key in prototype) {
+      // Rhino < 1.8 defines data properties on both the view and its prototype.
+      // In FF15 an own property shadows the native field and prototype descriptor lookup throws.
+      // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
+      var descriptor = getOwnPropertyDescriptor(value, key);
+      if (!hasOwn(descriptor, 'value') || fails(function () {
+        return !hasOwn(getOwnPropertyDescriptor(prototype, key), 'value');
+      })) throwUnpolyfillable(type);
+      return descriptor.value;
+    }
     // these are own properties on `DataView` instances in IE10 and on typed arrays in IE10-11
     return value[key];
   };

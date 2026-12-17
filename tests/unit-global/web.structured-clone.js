@@ -333,13 +333,25 @@ QUnit.module('structuredClone', () => {
           assert.same(data.getUint8(0), 0, 'original buffer unchanged');
         }
 
+        const emptyView = new Uint8Array(0);
+        const empty = emptyView.buffer;
+        empty.constructor = ArrayBuffer; // bypass ArrayBuffer#slice
+        const emptyCopy = structuredClone({ empty, emptyView, same: empty });
+        assert.notSame(emptyCopy.empty, empty, 'empty buffer copied');
+        assert.same(emptyCopy.empty.byteLength, 0, 'empty buffer length');
+        assert.same(emptyCopy.same, emptyCopy.empty, 'repeated buffer reference');
+        assert.same(emptyCopy.emptyView.buffer, emptyCopy.empty, 'empty view shares the cloned buffer');
+
         // in Firefox 15 only a fully polyfilled `DataView` exposes getters for shadowed fields
         // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
         if (FIREFOX_VERSION === 15 && !fromSource('Object.getOwnPropertyDescriptor(DataView.prototype, "byteOffset").get')) {
           for (const key of ['buffer', 'byteOffset', 'byteLength']) {
-            const shadowed = new DataView(array.buffer, 1, 2);
-            defineProperty(shadowed, key, { get: () => assert.avoid(key) });
-            assert.throws(() => structuredClone(shadowed), error => error.name === 'DataCloneError', key);
+            const value = key === 'buffer' ? new ArrayBuffer(4) : 0;
+            for (const descriptor of [{ get: () => assert.avoid(key) }, { value }]) {
+              const shadowed = new DataView(array.buffer, 1, 2);
+              defineProperty(shadowed, key, descriptor);
+              assert.throws(() => structuredClone(shadowed), error => error.name === 'DataCloneError', key);
+            }
           }
         }
       });

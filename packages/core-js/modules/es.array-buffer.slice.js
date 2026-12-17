@@ -2,6 +2,8 @@
 var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
+var getPrototypeOf = require('../internals/object-get-prototype-of');
+var setPrototypeOf = require('../internals/object-set-prototype-of');
 var fails = require('../internals/fails');
 var TO_STRING_TAG_SUPPORT = require('../internals/to-string-tag-support');
 var ArrayBufferModule = require('../internals/array-buffer');
@@ -22,11 +24,15 @@ var nativeArrayBufferSlice = uncurryThis(ArrayBufferPrototype.slice || OWN_SLICE
 var getUint8 = uncurryThis(DataViewPrototype.getUint8);
 var setUint8 = uncurryThis(DataViewPrototype.setUint8);
 
+var LOST_PROTOTYPE = false;
 var INCORRECT_SLICE = fails(function () {
   // FF < 46, NodeJS 0.11.0-0.11.3 and Safari < 12.1 take `undefined` as 0;
   // Rhino adds `byteLength` to negative fractional indices before truncating toward zero
   // https://github.com/mozilla/rhino/issues/2684
-  return new ArrayBuffer(2).slice(-0.5, undefined).byteLength !== 2;
+  var sliced = new ArrayBuffer(2).slice(-0.5, undefined);
+  // Rhino < 1.8 loses the prototype. In newer engines a species constructor can deliberately return one with a null prototype.
+  LOST_PROTOTYPE = getPrototypeOf(sliced) === null;
+  return LOST_PROTOTYPE || sliced.byteLength !== 2;
 }) || !PROPER_STRUCTURED_CLONE_TRANSFER && !fails(function () {
   // V8 ~ Chrome < 52 and Safari < 14.1 return an empty buffer for a detached one
   // modern engines are not checked: a buffer detached on loading would invalidate the V8 protector
@@ -38,7 +44,7 @@ var INCORRECT_SLICE = fails(function () {
 var UNRELIABLE_LENGTH = INCORRECT_SLICE && fails(function () {
   // In Firefox 15 the prototype descriptor throws and repeated length checks are expensive.
   var descriptor = getOwnPropertyDescriptor(ArrayBufferPrototype, 'byteLength');
-  // Without a getter, the brand check can observe a custom @@toStringTag (Safari 10).
+  // In Safari 10 a second length check can read @@toStringTag if argument conversion changed the prototype.
   return TO_STRING_TAG_SUPPORT && !(descriptor && descriptor.get);
 });
 
@@ -61,6 +67,7 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
       // argument conversion or the species constructor may have detached the receiver
       if (checkDetached || !arrayBufferByteLength(this)) notDetached(this);
       if (OWN_SLICE) delete result.slice;
+      if (LOST_PROTOTYPE && setPrototypeOf) setPrototypeOf(result, ArrayBufferPrototype);
       return result;
     }
     notDetached(this);

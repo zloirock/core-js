@@ -50,6 +50,8 @@
   - Fixed the native fallback in `structuredClone` returning empty objects for some polyfilled types instead of throwing a `DataCloneError`
   - Fixed `structuredClone` handling of `ImageData` pixel buffers, including float16, and [cloning of DOM points and quads in Deno](https://github.com/denoland/deno/issues/37106)
   - Improved performance of cloning large resizable `ArrayBuffer`s in the `structuredClone` polyfill
+  - Fixed `structuredClone` and `ArrayBuffer.prototype.slice` returning buffers without a prototype in Rhino < 1.8
+  - Fixed `structuredClone` treating empty `ArrayBuffer`s as detached in old NodeJS versions without `ArrayBuffer#slice`
   - Fixed the `structuredClone` polyfill losing shared references or copying the same bytes twice when cloning an `ArrayBuffer` together with its views in Safari 7.1 - 9.1
   - Fixed `structuredClone` reading shadowed properties of buffers and views, such as `byteLength` and `byteOffset`
   - Fixed `structuredClone` with `ArrayBuffer`, `DataView` and `Uint8Array` polyfills loaded after it. The `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills now also use `Uint8Array.prototype.set` when it is installed later
@@ -175,6 +177,7 @@
 - Buffers, `DataView` and typed arrays
   - **Fixed a memory leak in `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` and `structuredClone` with `transfer` polyfills in engines without a proper native `structuredClone` transfer**
   - Fixed detection of detached `ArrayBuffer` in `ArrayBuffer.prototype.detached`, `structuredClone` and `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills, [#1579](https://github.com/zloirock/core-js/pull/1579)
+  - Fixed `ArrayBuffer.prototype.detached` accepting invalid receivers in Safari 10
   - Fixed detection of detached WebAssembly buffers in [old V8](https://issues.chromium.org/issues/42209506) without `MessageChannel`, including incorrect `structuredClone` errors in NodeJS 8
   - Added missed detection of native `ArrayBuffer.prototype.slice` returning an empty buffer for a detached one instead of throwing in V8 ~ Chrome < 52 and Safari < 14.1, and mishandling [negative fractional indices](https://github.com/mozilla/rhino/issues/2684) in Rhino (which also avoids an [uncatchable error](https://github.com/mozilla/rhino/issues/2683) on detachment during argument conversion)
   - Fixed `ArrayBuffer.prototype.slice` polyfill: the receiver is checked before the conversion of arguments, an own `byteLength` property of a buffer no longer replaces its length, an empty slice no longer throws in old NodeJS, and a buffer detached before the call, during argument conversion, or by the species constructor is rejected instead of returning an empty one
