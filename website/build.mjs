@@ -1,4 +1,4 @@
-import { expandVersionsConfig, getBranchPreviewName, getDefaultVersion } from './scripts/helpers.mjs';
+import { expandVersionsConfig, getBranchPreviewName, isNonEmptyString, readJSON } from './scripts/helpers.mjs';
 import fm from 'front-matter';
 import { Marked, Renderer } from 'marked';
 import { gfmHeadingId, getHeadingList } from 'marked-gfm-heading-id';
@@ -7,6 +7,8 @@ import config from './config/config.mjs';
 import { argv, fs } from 'zx';
 
 const { mkdir, readFile, readJson, readdir, writeFile } = fs;
+// Strip a leading UTF-8 BOM before reading headings or rendering Markdown.
+const utf8 = new TextDecoder();
 
 const branchArg = argv._.find(item => item.startsWith('branch='));
 const BRANCH = branchArg ? branchArg.slice('branch='.length) : undefined;
@@ -14,7 +16,8 @@ const LOCAL = argv._.includes('local');
 // a local build is served from the parent directory of the checkout
 const BASE = LOCAL && BRANCH ? `/${ encodePath(path.basename(process.cwd())) }/website/dist/`
   : BRANCH ? `/branches/${ encodePath(getBranchPreviewName(BRANCH)) }/` : '/';
-const DEFAULT_VERSION = await getDefaultVersion(config.versionsFile, BRANCH);
+const VERSIONS = await getVersions();
+const DEFAULT_VERSION = VERSIONS[0].path;
 // the client strips this version from `.with-docs-version` links on the unversioned `docs/` pages; the links of a branch
 // build have no version to strip
 const LINKS_DEFAULT_VERSION = BRANCH ? '' : DEFAULT_VERSION;
@@ -45,24 +48,27 @@ async function getDocsMenu(version) {
   if (docsMenus.has(version)) return docsMenus.get(version);
 
   const jsonPath = BRANCH ? `${ config.docsDir }docs/menu.json` : `${ config.docsDir }${ version }/docs/menu.json`;
-  let items = [];
-  try {
-    items = await readJson(jsonPath);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    echo(chalk.yellow(`Menu JSON file not found: ${ jsonPath }`));
-  }
+  const items = await readJson(jsonPath);
 
   let firstUrl;
-  function render(item) {
-    if (Object.hasOwn(item, 'children')) {
-      return `<li class="collapsible"><a href="#">${ item.title }</a><ul>${ item.children.map(render).join('') }</ul></li>`;
-    }
-    firstUrl ||= item.url;
-    return `<li><a href="${ item.url }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ item.title }</a></li>`;
+  function render(entries, location) {
+    if (!Array.isArray(entries)) throw new Error(`Expected an array at ${ location }`);
+    if (!entries.length) throw new Error(`No documentation pages in ${ location }`);
+    return entries.map((item, index) => {
+      const at = `${ location }[${ index }]`;
+      if (!isNonEmptyString(item?.title)) throw new Error(`Expected a non-empty string at ${ at }.title`);
+      const { title, url, children } = item;
+      if (children !== undefined) {
+        if (url !== undefined) throw new Error(`Expected either url or children at ${ at }, not both`);
+        return `<li class="collapsible"><a href="#">${ title }</a><ul>${ render(children, `${ at }.children`) }</ul></li>`;
+      }
+      if (!isNonEmptyString(url) || url !== url.trim() || url === '#') throw new Error(`Expected a page URL at ${ at }.url`);
+      firstUrl ||= url;
+      return `<li><a href="${ url }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ title }</a></li>`;
+    }).join('');
   }
 
-  const html = items.length ? `<ul><li>{versions-menu}</li>${ items.map(render).join('') }</ul>` : '';
+  const html = `<ul><li>{versions-menu}</li>${ render(items, jsonPath) }</ul>`;
   const menu = { html, firstUrl };
   docsMenus.set(version, menu);
   return menu;
@@ -272,14 +278,11 @@ async function buildBlogMenu() {
   let menu = '<ul>';
   for (const mdPath of mdFiles) {
     if (mdPath.endsWith('/index.md')) continue;
-    const content = await readFile(mdPath, 'utf8');
+    const content = utf8.decode(await readFile(mdPath));
     const tokens = marked.lexer(content);
     const firstH1 = tokens.find(token => token.type === 'heading' && token.depth === 1);
 
-    if (!firstH1) {
-      echo(chalk.yellow(`H1 not found in ${ mdPath }`));
-      continue;
-    }
+    if (!firstH1) throw new Error(`H1 not found in ${ mdPath }`);
     // the preview goes to the blog index, its in-page anchors have to point to the post page
     pagePath = mdPath.slice(config.docsDir.length, -3);
     let htmlContent = await marked.parse(content);
@@ -362,7 +365,6 @@ async function getPageSources(versions) {
     if (version.default && versions.length > 1) continue;
     const prefix = docsVersionPath(version.path);
     const { firstUrl } = await getDocsMenu(version.path);
-    if (!firstUrl) continue;
     const url = firstUrl.replace('{docs-version}/', prefix);
     const source = getPage(sources, url);
     if (!source) throw new Error(`Documentation page not found: ${ url }`);
@@ -381,7 +383,7 @@ async function getVersions() {
     }];
   }
 
-  const versions = await readJson(config.versionsFile);
+  const versions = await readJSON(config.versionsFile);
   echo(chalk.green('Got versions from file'));
 
   return expandVersionsConfig(versions);
@@ -393,10 +395,9 @@ function getTitle(content) {
   return match?.groups?.title ? `${ stripTags(markedInline.parseInline(match.groups.title)) } - ` : '';
 }
 
-async function build() {
+async function build(versions) {
   const template = await readFile(config.templatePath, 'utf8');
   await buildBlogMenu();
-  const versions = await getVersions();
   const [defaultVersion] = versions;
   const bundlesPath = getBundlesPath(defaultVersion);
   const bundleScript = `<script nomodule src="${ bundlesPath }/${ config.bundleName }"></script>`;
@@ -407,7 +408,7 @@ async function build() {
   let versionsMenu = '';
   const pages = new Map();
   for (const [page, mdPath] of await getPageSources(versions)) {
-    const content = await readFile(mdPath, 'utf8');
+    const content = utf8.decode(await readFile(mdPath));
     const title = getTitle(content);
     const docsVersion = versions.find(v => page.startsWith(`${ docsVersionPath(v.path) }docs/`));
     const version = docsVersion?.path ?? DEFAULT_VERSION;
@@ -445,4 +446,4 @@ async function build() {
   await buildPlaygrounds(template, versions);
 }
 
-await build();
+await build(VERSIONS);

@@ -1,3 +1,4 @@
+import config from './config/config.mjs';
 import {
   isExists,
   copyBlogPosts,
@@ -5,6 +6,8 @@ import {
   copyCommonFiles,
   getCurrentBranch,
   buildAndCopyCoreJS,
+  expandVersionsConfig,
+  readJSON,
 } from './scripts/helpers.mjs';
 import { join } from 'node:path';
 
@@ -24,6 +27,7 @@ try {
 
   const version = { branch: targetBranch, label: targetBranch };
   await hasDocsLocal(BUILD_SRC_DIR);
+  expandVersionsConfig(await readJSON(config.versionsFile));
   await buildAndCopyCoreJS(version, BUILD_SRC_DIR);
 
   await copyBabelStandalone(BUILD_SRC_DIR);
