@@ -96,7 +96,6 @@ QUnit.test('DOMException', assert => {
 if (NODE && GLOBAL.MessageChannel) QUnit.test('DOMException, platform errors', assert => {
   const channel = new GLOBAL.MessageChannel();
   try {
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- MessagePort
     channel.port1.postMessage(Symbol('uncloneable'));
     assert.avoid('a symbol cannot be cloned');
   } catch (error) {

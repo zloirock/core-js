@@ -17,7 +17,6 @@ module.exports = $MessageChannel && function (message, transfer) {
   var channel = new $MessageChannel();
   try {
     if (transfer) channel.port1.postMessage(message, transfer);
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- safe
     else channel.port1.postMessage(message);
   } finally {
     channel.port1.close();

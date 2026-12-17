@@ -7,7 +7,7 @@
     "karma-phantomjs-launcher": "~1.0.4",
     "karma-qunit": "^4.2.3",
     "phantomjs-prebuilt": "~2.1.16",
-    "playwright": "^1.65.1",
+    "playwright": "^1.66.0",
     "qunit": "^3.0.0",
     "which": "^7.0.0"
   },
