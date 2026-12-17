@@ -13,7 +13,7 @@ class String {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/string-dedent
 core-js(-pure)/full/string/dedent

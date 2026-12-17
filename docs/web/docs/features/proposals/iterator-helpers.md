@@ -24,7 +24,7 @@ class Iterator {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/iterator-helpers-stage-3-2
 core-js(-pure)/es|stable|actual|full/iterator

@@ -19,7 +19,7 @@ class Iterator {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/iterator-range
 core-js(-pure)/full/iterator/range

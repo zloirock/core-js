@@ -22,7 +22,7 @@ Compat probes run directly on the engine under test. QUnit sources use modern sy
 | `promises/` | `npm run test-promises` | the Promises/A+ and ES6 promise conformance suites, in both flavors |
 | `observables/` | `npm run test-observables` | the Observable proposal's conformance suite, in both flavors |
 | `test262/` | `npm run test262` | selected tests from the official ECMAScript test suite |
-| `eslint/` | `npm run test-eslint` | lint rules and the flat config in `eslint.config.js` |
+| `eslint/` | `npm run test-eslint` | code and Markdown linting in `eslint.config.js` and `markdown.config.js` |
 | `codespell/` | `npm run codespell -- [paths]` | spelling in the named paths or the whole repository |
 | `publint/` | `npm run test-publint` | packaging metadata of every workspace package |
 | `helpers/` | - | custom QUnit assertions, test helpers and environment constants |

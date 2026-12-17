@@ -12,3 +12,11 @@ await $`eslint \
   --config ./tests/eslint/eslint.config.js ./ \
   --fix=${ !!FIX } \
 `;
+
+// The Markdown processor emits only code blocks. Check the text separately,
+// ignoring HTML directives meant for the examples.
+await $`eslint \
+  --config ./tests/eslint/markdown.config.js ${ '**/*.md' } \
+  --no-inline-config \
+  --fix=${ !!FIX } \
+`;

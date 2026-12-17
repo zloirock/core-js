@@ -21,7 +21,7 @@ class Promise {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/promise
 core-js(-pure)/es|stable|actual|full/promise/all-settled
@@ -32,6 +32,7 @@ core-js(-pure)/es|stable|actual|full/promise/with-resolvers
 ```
 
 ## Basic examples
+<!-- eslint-disable promise/prefer-await-to-callbacks -- demonstrate Promise callbacks -->
 ```js
 function sleepRandom(time) {
   return new Promise((resolve, reject) => {
@@ -54,10 +55,11 @@ sleepRandom(5).then(result => {
 ```
 
 ## `Promise.resolve` and `Promise.reject` examples
+<!-- eslint-disable promise/prefer-await-to-callbacks -- demonstrate Promise callbacks -->
 ```js
-const getJson = () => new Promise(resolve => {
-  resolve({ message: "Hello, world!", success: true });
-});
+function getJson() {
+  return Promise.resolve({ message: 'Hello, world!', success: true });
+}
 
 Promise.resolve(42).then(x => console.log(x));         // -> 42
 Promise.reject(42).catch(error => console.log(error)); // -> 42
@@ -87,6 +89,7 @@ Promise.all([
 ```
 
 ## `Promise.race` examples
+<!-- eslint-disable promise/prefer-await-to-callbacks -- demonstrate Promise callbacks -->
 ```js
 function sleepRandom(time) {
   return new Promise(resolve => setTimeout(resolve, time * 1e3, 0 | Math.random() * 1e3));
@@ -127,6 +130,7 @@ Promise.any([
 ```
 
 ## `Promise.try` examples
+<!-- eslint-disable promise/prefer-await-to-callbacks -- demonstrate Promise callbacks -->
 ```js
 Promise.try(() => 42).then(it => console.log(`Promise, resolved as ${ it }`));
 
@@ -192,6 +196,7 @@ setTimeout(() => promise.catch(() => { /* empty */ }), 1e3);
 // -> handled [object Promise]
 ```
 In a browser, an unhandled rejection is reported to the console by default; you can also add handlers for unhandled and later handled rejections, for example:
+<!-- eslint-disable promise/prefer-await-to-then -- demonstrate a late rejection handler -->
 ```js
 globalThis.addEventListener('unhandledrejection', e => console.log('unhandled', e.reason, e.promise));
 globalThis.addEventListener('rejectionhandled', e => console.log('handled', e.reason, e.promise));

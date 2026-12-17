@@ -87,7 +87,7 @@ function escape(string: string): string;
 function unescape(string: string): string;
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/string
 core-js(-pure)/es|stable|actual|full/string/virtual
@@ -146,6 +146,8 @@ core-js/es|stable|actual|full/unescape
 ```
 
 ## String examples
+<!-- eslint-disable es/no-string-create-html-methods, es/no-string-prototype-trimleft-trimright, unicorn/prefer-string-trim-start-end -- demonstrate Annex B methods -->
+<!-- eslint-disable regexp/no-useless-flag -- demonstrate replacing RegExp flags -->
 ```js
 for (let value of 'a𠮷b') {
   console.log(value); // -> 'a', '𠮷', 'b'

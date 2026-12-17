@@ -9,12 +9,13 @@
 getter self: GlobalThisValue;
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/stable|actual|full/self
 ```
 
 ## Examples
+<!-- eslint-disable no-restricted-globals, unicorn/prefer-global-this -- demonstrate self -->
 ```js
 self.Array === Array; // => true
 ```

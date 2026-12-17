@@ -18,7 +18,7 @@ class WeakMap {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/map-upsert-v4
 core-js(-pure)/es|stable|actual|full/map/get-or-insert

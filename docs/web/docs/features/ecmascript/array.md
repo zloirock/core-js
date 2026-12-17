@@ -54,7 +54,7 @@ class Arguments {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/array
 core-js(-pure)/es|stable|actual|full/array/virtual
@@ -170,6 +170,6 @@ correctionNeeded; // => [1, 1, 3]
 ```js
 await Array.fromAsync(
   (async function * () { yield * [1, 2, 3]; })(),
-  i => i ** 2
+  i => i ** 2,
 ); // => [1, 4, 9]
 ```

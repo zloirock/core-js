@@ -37,7 +37,7 @@ class Object {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/object
 core-js(-pure)/es|stable|actual|full/object/assign
@@ -71,6 +71,7 @@ core-js(-pure)/es|stable|actual|full/object/lookup-setter
 ```
 
 ## Examples
+<!-- eslint-disable math/prefer-number-is-nan -- demonstrate Object.is with NaN -->
 ```js
 let foo = { q: 1, w: 2 };
 let bar = { e: 3, r: 4 };

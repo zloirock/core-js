@@ -298,7 +298,7 @@ Crypto？通过加密钱包请求捐款是很流行的。然而，一直以来�
 
 <p align="center"><img alt="sanders" width="400" src="https://user-images.githubusercontent.com/2213682/218325687-08d58543-4b88-4a39-a0de-420bd325450f.png" /></p>
 
-#####译者注：此图来自reddit网站的r/ programmerHumor版块，用来讽刺作者在core-js安装后请求捐款。
+##### 译者注：此图来自reddit网站的r/ programmerHumor版块，用来讽刺作者在core-js安装后请求捐款。
 
 ---
 

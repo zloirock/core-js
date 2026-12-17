@@ -12,13 +12,14 @@ class Promise {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/promise-try
 core-js(-pure)/es|stable|actual|full/promise/try
 ```
 
 ## Examples
+<!-- eslint-disable promise/prefer-await-to-callbacks -- demonstrate Promise callbacks -->
 ```js
 Promise.try(() => 42).then(it => console.log(`Promise, resolved as ${ it }`));
 

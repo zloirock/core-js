@@ -10,7 +10,7 @@ npm install core-js-bundle@3.51.0
 ```
 
 ## Entry points
-You can import only the polyfills you need using public CommonJS entry points for namespaces, proposals, constructors and individual methods (listed on each feature page). Some methods do not have separate entry points and are loaded through their constructor or family entry point instead - for example, `DataView.prototype.setInt8` is provided by `core-js/actual/data-view` (see [ECMAScript: Typed arrays]({docs-version}/docs/features/ecmascript/typed-arrays#h-entry-points)). Just some examples:
+You can import only the polyfills you need using public CommonJS entry points for namespaces, proposals, constructors and individual methods (listed on each feature page). Some methods do not have separate entry points and are loaded through their constructor or family entry point instead - for example, `DataView.prototype.setInt8` is provided by `core-js/actual/data-view` (see [ECMAScript: Typed arrays]({docs-version}/docs/features/ecmascript/typed-arrays#entry-points)). Just some examples:
 
 ```ts
 // polyfill all `core-js` features, including early-stage proposals:
@@ -81,7 +81,7 @@ Array(10)::fill(0).map((a, b) => b * b)::findIndex(it => it && !(it % 8)); // =>
 `core-js` is integrated with `babel` and is the base for polyfilling-related `babel` features:
 
 > [!NOTE]
-> `useBuiltIns` and `corejs` options described below are available only in Babel 7; in Babel 8, they were replaced with [`babel-plugin-polyfill-corejs3`](#h-babel-plugin-polyfill-corejs3).
+> `useBuiltIns` and `corejs` options described below are available only in Babel 7; in Babel 8, they were replaced with [`babel-plugin-polyfill-corejs3`](#babel-plugin-polyfill-corejs3).
 
 ### `@babel/polyfill`
 
@@ -204,7 +204,7 @@ By default, `@babel/plugin-transform-runtime` only polyfills stable features, bu
 
 ## swc
 
-Fast JavaScript transpiler `swc` [contains integration with `core-js`](https://swc.rs/docs/configuration/supported-browsers), that optimizes work with the global version of `core-js`. [Like `@babel/preset-env`](#h-babelpreset-env), it has 2 modes: `usage` and `entry`, but `usage` mode still works not so well as in `babel`. Example of configuration in `.swcrc`:
+Fast JavaScript transpiler `swc` [contains integration with `core-js`](https://swc.rs/docs/configuration/supported-browsers), that optimizes work with the global version of `core-js`. [Like `@babel/preset-env`](#babelpreset-env), it has 2 modes: `usage` and `entry`, but `usage` mode still works not so well as in `babel`. Example of configuration in `.swcrc`:
 ```json
 {
   "env": {

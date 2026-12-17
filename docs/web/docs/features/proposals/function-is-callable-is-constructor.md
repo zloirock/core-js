@@ -12,7 +12,7 @@ class Function {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/function-is-callable-is-constructor
 core-js(-pure)/full/function/is-callable
@@ -20,6 +20,7 @@ core-js(-pure)/full/function/is-constructor
 ```
 
 ## Examples
+<!-- eslint-disable prefer-arrow-callback -- compare regular functions with arrow functions -->
 ```js
 // the playground transpiles classes and arrow functions into regular functions, so there both methods return `true` for them
 Function.isCallable(null);                        // => false

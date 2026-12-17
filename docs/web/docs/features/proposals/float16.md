@@ -17,7 +17,7 @@ namespace Math {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/float16
 core-js/es|stable|actual|full/data-view/get-float16

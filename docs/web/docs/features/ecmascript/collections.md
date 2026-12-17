@@ -26,7 +26,7 @@ class Map {
 }
 ```
 
-### [Entry points]({docs-version}/docs/usage#h-entry-points)
+### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/map
 core-js(-pure)/es|stable|actual|full/map/group-by
@@ -71,7 +71,6 @@ map = Map.groupBy([1, 2, 3, 4, 5], it => it % 2);
 map.get(1); // => [1, 3, 5]
 map.get(0); // => [2, 4]
 
-
 map = new Map([['a', 1]]);
 
 map.getOrInsert('a', 2); // => 1
@@ -113,7 +112,7 @@ class Set {
 }
 ```
 
-### [Entry points]({docs-version}/docs/usage#h-entry-points)
+### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/set
 core-js(-pure)/es|stable|actual|full/set/difference
@@ -175,7 +174,7 @@ class WeakMap {
   set(key: object | nonRegisteredSymbol, val: any): this;
 }
 ```
-### [Entry points]({docs-version}/docs/usage#h-entry-points)
+### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/weak-map
 core-js(-pure)/es|stable|actual|full/weak-map/get-or-insert
@@ -227,7 +226,7 @@ class WeakSet {
 }
 ```
 
-### [Entry points]({docs-version}/docs/usage#h-entry-points)
+### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/weak-set
 ```

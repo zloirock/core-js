@@ -51,7 +51,7 @@ class [DOMTokenList, NodeList] {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/stable|actual|full/dom-collections
 core-js(-pure)/stable|actual|full/dom-collections/iterator

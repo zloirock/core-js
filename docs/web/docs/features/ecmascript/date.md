@@ -24,7 +24,7 @@ class Date {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/es|stable|actual|full/date
 core-js/es|stable|actual|full/date/to-string

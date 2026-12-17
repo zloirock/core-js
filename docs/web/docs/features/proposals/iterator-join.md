@@ -12,7 +12,7 @@ class Iterator {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/iterator-join
 core-js(-pure)/es|stable|actual|full/iterator/join
@@ -22,6 +22,7 @@ core-js(-pure)/es|stable|actual|full/iterator/join
 > With `Iterator` from `core-js-pure/es/iterator`, call the polyfilled instance methods on `Iterator.from(iterable)`.
 
 ## Examples
+<!-- eslint-disable unicorn/require-array-join-separator -- demonstrate the default join separator -->
 ```js
 [1, 2, 3].values().join();     // => '1,2,3'
 [1, 2, 3].values().join('-');  // => '1-2-3'

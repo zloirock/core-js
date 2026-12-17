@@ -12,13 +12,14 @@ class Symbol {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/symbol-description
 core-js/es|stable|actual|full/symbol/description
 ```
 
 ## Examples
+<!-- eslint-disable symbol-description -- demonstrate a symbol without a description -->
 ```js
 Symbol('foo').description; // => 'foo'
 Symbol().description;      // => undefined

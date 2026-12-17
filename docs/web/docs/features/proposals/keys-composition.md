@@ -10,7 +10,7 @@ function compositeKey(...args: Array<mixed>): object; // throws if no argument i
 function compositeSymbol(...args: Array<mixed>): symbol;
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/keys-composition
 core-js(-pure)/full/composite-key
@@ -18,6 +18,7 @@ core-js(-pure)/full/composite-symbol
 ```
 
 ## Examples
+<!-- eslint-disable no-self-compare -- repeated calls with the same arguments return the same symbol -->
 ```js
 // returns a symbol
 const symbol = compositeSymbol({});

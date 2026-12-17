@@ -222,7 +222,7 @@ import "regenerator-runtime/runtime";
 npm i --save core-js regenerator-runtime
 ```
 
-### @babe/preset-env
+### @babel/preset-env
 
 [`@babel/preset-env`](https://babeljs.io/docs/en/next/babel-preset-env#usebuiltins) 有两种不同的模式，通过 `useBuiltIns` 选项：`entry` 和 `usage` 优化 `core-js`的导入。
 

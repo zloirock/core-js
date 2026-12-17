@@ -14,7 +14,7 @@ class ArrayBuffer {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/array-buffer-transfer
 core-js/es|stable|actual|full/array-buffer/detached
@@ -27,7 +27,7 @@ core-js/es|stable|actual|full/array-buffer/transfer-to-fixed-length
 
 ## Examples
 ```js
-const buffer = Int8Array.of(1, 2, 3, 4, 5, 6, 7, 8).buffer;
+const { buffer } = Int8Array.of(1, 2, 3, 4, 5, 6, 7, 8);
 buffer.byteLength; // => 8
 buffer.detached; // => false
 const newBuffer = buffer.transfer(4);

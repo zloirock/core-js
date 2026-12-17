@@ -28,7 +28,7 @@ class AsyncIterator {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/async-iterator-helpers
 core-js(-pure)/actual|full/async-iterator

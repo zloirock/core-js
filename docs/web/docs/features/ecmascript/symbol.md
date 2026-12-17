@@ -48,7 +48,7 @@ class Object {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/symbol
 core-js(-pure)/es|stable|actual|full/symbol/async-dispose
@@ -112,6 +112,7 @@ Reflect.ownKeys(object);              // => ['a', 'b', Symbol(c)]
 ```
 
 ## `Symbol.prototype.description` getter examples
+<!-- eslint-disable symbol-description -- demonstrate a symbol without a description -->
 ```js
 Symbol('foo').description; // => 'foo'
 Symbol().description;      // => undefined

@@ -15,7 +15,7 @@ class String {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/string-replace-all-stage-4
 core-js(-pure)/es|stable|actual|full/string(/virtual)/replace-all

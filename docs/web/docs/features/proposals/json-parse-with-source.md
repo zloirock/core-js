@@ -17,7 +17,7 @@ namespace JSON {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/json-parse-with-source
 core-js(-pure)/es|stable|actual|full/json/is-raw-json

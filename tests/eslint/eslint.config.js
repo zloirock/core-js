@@ -24,6 +24,7 @@ import pluginSonarJS from 'eslint-plugin-sonarjs';
 import pluginStylistic from '@stylistic/eslint-plugin';
 import pluginUnicorn from 'eslint-plugin-unicorn';
 import { yaml as pluginYaml } from 'eslint-yaml';
+import { blogPosts, ignores } from './ignores.js';
 
 const PACKAGES_NODE_VERSIONS = '8.9.0';
 const COMPAT_NODE_VERSIONS = '6.4.0';
@@ -2427,7 +2428,7 @@ const globalsZX = {
   YAML: READONLY,
 };
 
-// JSON and Markdown use ESLint's JavaScript language with a custom parser or processor.
+// The code pass uses a custom parser for JSON and a processor for Markdown examples.
 const jsFile = '*.{cjs,js,mjs,json,md}';
 
 // These packages declare "type": "module". The website's browser sources have their own profile.
@@ -2448,22 +2449,8 @@ const nodeDevIgnores = [
 ];
 
 export default [
-  {
-    ignores: [
-      '.work/**',
-      'deno/corejs/**',
-      'docs/**',
-      'packages/core-js-bundle/*.js',
-      'packages/core-js-compat/!(package).json',
-      'packages/core-js-pure/override/**',
-      'tests/**/bundles/**',
-      'tests/compat/compat-data.js',
-      'tests/unit-@(global|pure)/index.js',
-      'website/dist/**',
-      'website/src/public/*',
-      'website/templates/**',
-    ],
-  },
+  // Check blog posts and translations for Markdown only.
+  { ignores: [...ignores, ...blogPosts] },
   {
     files: [`**/${ jsFile }`],
     languageOptions: {

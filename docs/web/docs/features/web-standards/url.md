@@ -45,7 +45,7 @@ class URLSearchParams {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/url
 core-js(-pure)/stable|actual|full/url
@@ -116,4 +116,4 @@ params.toString();  // => 'a=3&a=2&b=2&c=4'
 > - Legacy encodings in a search query are not supported.
 > - In engines without `String.prototype.normalize` (IE, Chrome 33-, Firefox 30-, Safari 9-), the `URL` polyfill does not normalize domains: a domain that is not in Unicode Normalization Form C is converted as it is written, so its host may differ from the host of the normalized form, and compatibility characters that the polyfill does not map itself are rejected.
 > - The `URL` polyfill maps and normalizes domains with the Unicode data of the engine and validates the result against Unicode 18: a domain with a character that was added to Unicode after the version supported by the engine is rejected if the character requires normalization or a mapping that the polyfill does not do itself.
-> - `URL` implementations from all of the popular browsers have significantly more problems than `core-js`, however, replacing all of them does not look like a good idea. You can customize the aggressiveness of the polyfill [to your requirements]({docs-version}/docs/usage#h-configurable-level-of-aggressiveness).
+> - `URL` implementations from all of the popular browsers have significantly more problems than `core-js`, however, replacing all of them does not look like a good idea. You can customize the aggressiveness of the polyfill [to your requirements]({docs-version}/docs/usage#configurable-level-of-aggressiveness).

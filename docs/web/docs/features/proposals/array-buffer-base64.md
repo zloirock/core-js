@@ -17,7 +17,7 @@ class Uint8Array {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/array-buffer-base64
 core-js/es|stable|actual|full/typed-array/from-base64

@@ -40,7 +40,7 @@ class Iterator {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/iterator
 core-js(-pure)/es|stable|actual|full/iterator/chunks
@@ -66,6 +66,7 @@ core-js(-pure)/es|stable|actual|full/iterator/zip-keyed
 ```
 
 ## Examples
+<!-- eslint-disable unicorn/require-array-join-separator -- demonstrate the default join separator -->
 ```js
 [1, 2, 3, 4, 5, 6, 7].values()
   .drop(1)

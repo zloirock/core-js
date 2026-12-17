@@ -12,7 +12,7 @@ class Error {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/is-error
 core-js(-pure)/es|stable|actual|full/error/is-error

@@ -12,7 +12,7 @@ class Symbol {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/async-iteration
 core-js(-pure)/es|stable|actual|full/symbol/async-iterator

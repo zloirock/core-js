@@ -12,7 +12,7 @@ class Array {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/array-from-async-stage-2
 core-js(-pure)/es|stable|actual|full/array/from-async
@@ -22,6 +22,6 @@ core-js(-pure)/es|stable|actual|full/array/from-async
 ```js
 await Array.fromAsync(
   (async function * () { yield * [1, 2, 3]; })(),
-  i => i ** 2
+  i => i ** 2,
 ); // => [1, 4, 9]
 ```

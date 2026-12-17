@@ -15,7 +15,7 @@ class String {
 }
 ```
 
-## [Entry points]({docs-version}/docs/usage#h-entry-points)
+## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/string-left-right-trim
 core-js(-pure)/es|stable|actual|full/string(/virtual)/trim-end
@@ -25,6 +25,7 @@ core-js(-pure)/es|stable|actual|full/string(/virtual)/trim-start
 ```
 
 ## Examples
+<!-- eslint-disable es/no-string-prototype-trimleft-trimright, unicorn/prefer-string-trim-start-end -- demonstrate Annex B methods -->
 ```js
 '   hello   '.trimLeft();  // => 'hello   '
 '   hello   '.trimRight(); // => '   hello'
