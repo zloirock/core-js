@@ -614,10 +614,16 @@ const base = {
   'unicorn/no-accidental-bitwise-operator': ERROR,
   // merge adjacent block comments
   'unicorn/no-adjacent-block-comments': ERROR,
+  // disallow array accumulation with `Array#concat()` in loops
+  'unicorn/no-array-concat-in-loop': ERROR,
   // disallow filling an array with repeated references to the same object
   'unicorn/no-array-fill-with-reference-type': ERROR,
+  // disallow `.fill()` after `Array.from`
+  'unicorn/no-array-from-fill': ERROR,
   // prefer `Array#toReversed()` over `Array#reverse()`
   'unicorn/no-array-reverse': ERROR,
+  // disallow sorting arrays to get the minimum or maximum value
+  'unicorn/no-array-sort-for-min-max': ERROR,
   // disallow async callbacks in synchronous iterator helpers
   'unicorn/no-async-iterator-callback': ERROR,
   // disallow async functions as `Promise#finally()` callbacks
@@ -837,8 +843,18 @@ const base = {
   'unicorn/prefer-array-flat': ERROR,
   // use `.flatMap()` to map and then flatten an array instead of using `.map().flat()`
   'unicorn/prefer-array-flat-map': ERROR,
+  // prefer `Array.fromAsync()` over for await-of array accumulation
+  'unicorn/prefer-array-from-async': ERROR,
+  // prefer using the `Array.from()` mapping function argument
+  'unicorn/prefer-array-from-map': ERROR,
   // prefer `Array#indexOf` over `Array#findIndex`` when looking for the index of an item
   'unicorn/prefer-array-index-of': ERROR,
+  // prefer iterating an array directly or with `Array#keys()` over `Array#entries()` when the index or value is unused
+  'unicorn/prefer-array-iterable-methods': ERROR,
+  // prefer last-oriented array methods over `Array#reverse()` or `Array#toReversed()` followed by a method
+  'unicorn/prefer-array-last-methods': ERROR,
+  // prefer `Array#slice()` over `Array#splice()` when reading from the returned array
+  'unicorn/prefer-array-slice': ERROR,
   // prefer `.some()` over `.filter().length` check and `.find()`
   'unicorn/prefer-array-some': ERROR,
   // prefer `.at()` method for index access and `String#charAt()`
@@ -857,19 +873,37 @@ const base = {
   'unicorn/prefer-date-now': ERROR,
   // prefer default parameters over reassignment
   'unicorn/prefer-default-parameters': ERROR,
+  // prefer direct iteration over default iterator method calls
+  'unicorn/prefer-direct-iteration': ERROR,
   // prefer `else if` over adjacent `if` statements with related conditions
   'unicorn/prefer-else-if': ERROR,
   // prefer `EventTarget` over `EventEmitter`
   'unicorn/prefer-event-target': ERROR,
+  // prefer flat `Math.min()` and `Math.max()` calls over nested calls
+  'unicorn/prefer-flat-math-min-max': ERROR,
+  // prefer `.getOrInsertComputed()` when the default value has side effects
+  'unicorn/prefer-get-or-insert-computed': ERROR,
   // prefer `globalThis` over `window`, `self`, and `global`
   'unicorn/prefer-global-this': ERROR,
+  // prefer `Object.groupBy()` or `Map.groupBy()` over reduce-based grouping
+  'unicorn/prefer-group-by': ERROR,
   // prefer moving code shared by all branches of an `if` statement out of the branches
   'unicorn/prefer-hoisting-branch-code': ERROR,
   // prefer `.includes()` over `.indexOf()` and `Array#some()` when checking for existence or non-existence
   'unicorn/prefer-includes': ERROR,
+  // prefer iterator helpers over temporary arrays from iterators
+  'unicorn/prefer-iterator-helpers': ERROR,
+  // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
+  'unicorn/prefer-iterator-to-array': ERROR,
+  // prefer moving `.toArray()` to the end of iterator helper chains
+  'unicorn/prefer-iterator-to-array-at-end': ERROR,
+  // prefer `Iterator.zip()` over parallel-array indexing
+  'unicorn/prefer-iterator-zip': ERROR,
   // prefer using a logical operator over a ternary
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3766
   'unicorn/prefer-logical-operator-over-ternary': OFF,
+  // prefer `new Map()` over `Object.fromEntries()` when using the result as a map
+  'unicorn/prefer-map-from-entries': ERROR,
   // prefer `Math.min()` and `Math.max()` over ternaries for simple comparisons
   'unicorn/prefer-math-min-max': ERROR,
   // prefer modern `Math` APIs over legacy patterns
@@ -880,12 +914,22 @@ const base = {
   'unicorn/prefer-node-protocol': ERROR,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object
   'unicorn/prefer-object-from-entries': ERROR,
+  // prefer the most specific `Object` iterable method
+  'unicorn/prefer-object-iterable-methods': ERROR,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': ERROR,
   // prefer `Response.json()` over `new Response(JSON.stringify())`
   'unicorn/prefer-response-static-json': ERROR,
+  // prefer `Set#has()` over `Array#includes()` when checking for existence or non-existence
+  'unicorn/prefer-set-has': ERROR,
+  // prefer `Set` methods for `Set` operations
+  'unicorn/prefer-set-methods': ERROR,
+  // prefer a simple comparison function for `Array#sort()`
+  'unicorn/prefer-simple-sort-comparator': ERROR,
   // prefer simplified conditions
   'unicorn/prefer-simplified-conditions': ERROR,
+  // prefer a single `Array#some()` or `Array#every()` with a combined predicate
+  'unicorn/prefer-single-array-predicate': ERROR,
   // prefer declaring variables in the smallest possible scope
   'unicorn/prefer-smaller-scope': ERROR,
   // prefer simple conditions first in logical expressions
@@ -1754,8 +1798,12 @@ const forbidES2015BuiltIns = {
   'unicorn/no-invalid-argument-count': [ERROR, { 'new Map': 0, 'new Set': 0, 'new WeakMap': 0 }],
   // deleting to the end with a single argument to splice was standardized in ES2015
   'unicorn/no-unnecessary-array-splice-count': OFF,
+  // prefer iterating an array directly or with `Array#keys()` over `Array#entries()` when the index or value is unused
+  'unicorn/prefer-array-iterable-methods': OFF,
   // prefer modern `Math` APIs over legacy patterns
   'unicorn/prefer-modern-math-apis': OFF,
+  // prefer `Set#has()` over `Array#includes()` when checking for existence or non-existence
+  'unicorn/prefer-set-has': OFF,
   // prefer `String#{ startsWith, endsWith }()` over `RegExp#test()`
   'unicorn/prefer-string-starts-ends-with': OFF,
 };
@@ -1773,6 +1821,8 @@ const forbidES2017BuiltIns = {
   'es/no-object-values': ERROR,
   'es/no-shared-array-buffer': ERROR,
   'es/no-string-prototype-padstart-padend': ERROR,
+  // prefer the most specific `Object` iterable method
+  'unicorn/prefer-object-iterable-methods': OFF,
 };
 
 const forbidES2018BuiltIns = {
@@ -1838,6 +1888,8 @@ const forbidES2023BuiltIns = {
   'es/no-regexp-unicode-property-escapes-2023': ERROR,
   // prefer `Array#toReversed()` over `Array#reverse()`
   'unicorn/no-array-reverse': OFF,
+  // prefer last-oriented array methods over `Array#reverse()` or `Array#toReversed()` followed by a method
+  'unicorn/prefer-array-last-methods': OFF,
 };
 
 const forbidES2024BuiltIns = {
@@ -1850,6 +1902,8 @@ const forbidES2024BuiltIns = {
   'es/no-resizable-and-growable-arraybuffers': ERROR,
   'es/no-string-prototype-iswellformed': ERROR,
   'es/no-string-prototype-towellformed': ERROR,
+  // prefer `Object.groupBy()` or `Map.groupBy()` over reduce-based grouping
+  'unicorn/prefer-group-by': OFF,
 };
 
 const forbidES2025BuiltIns = {
@@ -1877,6 +1931,12 @@ const forbidES2025BuiltIns = {
   'es/no-set-prototype-issupersetof': ERROR,
   'es/no-set-prototype-symmetricdifference': ERROR,
   'es/no-set-prototype-union': ERROR,
+  // prefer iterator helpers over temporary arrays from iterators
+  'unicorn/prefer-iterator-helpers': OFF,
+  // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
+  'unicorn/prefer-iterator-to-array': OFF,
+  // prefer `Set` methods for `Set` operations
+  'unicorn/prefer-set-methods': OFF,
 };
 
 const forbidES2026BuiltIns = {
@@ -1905,6 +1965,10 @@ const forbidES2026BuiltIns = {
   'es/no-weakmap-prototype-getorinsertcomputed': ERROR,
   // enforce the use of `Math.sumPrecise` instead of other summation methods
   'math/prefer-math-sum-precise': OFF,
+  // prefer `Array.fromAsync()` over for await-of array accumulation
+  'unicorn/prefer-array-from-async': OFF,
+  // prefer `.getOrInsertComputed()` when the default value has side effects
+  'unicorn/prefer-get-or-insert-computed': OFF,
 };
 
 const forbidES2027BuiltIns = {
@@ -1916,6 +1980,8 @@ const forbidES2027BuiltIns = {
   'es/no-iterator-prototype-windows': ERROR,
   'es/no-iterator-zip': ERROR,
   'es/no-iterator-zipkeyed': ERROR,
+  // prefer `Iterator.zip()` over parallel-array indexing
+  'unicorn/prefer-iterator-zip': OFF,
 };
 
 const forbidES2016IntlBuiltIns = {

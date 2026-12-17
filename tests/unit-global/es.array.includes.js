@@ -8,6 +8,7 @@ QUnit.test('Array#includes', assert => {
   assert.looksNative(includes);
   assert.nonEnumerable(Array.prototype, 'includes');
   const object = {};
+  // eslint-disable-next-line unicorn/prefer-set-has -- testing Array#includes
   const array = [1, 2, 3, -0, object];
   assert.true(array.includes(1));
   assert.true(array.includes(-0));
