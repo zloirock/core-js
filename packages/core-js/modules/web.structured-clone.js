@@ -262,11 +262,7 @@ var cloneBuffer = function (value, map, $type) {
     var length = getByteLength ? getByteLength(value) : arrayBufferByteLength(value);
     var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
     clone = new ArrayBuffer(length, options);
-    if (resizable) {
-      // older V8 limits resizable buffers to the maximum typed array length even when fixed buffers can be larger
-      // https://github.com/nodejs/node/blob/v20.0.0/deps/v8/src/builtins/builtins-arraybuffer.cc#L72-L84
-      copyBytes(value, clone, length);
-    } else if (length && fails(function () {
+    if (length && fails(function () {
       // Avoid per-index descriptors in polyfilled views and missing prototype methods in old NodeJS.
       var Uint8Array = globalThis.Uint8Array;
       if (!Uint8Array || Uint8Array.sham || !Uint8Array.prototype.set) return true;
