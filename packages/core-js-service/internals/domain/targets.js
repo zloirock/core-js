@@ -1,5 +1,5 @@
 import targetsParser from '@core-js/compat/targets-parser';
-import { CONFIGURATION, canonicalEngine, compareVersions, nearestNotAbove } from './target.js';
+import { RESERVED_TARGET_KEYS, canonicalEngine, compareVersions, nearestNotAbove } from './target.js';
 
 // Exclude non-browser targets from visitor-specific plans.
 const SERVER_ENGINES = new Set(['bun', 'deno', 'electron', 'hermes', 'node', 'react-native', 'rhino']);
@@ -41,7 +41,7 @@ export function resolveBrowserRange(declaredTargets, warn) {
     const lowercaseKey = key.toLowerCase();
     if (lowercaseKey === 'browsers') {
       for (const engine of targetKeys(declaredTargets[key])) warnUnknownEngine(engine, warn);
-    } else if (lowercaseKey !== 'esmodules' && !CONFIGURATION.has(key)) warnUnknownEngine(key, warn);
+    } else if (lowercaseKey !== 'esmodules' && !RESERVED_TARGET_KEYS.includes(key)) warnUnknownEngine(key, warn);
   }
 
   const range = {};

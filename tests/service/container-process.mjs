@@ -13,6 +13,30 @@ const entry = new URL('../../packages/core-js-service-container/index.js', impor
 const fixtureEntry = new URL('./container-process-fixture.mjs', import.meta.url);
 const directory = await mkdtemp(join(tmpdir(), 'core-js-container-process-'));
 const children = new Set();
+const validPath = join(directory, 'valid.json');
+const cacheDir = join(directory, 'cache');
+const digest = 'a'.repeat(64);
+const cache = { CORE_JS_CACHE_DIR: cacheDir, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` };
+
+try {
+  await writeFile(validPath, '{"modules":["es.array.at","es.object.group-by"]}');
+  await checkPassiveImport();
+  await checkInvalidManifest();
+  await checkSingleManifest();
+  await checkVersionedReleases();
+  await checkManifestRecovery();
+  await checkLinkedEntry();
+  await checkPlanFailure();
+  await checkRequestFailures();
+  await checkShutdownWithActiveRequests();
+  await checkShutdownDuringListen();
+  await checkListenerErrors();
+} finally {
+  const active = [...children];
+  for (const child of active) child.kill('SIGKILL');
+  await Promise.all(active.map(child => new Promise(resolve => child.once('exit', resolve))));
+  await rm(directory, { recursive: true, force: true });
+}
 
 async function freePort() {
   const server = createServer();
@@ -106,7 +130,11 @@ async function stop(instance) {
   return within(instance.exit, 'container shutdown');
 }
 
-try {
+function isReady(response) {
+  return response.status === 200 && JSON.parse(response.body).baselineReady;
+}
+
+async function checkPassiveImport() {
   const absent = join(directory, 'missing-entry.js');
   const importer = spawn(process.execPath, ['--input-type=module', '--eval',
     `process.argv[1] = ${ JSON.stringify(absent) }; await import(${ JSON.stringify(entry.href) });`],
@@ -121,7 +149,9 @@ try {
   }));
   strictEqual(await within(importExit, 'passive entry import'), 0,
     `container-process-2 #15: ${ importError }`);
+}
 
+async function checkInvalidManifest() {
   const invalidPath = join(directory, 'invalid.json');
   await writeFile(invalidPath, '{"modules":["not.a.module"]}');
   const invalidPort = await freePort();
@@ -136,15 +166,12 @@ try {
   strictEqual((await get(invalidPort, '/status')).status, 200, 'container-process-1 #4');
   ok(invalid.errors().includes('not.a.module'), 'container-process-1 #5');
   deepStrictEqual(await stop(invalid), { code: 0, signal: null }, 'container-process-2 #1');
+}
 
-  const validPath = join(directory, 'valid.json');
-  await writeFile(validPath, '{"modules":["es.array.at","es.object.group-by"]}');
+async function checkSingleManifest() {
   const validPort = await freePort();
-  const cacheDir = join(directory, 'cache');
-  const digest = 'a'.repeat(64);
-  const valid = launch(validPath, validPort, { CORE_JS_CACHE_DIR: cacheDir, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` });
-  const ready = await until(validPort, response => response.status === 200 &&
-    JSON.parse(response.body).baselineReady, 'baseline readiness', valid.exit);
+  const valid = launch(validPath, validPort, cache);
+  const ready = await until(validPort, isReady, 'baseline readiness', valid.exit);
   strictEqual(JSON.parse(ready.body).state, 'ready', 'container-process-1 #6');
   const script = await get(validPort, '/polyfills.js', { headers: { 'accept-encoding': 'identity' } });
   strictEqual(script.status, 200, 'container-process-1 #7');
@@ -160,11 +187,13 @@ try {
   ok((await readdir(join(cacheDir, digest))).length > 0, 'container-cache-1 #8');
 
   deepStrictEqual(await stop(valid), { code: 0, signal: null }, 'container-process-2 #4');
+}
 
+async function checkVersionedReleases() {
   const releases = join(directory, 'releases');
   const versions = {
     CORE_JS_RELEASES_DIR: releases, CORE_JS_RELEASE_RETENTION_SECONDS: '3600',
-    CORE_JS_CACHE_DIR: cacheDir, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }`,
+    ...cache,
   };
   const versionedPort = await freePort();
   const versioned = launch(undefined, versionedPort, versions, {
@@ -179,9 +208,6 @@ try {
   await publishRelease(releases, 'release-40', ['es.array.at'], olderThanRetention);
   await publishRelease(releases, 'release-41', ['es.object.group-by']);
   await publishRelease(releases, 'broken', ['unknown.module']);
-  function isReady(response) {
-    return response.status === 200 && JSON.parse(response.body).baselineReady;
-  }
   await until(versionedPort, response => response.status === 200 && JSON.parse(response.body).fullyWarmed,
     'first release warm-up', versioned.exit, '/status/release-41');
   const broken = await until(versionedPort, response => response.status === 200 &&
@@ -256,7 +282,9 @@ try {
   strictEqual(restartedPinned.status, 200, 'container-releases-3 #10');
   deepStrictEqual(restartedPinned.body, pinned.body, 'container-releases-3 #11');
   deepStrictEqual(await stop(restarted), { code: 0, signal: null }, 'container-releases-3 #5');
+}
 
+async function checkManifestRecovery() {
   const recoveryDirectory = join(directory, 'recovery');
   await mkdir(recoveryDirectory);
   const recoveryLink = join(recoveryDirectory, 'retry.json');
@@ -283,13 +311,14 @@ try {
     recovery.child.disconnect();
     deepStrictEqual(await stop(recovery), { code: 0, signal: null }, 'container-process-2 #16');
   }
+}
 
+async function checkLinkedEntry() {
   const linkPath = join(directory, 'container-entry.js');
   await symlink(fileURLToPath(entry), linkPath);
   const linkedPort = await freePort();
   const linked = launch(validPath, linkedPort, { HOST: 'localhost' }, { script: pathToFileURL(linkPath) });
-  const linkedStatus = await until(linkedPort, response => response.status === 200 &&
-    JSON.parse(response.body).baselineReady, 'linked entry readiness', linked.exit);
+  const linkedStatus = await until(linkedPort, isReady, 'linked entry readiness', linked.exit);
   strictEqual(JSON.parse(linkedStatus.body).state, 'ready', 'container-process-2 #13');
   // IPv4 can be the secondary localhost listener. Partial headers must not hold it open.
   const partial = connect(linkedPort, '127.0.0.1');
@@ -300,7 +329,9 @@ try {
   } finally {
     partial.destroy();
   }
+}
 
+async function checkPlanFailure() {
   const planPort = await freePort();
   const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry, ipc: true });
   const planStatus = await until(planPort, response => JSON.parse(response.body).state === 'error',
@@ -313,7 +344,9 @@ try {
   ok(plan.errors().includes('fixture plan failure'), 'container-process-1 #16');
   plan.child.disconnect();
   deepStrictEqual(await stop(plan), { code: 0, signal: null }, 'container-process-2 #11');
+}
 
+async function checkRequestFailures() {
   for (const phase of ['before_headers', 'after_headers']) {
     const failurePort = await freePort();
     const failure = launch(validPath, failurePort, { CONTAINER_REQUEST_FAILURE: phase },
@@ -342,7 +375,9 @@ try {
     strictEqual(failure.errors().split('fixture script failed').length - 1, 1,
       'container-http-3 #18');
   }
+}
 
+async function checkShutdownWithActiveRequests() {
   const heldPort = await freePort();
   const held = launch(validPath, heldPort, { CONTAINER_REPORT_SHUTDOWN: '1' }, { script: fixtureEntry, ipc: true });
   await until(heldPort, response => JSON.parse(response.body).baselineReady,
@@ -382,7 +417,9 @@ try {
   } finally {
     socket.destroy();
   }
+}
 
+async function checkShutdownDuringListen() {
   const starting = launch(validPath, await freePort(), {
     HOST: 'localhost',
     CONTAINER_HOLD_LOOKUP: '1',
@@ -396,7 +433,9 @@ try {
   deepStrictEqual(await within(starting.exit, 'shutdown during listen'), { code: 0, signal: null },
     `container-process-2 #19: ${ starting.errors() }`);
   ok(!starting.errors().includes('plan_failed'), 'container-process-2 #20: shutdown skips manifest preparation');
+}
 
+async function checkListenerErrors() {
   const badConfig = launch(validPath, await freePort(), { PORT: 'invalid' });
   const outcome = await within(badConfig.exit, 'invalid configuration exit');
   notStrictEqual(outcome.code, 0, 'container-process-2 #5');
@@ -412,9 +451,4 @@ try {
   } finally {
     await new Promise((resolve, reject) => occupied.close(error => error ? reject(error) : resolve()));
   }
-} finally {
-  const active = [...children];
-  for (const child of active) child.kill('SIGKILL');
-  await Promise.all(active.map(child => new Promise(resolve => child.once('exit', resolve))));
-  await rm(directory, { recursive: true, force: true });
 }

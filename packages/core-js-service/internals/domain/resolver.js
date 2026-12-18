@@ -62,6 +62,66 @@ const QUEST_TOKEN = /\bOculusBrowser\/(?<version>\d+(?:\.\d+)*)/;
 // These tokens identify untracked engines that advertise another browser for compatibility.
 const UNTRACKED_ENGINE_TOKEN = /\b(?:EkiohFlow|Goanna|Ladybird|SeaMonkey|Servo|Waterfox)\/\d/;
 
+export default function createResolver({ parseUserAgent }) {
+  return function resolve(headers, acceptedEncodings) {
+    const userAgent = headers?.['user-agent'];
+
+    if (typeof userAgent != 'string' || !userAgent || userAgent.length > HEADER_LIMIT) return null;
+
+    const parsed = parseUserAgent(userAgent);
+
+    if (parsed === null || UNTRACKED_ENGINE_TOKEN.test(userAgent)) return null;
+
+    const browser = parsed.browser.name?.toLowerCase() ?? null;
+    const system = parsed.os.name?.toLowerCase() ?? null;
+
+    // A confirmed Apple device without a usable iOS version falls back to the baseline.
+    if (system === 'ios') {
+      const target = onIOS(userAgent, parsed.os.version, asksForZstd(headers, acceptedEncodings));
+
+      if (target !== null || APPLE_DEVICE.test(userAgent)) return target;
+    }
+
+    // iOS-specific browser tokens can appear in desktop user agents.
+    if (IOS_BROWSER_TOKEN.test(userAgent)) {
+      return toTarget('ios', FROZEN_WEBKIT.test(userAgent) ? FROZEN_WEBKIT_SINCE : '');
+    }
+
+    const chromiumEngine = system === 'android' ? 'chrome-android' : 'chrome';
+    const engine = (system === 'android' ? ON_ANDROID.get(browser) : null) ?? ENGINES.get(browser);
+    // A device model such as `Razer Edge 5G` can yield a browser name without a version.
+    const named = engine === undefined ? null : toTarget(engine, parsed.browser.version ?? '');
+    const identified = engineOverride(userAgent, named) ?? named ?? fallbackTarget(userAgent, system, chromiumEngine);
+
+    if (system === 'macos' && (identified === null || identified.engine === 'safari')) {
+      if (!FROZEN_WEBKIT.test(userAgent)) return null;
+      return onMac(userAgent, identified?.version, asksForZstd(headers, acceptedEncodings));
+    }
+
+    if (identified === null) return null;
+
+    // A legacy Android Browser Version/ token cannot establish a Chromium version.
+    if (identified.engine === 'android' && isChromiumWebViewVersion(identified.version)) return null;
+
+    if (identified.engine === 'chrome-android' && WEBVIEW_PLATFORM.test(userAgent)) {
+      const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
+      if (chromium !== undefined) {
+        const version = lowerVersion(identified.version, chromium);
+        return toTarget(isChromiumWebViewVersion(version) ? 'android' : 'chrome-android', version);
+      }
+    }
+
+    const chromium = chromiumUnder(identified, userAgent, chromiumEngine);
+    // Tizen 2.x TVs run WebKit. SamsungBrowser alone cannot establish Chromium support on Tizen.
+    if (system === 'tizen' && identified.engine === 'samsung') {
+      const tizen = TIZEN_TOKEN.exec(userAgent);
+      if (tizen && (chromium === null || Number(tizen.groups.major ?? 0) < 3)) return null;
+    }
+
+    return alsoOn(identified, chromium);
+  };
+}
+
 function lowerVersion(one, other) {
   return compareVersions(one, other) <= 0 ? one : other;
 }
@@ -110,7 +170,7 @@ function onMac(userAgent, namedVersion, zstd) {
   return alsoOn(toTarget('safari', safari), toTarget('ios', lowerVersion(safari, iosFloor)));
 }
 
-function fromEngineToken(userAgent, named) {
+function engineOverride(userAgent, named) {
   const quest = QUEST_TOKEN.exec(userAgent)?.groups.version;
 
   if (quest !== undefined) return toTarget('quest', quest);
@@ -122,10 +182,10 @@ function fromEngineToken(userAgent, named) {
   return toTarget('ie', trident);
 }
 
-function fromTokens(userAgent, system, onChromium) {
+function fallbackTarget(userAgent, system, chromiumEngine) {
   const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
 
-  if (chromium !== undefined) return toTarget(onChromium, chromium);
+  if (chromium !== undefined) return toTarget(chromiumEngine, chromium);
 
   const gecko = GECKO_TOKEN.exec(userAgent)?.groups;
 
@@ -135,74 +195,14 @@ function fromTokens(userAgent, system, onChromium) {
   return null;
 }
 
-function chromiumUnder(target, userAgent, onChromium) {
+function chromiumUnder(target, userAgent, chromiumEngine) {
   if (target === null || target.engine.startsWith('chrome') || EDGE_HTML_TOKEN.test(userAgent)) return null;
 
   const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
 
-  return chromium === undefined ? null : toTarget(onChromium, chromium);
+  return chromium === undefined ? null : toTarget(chromiumEngine, chromium);
 }
 
 function alsoOn(target, other) {
   return target === null || other === null ? target : { ...target, alternate: other };
-}
-
-export default function createResolver({ parseUserAgent }) {
-  return function resolve(headers, acceptedEncodings) {
-    const userAgent = headers?.['user-agent'];
-
-    if (typeof userAgent != 'string' || !userAgent || userAgent.length > HEADER_LIMIT) return null;
-
-    const parsed = parseUserAgent(userAgent);
-
-    if (parsed === null || UNTRACKED_ENGINE_TOKEN.test(userAgent)) return null;
-
-    const browser = parsed.browser.name?.toLowerCase() ?? null;
-    const system = parsed.os.name?.toLowerCase() ?? null;
-
-    // A confirmed Apple device without a usable iOS version falls back to the baseline.
-    if (system === 'ios') {
-      const target = onIOS(userAgent, parsed.os.version, asksForZstd(headers, acceptedEncodings));
-
-      if (target !== null || APPLE_DEVICE.test(userAgent)) return target;
-    }
-
-    // iOS-specific browser tokens can appear in desktop user agents.
-    if (IOS_BROWSER_TOKEN.test(userAgent)) {
-      return toTarget('ios', FROZEN_WEBKIT.test(userAgent) ? FROZEN_WEBKIT_SINCE : '');
-    }
-
-    const onChromium = system === 'android' ? 'chrome-android' : 'chrome';
-    const engine = (system === 'android' ? ON_ANDROID.get(browser) : null) ?? ENGINES.get(browser);
-    // A device model such as `Razer Edge 5G` can yield a browser name without a version.
-    const named = engine === undefined ? null : toTarget(engine, parsed.browser.version ?? '');
-    const identified = fromEngineToken(userAgent, named) ?? named ?? fromTokens(userAgent, system, onChromium);
-
-    if (system === 'macos' && (identified === null || identified.engine === 'safari')) {
-      if (!FROZEN_WEBKIT.test(userAgent)) return null;
-      return onMac(userAgent, identified?.version, asksForZstd(headers, acceptedEncodings));
-    }
-
-    if (identified === null) return null;
-
-    // A legacy Android Browser Version/ token cannot establish a Chromium version.
-    if (identified.engine === 'android' && isChromiumWebViewVersion(identified.version)) return null;
-
-    if (identified.engine === 'chrome-android' && WEBVIEW_PLATFORM.test(userAgent)) {
-      const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
-      if (chromium !== undefined) {
-        const version = lowerVersion(identified.version, chromium);
-        return toTarget(isChromiumWebViewVersion(version) ? 'android' : 'chrome-android', version);
-      }
-    }
-
-    const chromium = chromiumUnder(identified, userAgent, onChromium);
-    // Tizen 2.x TVs run WebKit. SamsungBrowser alone cannot establish Chromium support on Tizen.
-    if (system === 'tizen' && identified.engine === 'samsung') {
-      const tizen = TIZEN_TOKEN.exec(userAgent);
-      if (tizen && (chromium === null || Number(tizen.groups.major ?? 0) < 3)) return null;
-    }
-
-    return alsoOn(identified, chromium);
-  };
 }

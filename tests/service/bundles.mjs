@@ -13,16 +13,16 @@ import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
 const decompress = promisify(gunzip);
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const SCRIPT = '!function () { \'use strict\'; var polyfilled = true; }();\n';
+const GENERATION = 'a1b2c3d4e5f60718';
+const NEXT = '00112233445566aa';
+const THIRD = 'ffeeddccbbaa9988';
 
 function warnings() {
   const reported = [];
   return { reported, warn: (condition, message) => reported.push([condition, message]) };
 }
 
-// bytes only, never a path, and asynchronous even where the store is not. a path would pin the
-// store to a local disk forever - not because Redis or S3 are hard to write, but because every
-// caller would already be built around a file
-const memory = createBundles({ generation: 'a1b2c3d4e5f60718', compression: COMPRESSION_DEFAULT, warn: warnings().warn });
+const memory = createBundles({ generation: GENERATION, compression: COMPRESSION_DEFAULT, warn: warnings().warn });
 
 strictEqual(await memory.has('nothing'), false, 'bundles-4 #51');
 strictEqual(await memory.get('nothing', 'identity'), null, 'bundles-1 #8');
@@ -37,20 +37,16 @@ strictEqual(decoder.decode(identity), SCRIPT, 'bundles-1 #2');
 identity.fill(0);
 strictEqual(decoder.decode(await memory.get('abc', 'identity')), SCRIPT, 'bundles-5 #22');
 deepStrictEqual(await memory.modules('abc'), ['es.array.at'], 'bundles-1 #10');
-// the module list is handed out frozen: it is the store's own memory, and the store outlives
-// every caller that reads it
 ok(Object.isFrozen(await memory.modules('abc')), 'bundles-1 #11');
 
 deepStrictEqual(memory.encodings, ['identity', 'gzip'], 'bundles-1 #14');
 strictEqual((await decompress(await memory.get('abc', 'gzip'))).toString('utf8'), SCRIPT, 'the gzip representation decodes to the source script');
 strictEqual(await memory.get('abc', 'br'), null, 'bundles-1 #12');
 
-const withBrotli = createBundles({ generation: 'a1b2c3d4e5f60718',
+const withBrotli = createBundles({ generation: GENERATION,
   compression: { ...COMPRESSION_DEFAULT, br: {} }, warn: warnings().warn });
 
-// and what is not asked for is not held: a representation kept in memory but never written would
-// make a restart serve less than the process that stored it
-const compressedOnly = createBundles({ generation: 'a1b2c3d4e5f60718', compression: { gzip: {} }, warn: warnings().warn });
+const compressedOnly = createBundles({ generation: GENERATION, compression: { gzip: {} }, warn: warnings().warn });
 
 throws(() => compressedOnly.encodings.pop(), TypeError, 'bundles-1 #6');
 await compressedOnly.put('abc', { modules: [], script: SCRIPT });
@@ -78,14 +74,33 @@ strictEqual(Buffer.compare(await promisify(brotliDecompress)(brotliBytes), basel
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
 const generations = join(directory, 'core-js-service');
-const GENERATION = 'a1b2c3d4e5f60718';
-const NEXT = '00112233445566aa';
-const THIRD = 'ffeeddccbbaa9988';
+// Give retained generations distinct ages even on filesystems with coarse timestamps.
+const older = new Date(Date.now() - 60_000);
+
+try {
+  await checkRestartAndRetention();
+  await checkCacheIsolation();
+  await checkCompressedBundles();
+  await checkRetainedEncodings();
+  await checkCorruptRepresentations();
+  await checkConcurrentWrites();
+  await checkDiskFailure();
+  await checkActivationFailure();
+  await checkPruneRace();
+} finally {
+  try {
+    await rm(directory, { force: true, recursive: true });
+  } catch (error) {
+    // Keep the original test failure visible.
+    console.warn(`could not remove ${ directory }: ${ error.message }`);
+  }
+}
+
 function store(options = {}) {
   return createBundles({ directory, generation: GENERATION, compression: COMPRESSION_DEFAULT, retain: 1, warn: warnings().warn, ...options });
 }
 
-try {
+async function checkRestartAndRetention() {
   const initialWarnings = warnings();
   const disk = store({ warn: initialWarnings.warn });
   deepStrictEqual(await disk.prune(), [], 'bundles-4 #71');
@@ -93,15 +108,10 @@ try {
 
   await disk.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
-  // one directory per generation of the plan, and a bundle lands in the generation being served
   deepStrictEqual(await readdir(generations), [GENERATION], 'bundles-4 #1');
-  // a reader never sees a half-written bundle. the temporary name is renamed WITHIN THE SAME
-  // DIRECTORY - a rename across a device boundary is not atomic and throws, so the OS temporary
-  // directory cannot be used - and nothing temporary is left behind
   deepStrictEqual((await readdir(join(generations, GENERATION))).toSorted(),
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #1');
 
-  // a restart finds what the previous process built, which is the whole point of the disk
   const restarted = store();
 
   strictEqual(await restarted.has('abc'), true, 'bundles-4 #53');
@@ -113,28 +123,23 @@ try {
   }
   strictEqual(await restarted.has('missing'), false, 'bundles-4 #54');
 
-  // a second bundle that only ever exists in the generation being replaced
+  // Only the first generation contains ghi.
   await disk.put('ghi', { modules: [], script: SCRIPT });
 
-  // the NEXT generation answers a request for that bundle - the page which named it is already in
-  // a browser - but does not count it as its own
+  // Retained bundles can be served but still need warming in the new generation.
   const next = store({ generation: NEXT });
 
   strictEqual(decoder.decode(await next.get('abc', 'identity')), SCRIPT, 'bundles-4 #2');
   deepStrictEqual(await next.modules('abc'), ['es.array.at'], 'bundles-4 #3');
   strictEqual(await next.has('abc'), false, 'bundles-4 #4');
 
-  // so the warm-up builds it again, into the generation being served: a generation holds every
-  // bundle of its plan, which is what makes pruning an older one cost nothing
   await next.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
   strictEqual(await next.has('abc'), true, 'bundles-4 #5');
   deepStrictEqual((await readdir(join(generations, NEXT))).toSorted(),
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-4 #6');
 
-  // a sidecar that parses but carries no module list is as unusable as one that does not parse: a
-  // bundle taken from it would answer `has` for ever and `modules` never, and the warm-up would keep
-  // skipping the rebuild that repairs it
+  // A missing or invalid module list must trigger a rebuild.
   for (const metadata of ['{', '{"written":"by something else"}', '{"modules":[{}]}']) {
     await writeFile(join(generations, NEXT, 'abc.json'), metadata);
     const recovered = store({ generation: NEXT });
@@ -143,10 +148,6 @@ try {
   }
   await writeFile(join(generations, NEXT, 'abc.json'), JSON.stringify({ modules: ['es.array.at'] }));
   strictEqual(await store({ generation: NEXT }).has('abc'), true, 'bundles-4 #6b');
-
-  // the generation being served stays, and so do the `retain` newest of the rest. the age is set
-  // rather than taken from the clock: two directories written in the same millisecond order by luck
-  const older = new Date(Date.now() - 60_000);
 
   await mkdir(join(generations, THIRD));
   await utimes(join(generations, THIRD), older, older);
@@ -158,20 +159,19 @@ try {
   deepStrictEqual((await readdir(generations)).toSorted(),
     [GENERATION, NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #8');
 
-  // `null` keeps every generation, `0` keeps only the one being served
   deepStrictEqual(await store({ generation: NEXT, retain: null }).prune(), [], 'bundles-4 #9');
 
-  // `0` answers for memory as well as for the disk: a store keeping no other generation does not
-  // read one either, so `ghi` - which only ever existed in the one being replaced - is not served
+  // With retention disabled, skip old generations even in memory.
   const alone = store({ generation: NEXT, retain: 0 });
 
   strictEqual(await alone.get('ghi', 'identity'), null, 'bundles-4 #10');
   await writeFile(join(generations, GENERATION, '.activated'), 'unknown');
   deepStrictEqual(await alone.prune(), [GENERATION], 'bundles-4 #11');
   deepStrictEqual((await readdir(generations)).toSorted(), [NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #42');
-  // and what was pruned is missed by nobody else: the plan is complete in the generation being served
   strictEqual(decoder.decode(await store({ generation: NEXT }).get('abc', 'identity')), SCRIPT, 'bundles-4 #12');
+}
 
+async function checkCacheIsolation() {
   // Another tool can use the same hash format and even store JS and JSON together.
   const cache = join(directory, 'cache');
   const assets = join(cache, THIRD);
@@ -212,7 +212,9 @@ try {
   deepStrictEqual(await store({ directory: cache, retain: 0 }).prune(), [NEXT], 'bundles-4 #64');
   deepStrictEqual(await readdir(join(cache, 'core-js-service')), [GENERATION], 'bundles-4 #65');
   strictEqual(await store({ directory: cache, generation: NEXT }).has('abc'), false, 'bundles-4 #66');
+}
 
+async function checkCompressedBundles() {
   for (const compression of [{ gzip: {} }, { br: {} }, { gzip: {}, br: {} }]) {
     const compressedDirectory = join(directory, Object.keys(compression).join('-'));
     const compressed = store({ directory: compressedDirectory, compression });
@@ -224,7 +226,9 @@ try {
         (await compressed.getRepresentations('abc')).get(encoding), 'bundles-5 #2');
     }
   }
+}
 
+async function checkRetainedEncodings() {
   // Two retained generations share an ID but use different gzip levels.
   const variants = { directory: join(directory, 'variants'), retain: 2 };
   const first = store({ ...variants, compression: { identity: {}, gzip: { level: 0 } } });
@@ -257,7 +261,9 @@ try {
     deepStrictEqual((await readdir(join(variants.directory, 'core-js-service'))).toSorted(), [GENERATION, NEXT].toSorted(), 'bundles-4 #41');
     await rm(activationMarker, { recursive: true });
   }
+}
 
+async function checkCorruptRepresentations() {
   const checked = { directory: join(directory, 'integrity'), compression: { ...COMPRESSION_DEFAULT, br: {} } };
   const written = store(checked);
   for (const [extension, label] of [['.js', 'bundles-5 #3'], ['.js.gz', 'bundles-5 #4'], ['.js.br', 'bundles-5 #5']]) {
@@ -276,7 +282,9 @@ try {
   const partial = store({ ...checked, generation: NEXT });
   strictEqual(await store(checked).has('def'), false, 'bundles-5 #6');
   strictEqual(Buffer.compare(await partial.get('def', 'gzip'), await written.get('def', 'gzip')), 0, 'bundles-5 #7');
+}
 
+async function checkConcurrentWrites() {
   const sharedDirectory = join(directory, 'shared');
   const sharedWarn = warnings();
   const shared = { directory: sharedDirectory, warn: sharedWarn.warn };
@@ -296,9 +304,10 @@ try {
     strictEqual((await reader.get('def', 'identity')).length, 0, 'bundles-4 #18');
     deepStrictEqual(await reader.modules('def'), [], 'bundles-4 #49');
   }
+}
 
-  // an unusable store falls back to memory. a file in its parent path makes every platform
-  // reject writes even when the test runs with elevated privileges
+async function checkDiskFailure() {
+  // A file blocks directory creation even for a privileged user.
   const parentFile = join(directory, 'file');
   await writeFile(parentFile, '');
   const readOnly = warnings();
@@ -311,13 +320,13 @@ try {
   deepStrictEqual(readOnly.reported.map(([condition]) => condition), ['bundles:no-disk'], 'bundles-2 #3');
   strictEqual(decoder.decode(await blocked.get('def', 'identity')), SCRIPT, 'bundles-2 #4');
 
-  // and it does not keep trying: the warning is reported once, whatever the traffic
   await blocked.put('ghi', { modules: [], script: SCRIPT });
   strictEqual(readOnly.reported.length, 1, 'bundles-2 #5');
-  // a store with no disk left has nothing to prune and says nothing more
   deepStrictEqual(await blocked.prune(), [], 'bundles-4 #13');
   strictEqual(readOnly.reported.length, 1, 'bundles-4 #14');
+}
 
+async function checkActivationFailure() {
   // Block only the activation marker when reopening a complete generation.
   const messages = [];
   const activationOptions = {
@@ -341,7 +350,9 @@ try {
   await warmed;
   await reopened.bundles.put('def', { modules: [], script: SCRIPT });
   strictEqual(await readFile(join(folder, 'def.js'), 'utf8'), SCRIPT, 'bundles-4 #32');
+}
 
+async function checkPruneRace() {
   const raceDirectory = join(directory, 'prune-race');
   const race = join(raceDirectory, 'core-js-service');
   const pruner = store({ directory: raceDirectory });
@@ -370,12 +381,4 @@ try {
     syncBuiltinESMExports();
   }
   deepStrictEqual((await readdir(race)).toSorted(), [GENERATION, NEXT, fresh].toSorted(), 'bundles-4 #20');
-} finally {
-  try {
-    await rm(directory, { force: true, recursive: true });
-  } catch (error) {
-    // a leftover temporary directory cannot break a run, and a failure to remove it must not
-    // speak for the assertions above
-    console.warn(`could not remove ${ directory }: ${ error.message }`);
-  }
 }
