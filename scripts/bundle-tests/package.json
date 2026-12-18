@@ -1,10 +1,10 @@
 {
   "name": "scripts/bundle-tests",
   "devDependencies": {
-    "@babel/core": "^7.29.20",
+    "@babel/core": "^7.29.21",
     "@slowcheetah/qunitjs-1": "^1.23.1",
     "babel-loader": "^10.1.1",
-    "webpack": "^5.114.0",
+    "webpack": "^5.114.1",
     "webpack-cli": "^7.3.3"
   }
 }
