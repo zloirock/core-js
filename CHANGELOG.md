@@ -1,5 +1,9 @@
 # Changelog
 ### Unreleased
+- Nothing
+
+### [3.52.0 - 2026.12.18](https://github.com/zloirock/core-js/releases/tag/v3.52.0)
+- Changes [v3.51.0...v3.52.0](https://github.com/zloirock/core-js/compare/v3.51.0...v3.52.0) (725 commits)
 - `URL` and `URLSearchParams` improvements and fixes:
   - **Raised the bar for native `URL` and `URLSearchParams`.** Older versions mishandle host validation and parsing, IPv4 addresses, non-special URLs, percent-encoding and IDNA, or lose `URLSearchParams` data. Some fail hundreds of [WPT URL tests](https://github.com/web-platform-tests/wpt/blob/792c7512e35133a4481f267dbd6417fdedd0df2c/url/resources/urltestdata.json). Improved Unicode support and integration with native APIs make these replacements practical. Modern engines keep their native implementations for performance despite some remaining bugs
   - Integration with native APIs:
