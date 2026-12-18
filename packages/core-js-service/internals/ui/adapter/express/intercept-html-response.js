@@ -51,16 +51,12 @@ export default function interceptHTMLResponse(request, response, baseUrl, { conf
     }
     const [encoding, callback] = args;
     if (!isBodylessStatus(response.statusCode)) {
-      const hasHTMLType = isHTML(response);
-      const mustPreserveBody = requiresOriginalBody(response);
-      if (!bufferedLength && (!hasHTMLType || mustPreserveBody)) {
-        passThrough(chunk, hasHTMLType);
-        return write.call(this, chunk, ...args);
-      }
+      const mode = prepareBody(chunk);
+      if (mode === 'pass-through') return write.call(this, chunk, ...args);
       append(chunk, encoding);
       const isPrefixComplete = bufferedLength >= HTML_PREFIX;
-      if (!hasHTMLType || mustPreserveBody || isPrefixComplete || (bufferedLength > 0 && response.headersSent)) {
-        return flush({ hasHTMLType, mustPreserveBody, isPrefixComplete }, ...args);
+      if (mode !== 'html' || isPrefixComplete || (bufferedLength > 0 && response.headersSent)) {
+        return flush(mode, isPrefixComplete, ...args);
       }
       if (ArrayBuffer.isView(chunk) && chunk.byteLength) chunks[chunks.length - 1] = Buffer.copyBytesFrom(chunk);
     }
@@ -75,16 +71,12 @@ export default function interceptHTMLResponse(request, response, baseUrl, { conf
       restore();
       prepareBodylessHeaders();
     } else {
-      const hasHTMLType = isHTML(response);
-      const mustPreserveBody = requiresOriginalBody(response);
-      if (!bufferedLength && (!hasHTMLType || mustPreserveBody)) {
-        passThrough(chunk, hasHTMLType);
-        return end.call(this, chunk, ...args);
-      }
+      const mode = prepareBody(chunk);
+      if (mode === 'pass-through') return end.call(this, chunk, ...args);
       const hasPrefix = bufferedLength > 0;
       if (typeof chunk != 'function') append(chunk, args[0]);
-      if (hasPrefix && hasHTMLType && !mustPreserveBody && !response.headersSent) discardFragmentHeaders(response, bufferedLength);
-      flush({ hasHTMLType, mustPreserveBody, isPrefixComplete: true });
+      if (hasPrefix && mode === 'html' && !response.headersSent) discardFragmentHeaders(response, bufferedLength);
+      flush(mode, true);
     }
 
     const onEnd = typeof chunk == 'function' ? chunk : args.find(arg => typeof arg == 'function');
@@ -105,13 +97,20 @@ export default function interceptHTMLResponse(request, response, baseUrl, { conf
     restoreEnd();
   }
 
-  function passThrough(chunk, hasHTMLType) {
+  // The handler can change the response type between writes, even with a buffered prefix.
+  function prepareBody(chunk) {
+    const hasHTMLType = isHTML(response);
+    const preserve = requiresOriginalBody(response);
+    if (hasHTMLType && !preserve) return 'html';
+    if (bufferedLength) return preserve ? 'preserve' : 'retyped';
+
     restore();
     if (!hasHTMLType && looksLikeHTML(chunk)) {
       warn('adapter:undeclared-html', 'a response that begins like an HTML document was not declared as '
         + 'HTML, so no polyfill tag could be inserted into it - set `Content-Type` with '
         + '`res.setHeader` or `res.type`, before the body is written and not through `res.writeHead`');
     }
+    return 'pass-through';
   }
 
   function append(chunk, encoding) {
@@ -123,11 +122,11 @@ export default function interceptHTMLResponse(request, response, baseUrl, { conf
     }
   }
 
-  function flush({ hasHTMLType, mustPreserveBody, isPrefixComplete }, ...args) {
+  function flush(mode, isPrefixComplete, ...args) {
     restore();
-    if (!hasHTMLType && !mustPreserveBody && !response.headersSent) removeBodyHeaders(response);
+    if (mode === 'retyped' && !response.headersSent) removeBodyHeaders(response);
     if (!bufferedLength) return true;
-    const output = hasHTMLType && !mustPreserveBody ? documentChunks(isPrefixComplete) : chunks;
+    const output = mode === 'html' ? documentChunks(isPrefixComplete) : chunks;
     let isWritable = true;
     for (let i = 0; i < output.length - 1; i++) {
       if (!write.call(response, output[i])) isWritable = false;

@@ -34,10 +34,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
     return !unreadable.has(release) && withinRetention(release, entry.retiredAt);
   }
 
-  function takePreparedRelease(buckets) {
-    // An exhausted Map iterator would miss entries appended by the next batch.
-    while (pending.buckets.size) {
-      const [release, entry] = buckets.next().value;
+  function takePreparedRelease() {
+    for (const [release, entry] of pending.buckets) {
       pending.buckets.delete(release);
       if (canWarm(release, entry)) return entry;
     }
@@ -45,7 +43,6 @@ export default function createReleases({ directory, retentionSeconds, createLife
 
   async function warm() {
     warming = true;
-    const buckets = pending.buckets.entries();
     try {
       // Finish the baselines waiting at the start of each batch before starting another
       // release's buckets. New arrivals cannot keep an existing batch open indefinitely.
@@ -58,17 +55,10 @@ export default function createReleases({ directory, retentionSeconds, createLife
           if (!canWarm(release, entry)) continue;
           entry.phase = 'running';
           const prepared = await entry.lifecycle.prepareBaseline();
-          if (entries.get(release) !== entry) continue;
-          if (prepared === false) {
-            entry.phase = 'retry';
-            deferredReads.add(entry);
-          } else if (prepared) {
-            entry.phase = 'buckets';
-            pending.buckets.set(release, entry);
-          } else entry.phase = 'done';
+          if (entries.get(release) === entry) queueAfterBaseline(release, entry, prepared);
         }
         if (stopped || unreadable === null) break;
-        const entry = takePreparedRelease(buckets);
+        const entry = takePreparedRelease();
         deferredReads.clear();
         if (entry) {
           entry.phase = 'running';
@@ -80,6 +70,16 @@ export default function createReleases({ directory, retentionSeconds, createLife
       deferredReads.clear();
       warming = false;
     }
+  }
+
+  function queueAfterBaseline(release, entry, prepared) {
+    if (prepared === false) {
+      entry.phase = 'retry';
+      deferredReads.add(entry);
+    } else if (prepared) {
+      entry.phase = 'buckets';
+      pending.buckets.set(release, entry);
+    } else entry.phase = 'done';
   }
 
   function failScan(error) {
@@ -122,20 +122,34 @@ export default function createReleases({ directory, retentionSeconds, createLife
       return;
     }
     if (stopped) return;
-    const retired = new Map();
-    const nextUnconfirmedRetirements = new Map();
+    const scan = await scanFiles(files);
+    if (stopped) return;
+    knownFiles = scan.seenFiles;
+    unconfirmedRetirements = scan.unconfirmed;
+    unreadable = scan.unreadable;
+
+    updateEntries(scan.manifests, scan.retired);
+    if (scan.failure) failScan(scan.failure);
+    else state = 'ready';
+    if (!warming && (pending.baseline.size || pending.buckets.size)) warm();
+  }
+
+  async function scanFiles(files) {
     const manifests = new Set();
     const seenFiles = new Set();
-    const nextUnreadable = new Set();
+    const retired = new Map();
+    const unconfirmed = new Map();
+    const blocked = new Set();
     let failure;
+
     for (const file of files) {
       const match = RELEASE_FILE.exec(file.name);
       if (!match) continue;
       const { release, timestamp } = match.groups;
-      const retiredAt = timestamp === undefined ? Infinity : Number(timestamp);
-      let retirements = retired;
-      if (!file.isFile()) {
-        if (!file.isSymbolicLink()) continue;
+      const isManifest = timestamp === undefined;
+      const retiredAt = isManifest ? Infinity : Number(timestamp);
+
+      if (file.isSymbolicLink()) {
         try {
           if (!(await stat(join(directory, file.name))).isFile()) continue;
         } catch (error) {
@@ -145,27 +159,20 @@ export default function createReleases({ directory, retentionSeconds, createLife
           if (known) seenFiles.add(file.name);
           const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR';
           if (known || !missing || expired(retiredAt)) {
-            nextUnreadable.add(release);
-            if (timestamp === undefined) manifests.add(release);
+            blocked.add(release);
+            if (isManifest) manifests.add(release);
             failure ??= error;
           }
-          if (timestamp === undefined) continue;
-          retirements = nextUnconfirmedRetirements;
+          if (!isManifest) recordRetirement(unconfirmed, release, retiredAt);
+          continue;
         }
-      }
-      if (retirements === retired) seenFiles.add(file.name);
-      if (timestamp === undefined) manifests.add(release);
-      else retirements.set(release, Math.min(retirements.get(release) ?? Infinity, retiredAt));
-    }
-    if (stopped) return;
-    knownFiles = seenFiles;
-    unconfirmedRetirements = nextUnconfirmedRetirements;
-    unreadable = nextUnreadable;
+      } else if (!file.isFile()) continue;
 
-    updateEntries(manifests, retired);
-    if (failure) failScan(failure);
-    else state = 'ready';
-    if (!warming && (pending.baseline.size || pending.buckets.size)) warm();
+      seenFiles.add(file.name);
+      if (isManifest) manifests.add(release);
+      else recordRetirement(retired, release, retiredAt);
+    }
+    return { manifests, seenFiles, retired, unconfirmed, unreadable: blocked, failure };
   }
 
   async function poll() {
@@ -189,4 +196,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
       cancelPoll = undefined;
     },
   };
+}
+
+function recordRetirement(retirements, release, retiredAt) {
+  retirements.set(release, Math.min(retirements.get(release) ?? Infinity, retiredAt));
 }

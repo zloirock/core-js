@@ -4,8 +4,10 @@ import { isChromiumWebViewVersion, nearestNotAbove } from './target.js';
 // Nearest-threshold lookup relies on compat data recording where support becomes stable.
 export default function createMatcher(plan) {
   // Parse thresholds once per plan and reuse them for request matching.
-  const byEngine = new Map(plan.byEngine.entries().map(([engine, entries]) => [engine,
-    entries.map(entry => ({ version: semver(entry.version), bundleId: entry.bundleId }))]));
+  const byEngine = new Map();
+  for (const [engine, entries] of plan.byEngine) {
+    byEngine.set(engine, entries.map(({ version, bundleId }) => ({ version: semver(version), bundleId })));
+  }
 
   const modulesOf = new Map(plan.buckets.map(bucket => [bucket.bundleId, new Set(bucket.modules)]));
   const covered = new Map();
@@ -26,7 +28,7 @@ export default function createMatcher(plan) {
   }
 
   // Cache the coverage decision for each bundle pair.
-  function coveringOf(first, second) {
+  function coveringBundle(first, second) {
     const key = `${ first } ${ second }`;
     let answer = covered.get(key);
 
@@ -47,12 +49,10 @@ export default function createMatcher(plan) {
   return function match(target) {
     if (target === null) return plan.baseline.bundleId;
 
-    const named = bundleFor(target);
+    const primary = bundleFor(target);
+    if (target.alternate === undefined) return primary;
 
-    if (target.alternate === undefined) return named;
-
-    const under = bundleFor(target.alternate);
-
-    return under === named ? named : coveringOf(named, under);
+    const alternate = bundleFor(target.alternate);
+    return alternate === primary ? primary : coveringBundle(primary, alternate);
   };
 }

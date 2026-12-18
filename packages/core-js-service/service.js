@@ -15,22 +15,16 @@ import createScriptTag from './internals/ui/script-tag.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
-async function warmAndPrune(ready, warm, bundles, { beforeBuckets, signal }) {
-  await ready;
-  if (beforeBuckets) await beforeBuckets();
-
-  const warmed = await warm.buckets(signal);
-
-  if (!signal?.aborted && warmed.failed.length === 0) await bundles.prune();
-
-  return warmed;
+export default function createService(options = {}) {
+  const { config, warn } = configureService(options);
+  return assembleService(config, createBuildPlan(config, warn), warn);
 }
 
-// Mark startup rejections handled even if callers ignore the original promises.
-async function markHandled(promise) {
-  try {
-    await promise;
-  } catch { /* Callers still observe rejection on the original promise. */ }
+export async function createServiceWithPlanner(options, preparePlan) {
+  const { config, warn } = configureService(options);
+  const plannerConfig = preparePlannerConfig(config, warn);
+  const plan = await preparePlan(plannerConfig, warn);
+  return assembleService(config, plan, warn);
 }
 
 function configureService({ warn: warnSink, ...options }) {
@@ -50,15 +44,32 @@ function assembleService(config, plan, warn) {
   });
   const resolve = createResolver({ parseUserAgent });
   const warm = createWarm(plan, { bundles, build: createBuilder(config), warn });
-  const getBundle = createGetBundle(plannedIds, getRepresentations);
-  const selectBundle = createChooseBundle(plan, { resolve });
+  const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
+  const serveOptions = {
+    getBundle: createGetBundle(plannedIds, getRepresentations),
+    encodings: bundles.encodings,
+    baselineId: plan.baseline.bundleId,
+    warn,
+  };
+  let started;
+
   function urlOf(bundleId) {
     return `${ config.route }/${ bundleId }.js`;
   }
 
   function chooseBundle(headers) {
-    return selectBundle(normalizeHeaders(headers));
+    return chooseFromNormalizedHeaders(normalizeHeaders(headers));
+  }
+
+  function start(options = {}) {
+    if (started) return started;
+    const ready = startBaseline();
+    const warmed = warmAndPrune(ready, options);
+    markHandled(ready);
+    markHandled(warmed);
+    started = { ready, warmed };
+    return started;
   }
 
   async function startBaseline() {
@@ -67,7 +78,13 @@ function assembleService(config, plan, warn) {
     return built;
   }
 
-  let started = null;
+  async function warmAndPrune(ready, { beforeBuckets, signal }) {
+    await ready;
+    if (beforeBuckets) await beforeBuckets();
+    const result = await warm.buckets(signal);
+    if (!signal?.aborted && result.failed.length === 0) await bundles.prune();
+    return result;
+  }
 
   return {
     config,
@@ -84,45 +101,15 @@ function assembleService(config, plan, warn) {
     },
     chooseBundle,
     scriptTag: createScriptTag({ warn }),
-    serve: createServe({
-      getBundle,
-      encodings: bundles.encodings,
-      baselineId: plan.baseline.bundleId,
-      urlOf,
-      warn,
-    }),
-    serveScript: createServeScript({
-      getBundle,
-      encodings: bundles.encodings,
-      baselineId: plan.baseline.bundleId,
-      chooseBundle: selectBundle,
-      generation: plan.generation,
-      warn,
-    }),
-
-    start(options = {}) {
-      if (started === null) {
-        const ready = startBaseline();
-        const warmed = warmAndPrune(ready, warm, bundles, options);
-
-        markHandled(ready);
-        markHandled(warmed);
-        started = { ready, warmed };
-      }
-
-      return started;
-    },
+    serve: createServe({ ...serveOptions, urlOf }),
+    serveScript: createServeScript({ ...serveOptions, chooseBundle: chooseFromNormalizedHeaders, generation: plan.generation }),
+    start,
   };
 }
 
-export default function createService(options = {}) {
-  const { config, warn } = configureService(options);
-  return assembleService(config, createBuildPlan(config, warn), warn);
-}
-
-export async function createServiceWithPlanner(options, preparePlan) {
-  const { config, warn } = configureService(options);
-  const plannerConfig = preparePlannerConfig(config, warn);
-  const plan = await preparePlan(plannerConfig, warn);
-  return assembleService(config, plan, warn);
+// Mark startup rejections handled even if callers ignore the original promises.
+async function markHandled(promise) {
+  try {
+    await promise;
+  } catch { /* Callers still observe rejection on the original promise. */ }
 }

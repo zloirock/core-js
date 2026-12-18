@@ -21,6 +21,17 @@ export default function createLifecycle({ load, createService, log, retryManifes
     report(() => log(code, detail), `service container ${ code }`, detail);
   }
 
+  // Resolve with the bucket controls on success, false to retry the manifest
+  // on a later scan, or undefined on terminal failure or if shutdown prevents service.start().
+  function prepareBaseline() {
+    prepared ??= (async () => {
+      const result = await prepare();
+      if (result === false) prepared = undefined;
+      return result;
+    })();
+    return prepared;
+  }
+
   async function prepare() {
     let modules;
     try {
@@ -67,21 +78,10 @@ export default function createLifecycle({ load, createService, log, retryManifes
     return { startBuckets: buckets.resolve, warmOutcome };
   }
 
-  function prepareBaseline() {
-    prepared ??= (async () => {
-      const result = await prepare();
-      if (result === false) prepared = undefined;
-      return result;
-    })();
-    return prepared;
-  }
-
-  async function finish() {
+  async function completeWarmup() {
     const baseline = await prepareBaseline();
-    if (!baseline) {
-      if (baseline === false) started = undefined;
-      return baseline;
-    }
+    if (baseline === false) started = undefined;
+    if (!baseline) return baseline;
 
     baseline.startBuckets();
     const outcome = await baseline.warmOutcome;
@@ -105,7 +105,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
       };
     },
     prepareBaseline,
-    start() { return started ??= finish(); },
+    start() { return started ??= completeWarmup(); },
     get serveScript() {
       return serveScript;
     },

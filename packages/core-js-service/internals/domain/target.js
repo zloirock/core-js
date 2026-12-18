@@ -2,28 +2,24 @@ import targetsParser from '@core-js/compat/targets-parser';
 import { compare, semver } from '@core-js/compat/helpers';
 
 // Reserved target keys used by compat to configure target resolution.
-export const CONFIGURATION = new Set(['browsers', 'browserslistEnv', 'configPath', 'esmodules', 'ignoreBrowserslistConfig']);
+export const RESERVED_TARGET_KEYS = ['browsers', 'browserslistEnv', 'configPath', 'esmodules', 'ignoreBrowserslistConfig'];
 
-const CONFIGURATION_LOWERCASED = new Set([...CONFIGURATION].map(key => key.toLowerCase()));
-
-const engineNames = new Map();
+// Reserved keys cannot be engine names, even if the parser accepts them.
+const engineNames = new Map(RESERVED_TARGET_KEYS.map(key => [key.toLowerCase(), null]));
 
 // Resolve aliases with the same parser used for declared targets.
 export function canonicalEngine(name) {
-  const lowercaseName = String(name).toLowerCase();
+  const key = String(name).toLowerCase();
+  if (engineNames.has(key)) return engineNames.get(key);
 
-  if (!engineNames.has(lowercaseName)) {
-    let resolved = null;
+  let resolved = null;
+  try {
+    const parsed = targetsParser({ [key]: '1' });
+    if (parsed.size === 1) [resolved] = parsed.keys();
+  } catch { /* A rejected name remains unresolved. */ }
 
-    if (!CONFIGURATION_LOWERCASED.has(lowercaseName)) try {
-      const parsed = targetsParser({ [lowercaseName]: '1' });
-      if (parsed.size === 1) [resolved] = parsed.keys();
-    } catch { /* A rejected name remains unresolved. */ }
-
-    engineNames.set(lowercaseName, resolved);
-  }
-
-  return engineNames.get(lowercaseName);
+  engineNames.set(key, resolved);
+  return resolved;
 }
 
 // Android WebView compat versions follow Chromium starting at 37. Older rows use Android OS versions.

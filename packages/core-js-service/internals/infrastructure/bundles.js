@@ -23,156 +23,6 @@ export default function createBundles({ directory = null, generation, compressio
 
   const loaded = loadFromDisk();
 
-  async function activationTime(folder) {
-    try {
-      const marker = (await readFile(join(folder, '.activated'), 'utf8')).trim();
-      const time = Number(marker);
-      if (!marker || !Number.isFinite(time)) throw new Error(`Invalid activation time in ${ folder }`);
-      return time;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      return (await stat(folder)).mtimeMs;
-    }
-  }
-
-  async function otherGenerations({ isPruning = false } = {}) {
-    const entries = await readdir(root, { withFileTypes: true });
-    const names = entries.filter(entry => entry.isDirectory() && GENERATION_LIKE.test(entry.name) && entry.name !== generation)
-      .map(entry => entry.name);
-    if (isPruning && (retain === 0 || names.length <= retain)) return names;
-
-    const others = [];
-    for (const name of names) {
-      try {
-        others.push([name, await activationTime(join(root, name))]);
-      } catch (error) {
-        if (error.code === 'ENOENT') continue;
-        if (isPruning) throw error;
-        // Read undated generations last. Deletion requires a reliable order.
-        others.push([name, -Infinity]);
-      }
-    }
-
-    others.sort(([, a], [, b]) => b - a);
-
-    return others.map(([name]) => name);
-  }
-
-  async function loadFromDisk() {
-    if (root === null) return;
-
-    const names = [generation];
-    try {
-      if (retain !== 0) names.push(...(await otherGenerations()).slice(0, retain ?? undefined));
-    } catch { /* Continue with the current generation if discovery fails. */ }
-
-    for (const name of names) {
-      try {
-        for (const file of await readdir(join(root, name))) {
-          // A sidecar is published after its representation files.
-          if (!file.endsWith('.json')) continue;
-
-          const bundleId = file.slice(0, -5);
-
-          if (plannedIds.has(bundleId) && memory.get(bundleId)?.hasAllCurrentEncodings) continue;
-
-          const bundle = await readStoredBundle(bundleId, name);
-          if (bundle !== null) mergeStoredBundle(bundleId, bundle);
-        }
-      } catch { /* A missing or unreadable generation must not stop discovery. */ }
-    }
-  }
-
-  async function readStoredBundle(bundleId, storedGeneration) {
-    const folder = join(root, storedGeneration);
-    const isCurrent = storedGeneration === generation;
-
-    try {
-      const { modules, digests } = JSON.parse(await readFile(join(folder, `${ bundleId }.json`)));
-      if (!Array.isArray(modules) || modules.some(name => typeof name != 'string')) return null;
-
-      const representations = new Map();
-      // Retained bundles may use other encodings. Without digests, probe the known extensions.
-      for (const encoding of isCurrent ? encodings : Object.keys(REPRESENTATIONS)) {
-        if (!isCurrent && digests !== undefined && !Object.hasOwn(digests ?? {}, encoding)) continue;
-        try {
-          const stored = representation(await readFile(join(folder, bundleId + REPRESENTATIONS[encoding].extension)));
-          if (digests === undefined || digests?.[encoding] === stored.digest) {
-            representations.set(encoding, stored);
-          }
-        } catch { /* Other representations may still be readable. */ }
-      }
-      if (!representations.size) return null;
-      const hasAllCurrentEncodings = isCurrent && representations.size === encodings.length;
-      if (isCurrent && plannedIds.has(bundleId) && !hasAllCurrentEncodings) return null;
-
-      return { modules: Object.freeze(modules), representations, hasAllCurrentEncodings };
-    } catch {
-      return null;
-    }
-  }
-
-  function mergeStoredBundle(bundleId, bundle) {
-    const newer = memory.get(bundleId);
-    if (!newer) {
-      memory.set(bundleId, bundle);
-      return;
-    }
-
-    // Discovery visits retained generations newest first. An older copy fills only missing encodings.
-    for (const [encoding, stored] of bundle.representations) {
-      if (!newer.representations.has(encoding)) newer.representations.set(encoding, stored);
-    }
-  }
-
-  // Rename within the destination directory to publish each file atomically.
-  async function commit(target, bytes) {
-    // Use unique temporary names for concurrent writers, including stores in one process.
-    const temporary = `${ target }.${ randomUUID() }.tmp`;
-
-    try {
-      await writeFile(temporary, bytes);
-      await rename(temporary, target);
-    } catch (error) {
-      try {
-        await rm(temporary, { force: true });
-      } catch { /* Preserve the original write error if cleanup also fails. */ }
-      throw error;
-    }
-  }
-
-  async function writeBundle(bundleId, { modules, representations }) {
-    if (root === null) return;
-
-    const folder = join(root, generation);
-    try {
-      await mkdir(folder, { recursive: true });
-      const digests = {};
-      for (const [encoding, { bytes, digest }] of representations) {
-        await commit(join(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes);
-        digests[encoding] = digest;
-      }
-      await commit(join(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }));
-    } catch (error) {
-      if (root === null) return;
-      root = null;
-      warn('bundles:no-disk', `the bundles cannot be written to ${ directory } (${ error.message }), `
-        + 'they are kept in memory only - every restart will warm up again');
-    }
-  }
-
-  async function find(bundleId) {
-    await loaded;
-
-    return memory.get(bundleId) ?? null;
-  }
-
-  async function getRepresentations(bundleId, isCurrentGenerationRequired = false) {
-    const bundle = await find(bundleId);
-    if (isCurrentGenerationRequired && !bundle?.hasAllCurrentEncodings) return null;
-    return bundle?.representations ?? null;
-  }
-
   return {
     encodings,
     getRepresentations,
@@ -226,7 +76,7 @@ export default function createBundles({ directory = null, generation, compressio
     async activate() {
       if (root === null) return;
       try {
-        await commit(join(root, generation, '.activated'), String(performance.timeOrigin + performance.now()));
+        await writeFileAtomically(join(root, generation, '.activated'), String(performance.timeOrigin + performance.now()));
       } catch (error) {
         warn('bundles:no-activation-time', `the current generation's activation time could not be recorded (${ error.message })`);
       }
@@ -252,4 +102,160 @@ export default function createBundles({ directory = null, generation, compressio
       return removed;
     },
   };
+
+  async function find(bundleId) {
+    await loaded;
+
+    return memory.get(bundleId) ?? null;
+  }
+
+  async function getRepresentations(bundleId, isCurrentGenerationRequired = false) {
+    const bundle = await find(bundleId);
+    if (isCurrentGenerationRequired && !bundle?.hasAllCurrentEncodings) return null;
+    return bundle?.representations ?? null;
+  }
+
+  async function loadFromDisk() {
+    if (root === null) return;
+
+    const names = [generation];
+    try {
+      if (retain !== 0) names.push(...(await otherGenerations()).slice(0, retain ?? undefined));
+    } catch { /* Continue with the current generation if discovery fails. */ }
+
+    for (const name of names) {
+      const folder = join(root, name);
+      let files;
+      try {
+        files = await readdir(folder);
+      } catch {
+        continue; // A missing or unreadable generation must not stop discovery.
+      }
+      for (const file of files) {
+        // A sidecar is published after its representation files.
+        if (!file.endsWith('.json')) continue;
+        const bundleId = file.slice(0, -5);
+        if (plannedIds.has(bundleId) && memory.get(bundleId)?.hasAllCurrentEncodings) continue;
+        const bundle = await readStoredBundle(folder, bundleId, name === generation);
+        if (bundle) mergeStoredBundle(bundleId, bundle);
+      }
+    }
+  }
+
+  async function readStoredBundle(folder, bundleId, isCurrent) {
+    let metadata;
+    try {
+      metadata = JSON.parse(await readFile(join(folder, `${ bundleId }.json`)));
+    } catch {
+      return null;
+    }
+    const { modules, digests } = metadata ?? {};
+    if (!Array.isArray(modules) || modules.some(name => typeof name != 'string')) return null;
+
+    // Retained bundles may use other encodings. Without digests, probe the known extensions.
+    const candidates = isCurrent ? encodings : Object.keys(REPRESENTATIONS);
+    const representations = new Map();
+    for (const encoding of candidates) {
+      if (!isCurrent && digests !== undefined && !Object.hasOwn(digests ?? {}, encoding)) continue;
+      const stored = await readRepresentation(folder, bundleId, encoding, digests);
+      if (stored) representations.set(encoding, stored);
+    }
+
+    if (!representations.size) return null;
+    const hasAllCurrentEncodings = isCurrent && representations.size === encodings.length;
+    if (isCurrent && plannedIds.has(bundleId) && !hasAllCurrentEncodings) return null;
+    return { modules: Object.freeze(modules), representations, hasAllCurrentEncodings };
+  }
+
+  function mergeStoredBundle(bundleId, bundle) {
+    const newer = memory.get(bundleId);
+    if (!newer) {
+      memory.set(bundleId, bundle);
+      return;
+    }
+
+    // Discovery visits retained generations newest first. An older copy fills only missing encodings.
+    for (const [encoding, stored] of bundle.representations) {
+      if (!newer.representations.has(encoding)) newer.representations.set(encoding, stored);
+    }
+  }
+
+  async function writeBundle(bundleId, { modules, representations }) {
+    if (root === null) return;
+
+    const folder = join(root, generation);
+    try {
+      await mkdir(folder, { recursive: true });
+      const digests = {};
+      for (const [encoding, { bytes, digest }] of representations) {
+        await writeFileAtomically(join(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes);
+        digests[encoding] = digest;
+      }
+      await writeFileAtomically(join(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }));
+    } catch (error) {
+      if (root === null) return;
+      root = null;
+      warn('bundles:no-disk', `the bundles cannot be written to ${ directory } (${ error.message }), `
+        + 'they are kept in memory only - every restart will warm up again');
+    }
+  }
+
+  async function otherGenerations({ isPruning = false } = {}) {
+    const entries = await readdir(root, { withFileTypes: true });
+    const names = entries.filter(entry => entry.isDirectory() && GENERATION_LIKE.test(entry.name) && entry.name !== generation)
+      .map(entry => entry.name);
+    if (isPruning && (retain === 0 || names.length <= retain)) return names;
+
+    const others = [];
+    for (const name of names) {
+      try {
+        others.push([name, await activationTime(join(root, name))]);
+      } catch (error) {
+        if (error.code === 'ENOENT') continue;
+        if (isPruning) throw error;
+        // Read undated generations last. Deletion requires a reliable order.
+        others.push([name, -Infinity]);
+      }
+    }
+
+    others.sort(([, a], [, b]) => b - a);
+
+    return others.map(([name]) => name);
+  }
+}
+
+async function readRepresentation(folder, bundleId, encoding, digests) {
+  try {
+    const path = join(folder, bundleId + REPRESENTATIONS[encoding].extension);
+    const stored = representation(await readFile(path));
+    if (digests === undefined || digests?.[encoding] === stored.digest) return stored;
+  } catch { /* Other representations may still be readable. */ }
+}
+
+async function activationTime(folder) {
+  try {
+    const marker = (await readFile(join(folder, '.activated'), 'utf8')).trim();
+    const time = Number(marker);
+    if (!marker || !Number.isFinite(time)) throw new Error(`Invalid activation time in ${ folder }`);
+    return time;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return (await stat(folder)).mtimeMs;
+  }
+}
+
+// Rename within the destination directory to publish each file atomically.
+async function writeFileAtomically(target, bytes) {
+  // Use unique temporary names for concurrent writers, including stores in one process.
+  const temporary = `${ target }.${ randomUUID() }.tmp`;
+
+  try {
+    await writeFile(temporary, bytes);
+    await rename(temporary, target);
+  } catch (error) {
+    try {
+      await rm(temporary, { force: true });
+    } catch { /* Preserve the original write error if cleanup also fails. */ }
+    throw error;
+  }
 }

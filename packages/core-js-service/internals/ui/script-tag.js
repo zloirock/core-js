@@ -46,6 +46,12 @@ function simpleInsertionPoint(prefix, src) {
   return { at };
 }
 
+function scriptKind({ type, language }) {
+  const value = (type ?? (language ? `text/${ language }` : '')).trim();
+  if (!value || JAVASCRIPT_TYPE.test(value)) return 'classic';
+  return value.toLowerCase() === 'module' ? 'module' : 'data';
+}
+
 // Source offsets preserve the original markup. Template contents are separate fragments.
 function insertionPoint(prefix, src, parseHTML) {
   const simple = simpleInsertionPoint(prefix, src);
@@ -56,41 +62,32 @@ function insertionPoint(prefix, src, parseHTML) {
   const pending = [document];
   while (pending.length) {
     const node = pending.pop();
+    for (const child of node.childNodes ?? []) pending.push(child);
+
     const location = node.sourceCodeLocation;
     if (node.nodeName === '#documentType') doctypeEnd = location.endOffset;
-    if (location?.startTag && node.namespaceURI === html.NS.HTML) {
-      const { startOffset, endOffset } = location.startTag;
-      switch (node.tagName) {
-        case 'head':
-          headEnd = endOffset;
-          break;
-        case 'html':
-          htmlEnd = endOffset;
-          break;
-        case 'meta': {
-          const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]));
-          if (attrs.charset || (attrs['http-equiv']?.toLowerCase() === 'content-type' && /charset\s*=/i.test(attrs.content))) {
-            charsetEnd = Math.min(charsetEnd ?? Infinity, endOffset);
-          }
+    if (!location?.startTag || node.namespaceURI !== html.NS.HTML) continue;
 
-          break;
-        }
-        case 'script': {
-          firstScript = Math.min(firstScript ?? Infinity, startOffset);
-          const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]));
-          const type = (attrs.type ?? (attrs.language ? `text/${ attrs.language }` : '')).trim();
-          const classic = !type || JAVASCRIPT_TYPE.test(type);
-          if (classic || type.toLowerCase() === 'module') firstExecutable = Math.min(firstExecutable ?? Infinity, startOffset);
-          if (attrs.src === src && classic
-            && attrs.async === undefined && attrs.defer === undefined && attrs.nomodule === undefined
-            && (!installed || startOffset < installed.startOffset)) installed = location;
+    const { startOffset, endOffset } = location.startTag;
+    if (node.tagName === 'head') headEnd = endOffset;
+    else if (node.tagName === 'html') htmlEnd = endOffset;
+    if (node.tagName !== 'meta' && node.tagName !== 'script') continue;
 
-          break;
-        }
-      // No default
+    const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]));
+    if (node.tagName === 'meta') {
+      if (attrs.charset || (attrs['http-equiv']?.toLowerCase() === 'content-type' && /charset\s*=/i.test(attrs.content))) {
+        charsetEnd = Math.min(charsetEnd ?? Infinity, endOffset);
       }
+      continue;
     }
-    for (const child of node.childNodes ?? []) pending.push(child);
+
+    firstScript = Math.min(firstScript ?? Infinity, startOffset);
+    const kind = scriptKind(attrs);
+    if (kind === 'data') continue;
+    firstExecutable = Math.min(firstExecutable ?? Infinity, startOffset);
+    if (kind === 'classic' && attrs.src === src
+      && attrs.async === undefined && attrs.defer === undefined && attrs.nomodule === undefined
+      && (!installed || startOffset < installed.startOffset)) installed = location;
   }
 
   if (installed && installed.startOffset === firstExecutable) return null;
