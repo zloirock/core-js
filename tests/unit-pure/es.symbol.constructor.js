@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FIREFOX_HIDDEN_PROTO, GLOBAL, REDEFINABLE_PROTO } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_HIDDEN_PROTO, GLOBAL, REDEFINABLE_PROTO, RHINO } from '../helpers/constants.js';
 
 import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -16,7 +16,8 @@ import Symbol from 'core-js-pure/es/symbol';
 QUnit.test('Symbol', assert => {
   assert.isFunction(Symbol);
   // Native wrappers can preserve arity only when function length is configurable.
-  if (DESCRIPTORS && getOwnPropertyDescriptor(() => { /* empty */ }, 'length').configurable) assert.arity(Symbol, 0);
+  // Rhino 1.7.15+ reports configurable `length`, but `Object.defineProperty(fn, 'length', { value })` silently leaves it unchanged.
+  if (DESCRIPTORS && !RHINO && getOwnPropertyDescriptor(() => { /* empty */ }, 'length').configurable) assert.arity(Symbol, 0);
   assert.nonWritable(Symbol, 'prototype');
   const symbol1 = Symbol('symbol');
   const symbol2 = Symbol('symbol');
