@@ -1,3 +1,4 @@
+import { nativeSubclass } from '../helpers/helpers.js';
 import isError from 'core-js-pure/es/error/is-error';
 import create from 'core-js-pure/es/object/create';
 import AggregateError from 'core-js-pure/es/aggregate-error';
@@ -14,6 +15,10 @@ QUnit.test('Error.isError', assert => {
   assert.true(isError(new AggregateError([1, 2, 3], 'error')));
   assert.true(isError(new SuppressedError(1, 2, 'error')));
   assert.true(isError(new DOMException('error')));
+  if (nativeSubclass) {
+    const SubDOMException = nativeSubclass(DOMException);
+    assert.true(isError(new SubDOMException('error')));
+  }
 
   assert.false(isError(null));
   assert.false(isError({}));

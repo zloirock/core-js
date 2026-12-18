@@ -1,4 +1,7 @@
 import { DESCRIPTORS, GLOBAL, NODE, DENO_VERSION, DENO_DOM_EXCEPTION_STACK_NAME_BUG, NODE_EAGER_ERROR_STACK } from '../helpers/constants.js';
+import { nativeSubclass } from '../helpers/helpers.js';
+
+const { defineProperty } = Object;
 
 const errors = {
   IndexSizeError: { s: 'INDEX_SIZE_ERR', c: 1, m: 1 },
@@ -40,6 +43,7 @@ QUnit.test('DOMException', assert => {
 
   let error = new DOMException({}, 'Foo');
   assert.true(error instanceof DOMException, 'new DOMException({}, "Foo") instanceof DOMException');
+  assert.true(error instanceof Error, 'new DOMException({}, "Foo") instanceof Error');
   assert.same(error.message, '[object Object]', 'new DOMException({}, "Foo").message');
   assert.same(error.name, 'Foo', 'new DOMException({}, "Foo").name');
   assert.same(error.code, 0, 'new DOMException({}, "Foo").code');
@@ -92,6 +96,35 @@ QUnit.test('DOMException', assert => {
     // assert.throws(() => DOMException.prototype.name, 'DOMException.prototype.name'); // FF55-, Safari 10.1 bug bug
     // assert.throws(() => DOMException.prototype.code, 'DOMException.prototype.code'); // Safari 10.1 bug
     // assert.throws(() => DOMException.prototype.toString(), 'DOMException.prototype.toString()'); // FF55- bug
+  }
+
+  if (nativeSubclass) {
+    const SubDOMException = nativeSubclass(DOMException);
+    const sub = new SubDOMException('sub', 'AbortError');
+    assert.true(sub instanceof SubDOMException, 'subclass instanceof SubDOMException');
+    assert.true(sub instanceof DOMException, 'subclass instanceof DOMException');
+    assert.true(sub instanceof Error, 'subclass instanceof Error');
+    assert.same(sub.constructor, SubDOMException, 'subclass constructor');
+    assert.same(sub.message, 'sub', 'subclass message');
+    assert.same(sub.name, 'AbortError', 'subclass name');
+    assert.same(sub.code, 20, 'subclass code');
+    if (HAS_STACK) assert.true('stack' in sub, "'stack' in subclass");
+    if (DESCRIPTORS) {
+      let messageReads = 0;
+      const ComputedDOMException = nativeSubclass(DOMException);
+      defineProperty(ComputedDOMException.prototype, 'message', {
+        configurable: true,
+        get() {
+          messageReads++;
+          return `${ this.prefix }: computed`;
+        },
+      });
+      const computed = new ComputedDOMException('Timeout', 'TimeoutError');
+      assert.same(messageReads, 0, 'subclass construction does not read overridden message');
+      computed.prefix = '/api';
+      // Deno < 1.7 creates an own `message` property on native `DOMException` instances.
+      if (!DENO_VERSION || DENO_VERSION >= 107) assert.same(computed.message, '/api: computed', 'subclass overridden message');
+    }
   }
 });
 

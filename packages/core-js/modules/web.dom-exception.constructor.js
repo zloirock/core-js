@@ -1,9 +1,12 @@
 'use strict';
 var $ = require('../internals/export');
+var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var postMessage = require('../internals/message-channel-post');
 var fails = require('../internals/fails');
 var create = require('../internals/object-create');
+var getPrototypeOf = require('../internals/object-get-prototype-of');
+var setPrototypeOf = require('../internals/object-set-prototype-of');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
 var defineProperty = require('../internals/object-define-property').f;
 var defineBuiltIn = require('../internals/define-built-in');
@@ -15,6 +18,7 @@ var errorToString = require('../internals/error-to-string');
 var normalizeStringArgument = require('../internals/normalize-string-argument');
 var DOMExceptionConstants = require('../internals/dom-exception-constants');
 var clearErrorStack = require('../internals/error-stack-clear');
+var ERROR_STACK_INSTALLABLE = require('../internals/error-stack-installable');
 var InternalStateModule = require('../internals/internal-state');
 var DESCRIPTORS = require('../internals/descriptors');
 var IS_PURE = require('../internals/is-pure');
@@ -23,6 +27,8 @@ var DOM_EXCEPTION = 'DOMException';
 var DATA_CLONE_ERR = 'DATA_CLONE_ERR';
 var DATA_CLONE_ERROR = 'DataCloneError';
 var Error = clearErrorStack.UnwrappedError || getBuiltIn('Error');
+var isError = globalThis.Error && globalThis.Error.isError;
+var USE_ERROR = !!(setPrototypeOf && isError && !isError.sham);
 // NodeJS < 17.0 does not expose `DOMException` to global
 var NativeDOMException = getBuiltIn(DOM_EXCEPTION) || (function () {
   try {
@@ -36,7 +42,6 @@ var NativeDOMExceptionPrototype = NativeDOMException && NativeDOMException.proto
 var ErrorPrototype = Error.prototype;
 var setInternalState = InternalStateModule.set;
 var getInternalState = InternalStateModule.getterFor(DOM_EXCEPTION);
-var HAS_STACK = 'stack' in new Error(DOM_EXCEPTION);
 
 var codeFor = function (name) {
   return hasOwn(DOMExceptionConstants, name) && DOMExceptionConstants[name].m ? DOMExceptionConstants[name].c : 0;
@@ -48,22 +53,29 @@ var $DOMException = function DOMException() {
   var message = normalizeStringArgument(argumentsLength < 1 ? undefined : arguments[0]);
   var name = normalizeStringArgument(argumentsLength < 2 ? undefined : arguments[1], 'Error');
   var code = codeFor(name);
-  setInternalState(this, {
+  var that = USE_ERROR ? setPrototypeOf(new Error(), getPrototypeOf(this)) : this;
+  setInternalState(that, {
     type: DOM_EXCEPTION,
     name: name,
     message: message,
     code: code
   });
   if (!DESCRIPTORS) {
-    this.name = name;
-    this.message = message;
-    this.code = code;
+    that.name = name;
+    that.message = message;
+    that.code = code;
+  } else if (USE_ERROR && hasOwn(that, 'message')) {
+    // Safari 5.1 creates an own `message` property on `new Error()` that shadows the prototype getter
+    delete that.message;
   }
-  if (HAS_STACK) {
+  if (ERROR_STACK_INSTALLABLE) {
     var error = new Error(message);
     error.name = name;
-    defineProperty(this, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1, name + message)));
+    // V8 5.4-11.4 formats the existing lazy `stack` on `defineProperty`, invoking subclass `name`/`message` getters
+    if (USE_ERROR) delete that.stack;
+    defineProperty(that, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1, name + message)));
   }
+  return that;
 };
 
 var DOMExceptionPrototype = $DOMException.prototype = create(ErrorPrototype);

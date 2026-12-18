@@ -74,6 +74,7 @@
   - Fixed `MessageChannel` and native `DOMException` detection in old NodeJS
   - Fixed `DOMException` sometimes missing constants and `prototype.constructor` after the `.stack` patch in Safari 26
   - Fixed polyfilled `DOMException#stack` using the wrong exception name and dropping lines that look like stack frames from multiline messages
+  - Fixed polyfilled `DOMException` instances not being recognized by native `Error.isError` in engines without native `DOMException` (such as Hermes / React Native, Rhino, and standalone V8 / SpiderMonkey shells)
   - Fixed receiver validation in the `self` polyfill and added detection of native getters accepting invalid receivers in [Bun](https://github.com/oven-sh/bun/issues/47793) and [Deno](https://github.com/denoland/deno/issues/37119); the polyfilled setter now accepts `null` and `undefined` as the global object
   - Fixed an ordinary assignment to `self` with the polyfilled setter in FF < 12, where it left `undefined` instead of the assigned value
   - Replaced an unused export option in the `self` fallback for IE8-
