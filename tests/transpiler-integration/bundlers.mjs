@@ -185,27 +185,32 @@ export const bundlers = {
   },
 
   async farm(input, plugins = [], { splitDynamic } = {}) {
-    const { build, NoopLogger } = await import('@farmfe/core');
-    // farm's own logger for tests: silences the progress chatter like a hand-nulled `Logger`,
-    // but THROWS a build error where the real one prints it and calls `process.exit`
-    const silent = new NoopLogger();
+    const { createCompiler, NoopLogger, resolveConfig } = await import('@farmfe/core');
     return withTmpDir(async dir => {
-      await build({
+      // Farm 2 drops top-level `logger` during `build()` config resolution, so resolve the config
+      // and drive the compiler directly: `compile()` throws on build errors instead of logging and
+      // calling `process.exit(1)`, and no completion banner is emitted.
+      const config = await resolveConfig({
         root,
-        logger: silent,
         plugins,
         compilation: {
           input: { index: input },
-          output: { path: dir, targetEnv: 'node', format: 'cjs' },
+          output: { path: dir, targetEnv: 'node', format: 'cjs', showFileSize: false },
           minify: false,
           sourcemap: false,
+          progress: false,
           lazyCompilation: false,
           persistentCache: false,
           // Force a single file for cells that do not test the chunk loader.
           ...!splitDynamic && { partialBundling: { enforceResources: [{ name: 'index', test: ['.+'] }] } },
         },
         server: { hmr: false },
-      });
+      }, 'build', 'production');
+      config.logger = new NoopLogger();
+      const compiler = createCompiler(config);
+      if (config.jsPlugins) for (const plugin of config.jsPlugins) await plugin.configureCompiler?.(compiler);
+      await compiler.compile();
+      compiler.writeResourcesToDisk();
       // Farm emits CommonJS in index.js. Use .cjs so Node selects the correct loader.
       return readBundle(dir, 'index.js', '.cjs', splitDynamic);
     });
