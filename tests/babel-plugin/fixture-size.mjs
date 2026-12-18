@@ -97,7 +97,6 @@ try {
   const marker = '@@FIXTURE-SHARD@@{"passed":1}@@';
   for (const [body, failure] of [
     [`console.log('${ marker }');`],
-    [`console.log('earlier @@FIXTURE-SHARD@@{"passed":7}@@'); console.log('${ marker }');`],
     [`console.log('child detail\\n${ marker }'); process.exitCode = 7;`, /code 7.*child detail/su],
     ['console.log("no marker");', /produced no result.*no marker/su],
     ['console.log("@@FIXTURE-SHARD@@bad@@");', /invalid counters/u],
@@ -121,6 +120,17 @@ try {
   // Multiple failing shards are waited out and reported together instead of dropping the rest.
   await fs.writeFile(script, 'console.log("boom " + process.env.FIXTURE_SHARD); process.exitCode = 3;');
   await rejects(runShards({ script, shards: 2 }), /boom 0\/2.*boom 1\/2/su);
+  // Only the final marker is parsed as counters; earlier marker-like lines are replayed as shard output.
+  const earlierMarker = 'earlier @@FIXTURE-SHARD@@{"passed":7}@@';
+  const replayParent = path.join(directory, 'replay-parent.mjs');
+  // Normalize separators for zx's bash `$'...'` quoting on Windows.
+  const replayParentPath = replayParent.replaceAll(path.sep, '/');
+  await fs.writeFile(script, `console.log(${ JSON.stringify(earlierMarker) }); console.log(${ JSON.stringify(marker) });`);
+  await fs.writeFile(replayParent, `import { deepEqual } from 'node:assert/strict';
+    import { runShards } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
+    deepEqual(await runShards({ script: ${ JSON.stringify(script) }, shards: 1 }), { passed: 1 });`);
+  const earlierRun = await $({ cwd: import.meta.dirname, quiet: true })`zx -- ${ replayParentPath }`;
+  deepEqual(earlierRun.stdout.trim(), earlierMarker);
   // Fulfilled shards still replay their output (e.g. fixture failure diffs with exit 0) when another shard crashes.
   await fs.writeFile(script, `if (process.env.FIXTURE_SHARD === '0/2') {
     console.log('FAIL soft-fixture');
@@ -129,11 +139,9 @@ try {
     console.log('crash 1/2');
     process.exitCode = 3;
   }`);
-  const replayParent = path.join(directory, 'replay-parent.mjs');
   await fs.writeFile(replayParent, `import { runShards } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
     await runShards({ script: ${ JSON.stringify(script) }, shards: 2 });`);
-  // Normalize separators for zx's bash `$'...'` quoting on Windows.
-  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true })`zx -- ${ replayParent.replaceAll(path.sep, '/') }`;
+  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true })`zx -- ${ replayParentPath }`;
   deepEqual(replayRun.exitCode, 1, replayRun.stderr);
   match(replayRun.stderr, /crash 1\/2/u);
   match(replayRun.stdout, /FAIL soft-fixture/u);
