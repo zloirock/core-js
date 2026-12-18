@@ -19,7 +19,7 @@ var IS_PURE = require('../internals/is-pure');
 
 var MATCH = wellKnownSymbol('match');
 var REPLACE = wellKnownSymbol('replace');
-// babel-minify and Closure Compiler can turn RegExp('(?:)', 'gu') into /(?:)/gu, a SyntaxError in engines without `u`.
+// babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
 var $TypeError = TypeError;
 var indexOf = uncurryThis(''.indexOf);
@@ -39,11 +39,12 @@ var FORCED = !!''.replaceAll && fails(function () {
   // JSC before Safari 16.5 / Bun 0.7.1 splits surrogate pairs after empty Unicode matches.
   // https://commits.webkit.org/264365@main
   // This probe misses empty replacements in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
+  // Avoid an empty match at the end of the string. Older core-js polyfills can loop there.
   var unicodeRe;
   try {
-    unicodeRe = $RegExp('(?:)', 'gu');
+    unicodeRe = $RegExp('(?=.)', 'gu');
   } catch (error) { return false; }
-  return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') !== '-\uD83D\uDE00-';
+  return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') !== '-\uD83D\uDE00';
 });
 
 // `String.prototype.replaceAll` method

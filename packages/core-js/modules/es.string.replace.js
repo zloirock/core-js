@@ -24,7 +24,7 @@ var regExpExec = require('../internals/regexp-exec-abstract');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var REPLACE = wellKnownSymbol('replace');
-// babel-minify and Closure Compiler can turn RegExp('(?:)', 'gu') into /(?:)/gu, a SyntaxError in engines without `u`.
+// babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
 var max = Math.max;
 var min = Math.min;
@@ -67,15 +67,16 @@ var REPLACE_SUPPORTS_NAMED_GROUPS = !fails(function () {
 // ChakraCore ignores the `u` flag in `AdvanceStringIndex` in both `String#replace` and `RegExp#@@replace`;
 // JSC ignores it in `String#replace` before Safari 16.5 / Bun 0.7.1 (https://commits.webkit.org/264365@main).
 // This probe misses empty replacements in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
+// Avoid an empty match at the end of the string. Older core-js polyfills can loop there.
 var unicodeRe;
 try {
-  unicodeRe = $RegExp('(?:)', 'gu');
+  unicodeRe = $RegExp('(?=.)', 'gu');
 } catch (error) { /* no native u flag */ }
 var UNICODE_STRING_BUG = unicodeRe && fails(function () {
-  return '\uD83D\uDE00'.replace(unicodeRe, '-') !== '-\uD83D\uDE00-';
+  return '\uD83D\uDE00'.replace(unicodeRe, '-') !== '-\uD83D\uDE00';
 });
 var UNICODE_REPLACE_BUG = UNICODE_STRING_BUG && fails(function () {
-  return unicodeRe[REPLACE]('\uD83D\uDE00', '-') !== '-\uD83D\uDE00-';
+  return unicodeRe[REPLACE]('\uD83D\uDE00', '-') !== '-\uD83D\uDE00';
 });
 
 // Safari and Bun < 1.4.0 ignore lastIndex for a non-global sticky RegExp in String#replace.

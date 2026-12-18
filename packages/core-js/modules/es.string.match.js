@@ -15,16 +15,17 @@ var getRegExpFlags = require('../internals/regexp-get-flags');
 var regExpExec = require('../internals/regexp-exec-abstract');
 
 var stringIndexOf = uncurryThis(''.indexOf);
-// babel-minify and Closure Compiler can turn RegExp('(?:)', 'gu') into /(?:)/gu, a SyntaxError in engines without `u`.
+// babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
 
 // ChakraCore ignores the `u` flag in `AdvanceStringIndex` after an empty match
+// Avoid an empty match at the end of the string. Older core-js polyfills can loop there.
 var BROKEN_UNICODE_ADVANCE = false;
 try {
-  var unicodeRe = $RegExp('(?:)', 'gu');
+  var unicodeRe = $RegExp('(?=.)', 'gu');
   BROKEN_UNICODE_ADVANCE = true;
   // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
-  BROKEN_UNICODE_ADVANCE = '\uD83D\uDE00'.match(unicodeRe).length !== 2;
+  BROKEN_UNICODE_ADVANCE = '\uD83D\uDE00'.match(unicodeRe).length !== 1;
 } catch (error) { /* empty */ }
 
 // @@match logic

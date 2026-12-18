@@ -19,13 +19,15 @@ var getOwnPropertyDescriptor = require('../internals/object-get-own-property-des
 var getInternalState = require('../internals/internal-state').get;
 // read the installed wrapper after `fix-regexp-well-known-symbol-logic` loads `es.regexp.exec`
 var defaultExec = RegExp.prototype.exec;
+var exec = require('../internals/regexp-exec');
 var regExpExec = require('../internals/regexp-exec-abstract');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var fails = require('../internals/fails');
 
 var isSharedLegacyExec = regExpExec.isSharedLegacyExec;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
-var SKIPS_LAST_INDEX = getInternalState(defaultExec).skipsLastIndex;
+// With `useNative`, the installed exec may belong to an older core-js without this flag.
+var SKIPS_LAST_INDEX = getInternalState(exec).skipsLastIndex;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
 var push = uncurryThis([].push);
@@ -57,7 +59,9 @@ var BUGGY = 'abbc'.split(/(b)*/)[1] === 'c' ||
 
 // ChakraCore ignores the `u` flag in `AdvanceStringIndex` after an empty match
 var BROKEN_UNICODE_ADVANCE = false;
-try {
+// We already replace @@split in this case. Probing an older core-js split can
+// loop on V8 5.1 when exec moves back to the start of the surrogate pair.
+if (!SKIPS_LAST_INDEX) try {
   var unicodeRe = $RegExp('(?:)', 'u');
   BROKEN_UNICODE_ADVANCE = true;
   BROKEN_UNICODE_ADVANCE = '\uD83D\uDE00'.split(unicodeRe).length !== 1;
