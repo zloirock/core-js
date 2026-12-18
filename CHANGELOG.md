@@ -363,6 +363,7 @@
   - Fixed `/full/instance/clamp` entry, it checked `String.prototype` instead of `Number.prototype`
   - Fixed `trimStart` and `trimEnd` entries exporting the legacy `trimLeft` and `trimRight` methods
   - Fixed `/error/to-string`, `/function/has-instance` and `/dom-collections/for-each` entry exports to accept the receiver as the first argument
+  - Fixed `/object/create` entry exports missing the `.sham` flag in engines without property descriptors (IE8-)
   - Fixed an error on loading `/object/set-prototype-of` and `/reflect/set-prototype-of` entries in IE10-
   - Removed unneeded dependencies and workarounds from some entries
 - `core-js-compat` and `core-js-builder`
