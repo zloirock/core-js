@@ -14,9 +14,9 @@ var RegExpPrototype = RegExp.prototype;
 var IS_PATCHED = !!getInternalState(regexpExec).patchedRegExpExec;
 var indexOf = uncurryThis(''.indexOf);
 
-var isSharedLegacyExec = function (exec) {
+var isSharedLegacyExec = function (exec, state) {
   if (!IS_PATCHED || !isCallable(exec)) return false;
-  var state = getInternalState(exec);
+  state = state || getInternalState(exec);
   return !state.patchedRegExpExec &&
     typeof state.source == 'string' &&
     indexOf(state.source, 'function exec(') !== -1 &&

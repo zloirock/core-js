@@ -26,8 +26,10 @@ var fails = require('../internals/fails');
 
 var isSharedLegacyExec = regExpExec.isSharedLegacyExec;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
-// With `useNative`, the installed exec may belong to an older core-js without this flag.
-var SKIPS_LAST_INDEX = getInternalState(exec).skipsLastIndex;
+var execState = getInternalState(defaultExec);
+// With `useNative`, RegExpExec can still substitute our exec for an older core-js wrapper.
+if (isSharedLegacyExec(defaultExec, execState)) execState = getInternalState(exec);
+var SKIPS_LAST_INDEX = execState.skipsLastIndex;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
 var push = uncurryThis([].push);
