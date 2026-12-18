@@ -39,15 +39,17 @@ var nativeMatchAll = uncurryThis(''.matchAll);
 var nativeRegExpMatchAll = RegExpPrototype[MATCH_ALL];
 
 // Hermes clones the native matcher directly, losing emulated groups and ignoring species.
-var IGNORES_SPECIES = nativeRegExpMatchAll && fails(function () {
-  var receiver = { flags: 'g', constructor: {} };
+// core-js < 3.49 repeats an empty Unicode match at the end of the string.
+// Pass the Unicode flag via the receiver so the species can return an ES3 regexp.
+var BROKEN_REGEXP_MATCH_ALL = nativeRegExpMatchAll && fails(function () {
+  var receiver = { flags: 'gu', constructor: {} };
   var called = false;
   receiver.constructor[SPECIES] = function () {
     called = true;
-    return /a/g;
+    return /^/g;
   };
-  call(nativeRegExpMatchAll, receiver, '');
-  return !called;
+  var iterator = call(nativeRegExpMatchAll, receiver, '');
+  return !called || iterator.next().done || !iterator.next().done;
 });
 
 // ES5 constructors reject flags when the pattern is a RegExp.
@@ -58,13 +60,21 @@ var ES5RegExp = fails(function () {
   return String(new RegExp(re, 'i')) !== '/a/i';
 }) && RegExp;
 
-var WORKS_WITH_NON_GLOBAL_REGEX = !!nativeMatchAll && !fails(function () {
+// core-js 2 or a later wrapper around it can ignore @@matchAll and repeat empty matches.
+var DELEGATES_TO_MATCH_ALL = !!nativeMatchAll && !fails(function () {
+  var matcher = {};
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  matcher[MATCH_ALL] = function () { return 1; };
+  return nativeMatchAll('', matcher) !== 1;
+});
+
+var WORKS_WITH_NON_GLOBAL_REGEX = DELEGATES_TO_MATCH_ALL && !fails(function () {
   nativeMatchAll('a', /./);
 });
-var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !(IS_PURE && IGNORES_SPECIES);
+var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !(IS_PURE && BROKEN_REGEXP_MATCH_ALL);
 
 // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
-var IGNORES_REGEX_LIKE = !!nativeMatchAll && !WORKS_WITH_NON_GLOBAL_REGEX && !fails(function () {
+var IGNORES_REGEX_LIKE = DELEGATES_TO_MATCH_ALL && !WORKS_WITH_NON_GLOBAL_REGEX && !fails(function () {
   var regExpLike = { flags: 'i' };
   // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
   regExpLike[MATCH] = true;
@@ -112,9 +122,11 @@ var $matchAll = function (string) {
   return new $RegExpStringIterator(matcher, S, $global, fullUnicode);
 };
 
+var FORCED = !DELEGATES_TO_MATCH_ALL || WORKS_WITH_NON_GLOBAL_REGEX || IGNORES_REGEX_LIKE || IS_PURE && BROKEN_REGEXP_MATCH_ALL;
+
 // `String.prototype.matchAll` method
 // https://tc39.es/ecma262/#sec-string.prototype.matchall
-$({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IGNORES_REGEX_LIKE || IS_PURE && IGNORES_SPECIES }, {
+$({ target: 'String', proto: true, forced: FORCED }, {
   matchAll: function matchAll(regexp) {
     var O = requireObjectCoercible(this);
     var flags, S, matcher, rx;
@@ -127,7 +139,7 @@ $({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IGNORE
       matcher = getMethod(regexp, MATCH_ALL);
       // Pure does not install `@@matchAll`. Only supply it if the key is absent.
       if (IS_PURE && (matcher === undefined && classof(regexp) === 'RegExp' && !(MATCH_ALL in regexp)
-        || IGNORES_SPECIES && matcher === nativeRegExpMatchAll)) matcher = $matchAll;
+        || BROKEN_REGEXP_MATCH_ALL && matcher === nativeRegExpMatchAll)) matcher = $matchAll;
       if (matcher !== undefined) return call(matcher, regexp, O);
     } else if (USE_NATIVE) return nativeMatchAll(O, regexp);
     S = toString(O);
@@ -136,4 +148,4 @@ $({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IGNORE
   }
 });
 
-if (!IS_PURE && (!nativeRegExpMatchAll || IGNORES_SPECIES)) defineBuiltIn(RegExpPrototype, MATCH_ALL, $matchAll);
+if (!IS_PURE && (!nativeRegExpMatchAll || BROKEN_REGEXP_MATCH_ALL)) defineBuiltIn(RegExpPrototype, MATCH_ALL, $matchAll);

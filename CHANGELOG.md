@@ -255,6 +255,7 @@
   - Added workarounds for `match`, `split`, `replace` and the global version of `replaceAll` splitting surrogate pairs after empty matches with the `u` flag in EdgeHTML / ChakraCore
   - Added workarounds for `replace` and `replaceAll` splitting surrogate pairs after empty `u` matches in [WebKit](https://commits.webkit.org/264365@main) before Safari 16.5 and in Bun before 0.7.1. Empty string replacements remain affected in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
   - Fixed `String.prototype.{ match, replace }` hanging on empty matches with `gu` regexps when an older version of `core-js` was loaded first
+  - Fixed `String.prototype.matchAll` repeating empty matches indefinitely when an older version of `core-js` was loaded first
   - Added a workaround for `String.prototype.replace` ignoring `lastIndex` on non-global sticky regular expressions in [Safari](https://bugs.webkit.org/show_bug.cgi?id=297193) and [Bun before 1.4.0](https://github.com/oven-sh/WebKit/pull/299)
   - Added a workaround for `RegExp.prototype[@@replace]` starting global sticky matches at `lastIndex` instead of 0 in [Rhino 1.9.1-1.9.3](https://github.com/mozilla/rhino/issues/2680)
   - Fixed the order of property reads and conversion of match lengths and captures in `RegExp.prototype[@@replace]` with a custom `exec`
