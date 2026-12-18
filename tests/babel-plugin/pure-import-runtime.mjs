@@ -306,7 +306,7 @@ module.exports = { r: held.Array.from([1])[0], effects: [] };`;
 
   await fs.outputFile(path.join(DIR, 'features/array.mjs'), 'export default { from(value) { return ["foreign", value[0]]; } };');
   await fs.outputFile(path.join(DIR, 'features/list/get-list.mjs'), 'export default function getList() { return [3, 9]; }');
-  await fs.outputFile(path.join(DIR, 'vendor/@core-js/pure/actual/map/constructor.js'), 'export default [3, 9];');
+  await fs.outputFile(path.join(DIR, 'vendor/@core-js/pure/actual/map/constructor.js'), 'module.exports = [3, 9];');
   await fs.outputFile(path.join(DIR, 'consume.mjs'), 'export default function consume(value) { return value; }');
   for (const pkg of ['my-pure', '@vendor/pure']) {
     await fs.outputFile(

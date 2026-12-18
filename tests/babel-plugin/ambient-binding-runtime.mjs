@@ -1,6 +1,5 @@
 // Type-only names do not replace runtime declarations sharing their spelling.
-// eslint-disable-next-line node/no-unsupported-features/node-builtins -- the reference TypeScript stripping of NodeJS
-import { createRequire, stripTypeScriptTypes } from 'node:module';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
@@ -12,6 +11,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { parseAsync, transformAsync } = requireBabel('@babel/core');
+const transformTypeScript = requireBabel.resolve('@babel/plugin-transform-typescript');
 const { check, checkDeep, finish } = createChecker('ambient-binding-runtime');
 const EXPECTED_FLOW_IMPORTS = {
   'new Map([[1, 2]]).size': {
@@ -147,9 +147,8 @@ try {
     }
     for (const [host, output] of outputs) {
       if (dialect !== 'flow' && repeatsDefaultPass(host)) continue;
-      const code = dialect === 'flow'
-        ? (await transformAsync(output, { ...options, plugins: [eraseFlow] })).code
-        : stripTypeScriptTypes(output);
+      const plugins = dialect === 'flow' ? [eraseFlow] : [[transformTypeScript, { onlyRemoveTypeImports: true }]];
+      const { code } = await transformAsync(output, { ...options, plugins });
       const file = path.join(directory, `case-${ index++ }.mjs`);
       await fs.writeFile(file, code);
       for (const strip of host === 'native' ? [false] : [false, true]) {
