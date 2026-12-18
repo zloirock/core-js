@@ -193,8 +193,10 @@ async function runTscValidity() {
   await import('../polyfill-provider/tsc-validity.mjs?mode=scenarios');
 }
 
+const { cyan, green } = chalk;
+
 function logRealmMemo({ reused = 0, evaluated = 0, live = 0 }) {
-  echo(`realm memo: ${ reused } reused, ${ evaluated } evaluated, ${ live } always live`);
+  echo(green(`realm memo: ${ cyan(reused) } reused, ${ cyan(evaluated) } evaluated, ${ cyan(live) } always live`));
 }
 
 if (FIXTURE_SHARD) {
@@ -220,7 +222,6 @@ if (FIXTURE_SHARD) {
     .filter(file => file.endsWith('.mjs') && !HELPERS.has(file) && !listed.has(`./${ file }`));
   if (orphans.length) throw new Error(`babel-plugin unit: ${ orphans.join(', ') } imported by nothing`);
 
-  const { cyan, green } = chalk;
   const shards = defaultShardCount(schedule.length, 1);
   if (shards > 1) {
     echo(green(`babel-plugin unit: ${ cyan(activeSuites.length) } suites in ${ cyan(shards) } shard(s)`));
