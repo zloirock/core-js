@@ -1,5 +1,5 @@
-import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
-import fs, { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import fs, { mkdir, mkdtemp, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,6 +77,7 @@ strictEqual(Buffer.compare(await decompress(gzipBytes), baselineBytes), 0, 'bund
 strictEqual(Buffer.compare(await promisify(brotliDecompress)(brotliBytes), baselineBytes), 0, 'bundles-5 #21');
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
+const generations = join(directory, 'core-js-service');
 const GENERATION = 'a1b2c3d4e5f60718';
 const NEXT = '00112233445566aa';
 const THIRD = 'ffeeddccbbaa9988';
@@ -85,16 +86,19 @@ function store(options = {}) {
 }
 
 try {
-  const disk = store();
+  const initialWarnings = warnings();
+  const disk = store({ warn: initialWarnings.warn });
+  deepStrictEqual(await disk.prune(), [], 'bundles-4 #71');
+  deepStrictEqual(initialWarnings.reported, [], 'bundles-4 #72: nothing to prune before the first write');
 
   await disk.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
   // one directory per generation of the plan, and a bundle lands in the generation being served
-  deepStrictEqual(await readdir(directory), [GENERATION], 'bundles-4 #1');
+  deepStrictEqual(await readdir(generations), [GENERATION], 'bundles-4 #1');
   // a reader never sees a half-written bundle. the temporary name is renamed WITHIN THE SAME
   // DIRECTORY - a rename across a device boundary is not atomic and throws, so the OS temporary
   // directory cannot be used - and nothing temporary is left behind
-  deepStrictEqual((await readdir(join(directory, GENERATION))).toSorted(),
+  deepStrictEqual((await readdir(join(generations, GENERATION))).toSorted(),
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #1');
 
   // a restart finds what the previous process built, which is the whole point of the disk
@@ -125,33 +129,33 @@ try {
   await next.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
   strictEqual(await next.has('abc'), true, 'bundles-4 #5');
-  deepStrictEqual((await readdir(join(directory, NEXT))).toSorted(),
+  deepStrictEqual((await readdir(join(generations, NEXT))).toSorted(),
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-4 #6');
 
   // a sidecar that parses but carries no module list is as unusable as one that does not parse: a
   // bundle taken from it would answer `has` for ever and `modules` never, and the warm-up would keep
   // skipping the rebuild that repairs it
-  for (const metadata of ['{', '{"written":"by something else"}']) {
-    await writeFile(join(directory, NEXT, 'abc.json'), metadata);
+  for (const metadata of ['{', '{"written":"by something else"}', '{"modules":[{}]}']) {
+    await writeFile(join(generations, NEXT, 'abc.json'), metadata);
     const recovered = store({ generation: NEXT });
     strictEqual(await recovered.has('abc'), false, 'bundles-4 #6a');
     strictEqual(decoder.decode(await recovered.get('abc', 'identity')), SCRIPT, 'bundles-4 #38');
   }
-  await writeFile(join(directory, NEXT, 'abc.json'), JSON.stringify({ modules: ['es.array.at'] }));
+  await writeFile(join(generations, NEXT, 'abc.json'), JSON.stringify({ modules: ['es.array.at'] }));
   strictEqual(await store({ generation: NEXT }).has('abc'), true, 'bundles-4 #6b');
 
   // the generation being served stays, and so do the `retain` newest of the rest. the age is set
   // rather than taken from the clock: two directories written in the same millisecond order by luck
   const older = new Date(Date.now() - 60_000);
 
-  await mkdir(join(directory, THIRD));
-  await utimes(join(directory, THIRD), older, older);
-  // and nothing this store could not have written is touched, whatever its age
-  await mkdir(join(directory, 'somebody-elses-directory'));
-  await utimes(join(directory, 'somebody-elses-directory'), older, older);
+  await mkdir(join(generations, THIRD));
+  await utimes(join(generations, THIRD), older, older);
+  // Only directories named after generations participate in retention.
+  await mkdir(join(generations, 'somebody-elses-directory'));
+  await utimes(join(generations, 'somebody-elses-directory'), older, older);
 
   deepStrictEqual(await store({ generation: NEXT }).prune(), [THIRD], 'bundles-4 #7');
-  deepStrictEqual((await readdir(directory)).toSorted(),
+  deepStrictEqual((await readdir(generations)).toSorted(),
     [GENERATION, NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #8');
 
   // `null` keeps every generation, `0` keeps only the one being served
@@ -162,11 +166,52 @@ try {
   const alone = store({ generation: NEXT, retain: 0 });
 
   strictEqual(await alone.get('ghi', 'identity'), null, 'bundles-4 #10');
-  await writeFile(join(directory, GENERATION, '.activated'), 'unknown');
+  await writeFile(join(generations, GENERATION, '.activated'), 'unknown');
   deepStrictEqual(await alone.prune(), [GENERATION], 'bundles-4 #11');
-  deepStrictEqual((await readdir(directory)).toSorted(), [NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #42');
+  deepStrictEqual((await readdir(generations)).toSorted(), [NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #42');
   // and what was pruned is missed by nobody else: the plan is complete in the generation being served
   strictEqual(decoder.decode(await store({ generation: NEXT }).get('abc', 'identity')), SCRIPT, 'bundles-4 #12');
+
+  // Another tool can use the same hash format and even store JS and JSON together.
+  const cache = join(directory, 'cache');
+  const assets = join(cache, THIRD);
+  await store({ directory: cache }).put('abc', { modules: [], script: SCRIPT });
+  await utimes(join(cache, 'core-js-service', GENERATION), older, older);
+  await mkdir(assets);
+  await writeFile(join(assets, 'app.js'), SCRIPT);
+  await writeFile(join(assets, 'app.json'), '{}');
+
+  // Even a complete generation from the old layout stays outside the managed cache.
+  const legacy = join(cache, GENERATION);
+  await mkdir(legacy);
+  await writeFile(join(legacy, 'vendor.js'), SCRIPT);
+  await writeFile(join(legacy, 'vendor.json'), JSON.stringify({ modules: ['es.array.at'] }));
+  await writeFile(join(legacy, '.activated'), String(Date.now()));
+  const current = store({ directory: cache, generation: NEXT });
+  for (const id of ['../../vendor', '..\\..\\vendor']) {
+    await rejects(current.put(id, { modules: [], script: SCRIPT }), TypeError, 'bundles-4 #69');
+  }
+  strictEqual(await store({ directory: cache, retain: null }).modules('vendor'), null, 'bundles-4 #67');
+  deepStrictEqual(await current.modules('abc'), [], 'bundles-4 #59');
+  deepStrictEqual(await current.prune(), [], 'bundles-4 #60');
+  // An interrupted write can leave scripts without their JSON sidecar.
+  await rm(join(cache, 'core-js-service', GENERATION, 'abc.json'));
+  deepStrictEqual(await store({ directory: cache, generation: NEXT, retain: 0 }).prune(), [GENERATION], 'bundles-4 #61');
+  strictEqual(await readFile(join(assets, 'app.js'), 'utf8'), SCRIPT, 'bundles-4 #62');
+  strictEqual(await readFile(join(assets, 'app.json'), 'utf8'), '{}', 'bundles-4 #63');
+  deepStrictEqual((await readdir(legacy)).toSorted(), ['.activated', 'vendor.js', 'vendor.json'], 'bundles-4 #68');
+
+  // Moving a trusted generation explicitly restores its bundles.
+  await rename(legacy, join(cache, 'core-js-service', GENERATION));
+  strictEqual(await store({ directory: cache, compression: { identity: {} } }).has('vendor'), true, 'bundles-4 #70');
+
+  // The service owns the whole generation, including files outside the bundle format.
+  await current.put('abc', { modules: [], script: SCRIPT });
+  await current.activate();
+  await writeFile(join(cache, 'core-js-service', NEXT, 'notes.txt'), 'discard');
+  deepStrictEqual(await store({ directory: cache, retain: 0 }).prune(), [NEXT], 'bundles-4 #64');
+  deepStrictEqual(await readdir(join(cache, 'core-js-service')), [GENERATION], 'bundles-4 #65');
+  strictEqual(await store({ directory: cache, generation: NEXT }).has('abc'), false, 'bundles-4 #66');
 
   for (const compression of [{ gzip: {} }, { br: {} }, { gzip: {}, br: {} }]) {
     const compressedDirectory = join(directory, Object.keys(compression).join('-'));
@@ -187,15 +232,15 @@ try {
   await first.put('abc', source);
   const second = store({ ...variants, generation: NEXT, compression: { gzip: { level: 9 } } });
   await second.put('abc', source);
-  await writeFile(join(variants.directory, GENERATION, '.activated'), '1');
-  await writeFile(join(variants.directory, NEXT, '.activated'), '2');
+  await writeFile(join(variants.directory, 'core-js-service', GENERATION, '.activated'), '1');
+  await writeFile(join(variants.directory, 'core-js-service', NEXT, '.activated'), '2');
 
   const retained = store({ ...variants, generation: THIRD });
   strictEqual(Buffer.compare(await retained.get('abc', 'gzip'), await second.get('abc', 'gzip')), 0, 'bundles-4 #33');
   strictEqual(Buffer.compare(await retained.get('abc', 'identity'), await first.get('abc', 'identity')), 0, 'bundles-4 #34');
   strictEqual(await retained.has('abc'), false, 'bundles-4 #35');
 
-  const activationMarker = join(variants.directory, NEXT, '.activated');
+  const activationMarker = join(variants.directory, 'core-js-service', NEXT, '.activated');
   await rm(activationMarker);
   for (const invalidMarker of ['unknown', null]) {
     if (invalidMarker === null) await mkdir(activationMarker);
@@ -209,7 +254,7 @@ try {
     strictEqual(decoder.decode(await afterMarkerFailure.get('abc', 'identity')), SCRIPT, 'bundles-4 #39');
     deepStrictEqual(await afterMarkerFailure.prune(), [], 'bundles-4 #40');
     deepStrictEqual(overLimit.reported.map(([condition]) => condition), ['bundles:no-prune'], 'bundles-4 #45');
-    deepStrictEqual((await readdir(variants.directory)).toSorted(), [GENERATION, NEXT].toSorted(), 'bundles-4 #41');
+    deepStrictEqual((await readdir(join(variants.directory, 'core-js-service'))).toSorted(), [GENERATION, NEXT].toSorted(), 'bundles-4 #41');
     await rm(activationMarker, { recursive: true });
   }
 
@@ -217,7 +262,7 @@ try {
   const written = store(checked);
   for (const [extension, label] of [['.js', 'bundles-5 #3'], ['.js.gz', 'bundles-5 #4'], ['.js.br', 'bundles-5 #5']]) {
     await written.put('abc', { modules: [], script: SCRIPT });
-    const file = join(checked.directory, GENERATION, `abc${ extension }`);
+    const file = join(checked.directory, 'core-js-service', GENERATION, `abc${ extension }`);
     const bytes = await readFile(file);
     bytes[0] ^= 1;
     await writeFile(file, bytes);
@@ -225,7 +270,7 @@ try {
   }
 
   await written.put('def', { modules: [], script: SCRIPT });
-  const identityFile = join(checked.directory, GENERATION, 'def.js');
+  const identityFile = join(checked.directory, 'core-js-service', GENERATION, 'def.js');
   await rm(identityFile);
   await mkdir(identityFile);
   const partial = store({ ...checked, generation: NEXT });
@@ -238,7 +283,7 @@ try {
   const bundle = { modules: ['es.array.at'], script: SCRIPT };
   await Promise.all([store(shared).put('abc', bundle), store(shared).put('abc', bundle)]);
   deepStrictEqual(sharedWarn.reported, [], 'bundles-3 #2');
-  deepStrictEqual((await readdir(join(sharedDirectory, GENERATION))).toSorted(),
+  deepStrictEqual((await readdir(join(sharedDirectory, 'core-js-service', GENERATION))).toSorted(),
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #3');
   strictEqual(decoder.decode(await store(shared).get('abc', 'identity')), SCRIPT, 'bundles-3 #4');
 
@@ -283,7 +328,7 @@ try {
   };
   const initial = createService(activationOptions);
   await initial.start().warmed;
-  const folder = join(activationOptions.directory, initial.plan.generation);
+  const folder = join(activationOptions.directory, 'core-js-service', initial.plan.generation);
   const marker = join(folder, '.activated');
   await rm(marker);
   await mkdir(marker);
@@ -297,8 +342,9 @@ try {
   await reopened.bundles.put('def', { modules: [], script: SCRIPT });
   strictEqual(await readFile(join(folder, 'def.js'), 'utf8'), SCRIPT, 'bundles-4 #32');
 
-  const race = join(directory, 'prune-race');
-  const pruner = store({ directory: race });
+  const raceDirectory = join(directory, 'prune-race');
+  const race = join(raceDirectory, 'core-js-service');
+  const pruner = store({ directory: raceDirectory });
   await pruner.has('abc');
   const vanished = '0000000000000000';
   const fresh = '1122334455667788';

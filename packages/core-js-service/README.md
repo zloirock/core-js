@@ -67,16 +67,26 @@ Creating the service computes the bundle plan synchronously. The first Express r
 | `configPath`, `browserslistEnv` | Browserslist defaults | Set the project path for config and usage statistics, and select the Browserslist environment. Top-level values override the corresponding fields in `targets`. |
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
-| `version` | `'node_modules'` | `'node_modules'` or `null` selects the installed core-js version. `'package.json'` reads the project's declared dependency. An explicit core-js 4 version must include the minor component. |
+| `version` | `'node_modules'` | `'node_modules'` or `null` selects the core-js version installed for `@core-js/builder`. `'package.json'` reads the project's declared dependency. An explicit core-js 4 version must include the minor component. |
 | `minify` | `true` | Minify generated bundles. |
 | `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
 | `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. The service reads these options at creation. Enable at least one encoding. |
-| `directory` | `null` | Keep bundles in memory. Set a directory to reuse bundles across restarts. |
+| `directory` | `null` | Keep bundles in memory. To reuse them across restarts, set a separate directory per application. The service owns the `core-js-service` subdirectory. |
 | `retain` | `1` | Previous generations to keep on disk after a successful warm-up. `0` keeps only the current one. `null` keeps all. |
 | `warn` | `console.warn` | Receive a message once per condition per service instance. |
 
 For HTTP delivery, leave `finishFlush` at its default or set it to `Z_FINISH` for gzip or `BROTLI_OPERATION_FINISH` for Brotli. Brotli requires an empty or omitted `dictionary` and a disabled or omitted `BROTLI_PARAM_LARGE_WINDOW`. The service rejects `BROTLI_OPERATION_EMIT_METADATA` for `br.flush` because it treats the script as metadata. Incompatible settings throw at service creation.
+
+### Disk cache ownership and upgrades
+
+The service resolves a relative `directory` against the working directory when you create the service. Changing the working directory later does not move the cache.
+
+Reserve `<directory>/core-js-service/` for this application's cache. Keep other files outside it. After a successful warm-up or when you call `service.bundles.prune()`, the service deletes each generation beyond `retain` **with all its contents**, including incomplete bundles and any files you added.
+
+The service ignores everything alongside `core-js-service/`, including generations stored directly under `directory` by earlier versions. Without migration, the first start rebuilds the current bundles and URLs unique to older generations return `404`.
+
+To keep older bundle URLs, stop all writers before the first start with the new version. Move only this application's known service generation directories into `<directory>/core-js-service/`, preserving their names and contents. Set `retain` high enough to keep the generations still referenced by cached pages.
 
 ## Without Express
 

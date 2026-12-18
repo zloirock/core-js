@@ -40,6 +40,9 @@ time from the packaged service, its dependencies, and the Node runtime. Changes 
 use a separate directory even when the core-js version stays the same. The `node` user (UID `1000`)
 needs write access if you mount your own directory.
 
+Reserve the `core-js-service/` subdirectory under each cache key or release for the service.
+When the service prunes an old generation, it deletes the entire generation directory and all files inside it.
+
 An existing deployment can reuse its current cache directory by keeping the explicit
 `CORE_JS_IMAGE_DIGEST` for the same image (`sha256:` and 64 lowercase hexadecimal digits).
 When deploying a new image, update the override to the new image's digest or remove it to use

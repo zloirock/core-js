@@ -19,7 +19,7 @@ function representation(bytes) {
 export default function createBundles({ directory = null, generation, compression, retain = null, plannedIds = new Set(), warn }) {
   const memory = new Map();
   const encodings = Object.freeze(Object.keys(compression));
-  let root = directory;
+  let root = directory === null ? null : join(directory, 'core-js-service');
 
   const loaded = loadFromDisk();
 
@@ -31,7 +31,6 @@ export default function createBundles({ directory = null, generation, compressio
       return time;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      // Use the directory timestamp when the activation marker is absent.
       return (await stat(folder)).mtimeMs;
     }
   }
@@ -90,7 +89,7 @@ export default function createBundles({ directory = null, generation, compressio
 
     try {
       const { modules, digests } = JSON.parse(await readFile(join(folder, `${ bundleId }.json`)));
-      if (!Array.isArray(modules)) return null;
+      if (!Array.isArray(modules) || modules.some(name => typeof name != 'string')) return null;
 
       const representations = new Map();
       // Retained bundles may use other encodings. Without digests, probe the known extensions.
@@ -200,6 +199,9 @@ export default function createBundles({ directory = null, generation, compressio
     },
 
     async put(bundleId, { modules, script }) {
+      if (directory !== null && (bundleId.includes('/') || bundleId.includes('\\'))) {
+        throw new TypeError('[core-js] A disk bundle ID cannot contain path separators');
+      }
       await loaded;
 
       const source = Buffer.from(script, 'utf8');
@@ -242,6 +244,7 @@ export default function createBundles({ directory = null, generation, compressio
           removed.push(name);
         }
       } catch (error) {
+        if (error.code === 'ENOENT') return removed;
         warn('bundles:no-prune', `the bundles of the previous generations could not be removed from ${
           directory } (${ error.message }), they are taking up space until something else clears them`);
       }
