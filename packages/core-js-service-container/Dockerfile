@@ -2,7 +2,7 @@ FROM node:26.13.0-bookworm-slim AS base
 WORKDIR /app
 
 FROM base AS build
-COPY . .
+COPY --chmod=u=rwX,go=rX . .
 RUN cp packages/core-js/package.tpl.json packages/core-js/package.json \
  && cp packages/core-js-pure/package.tpl.json packages/core-js-pure/package.json \
  && cp packages/core-js-types/package.tpl.json packages/core-js-types/package.json \
@@ -25,9 +25,8 @@ COPY --from=dependencies /app/packages/core-js-service/internals/application ./p
 COPY --from=dependencies /app/packages/core-js-service/internals/domain ./packages/core-js-service/internals/domain
 COPY --from=dependencies /app/packages/core-js-service/internals/infrastructure ./packages/core-js-service/internals/infrastructure
 COPY --from=dependencies /app/packages/core-js-service/internals/ui/*.js ./packages/core-js-service/internals/ui/
-COPY --from=dependencies /app/packages/core-js-service-container/*.js /app/packages/core-js-service-container/package.json ./packages/core-js-service-container/
-COPY LICENSE ./LICENSE
-COPY LICENSE ./packages/core-js-service-container/LICENSE
+COPY --from=dependencies /app/packages/core-js-service-container/*.js /app/packages/core-js-service-container/package.json /app/LICENSE ./packages/core-js-service-container/
+COPY --from=dependencies /app/LICENSE ./LICENSE
 RUN bash -o pipefail -c 'tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - -C / app usr/local/bin/node usr/lib \
     | sha256sum | cut -d " " -f 1 > /tmp/core-js-cache-key' \
  && mv /tmp/core-js-cache-key ./packages/core-js-service-container/cache-key \
