@@ -2,7 +2,10 @@ import Bowser from 'bowser';
 
 export default function parseUserAgent(userAgent) {
   try {
-    const { browser, os } = Bowser.parse(userAgent);
+    // Defer parsing so Bowser skips the unused platform and engine.
+    const parser = Bowser.getParser(userAgent, true);
+    const browser = parser.getBrowser();
+    const os = parser.getOS();
     return {
       browser: { name: browser.name ?? null, version: browser.version ?? null },
       os: { name: os.name ?? null, version: os.version ?? null },

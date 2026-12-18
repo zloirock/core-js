@@ -270,9 +270,25 @@
     "source": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/TV.yaml",
     "license": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE",
     "userAgent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.3) AppleWebkit/538.1 (KHTML, like Gecko) SamsungBrowser/1.0 TV Safari/538.1",
+    "engine": null,
+    "version": null,
+    "note": "Tizen 2.x TVs use WebKit. The Samsung Internet for Android version cannot establish a compatibility floor."
+  },
+  {
+    "browser": "Samsung Z1 on Tizen",
+    "source": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Samsung.yaml",
+    "license": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE",
+    "userAgent": "Mozilla/5.0 (Linux; Tizen 2.3; SAMSUNG SM-Z130H) AppleWebKit/537.3 (KHTML, like Gecko) SamsungBrowser/1.0 Mobile Safari/537.3",
+    "engine": null,
+    "version": null
+  },
+  {
+    "browser": "Samsung Z4 on Tizen",
+    "source": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/BitWalker-tests.yaml",
+    "license": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE",
+    "userAgent": "Mozilla/5.0 (Linux; Tizen 3.0; SAMSUNG SM-Z400Y) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.0 Chrome/47.0.2526.69 Mobile Safari/537.36",
     "engine": "samsung",
-    "version": "1.0",
-    "note": "a TV browser on the Android `samsung` row - the wrong engine, but at a version so old that the bundle is the widest one there is"
+    "version": "2.0"
   },
   {
     "browser": "PlayStation",

@@ -47,6 +47,8 @@ const FROZEN_WEBKIT_SINCE = '11.1';
 // Some LG televisions spell the Chromium token `Chr0me/`.
 const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
 const WEBVIEW_PLATFORM = /^[^(]*\([^()]*;\s*wv\)/;
+// Bowser also matches the end of product names such as Citizen/2.0.
+const TIZEN_TOKEN = /\btizen\b(?:[\s/](?<major>\d+))?/i;
 // EdgeHTML advertises a Chrome version for compatibility.
 const EDGE_HTML_TOKEN = /\bEdge\/\d/;
 // Accept `rv:` only with a Gecko version or build date.
@@ -194,6 +196,13 @@ export default function createResolver({ parseUserAgent }) {
       }
     }
 
-    return alsoOn(identified, chromiumUnder(identified, userAgent, onChromium));
+    const chromium = chromiumUnder(identified, userAgent, onChromium);
+    // Tizen 2.x TVs run WebKit. SamsungBrowser alone cannot establish Chromium support on Tizen.
+    if (system === 'tizen' && identified.engine === 'samsung') {
+      const tizen = TIZEN_TOKEN.exec(userAgent);
+      if (tizen && (chromium === null || Number(tizen.groups.major ?? 0) < 3)) return null;
+    }
+
+    return alsoOn(identified, chromium);
   };
 }
