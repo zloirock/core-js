@@ -131,4 +131,5 @@ await rejects(verifySplitDynamic({
   chunks: [{ fileName: 'lazy.js', code: `module.exports = ${ lazyComputation };` }],
 }, 'missing lazy polyfill with keepStatics', { keepStatics: ['Object.fromEntries'] }), { actual: 'ERR|TypeError' });
 checks += 9;
-console.log(`integration-runtime: ${ checks } passed, 0 failed`);
+const { cyan, green } = chalk;
+echo(`${ cyan('integration-runtime') }: ${ green(checks) } passed, ${ green(0) } failed`);
