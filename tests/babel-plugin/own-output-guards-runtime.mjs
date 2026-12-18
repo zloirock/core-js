@@ -29,6 +29,36 @@ for (const [host, transform] of [
   ['babel', async source => (await transformAsync(source, config)).code],
   ['unplugin', source => createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source],
 ]) {
+  // Only the first traversal exhausts the alias budget. The short path still sees the patch.
+  for (const size of [64, 65, 66]) {
+    const chain = Array.from({ length: size }, (unused, i) => `const g${ i + 1 } = g${ i };`).join('\n');
+    for (const calls of [
+      `patch(g${ size }.Object); patch(g1.Object);`,
+      `patch(g1.Object); patch(g${ size }.Object);`,
+      `patch((flag ? g${ size } : g1).Object);`,
+    ]) {
+      const result = await transform(`const g0 = globalThis;
+        ${ chain }
+        function patch(x) { x.values = () => [99]; }
+        ${ calls }
+        export const r = Object.values({ x: 7 });`);
+      check(`deep alias/${ host }/${ calls }`, result.includes('/actual/object/values'), false);
+    }
+  }
+  const untouched = await transform(`const rows = [['abc']];
+    for (const [value] of rows) use(value.at(0));`);
+  check(`unchanged row/${ host }/keeps string type`, untouched.includes('/string/instance/at'), true);
+  const lateField = await transform(`let item = null;
+    item = { row: ['abc'] };
+    for (const { row: [value] } of [item]) use(value.at(0));
+    item.row[Symbol.iterator] = function * () { yield [7]; };`);
+  check(`late field iterator/${ host }/keeps string type`, lateField.includes('/string/instance/at'), true);
+  const late = await transform(`let row = null;
+    row = ['abc'];
+    const [value] = row;
+    Object.defineProperty(row, Symbol.iterator, { value: function * () { yield [7]; } });
+    export const r = value.at(0);`);
+  check(`late iterator/${ host }/keeps string type`, late.includes('/string/instance/at'), true);
   const writers = await transform(`import './dep.mjs';
     function put(root, key, v) { root[key] = v; }
     function setProp(o, k, v) { o[k] = v; return o; }
@@ -1085,6 +1115,30 @@ const cases = [
     false,
     false,
   ],
+  ...[
+    ['one hop', 'const root = globalThis;', 'Reflect.set(root, key, {});'],
+    ['two hops', 'const g = globalThis, root = g;', 'Object.assign(root, { [key]: {} });'],
+    ['stored patch', 'const root = globalThis, patch = { other: 1 };', 'Object.assign(root, patch);'],
+    ['descriptor', 'const root = globalThis;', 'Object.defineProperty(root, key, { value: {} });'],
+    ['descriptors', 'const root = globalThis;', 'Object.defineProperties(root, { [key]: { value: {} } });'],
+    ['constructor', 'const a = Array, root = a;', 'Reflect.set(root, key, {});'],
+    ['repeated target', 'let root = Promise; root = Promise;', 'Reflect.set(root, key, {});'],
+    ['shared target', 'const a = Map, b = a; let root = b; if (globalThis.extra) root = a;', 'Reflect.set(root, key, {});'],
+    ['replacement', 'const g = globalThis, root = g;', "Reflect.set(root, 'Object', { values: () => [99] });", 99],
+  ].map(([label, setup, write, expected = 7]) => [
+    `store through an alias/${ label }`,
+    `${ setup }
+    const key = 'other';
+    ${ write }
+    let O;
+    try { ({ Object: O } = globalThis); } finally {}
+    export const r = O.values({ x: 7 });
+    export const effects = [];`,
+    [expected],
+    [],
+    false,
+    false,
+  ]),
   [
     'setter through an awaited alias',
     `async function put(root, lib) { const g = await root; Reflect.set(g, 'Array', lib); }

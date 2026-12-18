@@ -3449,6 +3449,10 @@ function queryRootValues(aliases, node, roots, field, read) {
   // reads must never infer a realm from an exhausted budget.
   const possible = field && field !== 'realmProxy';
   const cache = field ? roots : new Map();
+  // A cut must not hide a shorter path to the same binding. Reuse partial
+  // answers only within this query at the same depth, even on a branching chain.
+  let truncated = false;
+  let partial;
   const active = new Map();
   const pending = [];
   function visit(value, result) {
@@ -3466,11 +3470,12 @@ function queryRootValues(aliases, node, roots, field, read) {
     // this binding in this pass without sharing results across census phases.
     let answers = cache.get(entries);
     if (!answers) cache.set(entries, answers = {});
-    if (answers[field]) {
-      for (const [key, item] of answers[field]) result.set(key, item);
+    if (active.has(entries)) return active.get(entries);
+    const previous = answers[field] ?? partial?.[pending.length]?.get(entries);
+    if (previous) {
+      for (const [key, item] of previous) result.set(key, item);
       return Infinity;
     }
-    if (active.has(entries)) return active.get(entries);
     const start = pending.length;
     active.set(entries, start);
     pending.push(entries);
@@ -3489,11 +3494,15 @@ function queryRootValues(aliases, node, roots, field, read) {
         found.set(null, null);
         continue;
       }
-      for (const arm of chainRootArms(aliases, source)) {
+      // Only follow aliases for a direct store. Unwrapping an await or a choice
+      // would make an indirect write look like a write to the original binding.
+      for (const arm of field === 'directStore' ? [source] : chainRootArms(aliases, source)) {
         const reached = withinAliasWalkBudget(() => visit(arm, found));
-        if (reached === null && possible) found.set(null, null);
-        else if (reached === null) read(arm, found);
-        else if (reached < first) first = reached;
+        if (reached === null) {
+          truncated = true;
+          if (possible) found.set(null, null);
+          else read(arm, found);
+        } else if (reached < first) first = reached;
       }
     }
     // Each pending binding has contributed to its parent. Only the earliest
@@ -3502,7 +3511,8 @@ function queryRootValues(aliases, node, roots, field, read) {
       while (pending.length > start) {
         const key = pending.pop();
         active.delete(key);
-        cache.get(key)[field] = found;
+        if (truncated) ((partial ??= [])[pending.length] ??= new Map()).set(key, found);
+        else cache.get(key)[field] = found;
       }
     }
     for (const [key, item] of found) result.set(key, item);
@@ -12854,7 +12864,15 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       const owner = original.type === 'Identifier' && declared.resolve(original.name, scopes);
       if (original.type !== 'Identifier' || owner && !owner.params?.some(param => patternBindsName(param, original.name))
         && !ALIAS_SCOPE_FACTS.get(aliases).pureEntryOf(original)) {
-        mutationRoots.uncountedWrite = Boolean(possibleStoreOwner(programNode, aliases, original, roots));
+        const source = possibleStoreOwner(programNode, aliases, original, roots);
+        if (source && owner) {
+          const directOwners = queryRootValues(aliases, original, roots, 'directStore', (leaf, found) => {
+            const name = realmGlobalName(programNode, leaf, roots)
+              ?? entryToGlobalHint(ALIAS_SCOPE_FACTS.get(aliases).pureEntryOf(leaf));
+            found.set(POSSIBLE_GLOBAL_OBJECTS.has(name) ? 'globalThis' : name ?? null, true);
+          });
+          mutationRoots.uncountedWrite = directOwners.size !== 1 || directOwners.has(null);
+        } else mutationRoots.uncountedWrite = Boolean(source);
       }
     }
     for (const receiver of chainRootArms(aliases, original)) {
@@ -13343,7 +13361,9 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       if (write) {
         let writes = containerSlotIndex.writes.get(slotKey);
         if (!writes) containerSlotIndex.writes.set(slotKey, writes = []);
-        if (!writes.includes(write)) writes.push(write);
+        // Unknown keys share one bucket. Keep locations up to the point
+        // where the reader already assumes a write can reach any use.
+        if ((!slotKey.endsWith('.*') || !writesPastCeiling(writes)) && !writes.includes(write)) writes.push(write);
       }
       return values;
     }
@@ -13393,7 +13413,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         if (write && (!path || path.includes(null))) (containerSlotIndex.computedWrites ??= new Set()).add(root);
         const values = writtenSlot(
           containerSlotKey(root, path ?? [null]),
-          path && !path.includes(null) ? write : null,
+          write,
           root === key || escape?.iteration ? escape : escape?.call ? { ...escape, aliased: true } : null,
         );
         if (write && (root !== key || selectedWrites.has(write))) containerSlotIndex.aliasedWrites.add(write);
@@ -13575,8 +13595,11 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     }
     if (spreadReceivers || hasForOf && nextReceivers) finishIteratorWrites();
     else delete mutationRoots.spreadCallers;
-    if (otherWrites.size) containerSlotIndex.otherSlotWritten = (read, keys, usagePath, adapter) => {
-      if (!otherWriteKeys.has(keys.at(-1)) && !otherWriteKeys.has(null)) return false;
+    // An array installed by assignment has a scoped write record but no
+    // declaration entry. Its own iterator does not invalidate unrelated spreads.
+    if (otherWrites.size || containerSlotIndex.writes.size) containerSlotIndex.otherSlotWritten = (read, keys, usagePath, adapter) => {
+      const iterator = keys.at(-1) === Symbol.iterator;
+      if (!iterator && (!otherWrites.size || !otherWriteKeys.has(keys.at(-1)) && !otherWriteKeys.has(null))) return false;
       const binding = adapter.getBinding({ scope: usagePath.scope, name: read.name, path: usagePath, read });
       if (!binding) return false;
       const scopes = aliasReferenceScopes(CTOR_ALIAS_INITS.get(programNode), read);
@@ -13589,7 +13612,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         if (!path) return true;
         const prefixes = slotPathPrefixes(root, path);
         return prefixes.some((prefix, at) => {
-          const writes = otherWrites.get(at === path.length ? prefix : `${ prefix }.*`);
+          const slot = at === path.length ? prefix : `${ prefix }.*`;
+          const writes = otherWrites.get(slot) ?? (iterator ? containerSlotIndex.writes.get(slot) : null);
           return writes && (writesPastCeiling(writes) || !noReassignmentReachesUsage({
             reassignmentNodes: writes,
             usagePath,

@@ -239,6 +239,7 @@ export function createPatternBindings({
   arrayElementOfType,
   walkObjectLiteralPropertyPath,
   isGetterFreshLiteral,
+  rowIteratorWritten,
   pathSlotWritten,
   asyncIterationMethodWritten,
   awaitKeepsElement,
@@ -692,9 +693,10 @@ export function createPatternBindings({
   // just the first: `for (const { x } of [{ x: "a" }, { x: [1] }])` must surface `x` as the common
   // type, else narrowing to the leading string would unsoundly drop the array element's polyfill.
   // holes / spreads / an unresolvable element / mixed types -> null (caller bails to speculative)
-  function resolveArrayLiteralMemberCommonType(arrayPath, keyPath, awaitElements) {
+  function resolveArrayLiteralMemberCommonType(arrayPath, keyPath, awaitElements, source) {
     const length = effectiveArgsLength(arrayPath.node.elements, isMutatedStatic);
     if (!length) return null;
+    const readsIterator = keyPath.some(step => typeof step === 'number' && step >= 0);
     let common = null;
     for (let i = 0; i < length; i++) {
       const element = positionalElementPath(arrayPath, i, isMutatedStatic);
@@ -703,7 +705,8 @@ export function createPatternBindings({
       // inside an array literal, so asking it there declines every narrow, held container or not -
       // but an element that NAMES a binding holds that binding's container, whose written slots
       // the detection census knows (`pathSlotWritten`)
-      if (pathSlotWritten(element, keyPath) || awaitElements && !awaitKeepsElement(element)) return null;
+      if (readsIterator && rowIteratorWritten(source, i, keyPath, element)
+        || pathSlotWritten(element, keyPath) || awaitElements && !awaitKeepsElement(element)) return null;
       const member = resolveObjectMemberPath(resolveRuntimeExpression(element), keyPath);
       if (!member) return null;
       common = commonType(common, member);
@@ -850,10 +853,13 @@ export function createPatternBindings({
     // or rest binding (rest handled above) must not pick up the iterable element type here
     if (t.isForOfStatement(forOfPath?.node) && index >= 0) {
       // A write to the row's slot or its iterator invalidates the literal's positional type.
-      const iterable = resolveRuntimeExpression(forOfPath.get('right'));
-      if (t.isArrayExpression(iterable.node)
-        && iterable.get('elements').some(element => pathSlotWritten(element, [index])
-          || pathSlotWritten(element, [Symbol.iterator]))) return null;
+      const source = forOfPath.get('right');
+      const resolved = resolveRuntimeExpression(source);
+      const field = isMemberAccessNode(resolved.node) ? staticMemberKeyName(resolved.node) : null;
+      const iterable = field === null ? resolved : walkObjectLiteralPropertyPath(resolved.get('object'), field);
+      if (t.isArrayExpression(iterable?.node)
+        && iterable.get('elements').some((element, at) => pathSlotWritten(element, [index])
+          || rowIteratorWritten(source, at, [index], element))) return null;
       // resolve for-of element, then unwrap one more level for array destructuring
       const inner = resolveInnerType(resolveForOfResolvedElement(forOfPath));
       if (inner) return inner;
@@ -1152,6 +1158,7 @@ export function createPatternBindings({
       if (typeof step === 'number') {
         // A pattern's numeric step consumes an iterator; a string property key only indexes.
         if (!propertyIndex && step >= 0 && (pathSlotWritten(rawPath, [Symbol.iterator])
+          || holder && holderKeys.length && pathSlotWritten(holder, [...holderKeys, Symbol.iterator])
           || isMutatedStatic('Array.prototype', 'Symbol.iterator') && resolveNodeType(rawPath)?.constructor === 'Array')) return null;
         propertyIndex = false;
         // -1 = rest element. with no further keys the binding IS the rest Array; a remaining
@@ -1311,9 +1318,10 @@ export function createPatternBindings({
     if (elemInfo) return withLookupPath(elemInfo.path, () => resolveAnnotatedMemberPath(elemInfo.annotation, keyPath, elemInfo.scope));
     // runtime: for (const { name } of [{ name: [1,2,3] }])
     if (t.isForOfStatement(forOfPath?.node)) {
-      const iterPath = resolveRuntimeExpression(forOfPath.get('right'));
+      const source = forOfPath.get('right');
+      const iterPath = resolveRuntimeExpression(source);
       if (t.isArrayExpression(iterPath.node)) {
-        const folded = resolveArrayLiteralMemberCommonType(iterPath, keyPath, forOfPath.node.await);
+        const folded = resolveArrayLiteralMemberCommonType(iterPath, keyPath, forOfPath.node.await, source);
         if (folded) return folded;
       }
     }

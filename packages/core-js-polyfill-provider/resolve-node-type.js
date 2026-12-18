@@ -16,6 +16,7 @@ import {
   CLASS_DATA_FIELD_TYPES,
   closedCallableReferences,
   isMemberAccessNode,
+  staticMemberKeyName,
   memberReadKeyName,
   foldedPropertyKeyName,
   callPairing,
@@ -1677,14 +1678,28 @@ function createResolveNodeType(babelNodeType, t, {
     return ownsWrite(cls.classPath) || classAncestorPaths(cls.classPath).some(ownsWrite)
       || base.node.type === 'ThisExpression' && collectClassDescendantPaths(cls.classPath, findProgramPath(base))?.paths.some(ownsWrite);
   }
-  function instanceSlotWritten(path, key, read) {
-    if (fieldMemberWritten(path, key)) return true;
+  function instanceSlotWritten(path, key, read, prefix = null) {
+    if (!prefix && fieldMemberWritten(path, key)) return true;
     const { root, keys } = memberChainKeys(path?.node);
+    if (prefix) keys.push(...prefix);
     return containerSlotWritten(root, [...keys, key], { scope: path?.scope, adapter: observedSlotAdapter, path: read ?? path }, read?.node);
+  }
+  // The write may name the row through the iterable (rows[i].row) or its
+  // element (item.row in [item]). Iterating rows is itself only a read.
+  function rowIteratorWritten(source, at, keys, element) {
+    return keys.some((step, index) => {
+      if (typeof step !== 'number' || step < 0) return false;
+      const prefix = keys.slice(0, index).map(String);
+      return instanceSlotWritten(source, Symbol.iterator, undefined, [String(at), ...prefix])
+        || pathSlotWritten(element, [...prefix, Symbol.iterator]);
+    });
   }
   function pathSlotWritten(holderPath, keys) {
     if (!keys.length) return false;
     const keyPath = keys.map(key => typeof key === 'symbol' ? key : String(key));
+    // A reassigned holder may have only a scoped record of its row's iterator.
+    if (keyPath.at(-1) === Symbol.iterator
+      && instanceSlotWritten(holderPath, Symbol.iterator, undefined, keyPath.length > 1 ? keyPath.slice(0, -1) : null)) return true;
     return containerSlotWritten(unwrapRuntimeExpr(holderPath?.node), keyPath, {
       scope: holderPath?.scope,
       adapter: slotCensusAdapter,
@@ -2809,6 +2824,7 @@ function createResolveNodeType(babelNodeType, t, {
     arrayElementOfType: (...args) => memberResolveCluster.arrayElementOfType(...args),
     walkObjectLiteralPropertyPath,
     isGetterFreshLiteral,
+    rowIteratorWritten,
     pathSlotWritten,
     asyncIterationMethodWritten,
     awaitKeepsElement,
@@ -3797,12 +3813,21 @@ function createResolveNodeType(babelNodeType, t, {
   function forOfElementSlotType(forOfPath, keyPath, slotDefault) {
     if (!keyPath?.length) return NO_SLOT_ANSWER;
     if (asyncIterationMethodWritten(forOfPath)) return null;
-    const iterated = resolveRuntimeExpression(forOfPath.get('right'));
+    const source = forOfPath.get('right');
+    const readsIterator = keyPath.some(step => typeof step === 'number' && step >= 0);
+    const resolved = resolveRuntimeExpression(source);
+    const field = readsIterator && isMemberAccessNode(resolved?.node) ? staticMemberKeyName(resolved.node) : null;
+    const iterated = field === null ? resolved : walkObjectLiteralPropertyPath(resolved.get('object'), field);
     if (t.isArrayExpression(iterated?.node) && (isMutatedStatic('Array.prototype', 'Symbol.iterator')
-      || pathSlotWritten(forOfPath.get('right'), [Symbol.iterator]))) return null;
+      || pathSlotWritten(source, [Symbol.iterator]))) return null;
     const elements = iterated?.node?.type === 'ArrayExpression'
       ? cachedContainerPaths(iterated, 'elements') : [];
-    if (forOfPath.node.await && !elements.every(awaitKeepsElement)) return null;
+    if ((forOfPath.node.await || readsIterator)
+      && elements.some((element, at) => forOfPath.node.await && !awaitKeepsElement(element)
+        || readsIterator && rowIteratorWritten(source, at, keyPath, element))) return null;
+    // A write through a field rules out narrowing. Its initializer alone
+    // cannot establish which array the field holds at the loop.
+    if (field !== null) return NO_SLOT_ANSWER;
     const values = elements.map(element => resolveRuntimeExpression(element));
     // the head may destructure an ARRAY wrapper first (`for (const [{ y }] of [[{ y: [5] }]])`): a numeric
     // step descends the element literal the way the object step descends a property

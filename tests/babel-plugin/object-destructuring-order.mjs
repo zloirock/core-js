@@ -39,6 +39,19 @@ for (const method of ['usage-pure', 'usage-global']) for (const [statement, valu
   }
 }
 
+const evalParameter = `function read({
+  from: first,
+  // core-js-disable-next-line -- keep the second read native
+  from: second,
+} = Array) {
+  eval('var first = 99');
+  return first;
+}`;
+for (const [host, code] of await outputs(evalParameter, 'usage-pure', true)) {
+  if (repeatsDefaultPass(host)) continue;
+  check(`sloppy parameter redeclaration/${ host }`, runInNewContext(`${ code }\nread();`, { require: requireBabel }), 99);
+}
+
 for (const conditional of [false, true]) {
   const write = 'Leaf.C = { groupBy(xs) { return xs; } };';
   const source = 'class Base { static C = Map; } class Leaf extends Base {} '
@@ -495,6 +508,93 @@ const cases = [
     [],
     'delete String.prototype.at;',
   ],
+  ...[
+    'row[Symbol.iterator] = custom;',
+    'const key = Symbol.iterator; row[key] = custom;',
+    'Object.defineProperty(row, Symbol.iterator, { value: custom });',
+    'Reflect.defineProperty(row, Symbol.iterator, { value: custom });',
+    'Object.defineProperties(row, { [Symbol.iterator]: { value: custom } });',
+    'Object.assign(row, { [Symbol.iterator]: custom });',
+    'Reflect.set(row, Symbol.iterator, custom);',
+  ].map(write => [
+    `reassigned array with its own iterator/${ write }`,
+    "let row = null; row = ['abc', [0]]; function * custom() { yield 'xyz'; yield 'hello'; } "
+    + `${ write } const [, second] = row; return second.at(0);`,
+    'read()',
+    'h',
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ]),
+  [
+    'iterator on a property of a reassigned object',
+    "let box = null; box = { row: ['abc', [0]] }; box.row[Symbol.iterator] = function * () { yield 'xyz'; yield 'hello'; }; "
+    + 'const { row: [, second] } = box; return second.at(0);',
+    'read()',
+    'h',
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ],
+  [
+    'iterator on a nested row',
+    "let rows = null; rows = [['abc']]; rows[0][Symbol.iterator] = function * () { yield [7]; }; "
+    + 'const [[value]] = rows; return value.at(0);',
+    'read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ],
+  ...['let rows = null; rows =', 'const rows ='].flatMap(declare => [
+    ["[['abc']]", 'rows[0]', '[value] of rows', 'value.at(0)'],
+    ["{ rows: [['abc']] }", 'rows.rows[0]', '[value] of rows.rows', 'value.at(0)'],
+    ["{ rows: [['abc']] }", 'rows.rows[0]', '[{ at }] of rows.rows', 'at.call([7], 0)'],
+    ["[{ row: ['abc'] }]", 'rows[0].row', '{ row: [value] } of rows', 'value.at(0)'],
+    ["[['abc']]", 'rows[0]', '[{ at }] of rows', 'at.call([7], 0)'],
+  ].map(([init, target, head, result]) => [
+    `iterator installed through the iterable/${ declare }/${ head }`,
+    `${ declare } ${ init }; ${ target }[Symbol.iterator] = function * () { yield [7]; }; `
+    + `for (const ${ head }) return ${ result };`,
+    'read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ])),
+  ...[
+    'item.row[Symbol.iterator] = custom; for (const { row: [value] } of [item]) return value.at(0);',
+    'Object.defineProperty(item.row, Symbol.iterator, { value: custom }); '
+    + 'const rows = [item]; for (const { row: [value] } of rows) return value.at(0);',
+  ].map(body => [
+    `iterator installed through a reassigned element/${ body }`,
+    `let item = null; item = { row: ['abc'] }; function * custom() { yield [7]; } ${ body }`,
+    'read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ]),
+  ...['let rows = null; rows =', 'const rows ='].map(declare => [
+    `iterator installed on the second row/${ declare }`,
+    `${ declare } [['abc'], ['def']]; Object.defineProperty(rows[1], Symbol.iterator, { value: function * () { yield [7]; } }); `
+    + 'const result = []; for (const [value] of rows) result.push(value.at(0)); return result;',
+    'read()',
+    ['a', 7],
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ]),
+  [
+    'reassigned array with its own iterator in a loop',
+    "let row = null; row = ['abc']; row[Symbol.iterator] = function * () { yield [7]; }; "
+    + 'for (const [value] of [row]) return value.at(0);',
+    'read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ],
   ...[false, true].map(disabledFirst => {
     const enabled = 'from: served,';
     const disabled = '// core-js-disable-next-line\nfrom: raw,';
@@ -631,6 +731,25 @@ try {
     }
     export const r = [typeof N.first, typeof N.Value, N.tail, N.end, Object.keys(N)];`);
   const lower = requireBabel('@babel/plugin-transform-typescript').default;
+  for (const name of ['Array', 'key', 'Other']) {
+    const slot = name === 'key' ? '[key]' : 'from';
+    const input = scenarioSource(`const key = 'from';
+      export function read({
+        ${ slot }: first,
+        // core-js-disable-next-line -- keep the second read native
+        ${ slot }: second,
+      } = Array) {
+        enum ${ name } { A = 1 }
+        return [typeof first, typeof second, ${ name }.A];
+      }`);
+    for (const [host, code] of await outputs(input, 'usage-pure', false, true)) {
+      if (repeatsDefaultPass(host)) continue;
+      const result = await transformAsync(code, { filename: 'parameter.ts', configFile: false, babelrc: false, plugins: [lower] });
+      const file = path.join(directory, `parameter-${ name }-${ host }.mjs`);
+      await fs.writeFile(file, `${ result.code }\nexport const r = read(); export const effects = [];`);
+      check(`parameter scope/${ name }/${ host }`, await runInWorker(file, { strip: false }), 'OK|["function","function",1]|[]');
+    }
+  }
   for (const [host, source] of await outputs(ns, 'usage-pure', false, true)) {
     const result = await transformAsync(source, { filename: 'namespace.ts', configFile: false, babelrc: false, plugins: [lower] });
     const file = path.join(directory, `namespace-${ host }.mjs`);

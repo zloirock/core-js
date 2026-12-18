@@ -4,6 +4,7 @@ import { pureImportSubpath } from './helpers/path-normalize.js';
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import {
   bindingDeclarationPath,
+  isTSRuntimeBindingDeclaration,
   isTSTypeOnlyIdentifierPath,
   SINGLE_STATEMENT_SLOTS,
   STATEMENT_LIST_HOST_TYPES,
@@ -1307,15 +1308,22 @@ function planRetainedDefaultCapture({ propPath, meta, adapter, resolvePure, para
   if (body && !preserveBodyScope) {
     let bodyBindings = false;
     let readsDefaultName = false;
+    // Moving a parameter binding into the body can collide with a var from eval.
+    let directEval = false;
     walkAstNodes({
       root: body,
       visit(node) {
         readsDefaultName ||= node.type === 'Identifier' && node.name === meta.object;
         bodyBindings ||= node.type === 'VariableDeclaration'
-        || node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration';
+          || node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration'
+          || isTSRuntimeBindingDeclaration(node);
+        if (node.type === 'CallExpression' && !node.optional) {
+          const callee = unwrapRuntimeExpr(node.callee);
+          directEval ||= callee?.type === 'Identifier' && callee.name === 'eval';
+        }
       },
     });
-    if (bodyBindings && (!splitStatic || readsDefaultName || pattern.properties.some(item => item.computed))) return null;
+    if (directEval || bodyBindings && (!splitStatic || readsDefaultName || pattern.properties.some(item => item.computed))) return null;
   }
   if (splitStatic) {
     // The existing default flag distinguishes an omitted argument from a supplied
