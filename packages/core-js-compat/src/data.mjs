@@ -1503,7 +1503,7 @@ export const data = {
     firefox: '48',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    // rhino: '1.7.13', // duplicates array indices
     safari: '7.1',
   },
   'es.object.define-properties': {
@@ -1530,7 +1530,7 @@ export const data = {
     firefox: '48',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    // rhino: '1.7.13', // duplicates array indices
     safari: '7.1',
   },
   'es.object.entries': {
@@ -1569,7 +1569,7 @@ export const data = {
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    // rhino: '1.7.13', // misses array indices with object keys
     safari: '9.0',
   },
   'es.object.get-own-property-descriptors': {
@@ -1625,7 +1625,7 @@ export const data = {
     firefox: '92',
     hermes: '0.10',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // rhino: '1.7.15', // rejects primitives
     safari: '15.4',
   },
   'es.object.is': {
@@ -1695,7 +1695,8 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '7.1',
+    // Earlier versions expose the Symbol polyfill's setters on Object.prototype
+    safari: '9.0', // '7.1',
   },
   'es.object.prevent-extensions': {
     chrome: '44',

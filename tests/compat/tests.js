@@ -261,6 +261,13 @@ function OBJECT_PROTOTYPE_ACCESSORS_SUPPORT() {
   }
 }
 
+function OBJECT_DEFINE_ACCESSOR_SUPPORT(name) {
+  if (!OBJECT_PROTOTYPE_ACCESSORS_SUPPORT()) return false;
+  var array = [1];
+  array[name]('0', function () { /* empty */ });
+  return Object.keys(array).length === 1;
+}
+
 function SAFE_ITERATION_CLOSING_SUPPORT() {
   var SAFE_CLOSING = false;
   try {
@@ -1608,12 +1615,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.object.create': function () {
     return Object.create;
   },
-  'es.object.define-getter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
+  'es.object.define-getter': function () {
+    return OBJECT_DEFINE_ACCESSOR_SUPPORT('__defineGetter__');
+  },
   'es.object.define-properties': [DESCRIPTORS_SUPPORT, V8_PROTOTYPE_DEFINE_BUG, function () {
     return Object.defineProperties;
   }],
   'es.object.define-property': [DESCRIPTORS_SUPPORT, V8_PROTOTYPE_DEFINE_BUG],
-  'es.object.define-setter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
+  'es.object.define-setter': function () {
+    return OBJECT_DEFINE_ACCESSOR_SUPPORT('__defineSetter__');
+  },
   'es.object.entries': function () {
     return OBJECT_ENUMERATION_SUPPORT('entries');
   },
@@ -1628,7 +1639,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     Object.fromEntries(iterable);
   })],
   'es.object.get-own-property-descriptor': [DESCRIPTORS_SUPPORT, function () {
-    return Object.getOwnPropertyDescriptor('qwe', '0');
+    var get = Object.getOwnPropertyDescriptor;
+    return get('qwe', '0') && get([1], [0]);
   }],
   'es.object.get-own-property-descriptors': function () {
     return Object.getOwnPropertyDescriptors;
@@ -1649,7 +1661,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }).a.length === 1;
   },
   'es.object.has-own': function () {
-    return Object.hasOwn;
+    return Object.hasOwn('a', 0);
   },
   'es.object.is': function () {
     return Object.is;
@@ -1679,7 +1691,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Object.keys('qwe');
   },
   'es.object.lookup-getter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
-  'es.object.lookup-setter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
+  'es.object.lookup-setter': [OBJECT_PROTOTYPE_ACCESSORS_SUPPORT, SYMBOLS_SUPPORT],
   'es.object.prevent-extensions': function () {
     return Object.preventExtensions(true);
   },

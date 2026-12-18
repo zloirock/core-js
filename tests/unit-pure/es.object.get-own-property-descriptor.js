@@ -1,5 +1,6 @@
 import { DESCRIPTORS } from '../helpers/constants.js';
 
+import create from 'core-js-pure/es/object/create';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 
 QUnit.test('Object.getOwnPropertyDescriptor', assert => {
@@ -13,6 +14,10 @@ QUnit.test('Object.getOwnPropertyDescriptor', assert => {
     value: 42,
   });
   assert.same(getOwnPropertyDescriptor({}, 'toString'), undefined);
+  assert.same(getOwnPropertyDescriptor([7], { toString: () => '0' }).value, 7, 'converts array index keys');
+  const dictionary = create(null);
+  assert.same(getOwnPropertyDescriptor(dictionary, 'toString'), undefined);
+  assert.false('toString' in dictionary, 'preserves a null prototype');
   const primitives = [42, 'foo', false];
   for (const value of primitives) {
     assert.notThrows(() => getOwnPropertyDescriptor(value), `accept ${ typeof value }`);

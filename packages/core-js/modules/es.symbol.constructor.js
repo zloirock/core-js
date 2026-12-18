@@ -80,12 +80,13 @@ var setSymbolDescriptor = DESCRIPTORS && fails(function () {
   })).a !== 7;
 }) ? fallbackDefineProperty : nativeDefineProperty;
 
-var wrap = function (tag, description) {
+var wrap = function (tag, description, setter) {
   var symbol = AllSymbols[tag] = nativeObjectCreate(SymbolPrototype);
   setInternalState(symbol, {
     type: SYMBOL,
     tag: tag,
-    description: description
+    description: description,
+    setter: setter
   });
   if (!DESCRIPTORS) symbol.description = description;
   return symbol;
@@ -139,10 +140,15 @@ var $propertyIsEnumerable = function propertyIsEnumerable(V) {
 var $getOwnPropertyDescriptor = function getOwnPropertyDescriptor(O, P) {
   var it = toIndexedObject(O);
   var key = toPropertyKey(P);
-  if (it === ObjectPrototype && isSymbolKey(key) && !hasOwn(ObjectPrototypeSymbols, key)) return;
   var descriptor = nativeGetOwnPropertyDescriptor(it, key);
-  if (descriptor && isSymbolKey(key) && !(hasOwn(it, HIDDEN) && it[HIDDEN][key])) {
-    descriptor.enumerable = true;
+  if (descriptor && isSymbolKey(key)) {
+    // Native __defineGetter__ can leave the internal setter in place. Keep only the user's accessors.
+    if (it === ObjectPrototype && hasOwn(descriptor, 'set') && descriptor.set
+      && descriptor.set === getInternalState(AllSymbols[key]).setter) {
+      if (!descriptor.get && !hasOwn(ObjectPrototypeSymbols, key)) return;
+      descriptor.set = undefined;
+    }
+    if (!(hasOwn(it, HIDDEN) && it[HIDDEN][key])) descriptor.enumerable = true;
   }
   return descriptor;
 };
@@ -194,7 +200,7 @@ if (!NATIVE_SYMBOL) {
       }
     };
     if (DESCRIPTORS && USE_SETTER) setSymbolDescriptor(ObjectPrototype, tag, { configurable: true, set: setter });
-    return wrap(tag, description);
+    return wrap(tag, description, DESCRIPTORS && USE_SETTER ? setter : undefined);
   };
 
   SymbolPrototype = $Symbol[PROTOTYPE];

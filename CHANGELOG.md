@@ -79,6 +79,11 @@
   - Replaced an unused export option in the `self` fallback for IE8-
   - Added missed `AudioTrackList` and `VideoTrackList` to the list of iterable DOM collections
 - `Object` and `Reflect`
+  - Fixed [`Object.getOwnPropertyDescriptor` missing array elements when the property key needs conversion in Rhino](https://github.com/mozilla/rhino/issues/2600)
+  - Fixed `Object.hasOwn` throwing on primitives and `Object.prototype.{ __defineGetter__, __defineSetter__ }` duplicating array indices in Rhino
+  - Fixed the `Object.prototype.{ __lookupGetter__, __lookupSetter__ }` polyfills stopping at `document.all` in the prototype chain and returning inherited `get` or `set` fields for data properties
+  - Fixed `Object.prototype.__lookupSetter__` exposing internal setters of the `Symbol` polyfill in Safari 7.1 - 8 and when `Symbol` loads later in the same copy of `core-js`
+  - Fixed the `Symbol` polyfill hiding setters defined on `Object.prototype` with native `__defineSetter__` from `Object.getOwnPropertyDescriptor`
   - Added detection of native `Object.{ assign, entries, values }` skipping properties that become enumerable during iteration in [Rhino](https://github.com/mozilla/rhino/issues/2596) and Hermes / React Native
   - Fixed `Object.{ assign, entries, values }` polyfills ignoring properties that become enumerable during iteration, except in old V8 where collecting all keys breaks property order
   - Reduced redundant proxy traps in `Object.{ assign, entries, values }` polyfills
@@ -478,6 +483,8 @@
     - `Iterator.concat` no longer marked as supported in V8-based engines because it closes the inner iterator when `next` or a getter on the result throws
     - `Iterator.prototype.drop` marked as properly supported from Bun 1.4.0 instead of 1.3.15. Bun shipped the [safe integer check for `limit`](https://github.com/tc39/ecma262/pull/3776) in 1.4.0 and never released 1.3.15, so this correction does not change builds for released Bun versions
     - `Object.{ assign, entries, values }` no longer marked as supported in Hermes / React Native and Rhino because they skip properties that become enumerable during iteration
+    - `Object.getOwnPropertyDescriptor`, `Object.hasOwn` and `Object.prototype.{ __defineGetter__, __defineSetter__ }` no longer marked as supported in Rhino
+    - `Object.prototype.__lookupSetter__` marked as properly supported from Safari and iOS 9.0 instead of Safari 7.1 and iOS 8.0 because the native method exposes internal setters of the `Symbol` polyfill
     - `Object.freeze` and `Object.isFrozen` marked as properly supported from Chrome 154 instead of 44, Edge 154 instead of 13 and NodeJS 27.0 instead of 3.0. [V8 in Chrome 61-153](https://issues.chromium.org/issues/541491578) can leave sealed arrays and functions writable and report them as frozen. The single minimum for Edge means builds targeting EdgeHTML also include these modules
     - `Object.isSealed` marked as properly supported from Chrome 47 instead of 44 and NodeJS 6.0 instead of 3.0 because earlier versions ignore own symbol properties
     - `Object.isFrozen` and `Object.isSealed` marked as properly supported from Rhino 1.7.14 instead of 1.7.13 because earlier versions ignore own symbol properties

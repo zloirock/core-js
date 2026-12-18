@@ -1,7 +1,7 @@
 import { DESCRIPTORS } from '../helpers/constants.js';
 
 QUnit.test('Object.getOwnPropertyDescriptor', assert => {
-  const { getOwnPropertyDescriptor } = Object;
+  const { create, getOwnPropertyDescriptor } = Object;
   assert.isFunction(getOwnPropertyDescriptor);
   assert.arity(getOwnPropertyDescriptor, 2);
   assert.name(getOwnPropertyDescriptor, 'getOwnPropertyDescriptor');
@@ -14,6 +14,10 @@ QUnit.test('Object.getOwnPropertyDescriptor', assert => {
     value: 42,
   });
   assert.same(getOwnPropertyDescriptor({}, 'toString'), undefined);
+  assert.same(getOwnPropertyDescriptor([7], { toString: () => '0' }).value, 7, 'converts array index keys');
+  const dictionary = create(null);
+  assert.same(getOwnPropertyDescriptor(dictionary, 'toString'), undefined);
+  assert.false('toString' in dictionary, 'preserves a null prototype');
   const primitives = [42, 'foo', false];
   for (const value of primitives) {
     assert.notThrows(() => getOwnPropertyDescriptor(value), `accept ${ typeof value }`);

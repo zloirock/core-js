@@ -1,4 +1,4 @@
-import { DESCRIPTORS, NATIVE, TYPED_ARRAYS } from '../helpers/constants.js';
+import { DESCRIPTORS, NATIVE, RHINO, TYPED_ARRAYS } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable } from '../helpers/helpers.js';
 
 const { keys, getOwnPropertyDescriptor, getPrototypeOf, defineProperty, assign } = Object;
@@ -177,59 +177,62 @@ if (DESCRIPTORS) {
     QUnit.test(`${ name } descriptors`, assert => {
       const array = new TypedArray(2);
       const descriptor = getOwnPropertyDescriptor(array, 0);
-      const base = NATIVE ? {
-        writable: true,
-        enumerable: true,
-        configurable: false,
-      } : {
-        writable: descriptor.writable,
-        enumerable: true,
-        configurable: descriptor.configurable,
-      };
-      assert.deepEqual(getOwnPropertyDescriptor(array, 0), assign({
-        value: 0,
-      }, base), 'Object.getOwnPropertyDescriptor');
-      if (NATIVE) {
-        // fails in old WebKit
-        assert.arrayEqual(keys(array), ['0', '1'], 'Object.keys');
-        const results = [];
-        for (const key in array) results.push(key);
-        // fails in old WebKit
-        assert.arrayEqual(results, ['0', '1'], 'for-in');
-        defineProperty(array, 0, {
-          value: 1,
+      // Rhino 1.7.13-1.9.3 returns undefined for typed array element descriptors.
+      if (!RHINO || descriptor !== undefined) {
+        const base = NATIVE ? {
           writable: true,
           enumerable: true,
           configurable: false,
-        });
-        array[0] = array[1] = 2.5;
-        assert.deepEqual(getOwnPropertyDescriptor(array, 0), assign({
-          value: array[1],
-        }, base), 'Object.defineProperty, valid descriptor #1');
-        defineProperty(array, 0, {
-          value: 1,
-        });
-        array[0] = array[1] = 3.5;
-        assert.deepEqual(getOwnPropertyDescriptor(array, 0), assign({
-          value: array[1],
-        }, base), 'Object.defineProperty, valid descriptor #2');
-        assert.throws(() => defineProperty(array, 0, {
-          value: 2,
-          writable: false,
+        } : {
+          writable: descriptor.writable,
           enumerable: true,
-          configurable: false,
-        }), 'Object.defineProperty, invalid descriptor #1');
-        assert.throws(() => defineProperty(array, 0, {
-          value: 2,
-          writable: true,
-          enumerable: false,
-          configurable: false,
-        }), 'Object.defineProperty, invalid descriptor #2');
-        assert.throws(() => defineProperty(array, 0, {
-          get() {
-            return 2;
-          },
-        }), 'Object.defineProperty, invalid descriptor #3');
+          configurable: descriptor.configurable,
+        };
+        assert.deepEqual(getOwnPropertyDescriptor(array, 0), assign({
+          value: 0,
+        }, base), 'Object.getOwnPropertyDescriptor');
+        if (NATIVE) {
+          // fails in old WebKit
+          assert.arrayEqual(keys(array), ['0', '1'], 'Object.keys');
+          const results = [];
+          for (const key in array) results.push(key);
+          // fails in old WebKit
+          assert.arrayEqual(results, ['0', '1'], 'for-in');
+          defineProperty(array, 0, {
+            value: 1,
+            writable: true,
+            enumerable: true,
+            configurable: false,
+          });
+          array[0] = array[1] = 2.5;
+          assert.deepEqual(getOwnPropertyDescriptor(array, 0), assign({
+            value: array[1],
+          }, base), 'Object.defineProperty, valid descriptor #1');
+          defineProperty(array, 0, {
+            value: 1,
+          });
+          array[0] = array[1] = 3.5;
+          assert.deepEqual(getOwnPropertyDescriptor(array, 0), assign({
+            value: array[1],
+          }, base), 'Object.defineProperty, valid descriptor #2');
+          assert.throws(() => defineProperty(array, 0, {
+            value: 2,
+            writable: false,
+            enumerable: true,
+            configurable: false,
+          }), 'Object.defineProperty, invalid descriptor #1');
+          assert.throws(() => defineProperty(array, 0, {
+            value: 2,
+            writable: true,
+            enumerable: false,
+            configurable: false,
+          }), 'Object.defineProperty, invalid descriptor #2');
+          assert.throws(() => defineProperty(array, 0, {
+            get() {
+              return 2;
+            },
+          }), 'Object.defineProperty, invalid descriptor #3');
+        }
       }
       assert.throws(() => defineProperty(array, 0, {
         value: 2,
