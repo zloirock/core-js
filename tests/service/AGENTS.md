@@ -33,5 +33,6 @@ do not import them.
   after a browser are the classes worth reading; rows named after what the parser saw stand for a
   path that nothing else reaches. A new branch in the resolver is a new row here, and a sweep of the
   corpora is what says whether one is missing
-- **Suites that build real bundles use a scope of two or three modules and one or two targets.**
-  A realistic warm-up costs seconds and megabytes and proves nothing that the small one does not
+- **Functional suites that build real bundles use a scope of two or three modules and one or two targets.**
+  A realistic warm-up costs seconds and megabytes. The opt-in [load tests](load/AGENTS.md)
+  use larger manifests to measure that cost.
