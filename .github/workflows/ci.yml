@@ -11,12 +11,14 @@ jobs:
     if: &not-duplicate github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: npm
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: 3.14
       - run: npm run prepare-monorepo
@@ -30,12 +32,14 @@ jobs:
       IE_BIN: C:\Program Files\Internet Explorer\iexplore.exe
       PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ^24.18
           cache: npm
-      - uses: actions/cache@v6
+      - uses: actions/cache@v6.1.0
         with:
           path: D:\ms-playwright
           key: playwright-windows-2022-${{ hashFiles('tests/unit-karma/package-lock.json') }}
@@ -46,12 +50,14 @@ jobs:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: npm
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: latest
       - run: npm run prepare-monorepo
@@ -61,12 +67,14 @@ jobs:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: npm
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: latest
       - run: npm run prepare-monorepo
@@ -85,8 +93,10 @@ jobs:
           - 26
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -97,8 +107,10 @@ jobs:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -122,8 +134,10 @@ jobs:
           - 26
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
