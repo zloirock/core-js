@@ -617,6 +617,12 @@ const bodyRules = await serve((app, middleware) => {
     response.type('html').write(bytes.subarray(0, 1));
     response.end(bytes.subarray(1));
   });
+  // A proxy forwarding Node's headersDistinct passes even a single value as an array.
+  app.get('/forwarded/:charset', (request, response) => {
+    const { charset } = request.params;
+    response.setHeader('Content-Type', [`text/html; charset=${ charset }`]);
+    response.end(charset === 'utf-16le' ? utf16 : PAGE);
+  });
   app.get('/utf16/:format', (request, response) => {
     const { format } = request.params;
     response.set('Content-Type', format === 'header' ? 'text/html; charset="UTF-16LE"' : 'text/html');
@@ -651,6 +657,10 @@ try {
   ok(src, 'adapter-3 #37');
   const expectedMarkup = LONG_PAGE.replace(OPENING, `${ OPENING }<script src="${ src }"></script>`);
   strictEqual(markup, `\uFEFF${ expectedMarkup }`, 'adapter-3 #38');
+  const forwarded = await bodyRules.get('/forwarded/utf-8');
+  ok(srcOf(await forwarded.text()), 'adapter-1 #16');
+  const forwardedUTF16 = await bodyRules.get('/forwarded/utf-16le');
+  deepStrictEqual(Buffer.from(await forwardedUTF16.arrayBuffer()), utf16, 'adapter-1 #17');
   for (const format of ['header', 'le', 'be']) {
     const response = await bodyRules.get(`/utf16/${ format }`);
     const result = Buffer.from(await response.arrayBuffer());

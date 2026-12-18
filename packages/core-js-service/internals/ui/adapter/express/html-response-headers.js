@@ -16,13 +16,18 @@ const UTF16_CHARSETS = new Set([
   'iso-10646-ucs-2',
 ]);
 
-export function isHTML(response) {
+function contentType(response) {
   const type = response.getHeader('content-type');
+  return Array.isArray(type) && type.length === 1 ? type[0] : type;
+}
+
+export function isHTML(response) {
+  const type = contentType(response);
   return typeof type == 'string' && type.split(';', 1)[0].trim().toLowerCase() === 'text/html';
 }
 
 export function hasUTF16Charset(response) {
-  const type = response.getHeader('content-type');
+  const type = contentType(response);
   if (!type.includes(';')) return false;
   const charset = new MIMEType(type).params.get('charset');
   return UTF16_CHARSETS.has(charset?.trim().toLowerCase());

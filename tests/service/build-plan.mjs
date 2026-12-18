@@ -192,8 +192,9 @@ ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'adap
 ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'adapter-5 #16');
 
 // two generations left by deploys that are gone, planted before anything is built
-const kept = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
-const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory: kept, warn: noop };
+const directory = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
+const kept = join(directory, 'core-js-service');
+const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory, warn: noop };
 const diskService = createService(diskOptions);
 const previous = join(kept, '0123456789abcdef');
 const older = join(kept, 'fedcba9876543210');
@@ -254,9 +255,9 @@ deepStrictEqual((await readdir(kept)).toSorted(),
   [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'bundles-4 #50');
 
 try {
-  await rm(kept, { force: true, recursive: true });
+  await rm(directory, { force: true, recursive: true });
 } catch (error) {
   // a leftover temporary directory cannot break a run; a failure to remove it must not speak for
   // the assertions above
-  console.warn(`could not remove ${ kept }: ${ error.message }`);
+  console.warn(`could not remove ${ directory }: ${ error.message }`);
 }

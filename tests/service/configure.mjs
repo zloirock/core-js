@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { constants as zlib } from 'node:zlib';
 import createService from '@core-js/service';
@@ -107,6 +108,16 @@ throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'delivery rej
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
 
 try {
+  // The application and the builder may have different copies of core-js.
+  const app = join(directory, 'app');
+  const builder = join(app, 'node_modules/@core-js/builder');
+  await fs.symlink(path.resolve('node_modules'), join(directory, 'node_modules'), 'junction');
+  await fs.copy('packages/core-js-service', app, { filter: file => path.basename(file) !== 'node_modules' });
+  await fs.copy('packages/core-js-builder', builder, { filter: file => path.basename(file) !== 'node_modules' });
+  await fs.outputJson(join(builder, 'node_modules/core-js/package.json'), { version: '4.0.7' });
+  const { default: installedService } = await import(pathToFileURL(join(app, 'index.js')));
+  strictEqual(installedService({ scope: [] }).config.versions.coreJS, '4.0.7', 'configure-2: use the builder dependency');
+
   const project = await mkdtemp(join(directory, 'project-'));
   await writeFile(join(project, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
   await writeFile(join(project, '.browserslistrc'), 'chrome 100\n[mobile]\nop_mini all\n');
@@ -154,6 +165,27 @@ try {
   const fullRange = await createServiceWithPlanner({ scope: [], configPath: directory }, planWithDifferentEnvironment);
   strictEqual(fullRange.plan.baseline.targets, null, 'build-plan-1 #3');
   ok(fullRange.plan.byEngine.has('chrome'), 'build-plan-1 #4');
+
+  // A launcher can restore its working directory while the project's plan is still pending.
+  const parent = { scope: [], targets: { ie: '11' }, directory: join(directory, 'cache') };
+  const child = { scope: ['es.array.at'], targets: { ie: '11' }, directory: 'cache', retain: 0 };
+  const owner = createService(parent);
+  await owner.start().warmed;
+  const cwd = process.cwd();
+  try {
+    process.chdir(project);
+    const pending = createServiceWithPlanner(child, createBuildPlan);
+    process.chdir(directory);
+    const service = await pending;
+    await service.start().warmed;
+    strictEqual(await createService(parent).bundles.has(owner.plan.baseline.bundleId), true,
+      'bundles-4 #73: pruning the project cache preserves the parent cache');
+    const reopened = createService({ ...child, directory: join(project, 'cache') });
+    strictEqual(await reopened.bundles.has(service.plan.baseline.bundleId), true,
+      'bundles-4 #74: the project can reuse its own cache');
+  } finally {
+    process.chdir(cwd);
+  }
 } finally {
   try {
     await rm(directory, { force: true, recursive: true });

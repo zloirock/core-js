@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import browserslist from 'browserslist';
 import targetsParser from '@core-js/compat/targets-parser';
 import resolveCompression from './resolve-compression.js';
@@ -83,7 +84,7 @@ export default function configure(options, { warn, resolveVersions }) {
     exclude: Object.freeze([...exclude]),
     targets: resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }),
     minify,
-    directory,
+    directory: directory === null ? null : resolve(directory),
     retain,
     compression: resolveCompression(compression),
     route: normalizeRoute(route),

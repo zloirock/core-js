@@ -13,7 +13,7 @@ type Warn = (condition: string, message: string) => boolean;
 type CompressionOptions<Key extends string> = Readonly<Record<string, unknown>>
   | { readonly [option in 'chunkSize' | 'dictionary' | 'flush' | 'finishFlush' | 'info' | 'maxOutputLength' | Key]?: unknown };
 
-interface Options {
+export interface Options {
   /** Modules the application may use, before the build filters them by target. */
   scope: readonly string[];
   /** Supported browsers. Defaults to the project Browserslist config or the full core-js range. */
@@ -33,7 +33,7 @@ interface Options {
   exclude?: readonly (string | RegExp)[];
   /** Whether to minify bundles. Defaults to `true`. */
   minify?: boolean;
-  /** Directory for cached bundles. Defaults to `null` for memory-only storage. */
+  /** Cache parent for this application. The service owns its `core-js-service` subdirectory. Defaults to `null` for memory-only storage. */
   directory?: string | null;
   /** Number of previous generations to retain on disk. Defaults to `1`. Pass `null` to keep all generations. */
   retain?: number | null;
@@ -58,7 +58,7 @@ interface Options {
   warn?: ((message: string) => void) | null;
 }
 
-interface Configuration {
+export interface Configuration {
   scope: readonly string[];
   exclude: readonly (string | RegExp)[];
   targets: Targets | null;
@@ -71,7 +71,7 @@ interface Configuration {
   versions: { coreJS: string, compat: string, builder: string };
 }
 
-interface Bucket {
+export interface Bucket {
   bundleId: string;
   modules: readonly string[];
   /** Compilation floor for each engine in the bucket. */
@@ -80,7 +80,7 @@ interface Bucket {
 }
 
 /** Bundle storage keyed by bundle ID and encoding. */
-interface Bundles {
+export interface Bundles {
   encodings: readonly string[];
   /** ID of the active generation. */
   generation: string;
@@ -89,13 +89,13 @@ interface Bundles {
   /** Returns a copy of the stored representation, including from retained generations. */
   get(bundleId: string, encoding: string): Promise<Uint8Array | null>;
   modules(bundleId: string): Promise<readonly string[] | null>;
-  /** Reuse a bundle ID only for identical script bytes across all generations. */
+  /** Reuse a bundle ID only for identical script bytes across all generations. Disk IDs cannot contain path separators. */
   put(bundleId: string, bundle: { modules: readonly string[], script: string }): Promise<void>;
-  /** Prunes older generations according to `retain` and returns their IDs. */
+  /** Deletes entire generation directories beyond `retain`, including all their contents, and returns their IDs. */
   prune(): Promise<string[]>;
 }
 
-interface Plan {
+export interface Plan {
   /** ID of the plan and its stored bundles. */
   generation: string;
   baseline: { bundleId: string, modules: readonly string[], targets: Targets | null };
@@ -103,7 +103,7 @@ interface Plan {
   buckets: Bucket[];
 }
 
-interface Target {
+export interface Target {
   engine: string;
   version: string;
   /** Additional engine and version that the selected bundle must cover. */
@@ -112,13 +112,13 @@ interface Target {
 
 type RequestHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
 
-interface BundleRequest {
+export interface BundleRequest {
   headers: RequestHeaders;
   method?: string | undefined;
   baseUrl?: string | undefined;
 }
 
-interface Service {
+export interface Service {
   config: Configuration;
   plan: Plan;
   bundles: Bundles;

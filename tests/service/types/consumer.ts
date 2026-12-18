@@ -80,4 +80,4 @@ const middleware = polyfillService({ scope: ['es.array.at'] });
 const carried: string = middleware.service.plan.baseline.bundleId;
 const generation: string = service.plan.generation;
 
-export { run, middleware, carried, generation };
+export { run, middleware, carried, generation, service };
