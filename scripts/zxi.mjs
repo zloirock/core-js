@@ -5,7 +5,7 @@ const entry = typeof __filename === 'string' ? __filename : process.argv[1];
 const self = process.argv.findIndex(arg => resolve(arg) === entry);
 // Keep arguments after -- literal, including numbers and the bootstrap's cd and time tokens.
 const literal = self !== -1 && process.argv.includes('--', self + 1);
-if (literal) globalThis.updateArgv(process.argv.slice(self + 1), { '--': true });
+if (literal) updateArgv(process.argv.slice(self + 1), { '--': true });
 const { _: args } = argv;
 const { cyan, green } = chalk;
 const CD = args.includes('cd');

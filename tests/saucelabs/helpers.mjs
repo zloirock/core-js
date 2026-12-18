@@ -1,6 +1,4 @@
 import { setMaxListeners } from 'node:events';
-import { rename, writeFile } from 'node:fs/promises';
-import { basename } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { basicAuthorization, COMMAND_TIMEOUT, createSession, WebDriverError } from './webdriver.mjs';
 
@@ -95,7 +93,7 @@ async function sessionLimits({ pollInterval = POLL_INTERVAL }) {
 function sessionCapabilities(suite, { name, w3c, capabilities: browser }) {
   const options = {
     name,
-    build: `${ suite.name } ${ basename(base) }`,
+    build: `${ suite.name } ${ path.basename(base) }`,
     // outlives a page timeout, so Sauce Labs never ends the session first
     maxDuration: (suite.pages.length * (3 * COMMAND_TIMEOUT + RUN_TIMEOUT) + 2 * COMMAND_TIMEOUT) / 1e3,
   };
@@ -206,8 +204,8 @@ async function writeSessions(previous) {
   await previous;
   try {
     // replaced at once, so a killed runner leaves the previous list, not an empty one
-    await writeFile(`${ sessionsFile }.tmp`, [...openSessions].map(sessionId => `${ sessionId }\n`).join(''));
-    await rename(`${ sessionsFile }.tmp`, sessionsFile);
+    await fs.writeFile(`${ sessionsFile }.tmp`, [...openSessions].map(sessionId => `${ sessionId }\n`).join(''));
+    await fs.rename(`${ sessionsFile }.tmp`, sessionsFile);
   } catch (error) {
     echo(yellow(`could not list the open sessions: ${ error.message }`));
   }

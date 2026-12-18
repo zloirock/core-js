@@ -1,7 +1,4 @@
 import { deepEqual, doesNotMatch, equal, match, notEqual, ok, rejects } from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { evaluate } from '../evaluate.mjs';
 
@@ -78,15 +75,15 @@ async function runFake({
   const slow = new Promise(resolve => { releaseSlow = resolve; });
   const next = new Promise(resolve => { nextStarted = resolve; });
   let fastFinished = false;
-  const sessionsDir = await mkdtemp(join(tmpdir(), 'saucelabs-'));
-  const sessionsFile = join(sessionsDir, 'sessions');
+  const sessionsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saucelabs-'));
+  const sessionsFile = path.join(sessionsDir, 'sessions');
   // The runner and workflow cleanup start in fresh processes for each run.
   const runId = encodeURIComponent(sessionsDir);
   try {
     Object.assign(process.env, sauceEnv, { SAUCE_SESSIONS_FILE: sessionsFile });
     if (tunnelName) process.env.SAUCE_TUNNEL_NAME = tunnelName;
     else delete process.env.SAUCE_TUNNEL_NAME;
-    if (unwritableSessions) await mkdir(sessionsFile);
+    if (unwritableSessions) await fs.mkdir(sessionsFile);
     globalThis.$ = {};
     globalThis.argv = { _: [base, 'a'.repeat(40)] };
     globalThis.chalk = { cyan: String, green: String, red: String, yellow: String };
@@ -144,7 +141,7 @@ async function runFake({
         if (retry && sessions <= hangs) hungPage = page;
         navigated = performance.now();
         awaitingPoll = true;
-        if (!unwritableSessions) listedWhileOpen = await readFile(sessionsFile, 'utf8');
+        if (!unwritableSessions) listedWhileOpen = await fs.readFile(sessionsFile, 'utf8');
         payload = retry && sessions <= navigationErrors ? { status: 6, value: { message: 'session has ended' } } : {};
       } else {
         const { script } = JSON.parse(options.body);
@@ -222,7 +219,7 @@ async function runFake({
     }
     if (quitOutages >= 3) {
       await rejects(run(suite), /Sauce Labs run stopped: .*DELETE \/session\/\S+: unable to close session/s, 'the run stops when a session stays open');
-      const listedAfter = await readFile(sessionsFile, 'utf8');
+      const listedAfter = await fs.readFile(sessionsFile, 'utf8');
       const attempts = quits;
       await import(`../close-sessions.mjs?run=${ runId }`);
       return { output: output.join('\n'), sessions, quits: attempts, listedAfter, open };
@@ -235,7 +232,7 @@ async function runFake({
     else if (emptyPool || !evaluate(firstResult).passed || noReporter || hangs === 3 || sessionNull || navigationErrors === 3 || wrongPage) await rejects(run(suite), /Sauce Labs run failed/, 'the run fails');
     else await run(suite);
     if (sessionNull) {
-      await rejects(readFile(sessionsFile), { code: 'ENOENT' }, 'does not list a session that returned no id');
+      await rejects(fs.readFile(sessionsFile), { code: 'ENOENT' }, 'does not list a session that returned no id');
       return { output: output.join('\n'), sessions };
     }
     return {
@@ -252,7 +249,7 @@ async function runFake({
       listedWhileOpen,
       pollDelays,
       limitRequests,
-      listedAfter: unwritableSessions ? undefined : await readFile(sessionsFile, 'utf8'),
+      listedAfter: unwritableSessions ? undefined : await fs.readFile(sessionsFile, 'utf8'),
     };
   } finally {
     Date.now = previous.now;
@@ -267,7 +264,11 @@ async function runFake({
       else process.env[name] = value;
     }
     for (const name of ['fetch', '$', 'argv', 'chalk', 'echo']) globalThis[name] = previous[name];
-    await rm(sessionsDir, { recursive: true, force: true });
+    try {
+      await fs.remove(sessionsDir);
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 
@@ -534,8 +535,8 @@ async function runFake({
 
 {
   // a step of the cancelled job kills the runner by the path of its entry
-  const workflow = await readFile('.github/workflows/build-and-deploy-pages.yml', 'utf8');
-  const { scripts } = JSON.parse(await readFile('package.json'));
+  const workflow = await fs.readFile('.github/workflows/build-and-deploy-pages.yml', 'utf8');
+  const { scripts } = await fs.readJson('package.json');
   const pattern = /pkill -KILL -f (?<pattern>\S+)/.exec(workflow)?.groups.pattern;
   ok(pattern && scripts['test-saucelabs'].includes(pattern), 'the cancelled job kills the runner that the test-saucelabs script starts');
 }

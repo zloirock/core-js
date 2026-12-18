@@ -1,10 +1,10 @@
 import { deepEqual, doesNotMatch, equal, match, notEqual, ok, rejects } from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { YAML } from 'zx';
 
-const script = path.resolve('scripts/pages-branches.mjs');
+const nodePath = process.execPath.replaceAll(path.sep, '/');
+const script = path.resolve('scripts/pages-branches.mjs').replaceAll(path.sep, '/');
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-pages-'));
-const run = $({ cwd, quiet: true });
+const run = $({ cwd, quiet: true, timeout: 60_000 });
 
 function commit(message) {
   return run`git -c user.name=Test -c user.email=test@example.com -c commit.gpgsign=false commit --allow-empty -qm ${ message }`;
@@ -81,7 +81,7 @@ try {
   async function previous(runs, options = {}) {
     const input = runs.map(record => JSON.stringify({ event: 'push', ...record })).join('\n');
     const env = { ...process.env, GITHUB_REF_NAME: 'master', GITHUB_RUN_NUMBER: '5', ...options };
-    return (await run({ env, input: Buffer.from(input) })`${ process.execPath } ${ script } --previous`).stdout;
+    return (await run({ env, input: Buffer.from(input) })`${ nodePath } ${ script } --previous`).stdout;
   }
   equal(
     await previous([...records, records[0], { ...records[1], id: 32, event: 'workflow_dispatch' }]),
@@ -103,7 +103,7 @@ try {
 
   function runPages(snapshot, sha = head, branch = 'master', ...args) {
     const env = { ...process.env, GH_TOKEN: '', RUNNER_TEMP: cwd, GITHUB_REF_NAME: branch, GITHUB_SHA: sha, PAGES_SNAPSHOT: snapshot };
-    return run({ env })`${ process.execPath } ${ script } ${ args }`;
+    return run({ env })`${ nodePath } ${ script } ${ args }`;
   }
   async function list(sha = head, branch = 'master') {
     const { stdout } = await runPages(undefined, sha, branch, '--pin');
@@ -151,7 +151,7 @@ try {
       SAUCE_PUSH_STEP: pushStep,
     };
     function check(event = 'push') {
-      return run({ env: { ...env, GITHUB_EVENT_NAME: event } })`${ process.execPath } ${ script } --sauce`;
+      return run({ env: { ...env, GITHUB_EVENT_NAME: event } })`${ nodePath } ${ script } --sauce`;
     }
     equal((await check()).stdout, selected, 'the current push runs when no later push owns its SHA');
     equal(requests[0].searchParams.get('event'), 'push');

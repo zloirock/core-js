@@ -2366,6 +2366,19 @@ const nodeScripts = {
   'redos/no-vulnerable': OFF,
 };
 
+const zxScripts = {
+  // disallow importing built-ins or zx exports already supplied as ambient zx globals
+  'no-restricted-imports': [ERROR, {
+    paths: [
+      { name: 'node:fs', message: 'Use the ambient `fs` global from `zx` instead.' },
+      { name: 'node:fs/promises', message: 'Use the ambient `fs` global (or `fs.promises` for native `realpath`) from `zx` instead.' },
+      { name: 'node:os', message: 'Use the ambient `os` global from `zx` instead.' },
+      { name: 'node:path', message: 'Use the ambient `path` global from `zx` instead.' },
+      { name: 'zx', message: 'Use the ambient `zx` globals directly instead of importing from `zx`.' },
+    ],
+  }],
+};
+
 const nodeLegacy = {
   ...legacyNodeBuiltIns,
   // check syntax and built-ins against the Node version running the compat probes
@@ -2929,6 +2942,7 @@ const globalsZX = {
   stdin: READONLY,
   tmpdir: READONLY,
   tmpfile: READONLY,
+  updateArgv: READONLY,
   which: READONLY,
   within: READONLY,
   YAML: READONLY,
@@ -2950,7 +2964,6 @@ const jsInModulePackages = [
 
 const scriptFiles = [
   `packages/core-js-compat/src/**/${ jsFile }`,
-  `scripts/**/${ jsFile }`,
   'tests/**/*.mjs',
   'website/**.mjs',
 ];
@@ -3202,20 +3215,28 @@ export default [
     },
   },
   {
-    files: scriptFiles,
+    files: [
+      ...scriptFiles,
+      'scripts/**/*.mjs',
+    ],
     ignores: [
+      '**/*.md/**',
       // These scripts run without the zx bootstrap.
       'scripts/@(check-v8-fast-mode|pages-branches|prepare-monorepo).mjs',
-      'tests/compat/@(cloudflare-runner|deno-runner|gas-adapter).mjs',
+      'tests/compat/@(cloudflare|deno)-runner.mjs',
       'tests/saucelabs/@(close-sessions|webdriver).mjs',
       'website/vite.config.mjs',
     ],
     languageOptions: {
       globals: globalsZX,
     },
+    rules: zxScripts,
   },
   {
-    files: scriptFiles,
+    files: [
+      ...scriptFiles,
+      `scripts/**/${ jsFile }`,
+    ],
     rules: {
       // allow use of console
       'no-console': OFF,

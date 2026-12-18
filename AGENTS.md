@@ -15,7 +15,7 @@ Before planning, editing, reviewing, debugging or relying on a file, read every 
 
 - **Polyfills and compat probes** use ES3 syntax. Implementations must work with the ES3 standard library. See [runtime rules](packages/core-js/AGENTS.md) for capability checks.
 - **Published tooling** uses CommonJS. Keep `core-js-compat` compatible with Node 6.4 and `core-js-builder` with Node 8.9.
-- **Development scripts and Node-only tests** target Node 20.19 syntax and built-ins. Dependencies for [composite commands](scripts/AGENTS.md#target-environment) can require newer Node versions. Prefer a recent Node (26+) and npm (11+) from nvm for development.
+- **Development scripts and Node-only tests** target Node 20.19 syntax and built-ins. They normally run under [the zx bootstrap](scripts/AGENTS.md#target-environment); code that runs or is imported outside `zx` stays zx-free, and the `globalsZX` binding in `tests/eslint/eslint.config.js` follows how each file runs. Dependencies for [composite commands](scripts/AGENTS.md#target-environment) can require newer Node versions. Prefer a recent Node (26+) and npm (11+) from nvm for development.
 
 ## Repository map
 

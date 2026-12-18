@@ -4,11 +4,13 @@
 
 Target Node 20.19 for development scripts. The locked `npm-run-all2` requires Node `^22.22.2 || ^24.15.0 || >=26.0.0` for composites such as `npm test`, `npm run lint` and `npm run bundle`.
 
-Use the root npm commands. For a zx script the bootstrap is `npm run zxi [time] [cd] path/to/script.mjs`.
+Use the root npm commands. For a zx script the bootstrap is `npm run zxi [time] [cd] path/to/script.mjs [-- -- args...]`.
 
-- Pass a repository-relative path. `time` prints elapsed time and `cd` switches to the script directory before execution.
+- Pass a repository-relative path. `time` prints elapsed time, `cd` switches to the script directory before execution, and `-- --` passes following arguments verbatim into `argv._`.
 - `zxi.mjs` installs dependencies from a local `package.json` and prefers its binaries. Use ambient zx globals without importing them. `fs` includes fs-extra and `glob` uses globby. Check `globalsZX` in `tests/eslint/eslint.config.js` before using another global.
-- Keep `prepare-monorepo.mjs`, `pages-branches.mjs` and `check-v8-fast-mode.mjs` runnable with plain Node. The Pages workflow invokes `pages-branches.mjs` directly.
+- Check behavior before replacing a `node:fs` call: `fs.remove` is always recursive and forced, and `fs.realpath` is not the native one (it keeps input case on macOS and 8.3 names on Windows), so use `fs.promises.realpath` when comparing against a natively resolved path.
+- `$.verbose` is on, so `fetch` logs request headers and bodies to `stderr`; set `$.verbose = false` before sending credentials.
+- Keep `prepare-monorepo.mjs`, `pages-branches.mjs` and `check-v8-fast-mode.mjs` runnable with plain Node; the Pages workflow invokes `pages-branches.mjs` directly, and webpack loads `bundle-tests/webpack.config.js` without `zx`.
 - `npm run prepare-monorepo` removes installed dependencies in the directories it manages and runs a root install. Use it for setup. `npm run refresh` also updates dependencies and runs the test pipeline.
 
 ## The generation pipeline

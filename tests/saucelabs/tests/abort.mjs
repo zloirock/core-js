@@ -1,32 +1,33 @@
 import { deepEqual, doesNotMatch, equal, rejects } from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const scenarios = ['polling', 'starting', 'page-context', 'navigation-error', 'retrying', 'annotating', 'annotation-error', 'annotating-failed', 'closing'];
 
 if (fileURLToPath(import.meta.url) !== process.argv[1]) {
-  const sessionsDir = await mkdtemp(join(tmpdir(), 'saucelabs-abort-'));
+  const sessionsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saucelabs-abort-'));
   const failures = [];
   try {
     for (const scenario of scenarios) {
-      const sessionsFile = join(sessionsDir, scenario);
+      const sessionsFile = path.join(sessionsDir, scenario);
       try {
         await $({
           quiet: true,
           timeout: '4s',
           timeoutSignal: 'SIGKILL',
           env: { ...process.env, SAUCE_SESSIONS_FILE: sessionsFile },
-        })`node tests/saucelabs/tests/abort.mjs ${ scenario }`;
-        equal(await readFile(sessionsFile, 'utf8'), '', 'the session list is empty');
+        })`node --import zx/globals tests/saucelabs/tests/abort.mjs ${ scenario }`;
+        equal(await fs.readFile(sessionsFile, 'utf8'), '', 'the session list is empty');
       } catch (error) {
         failures.push(`${ scenario }: ${ error.message }`);
       }
     }
   } finally {
-    await rm(sessionsDir, { recursive: true });
+    try {
+      await fs.rm(sessionsDir, { recursive: true });
+    } catch (error) {
+      failures.push(`cleanup: ${ error.message }`);
+    }
   }
   equal(failures.length, 0, failures.join('\n'));
   echo(chalk.green('Sauce Labs run abort tested'));

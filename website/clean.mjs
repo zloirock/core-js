@@ -1,3 +1,3 @@
-await fs.rm('website/dist/', { force: true, recursive: true });
+await fs.remove('website/dist/');
 
 echo(chalk.green('Old copies removed'));

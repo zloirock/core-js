@@ -1,4 +1,4 @@
-const { copy, ensureFile, lstat, pathExists, rm, writeFile } = fs;
+const { copy, lstat, outputFile, pathExists, remove } = fs;
 // Each flavor keeps its own instructions and task guides.
 const GUIDE = path.join('packages/core-js', 'AGENTS.md');
 const GUIDES = path.join('packages/core-js', 'agents');
@@ -20,7 +20,7 @@ await Promise.all((await glob([
   // TODO: drop it from `core-js@4`
   'packages/core-js/features',
   'packages/core-js-pure/!(override|agents|.npmignore|package.json|README.md|AGENTS.md)',
-], { onlyFiles: false })).map(path => rm(path, { force: true, recursive: true })));
+], { onlyFiles: false })).map(file => remove(file)));
 
 echo(chalk.green('old copies removed'));
 
@@ -30,8 +30,7 @@ const files = await glob('packages/core-js/full/**/*.js');
 for (const filename of files) {
   const newFilename = filename.replace('full', 'features');
   const href = '../'.repeat(filename.split('').filter(it => it === '/').length - 2) + filename.slice(17, -3).replace(/\/index$/, '');
-  await ensureFile(newFilename);
-  await writeFile(newFilename, `'use strict';\nmodule.exports = require('${ href }');\n`);
+  await outputFile(newFilename, `'use strict';\nmodule.exports = require('${ href }');\n`);
 }
 
 echo(chalk.green('created /features/ entries'));

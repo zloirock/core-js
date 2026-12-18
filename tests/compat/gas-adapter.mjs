@@ -12,13 +12,13 @@
 // This grants write access to all your scripts. Avoid concurrent edits during uploads.
 // https://developers.google.com/identity/protocols/oauth2/native-app
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import './tests.js';
 import './common-runner.js';
 
-const args = process.argv.slice(2);
+// zx logs fetch options, which carry the credentials
+$.verbose = false;
+
+const { _: args } = argv;
 if (args.some(arg => arg !== 'update' && arg !== 'json')) throw new Error('Usage: npm run compat-gas -- [update] [json]');
 
 const json = args.includes('json');
@@ -31,7 +31,7 @@ if (!json) {
   }
 }
 
-const settings = await readFile(join(homedir(), '.config/core-js/gas.json'));
+const settings = await fs.readFile(path.join(os.homedir(), '.config/core-js/gas.json'));
 let config;
 try {
   config = JSON.parse(settings);
@@ -46,7 +46,7 @@ for (const key of required) {
   if (typeof config?.[key] != 'string' || !config[key]) throw new Error(`Missing ${ key } in ~/.config/core-js/gas.json`);
 }
 
-const scripts = await Promise.all(['tests', 'common-runner'].map(name => readFile(`tests/compat/${ name }.js`, 'utf8')));
+const scripts = await Promise.all(['tests', 'common-runner'].map(name => fs.readFile(`tests/compat/${ name }.js`, 'utf8')));
 const probes = scripts.map(script => `(function () {\n${ script }\n})();`).join('\n');
 const revision = createHash('sha256').update(probes).digest('hex');
 

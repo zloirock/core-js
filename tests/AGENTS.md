@@ -4,6 +4,8 @@
 
 Node runners follow the [tooling baseline](../AGENTS.md#target-environment). Use the root npm commands so the [zx bootstrap](../scripts/AGENTS.md#target-environment) supplies dependencies and globals. Compat probes run directly on each engine. Babel transpiles QUnit sources, but the pure tests and shared helpers cannot assume modern built-ins.
 
+Child processes spawned by a runner do not inherit `zx` globals: keep clean-realm children on plain `node` (importing `zx/globals` alone patches `process.cwd` and `process.chdir`), pass `--import zx/globals` when a child needs the globals, or run it through `zx/cli` if it also uses `require`, `__filename` or `__dirname`.
+
 ## Map
 
 Run the named scripts with `npm run` from the repository root.
