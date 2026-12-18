@@ -16,7 +16,7 @@ Before planning, editing, reviewing or debugging anything in a directory - code,
 Two floors, and they are far apart - check which one you are in before writing a line of code:
 
 - **Polyfill runtime** (`packages/core-js`, `packages/core-js-pure`, `packages/core-js-bundle`): the baseline is engines **about IE11** - **ES5 with some additions**, spelled out in `packages/core-js/AGENTS.md`. IE11, Chrome 38, Safari 7.1, Firefox 15 and Node 0.11.15 are examples of supported engines, not the definition of the baseline. The minimum supported Bun version is 0.4.0. A polyfill missing or broken there is a product failure, never an acceptable edge case.
-- **Tooling, scripts, Node-only tests**: modern syntax, Node `^22.18.0 || >=24.11.0`.
+- **Tooling, scripts, Node-only tests**: modern syntax, Node `^22.18.0 || >=24.11.0`. Repository scripts and test runners normally use [the zx bootstrap](scripts/AGENTS.md#target-environment); code that runs or is imported outside `zx` stays zx-free, and the `globalsZX` binding in `tests/eslint/eslint.config.js` follows how each file runs.
 
 That range is what the tooling packages support, not what you should develop on: for development prefer a recent Node (26+) and npm (11+), from `nvm` where possible.
 

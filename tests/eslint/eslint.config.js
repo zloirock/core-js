@@ -2240,6 +2240,19 @@ const nodeScripts = {
   'redos/no-vulnerable': OFF,
 };
 
+const zxScripts = {
+  // disallow importing built-ins or zx exports already supplied as ambient zx globals
+  'no-restricted-imports': [ERROR, {
+    paths: [
+      { name: 'node:fs', message: 'Use the ambient `fs` global from `zx` instead.' },
+      { name: 'node:fs/promises', message: 'Use the ambient `fs` global (or `fs.promises` for native `realpath`) from `zx` instead.' },
+      { name: 'node:os', message: 'Use the ambient `os` global from `zx` instead.' },
+      { name: 'node:path', message: 'Use the ambient `path` global from `zx` instead.' },
+      { name: 'zx', message: 'Use the ambient `zx` globals directly instead of importing from `zx`.' },
+    ],
+  }],
+};
+
 const nodeLegacy = {
   ...nodeVersionRules(),
   ...reset(preferModernNodeBuiltIns, {}),
@@ -2875,6 +2888,7 @@ const globalsZX = {
   stdin: READONLY,
   tmpdir: READONLY,
   tmpfile: READONLY,
+  updateArgv: READONLY,
   which: READONLY,
   within: READONLY,
   YAML: READONLY,
@@ -3163,19 +3177,39 @@ export default [
   {
     files: [
       `packages/core-js-compat/src/**/${ jsFile }`,
-      `scripts/**/${ jsFile }`,
+      'scripts/**/*.mjs',
       'tests/**/*.mjs',
       'website/**.mjs',
     ],
     ignores: [
-      // Plain Node scripts invoked without the zx bootstrap.
+      '**/*.md/**',
+      // Plain Node, worker, tool CLI, and alternate-runtime modules invoked without the zx bootstrap.
+      'scripts/bundle-tests/webpack.*.mjs',
+      'scripts/check-v8-fast-mode.mjs',
       'scripts/pages-branches.mjs',
       'scripts/prepare-monorepo.mjs',
+      'tests/compat/@(cloudflare|deno)-runner.mjs',
+      'tests/e2e-libs/@(deadline|deadline-exercise|diagnostics|preflight-child|raw-exercise|stripped-realm).mjs',
+      'tests/e2e-libs/exercises/**/*.mjs',
+      'tests/karma/e2e-libs-diagnostics.mjs',
+      'tests/saucelabs/@(close-sessions|webdriver).mjs',
+      'tests/transpiler-differential/@(global-leg-worker|native-error-brand|rig-aliases|serialize|strip-builtins|strip-manifest|stripped-worker).mjs',
+      'tests/unit-node/stripped-realm.mjs',
+      'website/vite.config.mjs',
     ],
     languageOptions: {
       // zx
       globals: globalsZX,
     },
+    rules: zxScripts,
+  },
+  {
+    files: [
+      'tests/babel-plugin/@(package-resolution|per-file-teardown).mjs',
+      'tests/entries/symbol-description.mjs',
+    ],
+    // Dual-mode tests whose top-level imports also run in plain Node children without zx.
+    rules: reset(zxScripts, {}),
   },
   {
     files: [

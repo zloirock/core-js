@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-const { mkdir, readJson, rm, writeJson } = fs;
+const { ensureDir, readJson, remove, writeJson } = fs;
 const { join, resolve } = path;
 const { cyan, green, grey, red } = chalk;
 
@@ -177,7 +177,7 @@ function shardTasks() {
 }
 
 async function clearTmpDir() {
-  await rm(TMP_DIR, { recursive: true, force: true });
+  await remove(TMP_DIR);
 }
 
 async function testRuntimeImports() {
@@ -218,7 +218,7 @@ async function testRuntimeImports() {
 }
 
 async function installInto(directory, spec) {
-  await mkdir(directory, { recursive: true });
+  await ensureDir(directory);
   await $({ cwd: directory, verbose: false })`npm init --yes`;
   await $({ cwd: directory, verbose: false })`npm install ${ spec }`;
 }
@@ -274,7 +274,11 @@ async function prepareEnvironments() {
 await prepareEnvironments();
 await testRuntimeImports();
 await runTasksInParallel(shardTasks());
-await clearTmpDir();
+try {
+  await clearTmpDir();
+} catch (error) {
+  console.error(error);
+}
 
 echo(`Tested: ${ green(tested) }, Failed: ${ failed ? red(failed) : green(failed) }`);
 

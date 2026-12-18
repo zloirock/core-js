@@ -83,7 +83,7 @@ try {
     FIXTURE_SHARD_INPUT: '',
     FIXTURE_SUBTREE: path.relative(path.join(import.meta.dirname, '../transpiler-fixtures'), broken),
   };
-  const failureRun = await $({ cwd: import.meta.dirname, env, quiet: true })`zx ./index.mjs`;
+  const failureRun = await $({ cwd: import.meta.dirname, env, quiet: true, timeout: 60_000 })`zx ./index.mjs`;
   match(failureRun.stdout, /unexpected error: .*invalid-fixture-method/u);
   match(failureRun.stdout, /"failed":1/u);
 
@@ -129,7 +129,7 @@ try {
   await fs.writeFile(replayParent, `import { deepEqual } from 'node:assert/strict';
     import { runShards } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
     deepEqual(await runShards({ script: ${ JSON.stringify(script) }, shards: 1 }), { passed: 1 });`);
-  const earlierRun = await $({ cwd: import.meta.dirname, quiet: true })`zx -- ${ replayParentPath }`;
+  const earlierRun = await $({ cwd: import.meta.dirname, quiet: true, timeout: 60_000 })`zx -- ${ replayParentPath }`;
   deepEqual(earlierRun.stdout.trim(), earlierMarker);
   // Fulfilled shards still replay their output (e.g. fixture failure diffs with exit 0) when another shard crashes.
   await fs.writeFile(script, `if (process.env.FIXTURE_SHARD === '0/2') {
@@ -141,7 +141,7 @@ try {
   }`);
   await fs.writeFile(replayParent, `import { runShards } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
     await runShards({ script: ${ JSON.stringify(script) }, shards: 2 });`);
-  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true })`zx -- ${ replayParentPath }`;
+  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true, timeout: 60_000 })`zx -- ${ replayParentPath }`;
   deepEqual(replayRun.exitCode, 1, replayRun.stderr);
   match(replayRun.stderr, /crash 1\/2/u);
   match(replayRun.stdout, /FAIL soft-fixture/u);

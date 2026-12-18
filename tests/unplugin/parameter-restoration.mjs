@@ -1,17 +1,18 @@
 // Printing and TS lowering must retain both signature syntax and parameter-property effects.
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+
+const { ensureDir, mkdtemp, remove, writeFile } = fs;
+const { join } = path;
 
 const require = createRequire(import.meta.url);
 const { transformAsync } = require('@babel/core');
 
 const { check, checkTruthy, finish } = createChecker('unplugin-parameter-restoration');
 const root = join(import.meta.dirname, '../transpiler-differential/tmp');
-await mkdir(root, { recursive: true });
+await ensureDir(root);
 const dir = await mkdtemp(join(root, 'parameters-'));
 let fileIndex = 0;
 try {
@@ -52,7 +53,7 @@ try {
   }
 } finally {
   try {
-    await rm(dir, { recursive: true, force: true });
+    await remove(dir);
   } catch (error) {
     console.error(error);
   }

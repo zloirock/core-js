@@ -1,9 +1,7 @@
 // File pragmas belong before injected tokens; mappings must still name the original token.
 /* eslint-disable node/no-sync -- Exercise the synchronous transform and parser contracts. */
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import { parseSync } from 'oxc-parser';
@@ -11,6 +9,9 @@ import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { fixtureMappingsError } from './fixture-source-map.mjs';
 import { checkLeadingComments } from './leading-comments.mjs';
+
+const { readFile, readJson, remove, writeFile } = fs;
+const { join } = path;
 
 const { check, checkDeep, checkTruthy, finish } = createChecker('leading-comments-maps');
 const options = { version: '4.0', targets: { ie: 11 } };
@@ -400,7 +401,7 @@ try {
   ]) {
     const base = new URL(`../transpiler-fixtures/usage-pure/${ fixture }/`, import.meta.url);
     const source = await readFile(new URL('./input.mjs', base), 'utf8');
-    const [[, pluginOptions]] = JSON.parse(await readFile(new URL('./options.json', base))).plugins;
+    const [[, pluginOptions]] = (await readJson(new URL('./options.json', base))).plugins;
     const output = createPlugin(pluginOptions).transform(source, 'input.mjs');
     checkTruthy(`${ fixture }/emits map`, output?.map);
     if (fixture === 'audit-sm-shebang-prelude') checkTruthy(`${ fixture }/keeps shebang first`, output.code.startsWith('#!/usr/bin/env node\n'));
@@ -415,7 +416,7 @@ try {
   }
 } finally {
   try {
-    await rm(directory, { recursive: true, force: true });
+    await remove(directory);
   } catch (error) {
     console.error(error);
   }

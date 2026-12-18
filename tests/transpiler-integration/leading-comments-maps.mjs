@@ -1,13 +1,14 @@
 // A later compiler consumes file pragmas and composes the plugin's module maps.
 import { strict as assert } from 'node:assert';
-import { mkdir, realpath, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import { WORKSPACE_ALIASES as aliases, standaloneOptions, withTmpDir } from './runtime.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+
+const { mkdir, writeFile } = fs;
+const { join, resolve } = path;
 
 const methods = ['entry-global', 'usage-global', 'usage-pure'];
 function options(method) {
@@ -23,7 +24,7 @@ function markerPosition(code, map, mapUrl) {
 export async function leadingCommentsAndMaps(run) {
   await withTmpDir(async temp => {
     // A canonical directory keeps esbuild's relative sources comparable on symlinked temp roots too.
-    const dir = await realpath(temp);
+    const dir = await fs.promises.realpath(temp);
     const esbuild = await import('esbuild');
     const vite = await import('vite');
     await mkdir(join(dir, 'maps'));

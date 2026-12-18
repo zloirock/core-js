@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import { normalizeImportSource, packageRootPrefix } from '../../packages/core-js-polyfill-provider/helpers/path-normalize.js';
 import {
   buildScopeReassignmentIndex,
@@ -136,7 +135,7 @@ export function coreJSSourceFilter(options) {
   return source => {
     if (packages.some(pkg => source === pkg || source.startsWith(`${ pkg }/`))) return true;
     if (!options?.absoluteImports) return false;
-    const absolute = source.startsWith('<CWD>/') ? resolve(import.meta.dirname, '../..', source.slice(6)).replaceAll('\\', '/') : source;
+    const absolute = source.startsWith('<CWD>/') ? path.resolve(import.meta.dirname, '../..', source.slice(6)).replaceAll('\\', '/') : source;
     const normalized = normalizeImportSource(absolute);
     return packages.some(pkg => {
       const root = packageRootPrefix(pkg, absolute.startsWith('file:'));

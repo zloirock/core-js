@@ -11,9 +11,8 @@ import { unknownExpectedFailures } from './e2e-libs-diagnostics.mjs';
 import { browserOutcome, hasUnexpectedBrowserFailure, selectRunnableCells } from './e2e-libs-results.mjs';
 import { RUN_TIMEOUT_MS } from '../e2e-libs/cells.mjs';
 import { ARTIFACTS } from '../e2e-libs/paths.mjs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
+const { readJson, rm, writeFile } = fs;
 const { cyan, green, red, yellow } = chalk;
 const [libFilter] = argv._.map(String);
 
@@ -36,8 +35,8 @@ const frames = [
 // the frame has to load its bundle before the run's own bound starts, so the driver allows for both
 ].map(entry => ({ ...entry, timeout: 2 * RUN_TIMEOUT_MS }));
 
-const FRAMES = join(ARTIFACTS, 'frames.js');
-const RESULTS = join(ARTIFACTS, 'browser-results.json');
+const FRAMES = path.join(ARTIFACTS, 'frames.js');
+const RESULTS = path.join(ARTIFACTS, 'browser-results.json');
 await rm(RESULTS, { force: true });
 
 if (libFilter === undefined && parsed.scope === 'all libraries') {
@@ -56,7 +55,7 @@ if (scope !== undefined) echo(red(`SCOPED RUN: ${ cyan(scope) } only - not a ful
 echo(green(`\n${ cyan(runnable.length) } page(s) in one karma session`));
 
 async function readReport() {
-  return JSON.parse(await readFile(RESULTS));
+  return readJson(RESULTS);
 }
 
 async function hasTestFailure() {

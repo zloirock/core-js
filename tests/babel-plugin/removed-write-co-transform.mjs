@@ -1,10 +1,11 @@
 // Class, block-scope and pattern lowering can empty a recorded assignment path before
 // the program-exit usage sweep. The live replacement writes must remain visible.
-import { readFile } from 'node:fs/promises';
 import loweringSource from './removed-write-co-transform-source.mjs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { createChecker } from '../polyfill-provider/harness.mjs';
+
+const { readFile } = fs;
 
 const { BABEL_REQUIRE_FROM } = process.env;
 const requireBabel = BABEL_REQUIRE_FROM

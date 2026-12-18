@@ -1,18 +1,19 @@
 // A generator flag requests an oracle; only executing the raw source can arm it.
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { createSharedRealm, lazyHostModules, runInWorker } from './realm-runner.mjs';
 import { serialize } from './serialize.mjs';
 import { restoreProperty } from '../helpers/restore-property.cjs';
 import { accountSnippet, emptyCoverage } from './coverage.mjs';
 
+const { ensureDir, remove, writeFile } = fs;
+const { join } = path;
+
 const { check, throwsWith, finish } = createChecker('differential-arming-coverage');
 // The coordinator's reaper recognizes live run-PID directories across concurrent runs.
 const tmp = join(import.meta.dirname, 'tmp', `run-${ process.pid }`);
 const previousTmp = process.env.DIFF_TMP;
 process.env.DIFF_TMP = tmp;
-await mkdir(tmp, { recursive: true });
+await ensureDir(tmp);
 const { beginCase } = await import('./cache-store.mjs');
 const { EMITTER, checkSnippet, closeStrippedWorker, summarizeVerdict, transformBoth } = await import('./harness.mjs');
 const { checkGlobalOutputs, checkGlobalSnippet } = await import('./global-leg.mjs');
@@ -260,6 +261,10 @@ try {
   closeStrippedWorker();
   if (previousTmp === undefined) delete process.env.DIFF_TMP;
   else process.env.DIFF_TMP = previousTmp;
-  await rm(tmp, { recursive: true, force: true });
+  try {
+    await remove(tmp);
+  } catch (error) {
+    console.error(error);
+  }
 }
 finish();

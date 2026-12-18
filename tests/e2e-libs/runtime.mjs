@@ -11,7 +11,6 @@ import * as snapshots from './snapshots.mjs';
 import { strippedFails, strippedLeg } from './stripped-realm.mjs';
 import { FIXTURE_SHARD, emitShardSummary, runShards, shardSlice } from '../babel-plugin/fixture-shards.mjs';
 
-const { mkdir } = fs;
 const { cyan, green, red, yellow } = chalk;
 
 const IS_SHARD = Boolean(FIXTURE_SHARD);
@@ -183,7 +182,6 @@ if (IS_SHARD) {
   if (!rows.length) throw new Error('no cells ran - the registry or METHODS is empty');
   const orderedRows = manifest.reconcileRows(cells, rows);
 
-  await mkdir(ARTIFACTS, { recursive: true });
   await manifest.save({ scope, sharded: shardCount, cells: orderedRows });
   echo(green(`\nartifacts -> ${ cyan(ARTIFACTS) }`));
 

@@ -7,7 +7,7 @@ Build, bundling and maintenance scripts for the monorepo.
 Node `^22.18.0 || >=24.11.0`, running under `zx` through the `zxi` bootstrap:
 
 ```sh
-npm run zxi [time] [cd] path/to/script.mjs
+npm run zxi [time] [cd] path/to/script.mjs [-- -- args...]
 ```
 
 The root composites use the locked npm-run-all2, whose supported Node range is `^22.22.2 || ^24.15.0 || >=26.0.0`.
@@ -16,10 +16,11 @@ That means, inside such a script:
 
 - the `zx` globals are ambient - do not import them
 - `globalsZX` in `tests/eslint/eslint.config.js` is the list of them, and the lint config enforces it: an undeclared global is reported as undefined. The list is curated, not everything `zx` injects, so a feature a script needs is declared there first
-- `fs` is fs-extra rather than `node:fs`, so `pathExists`, `outputFile` and the rest of it are available, and `glob` is globby
-- `$.verbose` is on
+- `fs` is fs-extra rather than `node:fs`, so `pathExists`, `outputFile` and the rest of it are available, and `glob` is globby. Check behavior before swapping a `node:fs` call: `fs.remove`, for one, is always recursive and forced
+- `fs.realpath` is not the native one: it keeps input case on macOS and 8.3 names on Windows, so use `fs.promises.realpath` when comparing against a natively resolved path
+- `$.verbose` is on, so `zx`'s `fetch` logs request headers and bodies to `stderr`; set `$.verbose = false` when sending credentials
 - if the script's own directory contains a `package.json`, `zxi` installs its dependencies first and prefers its local binaries
-- `time` prints the duration, `cd` runs the script with its own directory as the working directory
+- `time` prints the duration, `cd` runs the script with its own directory as the working directory, and `-- --` passes following arguments verbatim into `argv._`
 
 The path is resolved against the repository root, not the current directory, so `zxi` is run from the root and given a root-relative path.
 
@@ -43,7 +44,7 @@ Use the npm commands below. Script names can differ from file names.
 - `zxi.mjs` (`npm run zxi`) - the bootstrap described above
 - `assert-es5.mjs` - the ES5 parse gate, shared by `bundle-tests/` and `tests/e2e-libs`: both ship what they build to real IE11, and both are otherwise only ever checked in a modern realm
 - `prepare-monorepo.mjs` (`npm run prepare-monorepo`, alias `p`) - the dependency side: wipes `node_modules`, copies `package.tpl.json` to `package.json`, installs
-- `bundle-package/` (`npm run bundle-package`) - generates `packages/core-js-bundle/index.js` and `minified.js` (overridable with `bundled-name <name>` and `minified-name <name>`). Adding `esmodules` builds the modern variant (`targets: { esmodules: true }`) into the same default filenames, so pass distinct `bundled-name` and `minified-name` values when keeping both plain and minified variants side by side (`.github/workflows/build-bundles.yml` keeps only the minified pair side by side, so it passes just `minified-name`)
+- `bundle-package/` (`npm run bundle-package`) - generates `packages/core-js-bundle/index.js` and `minified.js` (overridable with `bundled-name <name>` and `minified-name <name>`). Adding `esmodules` builds the modern variant (`targets: { esmodules: true }`) into the same default filenames, so pass distinct `bundled-name` and `minified-name` values when keeping both plain and minified variants side by side (the `Build bundles` job in `.github/workflows/website.yml` keeps only the minified pair side by side, so it passes just `minified-name`)
 - `bundle-tests/` (`npm run bundle-tests`, or `bundle-tests-unit` and `bundle-e2e-usage-pure` separately) - the QUnit and e2e bundles under `tests/bundles/`, and the index files that list what goes into them. `npm run bundle` is this plus `bundle-package`
 - `build-url-idna-data.mjs` (`npm run build-url-idna-data`) - regenerate the tracked `packages/core-js/internals/url-idna-data.js` on Unicode updates. This runs separately from `prepare`. Set `UCD_DIR` to use local inputs instead of downloading them.
 - `check-v8-fast-mode.mjs` (`npm run check-v8-fast-mode`) - check built-in property storage after loading core-js. See `packages/core-js/AGENTS.md` for interpreting the output.

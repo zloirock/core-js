@@ -1,17 +1,17 @@
 // Exercise Vite's request contexts and its cached transform result on a single dev server.
 import { strict as assert } from 'node:assert';
-import { realpath, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { setTimeout } from 'node:timers/promises';
 import { createServer } from 'vite';
 import { transform } from 'esbuild';
 import unplugin, { vite } from '../../packages/core-js-unplugin/index.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { withTmpDir } from './runtime.mjs';
 
+const { writeFile } = fs;
+const { join } = path;
+
 async function serve(method, filename, sibling, verify) {
   await withTmpDir(async dir => {
-    const root = await realpath(dir);
+    const root = await fs.promises.realpath(dir);
     const id = join(root, filename).replaceAll('\\', '/');
     await writeFile(id, 'export default 0;');
     const server = await createServer({
@@ -27,7 +27,7 @@ async function serve(method, filename, sibling, verify) {
       client.moduleGraph.invalidateModule(node);
       await client.pluginContainer.watchChange(id, { event: 'update' });
       // Vite caches a result only when its request started strictly after invalidation.
-      while (Date.now() <= node.lastInvalidationTimestamp) await setTimeout(1);
+      while (Date.now() <= node.lastInvalidationTimestamp) await sleep(1);
     }
     try {
       await verify(

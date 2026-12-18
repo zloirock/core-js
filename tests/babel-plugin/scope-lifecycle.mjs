@@ -1,7 +1,6 @@
 // Sibling lowerings consume the live tree and its scope in the same Babel pass.
 // Printing and reparsing between plugins would conceal stale or missing bindings.
 import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
@@ -109,7 +108,7 @@ for (const name of [
   'audit-wrapper-element-memo',
   'effectful-iterator-key-past-a-realm-probe-runs-inside-the-guard',
 ]) {
-  const source = await readFile(new URL(`../transpiler-fixtures/usage-pure/${ name }/input.mjs`, import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL(`../transpiler-fixtures/usage-pure/${ name }/input.mjs`, import.meta.url), 'utf8');
   const { code: once } = await transformAsync(source, { ...base, plugins: [[plugin, options]] });
   let exits = 0;
   const { code: twice } = await transformAsync(source, { ...base, plugins: [[plugin, options], () => ({ visitor: { Program: { exit(p) {

@@ -1,11 +1,10 @@
-import { isAbsolute, relative } from 'node:path';
 import { ROOT, toPosix } from './paths.mjs';
 
 const MIN_CORE_JS_BYTES = 10_000;
 
 function isWorkspaceCoreJsModule(id) {
-  if (typeof id !== 'string' || id.startsWith('\0') || !isAbsolute(id)) return false;
-  const local = toPosix(relative(ROOT, id));
+  if (typeof id !== 'string' || id.startsWith('\0') || !path.isAbsolute(id)) return false;
+  const local = toPosix(path.relative(ROOT, id));
   const normalized = process.platform === 'win32' ? local.toLowerCase() : local;
   return !normalized.includes('/node_modules/')
     && (normalized.startsWith('packages/core-js/') || normalized.startsWith('packages/core-js-pure/'));

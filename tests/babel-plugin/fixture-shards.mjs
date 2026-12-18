@@ -6,7 +6,6 @@
 // zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
 import { fork } from 'node:child_process';
 import { json } from 'node:stream/consumers';
-import { createRequire } from 'node:module';
 import { loadBabelOptions } from './fixture-options.mjs';
 
 // The last line can contain @ in counter names and Unicode line separators in JSON strings.
@@ -33,13 +32,6 @@ export async function runnerFixtures(directory) {
 // the child's final line: counters and lists for the parent, machine-parseable and colorless
 export function emitShardSummary(counts) {
   process.stdout.write(`@@FIXTURE-SHARD@@${ JSON.stringify(counts) }@@\n`);
-}
-
-function zxCliPath() {
-  const req = createRequire(import.meta.url);
-  const pkg = req('zx/package.json');
-  const bin = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin.zx;
-  return path.join(path.dirname(req.resolve('zx/package.json')), bin);
 }
 
 // Project fixtures may link packages. Follow a directory link unless it points back into this walk.
@@ -129,7 +121,7 @@ export function defaultShardCount(fixtureCount, minPerShard = 200) {
 // runner parameters travel via `extraEnv`, not CLI args - the zx CLI keeps the script name
 // in `argv._`, so positional args would land off-by-one against the zxi-invoked parent
 export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
-  const cli = zxCliPath();
+  const cli = new URL(import.meta.resolve('zx/cli'));
   const runs = Array.from({ length: shards }, (_, index) => new Promise((resolve, reject) => {
     const spec = `${ index }/${ shards }`;
     const child = fork(cli, [script], {

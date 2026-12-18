@@ -1,9 +1,10 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { access, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { deepEqual, rejects } from 'node:assert/strict';
 import { bundlers } from './bundlers.mjs';
 import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
+
+const { access, writeFile } = fs;
+const { join } = path;
 
 // An earlier global bundle must never supply natives to a later cell, even when
 // the latter returns an awaited result or a CommonJS default export.

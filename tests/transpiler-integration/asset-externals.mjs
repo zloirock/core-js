@@ -1,8 +1,6 @@
 // Asset discovery and external loading belong to the real host's dependency graph.
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
-import { mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { basename, join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
@@ -10,6 +8,9 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import { WORKSPACE_ALIASES as aliases, compileWebpack, standaloneOptions as options, withTmpDir } from './runtime.mjs';
 import { closeRollupBundle } from './warning-policy.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+
+const { ensureDir, mkdir, readFile, rm, symlink, writeFile, writeJson } = fs;
+const { basename, join, resolve: resolvePath } = path;
 
 const root = resolvePath(import.meta.dirname, '../..');
 const require = createRequire(import.meta.url);
@@ -44,10 +45,10 @@ async function assertExternalAt(file, method) {
   await withTmpDir(async isolated => {
     // Shadow the target package via self-resolution so an ancestor node_modules (e.g. TMPDIR=$PWD)
     // cannot satisfy the external import or require.
-    await writeFile(join(isolated, 'package.json'), JSON.stringify({
+    await writeJson(join(isolated, 'package.json'), {
       name: method === 'usage-pure' ? '@core-js/pure' : 'core-js',
       exports: {},
-    }));
+    });
     const copy = join(isolated, 'out.mjs');
     await writeFile(copy, contents);
     assert.equal(
@@ -60,7 +61,7 @@ async function assertExternalAt(file, method) {
 
 export async function assetExternals(run) {
   await withTmpDir(async temp => {
-    const dir = await realpath(temp);
+    const dir = await fs.promises.realpath(temp);
     await symlink(join(root, 'node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const esbuild = await import('esbuild');
     const rolldown = await import('rolldown');
@@ -135,7 +136,7 @@ export async function assetExternals(run) {
       const manifest = JSON.stringify({ name, exports: { './actual/array/from': `./${ encodeURIComponent(leaf) }` } });
       for (const [base, value] of [[project, 17], [nested, 23]]) {
         const pkg = join(base, 'node_modules', name);
-        await mkdir(pkg, { recursive: true });
+        await ensureDir(pkg);
         await writeFile(join(pkg, 'package.json'), manifest);
         await writeFile(join(pkg, leaf), `export default () => ${ value };`);
       }

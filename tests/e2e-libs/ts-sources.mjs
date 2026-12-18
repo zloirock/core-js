@@ -2,9 +2,10 @@
 // `pre` phase reads type annotations no later phase can see. MUST sit before `nodeResolve()`, which
 // answers `htmlparser2` with its published `dist/**.js`, and the first hook wins.
 /* eslint-disable node/no-sync -- rollup's `resolveId` answers synchronously, and the scans run once, on load */
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import { NODE_MODULES, toPosix } from './paths.mjs';
+
+const { existsSync, readdirSync, statSync } = fs;
+const { dirname, isAbsolute, join, relative, resolve: resolvePath } = path;
 
 // DECLARED in this suite's package.json even where one arrives through another package's graph: that
 // declaration is what makes npm hoist it to this directory's node_modules root, the only place looked at.

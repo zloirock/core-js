@@ -4,8 +4,7 @@ import { $proposal, $path, wrapEntryInStrict } from './templates.mjs';
 import { modules as AllModules } from '../../packages/core-js-compat/src/data.mjs';
 import { expandModules, modulesToStage } from './helpers.mjs';
 
-const { mkdir, writeFile, readJson, writeJson } = fs;
-const { dirname } = path;
+const { outputFile, readJson, writeJson } = fs;
 const { cyan, green } = chalk;
 
 const ESModules = AllModules.filter(it => it.startsWith('es.'));
@@ -84,8 +83,7 @@ async function buildEntry(entry, options) {
   const tpl = template({ ...options, modules, rawModules, level, entry, types });
 
   const filepath = `./packages/core-js/${ entry }.js`;
-  await mkdir(dirname(filepath), { recursive: true });
-  await writeFile(filepath, wrapEntryInStrict(tpl.entry));
+  await outputFile(filepath, wrapEntryInStrict(tpl.entry));
 
   built++;
 

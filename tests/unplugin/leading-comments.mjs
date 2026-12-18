@@ -1,6 +1,4 @@
 // Shared leading-comment, JSX pragma, license and CRLF assertions run by both emitter suites.
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { transform as lowerJsx } from '@swc/core';
 import { parseSync } from 'oxc-parser';
 import { transform as transformRolldown } from 'rolldown/experimental';
@@ -37,8 +35,8 @@ export const effects = [];`;
       const label = `${ host }/${ method }/${ !!hashbang }`;
       check(`${ label }/lowering`, lowered.errors.length, 0);
       checkTruthy(`${ label }/pragma remains leading`, /^#![^\n]*\n\/\*\* @jsx h|^\/\*\* @jsx h/.test(code));
-      const file = join(directory, `view-${ serial++ }.mjs`);
-      await writeFile(file, lowered.code);
+      const file = path.join(directory, `view-${ serial++ }.mjs`);
+      await fs.writeFile(file, lowered.code);
       check(`${ label }/runtime`, await runInWorker(file, { strip: false }), 'OK|["fragment",["box",7]]|[]');
     }
     const automatic = `/** @jsxImportSource custom-jsx */\n${ entry(method) }export const r = <box>{[7].at(0)}</box>;`;

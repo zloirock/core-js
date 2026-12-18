@@ -99,10 +99,9 @@ if (typeof globalThis.gc === 'function') {
   if (retained || plugins.size !== 2) throw new Error('invalid lifetime control');
   console.log(RESULT_PREFIX + JSON.stringify(results));
 } else {
-  const { createChecker } = await import('../polyfill-provider/harness.mjs');
+  const { createChecker, nodePath } = await import('../polyfill-provider/harness.mjs');
   const { check, checkTruthy, finish } = createChecker('unplugin-per-file-teardown');
-  const node = process.execPath.replaceAll('\\', '/');
-  const { stdout } = await $({ quiet: true, cwd: import.meta.dirname })`${ node } --expose-gc ./per-file-teardown.mjs`;
+  const { stdout } = await $({ quiet: true, cwd: import.meta.dirname, timeout: 120_000 })`${ nodePath } --expose-gc ./per-file-teardown.mjs`;
   const line = stdout.split('\n').find(row => row.startsWith(RESULT_PREFIX));
   checkTruthy('child produced measurements', !!line);
   if (line) for (const [label, collected] of Object.entries(JSON.parse(line.slice(RESULT_PREFIX.length)))) {

@@ -1,11 +1,12 @@
 // Exercise the host's loader and module rules, not only transformInclude in isolation.
 import { strict as assert } from 'node:assert';
-import { readFile, realpath, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import { WORKSPACE_ALIASES as aliases, compileWebpack, standaloneOptions, withTmpDir } from './runtime.mjs';
 import { closeRollupBundle } from './warning-policy.mjs';
+
+const { readFile, writeFile } = fs;
+const { join } = path;
 
 const methods = ['entry-global', 'usage-global', 'usage-pure'];
 function opts(method) {
@@ -27,7 +28,7 @@ function verify(code, value = 3, stripped = true) {
 
 export async function hostBoundaries(run) {
   await withTmpDir(async temp => {
-    const dir = await realpath(temp);
+    const dir = await fs.promises.realpath(temp);
     const esbuild = await import('esbuild');
     await run('esbuild declining parse leaves the next loader', async () => {
       const file = join(dir, 'unparsed.js');

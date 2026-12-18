@@ -7,13 +7,15 @@
 // which is what the `verify` mode is for
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile, realpath, stat } from 'node:fs/promises';
-import { dirname, extname, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
 import { wrapRealmRuns } from './realm-runner.mjs';
+
+const { pathExists, readFile } = fs;
+const { realpath } = fs.promises;
+const { dirname, extname, join, sep } = path;
 
 // `@babel/traverse` is a CJS module re-exported as default under ESM consumption
 const traverse = traverseModule.default ?? traverseModule;
@@ -189,19 +191,10 @@ function inspect(text, host) {
   return facts;
 }
 
-async function exists(path) {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // a package manifest or a `node_modules` among the temporary files changes what a specifier means
 async function shadowsPackages(directory) {
   for (let current = directory + sep; current.startsWith(TEMPORARY); current = dirname(current) + sep) {
-    if (await exists(join(current, 'node_modules')) || await exists(join(current, 'package.json'))) return true;
+    if (await pathExists(join(current, 'node_modules')) || await pathExists(join(current, 'package.json'))) return true;
   }
   return false;
 }

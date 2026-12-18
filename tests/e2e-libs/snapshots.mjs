@@ -1,10 +1,11 @@
 // The injection baselines: comparing one, authoring one under OVERWRITE, and finding the ones no cell
 // produces any more. babel-plugin is the REFERENCE, stored as the set it injected; each unplugin phase
 // is a DELTA from it - `-spec` for what the reference has and this phase does not, `+spec` the other way.
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
 import { allCells } from './cells.mjs';
 import { HERE, SNAPSHOTS } from './paths.mjs';
+
+const { ensureDir, readFile, readdir, rm, writeFile } = fs;
+const { join, relative } = path;
 
 const { OVERWRITE } = process.env;
 
@@ -13,7 +14,7 @@ function pathOf(cell) {
 }
 
 export function ensureDirectory() {
-  return mkdir(SNAPSHOTS, { recursive: true });
+  return ensureDir(SNAPSHOTS);
 }
 
 async function baseline(file) {

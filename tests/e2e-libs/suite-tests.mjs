@@ -1,7 +1,6 @@
 import { deepEqual, strictEqual, throws } from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { basename, join, parse } from 'node:path';
 import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { unknownExpectedFailures } from '../karma/e2e-libs-diagnostics.mjs';
@@ -14,6 +13,8 @@ import { HERE, NODE_MODULES, ROOT, isCoreJsModule, isExerciseChecker } from './p
 import { assertWorkspacePayload } from './payload.mjs';
 import { createSandbox } from './stripped-realm.mjs';
 import { tsSources } from './ts-sources.mjs';
+
+const { basename, join, parse } = path;
 
 throws(() => assertES5('() => 1', 'fixture'), /fixture: not ES5/u);
 deepEqual(unknownExpectedFailures(allCells(libraries).map(entry => entry.label)), []);

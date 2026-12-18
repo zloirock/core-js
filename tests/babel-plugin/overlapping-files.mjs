@@ -2,7 +2,6 @@
 // Babel can interleave pre/traversal/post for files using the same cached plugin instance.
 // Each file must keep its own late helper imports, directives and teardown state.
 import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import corejsPlugin from '../../packages/core-js-babel-plugin/index.js';
@@ -115,7 +114,7 @@ check('inherited targets need the late helper', expectedInherited[0].includes('g
 // The source census asks which calls can reach this hoisted declaration. Observe
 // Babel's source reference list on the same input before and after a file is released.
 const refFixture = new URL('../transpiler-fixtures/usage-pure/hoisted-function-called-before-a-write-reads-the-old-value/', import.meta.url);
-const [refSource, refExpected] = await Promise.all(['input.mjs', 'output.mjs'].map(name => readFile(new URL(name, refFixture), 'utf8')));
+const [refSource, refExpected] = await Promise.all(['input.mjs', 'output.mjs'].map(name => fs.readFile(new URL(name, refFixture), 'utf8')));
 let reads = 0;
 function observeSourceReferences() {
   return { pre() {

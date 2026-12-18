@@ -1,6 +1,6 @@
 # Sauce Labs
 
-The Pages workflow runs the global and pure QUnit pages on browsers outside the Karma matrix. It serves the triggering commit's build through Sauce Connect. A push to another branch must leave that browser check enabled. Update the [manual GitHub Pages instructions](../../CONTRIBUTING.md#testing) when changing the CLI.
+The [Pages workflow](../../.github/workflows/pages-and-sauce.yml) runs the global and pure QUnit pages on browsers outside the Karma matrix. It serves the triggering commit's build through Sauce Connect. A push to another branch must leave that browser check enabled. Update the [manual GitHub Pages instructions](../../CONTRIBUTING.md#testing) when changing the CLI.
 
 ## Tests
 
@@ -22,4 +22,4 @@ The Pages workflow runs the global and pure QUnit pages on browsers outside the 
 - Wait one polling interval after navigation. Extra WebDriver commands can interrupt QUnit timers in Firefox 48-50 and stall iOS simulators. For a hang, inspect command timings in the linked session's `log.json` before rerunning it.
 - Preserve completed page results across retries, including failures. Resume at the first unfinished page. A missing reporter or a completed run with zero assertions fails the page.
 - With a full SHA, check `commit.txt` before and after the run. A bundle from another commit stops the run. In CI, `commit.txt` must match, and a finished page with missing or extra bundle markers fails with its QUnit results. Public Pages can be redeployed mid-run, so a stale `commit.txt` or missing markers there produce a warning.
-- On abort, stop scheduling work, wait for in-flight session creation and close all known sessions. Keep IDs in `SAUCE_SESSIONS_FILE` until closure is confirmed. CI cleanup kills the surviving runner before closing its sessions so it cannot open replacements.
+- On abort, stop scheduling work, wait for in-flight session creation and close all known sessions. Keep IDs in `SAUCE_SESSIONS_FILE` until closure is confirmed. CI cleanup kills the surviving runner before closing its sessions so it cannot open replacements. The cleanup runs `close-sessions.mjs` under a bare `node`, so that script and `webdriver.mjs` stay zx-free.

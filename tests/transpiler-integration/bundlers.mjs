@@ -8,11 +8,12 @@
 //        ext      its extension: .mjs by default, .cjs for esbuild and Farm
 //        map      the sourcemap (Rollup, Vite)
 //        chunks   the other scripts of a split build
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { withTmpDir } from './runtime.mjs';
 import { closeRollupBundle, strictWarn } from './warning-policy.mjs';
+
+const { readFile, readdir } = fs;
+const { join } = path;
 
 async function readBundle(directory, entry, ext, splitDynamic) {
   const code = await readFile(join(directory, entry), 'utf8');

@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+const { ensureDir, mkdtemp, readdir, remove } = fs;
+const { join } = path;
 
 // Only run-PID directories belong to the coordinator. Other tests share this root.
 export async function removeDeadRuns(root) {
@@ -11,7 +11,7 @@ export async function removeDeadRuns(root) {
     } catch (error) {
       if (error.code === 'ESRCH') {
         try {
-          await rm(join(root, entry.name), { recursive: true, force: true });
+          await remove(join(root, entry.name));
         } catch (removeError) {
           console.error(removeError);
         }
@@ -23,6 +23,6 @@ export async function removeDeadRuns(root) {
 // Isolated test modules live under this workspace to resolve its dependencies.
 export async function createTestDirectory(prefix) {
   const root = join(import.meta.dirname, 'tmp');
-  await mkdir(root, { recursive: true });
+  await ensureDir(root);
   return mkdtemp(join(root, prefix));
 }

@@ -1,8 +1,6 @@
 // A prior pass owns its emitted declarations. Snapshot state carries import facts,
 // while a user write poisons deduplication even when its name looks generated.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
 import { parseSync } from 'oxc-parser';
 import unplugin from '../../packages/core-js-unplugin/index.js';
@@ -38,7 +36,7 @@ async function evaluate(code, stripped = false, ts = false, sourceType = 'script
     const filename = createRequire(parent).resolve(source);
     if (modules.has(filename)) return modules.get(filename).exports;
     // eslint-disable-next-line node/no-sync -- CommonJS requires execute synchronously in the tested realm
-    if (!moduleSources.has(filename)) moduleSources.set(filename, readFileSync(filename, 'utf8'));
+    if (!moduleSources.has(filename)) moduleSources.set(filename, fs.readFileSync(filename, 'utf8'));
     const child = { exports: {} };
     modules.set(filename, child);
     runInContext(`(function (require, module, exports) { ${ moduleSources.get(filename) }\n})`, context)(
@@ -195,7 +193,7 @@ for (const [label, input, ts] of [
 {
   const id = '/alias.mjs';
   const fixture = new URL('../transpiler-fixtures/usage-pure/audit-cross-pass-alias-narrowing-dedup/input.mjs', import.meta.url);
-  const source = await readFile(fixture, 'utf8');
+  const source = await fs.readFile(fixture, 'utf8');
   const [pre, post] = unplugin.raw({ ...options, phase: 'pre+post' }, { framework: 'vite' });
   const first = pre.transform(source, id).code;
   check('alias/pre has no late at', first.includes('/instance/at"'), false);

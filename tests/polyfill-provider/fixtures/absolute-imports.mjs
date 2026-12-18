@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { rm, writeFile } from 'node:fs/promises';
 // eslint-disable-next-line node/no-unsupported-features/node-builtins -- exercise a strict resolver in this child process
 import { createRequire, registerHooks } from 'node:module';
-import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 import 'zx/globals';
@@ -10,6 +8,9 @@ import babelPlugin from '../../../packages/core-js-babel-plugin/index.js';
 import { absoluteImportsForHost, resolveImportPath } from '../../../packages/core-js-polyfill-provider/helpers/path-normalize.js';
 import createUnplugin from '../../../packages/core-js-unplugin/internals/plugin.js';
 import { transformBabel, transformUnplugin } from '../../transpiler-differential/harness.mjs';
+
+const { rm, writeFile } = fs;
+const { join, sep } = path;
 
 const nodePath = process.execPath.replaceAll(sep, '/');
 const project = process.cwd();

@@ -276,6 +276,10 @@ try {
     }
   }
 } finally {
-  await fs.rm(directory, { recursive: true, force: true });
+  try {
+    await fs.remove(directory);
+  } catch (error) {
+    console.error(error);
+  }
 }
 finish();

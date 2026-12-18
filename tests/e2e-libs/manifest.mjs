@@ -1,10 +1,9 @@
 // What a run stands behind. A run's manifest describes THAT run - a filtered one lists the cells it
 // was asked for, because those are the only pages on disk once it finishes.
-import { readFile, rm, writeFile } from 'node:fs/promises';
 import { ARTIFACTS } from './paths.mjs';
-import { join } from 'node:path';
 
-const MANIFEST = join(ARTIFACTS, 'manifest.json');
+const { outputJson, readJson, remove } = fs;
+const MANIFEST = path.join(ARTIFACTS, 'manifest.json');
 
 // A baseline written under OVERWRITE has not been verified.
 const GREEN_SNAPSHOT_STATES = new Set(['ok', 'skipped', 'providers agree']);
@@ -21,7 +20,7 @@ export function runtimeVerdict(snapshotState, executionFailed) {
 export async function read() {
   let parsed;
   try {
-    parsed = JSON.parse(await readFile(MANIFEST));
+    parsed = await readJson(MANIFEST);
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
     throw new Error('no e2e-libs manifest - `npm run test-e2e-libs-runtime` builds the pages this leg runs');
@@ -31,13 +30,13 @@ export async function read() {
 }
 
 export function save(parsed) {
-  return writeFile(MANIFEST, `${ JSON.stringify(parsed, null, 2) }\n`);
+  return outputJson(MANIFEST, parsed, { spaces: 2 });
 }
 
 // cells are written only on the success path, so without this a failed one leaves yesterday's green
 // page beside a manifest recording the failure, and nothing downstream tells the two apart
 export function prepare() {
-  return rm(ARTIFACTS, { recursive: true, force: true });
+  return remove(ARTIFACTS);
 }
 
 export function reconcileRows(cells, rows) {

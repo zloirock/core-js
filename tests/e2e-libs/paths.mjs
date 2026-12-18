@@ -1,6 +1,6 @@
 // Where this suite keeps things. No dependencies, so the raw tier can ask without loading a bundler.
-import { access } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+const { pathExists } = fs;
+const { isAbsolute, join, relative, resolve } = path;
 
 export const HERE = import.meta.dirname;
 export const ROOT = join(HERE, '..', '..');
@@ -35,15 +35,6 @@ export function isCoreJsModule(id) {
 // `startsWith` answer `false` in silence, and then every intra-package import resolves to nothing
 export function toPosix(filePath) {
   return filePath.replaceAll('\\', '/');
-}
-
-async function pathExists(filePath) {
-  try {
-    await access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // Resolve a CLI exercise path from the repository root first, with a suite-local fallback.

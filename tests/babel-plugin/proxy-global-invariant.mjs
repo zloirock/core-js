@@ -1,8 +1,6 @@
 // Independent output invariant: a runtime reference to a backed proxy global must be
 // substituted or belong to a reviewed exception. Local bindings and erased types do not count.
 // Window/global have no pure entry and are intentionally outside this invariant.
-import { readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { transformFromAstSync } from '@babel/core';
@@ -163,10 +161,10 @@ checkDeep('unbacked environment names', references('consume(window, global);'), 
 let checked = 0;
 const seen = new Set();
 for (const fixture of await collectFixtures(fileURLToPath(ROOT))) {
-  const directory = relative(fileURLToPath(ROOT), fixture).replaceAll('\\', '/');
+  const directory = path.relative(fileURLToPath(ROOT), fixture).replaceAll('\\', '/');
   for (const filename of ['output.mjs', 'output.babel-v7.mjs', 'output-unplugin.mjs']) {
     let source;
-    try { source = await readFile(join(fixture, filename), 'utf8'); } catch (error) {
+    try { source = await fs.readFile(path.join(fixture, filename), 'utf8'); } catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
       throw error;
     }

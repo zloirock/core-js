@@ -586,7 +586,7 @@ ok(bindingSites <= 256);
     equal(await fs.pathExists(variantFile), false, 'OVERWRITE removes warnings-unplugin.txt once warnings.txt matches');
   } finally {
     try {
-      await fs.rm(tempDir, { recursive: true, force: true });
+      await fs.remove(tempDir);
     } catch (error) {
       console.error(error);
     }

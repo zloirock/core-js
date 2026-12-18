@@ -1,14 +1,12 @@
 // Isolate the source of each import: another read in the same fixture can owe the same module.
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import unplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { importSet } from '../transpiler-differential/import-sources.mjs';
 import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 
 const { check, finish } = createChecker('type-declaration-imports');
-const requireBabel = createRequire(process.env.BABEL_REQUIRE_FROM ? resolve(process.env.BABEL_REQUIRE_FROM, 'package.json') : import.meta.url);
+const requireBabel = createRequire(process.env.BABEL_REQUIRE_FROM ? path.resolve(process.env.BABEL_REQUIRE_FROM, 'package.json') : import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
 const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
 const { transform } = unplugin(options);
@@ -30,7 +28,7 @@ async function checkImports(label, source, required, absent) {
 }
 
 function fixture(name) {
-  return readFile(new URL(`../transpiler-fixtures/usage-global/${ name }/input.mjs`, import.meta.url), 'utf8');
+  return fs.readFile(new URL(`../transpiler-fixtures/usage-global/${ name }/input.mjs`, import.meta.url), 'utf8');
 }
 
 for (const name of [

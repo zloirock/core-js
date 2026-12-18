@@ -16,7 +16,7 @@ npm run build-website-local    # what you want locally: builds core-js, gathers 
 npm run build-website          # render prepared inputs (all versions unless branch=<name> is supplied)
 ```
 
-`index.mjs` cleans the output, runs Vite, renders pages, copies assets and checks links. Two workflows ship `scripts/runner.mjs`, `scripts/runner.sh` and `scripts/helpers.mjs` to the deploy server, where a bare `node` runs them with no repository, no `node_modules` and no zx around. So `runner.mjs` and `helpers.mjs` must stay on `node:` builtins alone - do not convert them to the zx ambient globals the rest of the build enjoys. A push to `master` covers every version in the registry; a push to any other branch builds that branch alone, into its own path.
+`index.mjs` cleans the output, runs Vite (which loads `vite.config.mjs` without `zx`), renders pages, copies assets and checks links. The [website workflow](../.github/workflows/website.yml) copies only `scripts/runner.sh`, `scripts/runner.mjs` and `scripts/helpers.mjs` to the server, where `runner.sh` starts `runner.mjs` under a bare `node` before the repository is cloned or dependencies are installed, so `runner.mjs` and `helpers.mjs` must stay on `node:` builtins alone. A push to `master` covers every version in the registry; a push to any other branch builds that branch alone, into its own path.
 
 ## Layout
 

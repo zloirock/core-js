@@ -1,10 +1,11 @@
 // The artifact page of a cell, its frame for the browser leg, and the per-cell data both read. The
 // programs are hand-written ES5 under `harness/` - real files, so eslint reads them - and the
 // rules that bind them are in `AGENTS.md`.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { RUN_TIMEOUT_MS } from './cells.mjs';
 import { ARTIFACTS, HERE } from './paths.mjs';
+
+const { ensureDir, readFile, writeFile } = fs;
+const { join } = path;
 
 const HARNESS = join(HERE, 'harness');
 
@@ -85,7 +86,7 @@ function frameHtml(segments) {
 // run clears what it is about to rebuild before it starts
 export async function writeCell(cell, code, checks, expectedLabels) {
   const dir = join(ARTIFACTS, ...cell.segments);
-  await mkdir(dir, { recursive: true });
+  await ensureDir(dir);
   await writeFile(join(dir, 'bundle.js'), code);
   const script = cellScript(cell.label, expectedLabels);
   await writeFile(join(dir, 'cell.js'), script);

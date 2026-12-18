@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+
+const { ensureDir, readFile, rename, rm, writeFile } = fs;
 
 // Immutable upstream files. Fetching and hashing happen before timing;
 // no application dependencies or install scripts are executed.
@@ -55,7 +56,7 @@ export async function applicationSource({ repository, revision, filename, sha256
     throw new Error(`Source checksum mismatch: ${ repository }/${ filename }`);
   }
   if (downloaded) {
-    await mkdir(CACHE, { recursive: true });
+    await ensureDir(CACHE);
     const temporary = `${ cached }.${ randomUUID() }.tmp`;
     let renamed = false;
     try {

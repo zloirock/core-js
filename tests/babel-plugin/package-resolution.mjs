@@ -3,7 +3,7 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { normalizeCoreJSVersion } from '../../packages/core-js-compat/helpers.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
@@ -176,7 +176,7 @@ if (process.argv.includes('--child')) {
 } else {
   const { createChecker, nodePath } = await import('../polyfill-provider/harness.mjs');
   const { check, finish } = createChecker('package-resolution');
-  const file = import.meta.filename.replaceAll(path.sep, '/');
+  const file = import.meta.filename.replaceAll(sep, '/');
   const { stdout } = await $({ cwd: ROOT, quiet: true, timeout: 60_000 })`${ nodePath } ${ file } --child`;
   const rows = JSON.parse(stdout);
   check('complete project matrix', rows.length, 238);

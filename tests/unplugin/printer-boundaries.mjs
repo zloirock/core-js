@@ -794,7 +794,7 @@ try {
   }
 } finally {
   try {
-    await fs.rm(directory, { recursive: true, force: true });
+    await fs.remove(directory);
   } catch (error) {
     console.error(error);
   }

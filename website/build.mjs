@@ -1,11 +1,11 @@
-import { expandVersionsConfig, getBranchPreviewName, isNonEmptyString, readJSON } from './scripts/helpers.mjs';
+import { expandVersionsConfig, getBranchPreviewName, isNonEmptyString } from './scripts/helpers.mjs';
 import fm from 'front-matter';
 import { Marked, Renderer } from 'marked';
 import { gfmHeadingId, getHeadingList } from 'marked-gfm-heading-id';
 import markedAlert from 'marked-alert';
 import config from './config/config.mjs';
 
-const { mkdir, readFile, readJson, readdir, writeFile } = fs;
+const { outputFile, readFile, readJson, readdir, writeFile } = fs;
 // Strip a leading UTF-8 BOM before reading headings or rendering Markdown.
 const utf8 = new TextDecoder();
 
@@ -348,8 +348,7 @@ async function buildPlayground(template, version, versions) {
     await writeFile(defaultPlaygroundPath, playgroundWithVersion, 'utf8');
     echo(chalk.green(`File created: ${ defaultPlaygroundPath }`));
   } else {
-    await mkdir(path.dirname(playgroundFilePath), { recursive: true });
-    await writeFile(playgroundFilePath, playgroundWithVersion, 'utf8');
+    await outputFile(playgroundFilePath, playgroundWithVersion, 'utf8');
     echo(chalk.green(`File created: ${ playgroundFilePath }`));
   }
 }
@@ -382,7 +381,7 @@ async function getVersions() {
     }];
   }
 
-  const versions = await readJSON(config.versionsFile);
+  const versions = await readJson(config.versionsFile);
   echo(chalk.green('Got versions from file'));
 
   return expandVersionsConfig(versions);
@@ -437,8 +436,7 @@ async function build(versions) {
   for (const [page, { html }] of pages) {
     const htmlFilePath = path.join(config.resultDir, `${ page }.html`);
     const resultHtml = resolveHeadingLinks(html, pages);
-    await mkdir(path.dirname(htmlFilePath), { recursive: true });
-    await writeFile(htmlFilePath, resultHtml, 'utf8');
+    await outputFile(htmlFilePath, resultHtml, 'utf8');
     echo(chalk.green(`File created: ${ htmlFilePath }`));
   }
 

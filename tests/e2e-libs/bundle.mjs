@@ -10,7 +10,8 @@ import { pluginOpts } from './cells.mjs';
 import { HERE, isExerciseChecker, toPosix } from './paths.mjs';
 import { assertWorkspacePayload } from './payload.mjs';
 import { tsSources } from './ts-sources.mjs';
-import { join, relative } from 'node:path';
+
+const { join, relative } = path;
 
 // UMD so the pre-flight and a `<script>` load it alike; no sourcemap, since nothing here reads one
 const UMD_OUTPUT = { format: 'umd', name: 'E2E', esModule: false, sourcemap: false };

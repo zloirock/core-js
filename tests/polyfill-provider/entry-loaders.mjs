@@ -1,9 +1,6 @@
 // Exercise the loader and the binding the emitted program actually calls.
 import { strict as assert } from 'node:assert';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { transformSync } from '@babel/core';
@@ -13,6 +10,10 @@ import { parse } from '@babel/parser';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createChecker, nodePath, scenarioSource } from './harness.mjs';
+
+const { ensureDir, mkdir, mkdtemp, remove, symlink, writeFile } = fs;
+const { tmpdir } = os;
+const { join } = path;
 
 const { check, checkDeep, finish } = createChecker('entry-loaders');
 const entry = 'core-js/actual/array/at';
@@ -338,18 +339,18 @@ for (const [host, transform] of hosts) {
 }
 // Both conditional export targets exist. Execute what each host emits from a project
 // whose path needs URL encoding, switching styles in the same process.
-const root = await realpath(await mkdtemp(join(tmpdir(), 'core-js-entry-')));
+const root = await fs.promises.realpath(await mkdtemp(join(tmpdir(), 'core-js-entry-')));
 const project = join(root, 'project #%');
 const childOptions = { cwd: project, quiet: true, timeout: 60_000 };
 try {
-  await mkdir(join(project, 'node_modules', '@core-js'), { recursive: true });
+  await ensureDir(join(project, 'node_modules', '@core-js'));
   await symlink(
     fileURLToPath(new URL('../../packages/core-js-pure', import.meta.url)),
     join(project, 'node_modules', '@core-js', 'pure'),
     'junction',
   );
   const localEntry = './core-js/actual/array/at.js';
-  await mkdir(join(project, 'core-js/actual/array'), { recursive: true });
+  await ensureDir(join(project, 'core-js/actual/array'));
   await writeFile(join(project, localEntry), "console.log('author');");
   const lazyModules = ['es.object.to-string', 'es.array.from', 'es.string.iterator'];
   const lazyPackage = join(project, 'node_modules', 'lazy-entry');
@@ -458,7 +459,7 @@ try {
   const pkg = join(project, 'node_modules', 'entry-test');
   const otherPackage = join(root, 'other', 'node_modules', 'entry-test');
   const other = join(otherPackage, 'actual', 'array');
-  await mkdir(other, { recursive: true });
+  await ensureDir(other);
   await writeFile(join(otherPackage, 'package.json'), '\uFEFF{"name":"entry-test"}');
   await writeFile(join(other, 'from.js'), 'module.exports = () => 53;');
   await writeFile(join(other, 'index.js'), 'module.exports = () => 57;');
@@ -467,13 +468,13 @@ try {
   await mkdir(otherModules);
   await writeFile(join(otherModules, 'es.array.at.js'), "globalThis.loads.push('relative');");
   const store = join(root, 'store #%');
-  await mkdir(pkg, { recursive: true });
+  await ensureDir(pkg);
   await mkdir(store);
   await symlink(store, join(pkg, 'linked'), 'junction');
   await writeFile(join(store, 'identity.mjs'), 'export default {};');
   await symlink(store, join(project, 'node_modules', 'renamed-test'), 'junction');
   await symlink(store, join(root, 'renamed-test'), 'junction');
-  await mkdir(join(store, 'actual', 'array'), { recursive: true });
+  await ensureDir(join(store, 'actual', 'array'));
   await writeFile(join(store, 'package.json'), JSON.stringify({ name: 'renamed-test', type: 'module', exports: {
     './package.json': './package.json',
     './actual/array/from': './actual/array/from.js',
@@ -554,7 +555,7 @@ try {
   }
 } finally {
   try {
-    await rm(root, { recursive: true, force: true });
+    await remove(root);
   } catch (error) {
     console.error(error);
   }

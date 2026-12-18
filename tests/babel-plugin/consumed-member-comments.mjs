@@ -1,5 +1,4 @@
 // Consuming a member must preserve the complete lexical comment sequence, including nested calls.
-import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { transform as transformRolldown } from 'rolldown/experimental';
@@ -1550,7 +1549,7 @@ for (const withoutLoc of [false, true]) {
     });
   } finally {
     try {
-      await rm(directory, { recursive: true, force: true });
+      await fs.remove(directory);
     } catch (error) {
       console.error(error);
     }

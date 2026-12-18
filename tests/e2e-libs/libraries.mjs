@@ -1,9 +1,10 @@
 // The registry. An exercise is `exercises/<name>.mjs`, derived rather than written out beside the
 // name: a copied row naming another library's file would run that library's checks under this one's
 // name, and stay green.
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { HERE } from './paths.mjs';
+
+const { readdir } = fs;
+const { join } = path;
 
 const NAMES = [
   'rxjs',

@@ -81,7 +81,7 @@ async function staticHandOuts({ probe, RealmPromise, owner, method, hint }) {
       } catch {
         // settled either way
       }
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await sleep(0);
     }
     if (args.some((arg, index) => index !== slot && reaches(arg, holder)) || seen.some(value => reaches(value, holder))
       || (result !== holder && !resultHoldsArgument(hint) && reaches(result, holder))) slots.add(slot);

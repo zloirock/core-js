@@ -4,11 +4,11 @@ Runtime feature-detection probes backing the data of `@core-js/compat`, plus one
 
 ## Target environment
 
-Same syntax tier as the polyfill code - engines about IE11, ES5, as described in `packages/core-js/AGENTS.md` - so every supported engine can parse the whole suite. The opposite holds for built-ins: unlike the polyfill sources, a probe is *supposed* to touch the modern ones, and the lint config allows it exactly here.
+The `.js` files stay on the same syntax tier as the polyfill code - engines about IE11, ES5, as described in `packages/core-js/AGENTS.md` - so every supported engine can parse the whole suite. The opposite holds for built-ins: unlike the polyfill sources, a probe is *supposed* to touch the modern ones, and the lint config allows it in `tests.js` alone.
 
-`tests.js` runs under Node, Bun, Deno, Hermes, Rhino, Cloudflare Workers and Google Apps Script through the runners below, and in browsers through `browsers-runner.js` and `index.html`.
+Node-side `*-adapter.mjs` scripts run under `zx`; target-engine runners and probes run without `zx`. In browsers, `index.html` loads `browsers-runner.js`.
 
-Older versions in `data.mjs` are recorded history, not a target: they do not lower the bar for this file.
+Older versions in `data.mjs` are recorded history, not a target: they do not lower the bar for `tests.js`.
 
 Getting the syntax wrong here costs more than elsewhere - a parse error does not fail one probe, it kills the entire run for that engine.
 

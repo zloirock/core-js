@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { deepEqual } from 'node:assert/strict';
 import { parseAsync, traverse } from '@babel/core';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+
+const { mkdtemp, outputFile, remove, writeFile } = fs;
+const { join, resolve } = path;
+const { tmpdir } = os;
 
 const LAZY_VALUE = 'core-js dynamic fixture';
 const REPO_ROOT = resolve(import.meta.dirname, '../..');
@@ -39,7 +40,7 @@ export async function withTmpDir(fn, prefix = 'transpiler-test-') {
     return await fn(dir);
   } finally {
     try {
-      await rm(dir, { recursive: true, force: true });
+      await remove(dir);
     } catch (error) {
       console.warn(`could not remove ${ dir }: ${ error.message }`);
     }
@@ -81,9 +82,7 @@ async function verifyResult(code, label, expression, expected, ext = '.mjs', {
     if (ext === '.cjs' && chunks.length) await writeFile(join(dir, 'package.json'), '{"type":"commonjs"}');
     await writeFile(file, code);
     for (const chunk of chunks) {
-      const target = join(dir, chunk.fileName);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, chunk.code);
+      await outputFile(join(dir, chunk.fileName), chunk.code);
     }
     const probe = join(dir, 'probe.mjs');
     await writeFile(probe, `import { isDeepStrictEqual } from 'node:util';
