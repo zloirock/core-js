@@ -28,6 +28,7 @@ The full development gate follows the engine requirements of the [root composite
 | `type-definitions/` | `npm run test-type-definitions`, `-all`, `npm run types-coverage` | `.d.ts` behavior and coverage |
 | `builder/` | `npm run test-builder` | `@core-js/builder` |
 | `service/` | `npm run test-service` | `@core-js/service` from compat-data handling through the Express adapter, and `@core-js/service-container`. Set `RUN_SERVICE_DOCKER_TEST=1` to include the Docker image. |
+| `service/load/` | `npm run zxi -- tests/service/load/check.mjs`, `npm run test-service-load` | Offline harness checks and opt-in Docker load tests for Express and the standalone service |
 | `promises/` | `npm run test-promises` | the Promises/A+ and ES6 promise conformance suites, in both flavors |
 | `test262/` | `npm run test262` | the official ECMAScript test suite |
 | `eslint/` | `npm run test-eslint` | the flat config itself lives here, in `eslint.config.js` |

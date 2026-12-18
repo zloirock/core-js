@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
+import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
 import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
@@ -44,13 +46,16 @@ strictEqual(negotiate([...encodingAtLimit, ''], WITH_BROTLI), 'identity', 'serve
 strictEqual(negotiate([], STORED), 'gzip', 'serve-2 #10');
 strictEqual(negotiate([''], STORED), 'identity', 'serve-2 #17');
 
-const BYTES = Buffer.from('!function () {}();');
+const IDENTITY = Buffer.from('!function () {}();');
+const GZIP = await promisify(compress)(IDENTITY);
 
 function store(ready) {
   return async bundleId => {
     const representations = new Map();
     for (const encoding of STORED) {
-      if (ready.has(`${ bundleId } ${ encoding }`)) representations.set(encoding, { bytes: BYTES, digest: 'fixture' });
+      if (ready.has(`${ bundleId } ${ encoding }`)) {
+        representations.set(encoding, { bytes: Buffer.from(encoding === 'gzip' ? GZIP : IDENTITY), digest: 'fixture' });
+      }
     }
     return representations.size ? representations : null;
   };
@@ -88,20 +93,21 @@ const ok200 = answer({ 'accept-encoding': 'gzip' });
 await serve(ok200.request, ok200.response, 'warm');
 
 strictEqual(ok200.response.statusCode, 200, 'a ready bundle returns HTTP 200');
-strictEqual(ok200.response.body, BYTES, 'the response contains the selected bytes');
+strictEqual(Buffer.compare(ok200.response.body, GZIP), 0, 'the response contains the selected bytes');
 // the address is promised for a year, which is what the identifier has to be worth
 strictEqual(ok200.response.headers['cache-control'], 'public, max-age=31536000, immutable, no-transform', 'serve-1 #1');
 strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=utf-8', 'script responses use a JavaScript content type');
 strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'script responses disable MIME sniffing');
 strictEqual(ok200.response.headers.vary, 'accept-encoding', 'serve-1 #25');
 strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve-2 #29');
-strictEqual(ok200.response.headers['content-length'], BYTES.length, 'Content-Length matches the response bytes');
+strictEqual(ok200.response.headers['content-length'], GZIP.length, 'Content-Length matches the response bytes');
 // the encoding is part of the tag: the gzip copy and the uncompressed one are different bytes
 strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve-1 #26');
 
 const raw = answer({ 'accept-encoding': 'gzip;q=0' });
 
 await serve(raw.request, raw.response, 'warm');
+strictEqual(Buffer.compare(raw.response.body, IDENTITY), 0, 'serve-2 #34');
 strictEqual(raw.response.headers.etag, '"warm-identity-fixture"', 'serve-1 #27');
 strictEqual(raw.response.headers['content-encoding'], undefined, 'serve-2 #30');
 
@@ -116,6 +122,8 @@ const stale = answer({ 'accept-encoding': 'gzip', 'if-none-match': raw.response.
 
 await serve(stale.request, stale.response, 'warm');
 strictEqual(stale.response.statusCode, 200, 'serve-1 #30');
+strictEqual(stale.response.headers['content-encoding'], 'gzip', 'serve-2 #33');
+strictEqual(Buffer.compare(stale.response.body, GZIP), 0, 'serve-1 #33: a stale validator returns the current representation');
 
 // the same bound on the other header a client writes. past the bound none of it is read, which
 // costs one full response and never a wrong one
@@ -153,7 +161,7 @@ const retained = {
   serve: createServe({
     getBundle: createGetBundle(plannedIds, async (bundleId, isCurrentGenerationRequired) => isCurrentGenerationRequired
       ? null
-      : new Map([['gzip', { bytes: BYTES, digest: 'fixture' }]])),
+      : new Map([['gzip', { bytes: Buffer.from(GZIP), digest: 'fixture' }]])),
     encodings: STORED,
     baselineId: 'base',
     urlOf: bundleId => `/__core-js/${ bundleId }.js`,
@@ -252,7 +260,7 @@ const first = answer({ 'accept-encoding': 'gzip', 'user-agent': 'any' });
 
 await script.serveScript(first.request, first.response);
 strictEqual(first.response.statusCode, 200, 'serve-4 #1');
-strictEqual(first.response.body, BYTES, 'serve-4 #2');
+strictEqual(Buffer.compare(first.response.body, GZIP), 0, 'serve-4 #2');
 // the bytes behind this address change with the browser, the warm-up and the deploy: the browser may
 // keep them, but has to ask before using them again, and no shared cache keeps them at all
 strictEqual(first.response.headers['cache-control'], 'private, no-cache, no-transform', 'serve-4 #3');
@@ -298,7 +306,8 @@ for (const [send, get] of [[serve, ok200], [script.serveScript, first]]) {
     const { request, response } = answer({ ...get.request.headers, 'if-none-match': validator });
     await send({ ...request, method }, response, 'warm');
     strictEqual(response.statusCode, status, 'serve-1 #12');
-    strictEqual(response.body, status === 200 ? BYTES : undefined, 'serve-1 #13');
+    if (status === 200) strictEqual(Buffer.compare(response.body, GZIP), 0, 'serve-1 #13');
+    else strictEqual(response.body, undefined, 'serve-1 #13');
     if (status === 412) {
       strictEqual(response.headers['content-encoding'], undefined, 'serve-1 #14');
       strictEqual(response.headers['cache-control'], 'no-store', 'serve-1 #15');
@@ -327,7 +336,7 @@ const early = answer({ 'accept-encoding': 'gzip' });
 
 await warming.serveScript(early.request, early.response);
 strictEqual(early.response.statusCode, 200, 'serve-4 #8');
-strictEqual(early.response.body, BYTES, 'serve-4 #9');
+strictEqual(Buffer.compare(early.response.body, GZIP), 0, 'serve-4 #9');
 strictEqual(early.response.headers.location, undefined, 'serve-4 #10');
 strictEqual(early.response.headers.etag, '"g1-base-gzip-fixture"', 'serve-3 #6');
 
@@ -412,7 +421,7 @@ try {
     const identity = answer({ 'accept-encoding': 'identity' });
     await restarted.serve(identity.request, identity.response, unplannedId);
     strictEqual(identity.response.statusCode, 200, 'get-bundle-1 #20');
-    deepStrictEqual(identity.response.body, Buffer.from(unplannedScript), 'bundles-5 #8');
+    strictEqual(Buffer.compare(identity.response.body, Buffer.from(unplannedScript)), 0, 'bundles-5 #8');
     const gzip = answer({ 'accept-encoding': 'gzip, identity;q=0' });
     await restarted.serve(gzip.request, gzip.response, unplannedId);
     strictEqual(gzip.response.statusCode, 406, 'serve-2 #18');

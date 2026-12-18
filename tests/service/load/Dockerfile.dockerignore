@@ -1,0 +1,6 @@
+**
+!tests/service/package.json
+!tests/service/package-lock.json
+!tests/service/load/express.mjs
+!packages/core-js-service/express.js
+!packages/core-js-service/internals/ui/adapter/express/*.js
