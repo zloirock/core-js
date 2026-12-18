@@ -1,6 +1,6 @@
 'use strict';
-const { existsSync } = require('node:fs');
-const { delimiter, join } = require('node:path');
+const { existsSync } = process.getBuiltinModule('node:fs');
+const { delimiter, join } = process.getBuiltinModule('node:path');
 const findInternetExplorer = require('./internet-explorer');
 const playwrightLauncher = require('./playwright-launcher');
 const createEchoMiddleware = require('./echo');

@@ -1,6 +1,6 @@
 'use strict';
-const { existsSync } = require('node:fs');
-const { join } = require('node:path');
+const { existsSync } = process.getBuiltinModule('node:fs');
+const { join } = process.getBuiltinModule('node:path');
 
 const PROGRAM_FILES = [
   'PROGRAMW6432',

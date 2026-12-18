@@ -1,3 +1,5 @@
+import { STRICT_CALL } from '../helpers/constants.js';
+
 QUnit.test('String#matchAll', assert => {
   const { matchAll } = String.prototype;
   const { assign } = Object;
@@ -165,8 +167,10 @@ QUnit.test('String#matchAll', assert => {
     assert.throws(() => matchAll.call('a', symbol), 'throws on symbol argument');
   }
 
-  assert.throws(() => matchAll.call(null, /./g), TypeError, 'Throws on null as `this`');
-  assert.throws(() => matchAll.call(undefined, /./g), TypeError, 'Throws on undefined as `this`');
+  if (STRICT_CALL) {
+    assert.throws(() => matchAll.call(null, /./g), TypeError, 'Throws on null as `this`');
+    assert.throws(() => matchAll.call(undefined, /./g), TypeError, 'Throws on undefined as `this`');
+  }
 });
 
 QUnit.test('String#matchAll copies named groups', assert => {

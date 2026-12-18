@@ -1,5 +1,5 @@
 'use strict';
-const { resolve } = require('node:path');
+const { resolve } = process.getBuiltinModule('node:path');
 const baseConfig = require('./webpack.config');
 const babelConfig = require('../../babel.config');
 

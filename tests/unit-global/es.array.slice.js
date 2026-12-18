@@ -1,4 +1,4 @@
-import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, STRICT_CALL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 QUnit.test('Array#slice', assert => {
@@ -32,8 +32,10 @@ QUnit.test('Array#slice', assert => {
     assert.returns(() => isArray(slice.call(list)), true, 'works on NodeList');
   }
 
-  assert.throws(() => slice.call(null), TypeError);
-  assert.throws(() => slice.call(undefined), TypeError);
+  if (STRICT_CALL) {
+    assert.throws(() => slice.call(null), TypeError);
+    assert.throws(() => slice.call(undefined), TypeError);
+  }
 
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor

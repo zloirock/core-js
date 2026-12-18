@@ -1,3 +1,5 @@
+import { STRICT_CALL } from '../helpers/constants.js';
+
 QUnit.test('Object#__defineSetter__', assert => {
   const { create, keys } = Object;
   const { __defineSetter__ } = Object.prototype;
@@ -41,6 +43,8 @@ QUnit.test('Object#__defineSetter__', assert => {
   assert.same(conversions, 1, 'converts the key once');
   assert.deepEqual(keys(array), ['0'], 'replaces the element without duplicating its key');
 
-  assert.throws(() => __defineSetter__.call(null, 1, () => { /* empty */ }), TypeError, 'Throws on null as `this`');
-  assert.throws(() => __defineSetter__.call(undefined, 1, () => { /* empty */ }), TypeError, 'Throws on undefined as `this`');
+  if (STRICT_CALL) {
+    assert.throws(() => __defineSetter__.call(null, 1, () => { /* empty */ }), TypeError, 'Throws on null as `this`');
+    assert.throws(() => __defineSetter__.call(undefined, 1, () => { /* empty */ }), TypeError, 'Throws on undefined as `this`');
+  }
 });

@@ -1,3 +1,4 @@
+import { STRICT_CALL } from '../helpers/constants.js';
 import Symbol from '@core-js/pure/es/symbol';
 import from from '@core-js/pure/es/array/from';
 import assign from '@core-js/pure/es/object/assign';
@@ -165,8 +166,10 @@ QUnit.test('String#matchAll', assert => {
     assert.throws(() => matchAll('a', Symbol('matchAll test')), 'throws on symbol argument');
   }
 
-  assert.throws(() => matchAll(null, /./g), TypeError, 'Throws on null as `this`');
-  assert.throws(() => matchAll(undefined, /./g), TypeError, 'Throws on undefined as `this`');
+  if (STRICT_CALL) {
+    assert.throws(() => matchAll(null, /./g), TypeError, 'Throws on null as `this`');
+    assert.throws(() => matchAll(undefined, /./g), TypeError, 'Throws on undefined as `this`');
+  }
 });
 
 QUnit.test('String#matchAll copies the original RegExp pattern', assert => {

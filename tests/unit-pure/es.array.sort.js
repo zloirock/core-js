@@ -1,3 +1,4 @@
+import { STRICT_CALL } from '../helpers/constants.js';
 import { checkArraySortSingleElement, checkNoArraySpecies } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -124,8 +125,10 @@ QUnit.test('Array#sort', assert => {
     assert.throws(() => sort([Symbol(1), Symbol(2)]), 'w/o cmp throws on symbols');
   }
 
-  assert.throws(() => sort(null), TypeError, 'ToObject(this)');
-  assert.throws(() => sort(undefined), TypeError, 'ToObject(this)');
+  if (STRICT_CALL) {
+    assert.throws(() => sort(null), TypeError, 'ToObject(this)');
+    assert.throws(() => sort(undefined), TypeError, 'ToObject(this)');
+  }
 
   checkNoArraySpecies(assert, () => sort([8, 7, 6, 5, 4, 3, 2, 1]));
   checkArraySortSingleElement(assert, sort);

@@ -175,10 +175,13 @@ QUnit.module('structuredClone', () => {
     if (descriptor && descriptor.configurable) {
       const buffer = new ArrayBuffer(4);
       let reads = 0;
-      defineProperty(ArrayBuffer, Symbol.species, { configurable: true, get() {
-        reads++;
-        return ArrayBuffer;
-      } });
+      defineProperty(ArrayBuffer, Symbol.species, {
+        configurable: true,
+        get() {
+          reads++;
+          return ArrayBuffer;
+        },
+      });
       try {
         const clone = structuredClone(buffer);
         assert.same(getPrototypeOf(clone), ArrayBuffer.prototype, 'uses the ordinary buffer prototype');

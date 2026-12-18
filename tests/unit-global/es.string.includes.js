@@ -1,4 +1,4 @@
-import { GLOBAL } from '../helpers/constants.js';
+import { GLOBAL, STRICT_CALL } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -20,8 +20,10 @@ QUnit.test('String#includes', assert => {
     assert.throws(() => includes.call('a', symbol), 'throws on symbol argument');
   }
 
-  assert.throws(() => includes.call(null, '.'), TypeError);
-  assert.throws(() => includes.call(undefined, '.'), TypeError);
+  if (STRICT_CALL) {
+    assert.throws(() => includes.call(null, '.'), TypeError);
+    assert.throws(() => includes.call(undefined, '.'), TypeError);
+  }
 
   const regexp = /./;
   assert.throws(() => '/./'.includes(regexp), TypeError);

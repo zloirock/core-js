@@ -7,7 +7,7 @@ The generator of the documentation site. Its content comes from `docs/`.
 Two of them:
 
 - the build itself is Node `^22.18.0 || >=24.11.0`, with its own `package.json` and Vite as the bundler
-- the pages are held to the same baseline as the library: the site of a polyfill has to run where the polyfill runs. `vite.config.mjs` states it - the legacy plugin targets IE 11, Chrome 38, Safari 7.1 and Firefox 15, and the CSS target is IE 11 - so `src/js/` and `src/scss/` are written against that, not against a current browser. The legacy plugin injects no polyfills of its own; the pages load a built core-js bundle instead
+- the pages are held to the same baseline as the library: the site of a polyfill has to run where the polyfill runs. `vite.config.mjs` states it - the legacy plugin targets IE 11, Chrome 38, Safari 7.1 and Firefox 15 and derives the CSS targets from the same list - so `src/js/` and `src/scss/` are written against that, not against a current browser. The legacy plugin injects no polyfills of its own; the pages load a built core-js bundle instead
 
 ## Commands
 

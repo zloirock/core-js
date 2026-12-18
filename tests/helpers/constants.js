@@ -67,6 +67,14 @@ export const SAFARI_NAMED_REFERENCE_BUG = /Version\/(?:11\.1|1[23])\D.*Safari\/|
 // Rhino's Reflect.ownKeys moves proxy symbol keys after string keys.
 export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototype) === '[object Continuation]';
 
+function getThis() {
+  return this;
+}
+
+// In Rhino 1.7.13-1.9.3, a plain call gets the global object even in strict mode.
+// In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
+export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
+
 export const NATIVE = GLOBAL.NATIVE || false;
 
 export const DENO = !!GLOBAL.Deno?.version?.deno;

@@ -2230,6 +2230,8 @@ const nodePackages = {
 const nodeDev = {
   ...nodePackages,
   ...nodeVersionRules({ version: DEV_NODE_VERSIONS }, { ignores: ['fetch'] }),
+  // prefer `process.getBuiltinModule()` also in workspaces without an engines field
+  'node/prefer-process-get-builtin-module': [ERROR, { version: DEV_NODE_VERSIONS }],
 };
 
 const nodeScripts = {

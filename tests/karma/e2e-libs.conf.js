@@ -4,7 +4,7 @@
 // must not include, and a reporter that writes every cell's result per browser to the file the runner
 // names. One session runs every cell, so the session's exit code cannot say which cell failed, and
 // karma's text output reports a test failure and a load error in two different shapes.
-const { renameSync, writeFileSync } = require('node:fs');
+const { renameSync, writeFileSync } = process.getBuiltinModule('node:fs');
 const { hasExpectedFailure } = require('./e2e-libs-diagnostics.mjs');
 const base = require('./karma.conf.js');
 

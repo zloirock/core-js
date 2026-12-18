@@ -1,4 +1,4 @@
-import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, STRICT_CALL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -32,8 +32,10 @@ QUnit.test('Array#slice', assert => {
     assert.returns(() => Array.isArray(slice(list)), true, 'works with NodeList');
   }
 
-  assert.throws(() => slice(null), TypeError);
-  assert.throws(() => slice(undefined), TypeError);
+  if (STRICT_CALL) {
+    assert.throws(() => slice(null), TypeError);
+    assert.throws(() => slice(undefined), TypeError);
+  }
 
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor

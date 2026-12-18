@@ -1,3 +1,4 @@
+import { STRICT_CALL } from '../helpers/constants.js';
 import indexOf from '@core-js/pure/es/array/index-of';
 
 QUnit.test('Array#indexOf', assert => {
@@ -19,6 +20,8 @@ QUnit.test('Array#indexOf', assert => {
   assert.same(indexOf({ 0: 1, length: 4294967296 }, 1), 0, 'uses ToLength at 2 ** 32');
   assert.same(indexOf({ 0: 1, 4294967296: 1, length: 4294967297 }, 1, 4294967296), 4294967296, 'uses ToLength above 2 ** 32');
 
-  assert.throws(() => indexOf(null, 0), TypeError);
-  assert.throws(() => indexOf(undefined, 0), TypeError);
+  if (STRICT_CALL) {
+    assert.throws(() => indexOf(null, 0), TypeError);
+    assert.throws(() => indexOf(undefined, 0), TypeError);
+  }
 });

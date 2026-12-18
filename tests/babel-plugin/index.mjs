@@ -10,9 +10,9 @@
 //   2) per-fixture override: when BABEL_VARIANT is set (e.g. `babel-v7`) the runner
 //      uses the fixture's full `<stem>.<variant>.<ext>` sibling set if any sibling exists,
 //      and falls back to the baseline otherwise.
-const { equal } = require('node:assert/strict');
-const { pathToFileURL } = require('node:url');
-const { createRequire } = require('node:module');
+const { equal } = process.getBuiltinModule('node:assert/strict');
+const { pathToFileURL } = process.getBuiltinModule('node:url');
+const { createRequire } = process.getBuiltinModule('node:module');
 
 const { loadBabelOptions } = await import('./fixture-options.mjs');
 const { normalizeDiagnosticPaths, normalizeFixtureOutput, normalizeMachinePaths, slashifyPath } = await import('./fixture-output.mjs');
