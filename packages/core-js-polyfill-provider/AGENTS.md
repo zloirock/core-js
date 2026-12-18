@@ -76,6 +76,7 @@ Keep these limits distinct from the proofs required above. See the subject guide
 - A prototype patch under an unreadable key keeps its constructor pure, so the patch lands on the prototype pure's instances carry.
 - A prototype install is read where its setter is spelled, by a read it may run before (`noReassignmentReachesUsage`, `spellsMemberKey`).
 - Write order is read where it is plain (`writeOutrunsUse`).
+- Parameter type annotations follow TypeScript 7.1 outer-scope visibility: declarations inside the function body, including function declarations, are hidden (`signatureTypeScope`).
 
 ## Canon owners and dialect rules
 

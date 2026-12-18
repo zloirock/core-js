@@ -733,18 +733,8 @@ export function createPatternBindings({
       || (t.isAssignmentPattern(bindingPath.node) && node.left?.typeAnnotation);
   }
 
-  // A typeof query in the signature can see a body value declaration. Ordinary type
-  // names use the lexical lookup path of the annotation itself.
-  function bindingAnnotationPath(bindingPath) {
-    const parameter = bindingPath.parentPath?.node.type === 'TSParameterProperty' ? bindingPath.parentPath : bindingPath;
-    const parent = parameter.parentPath;
-    return t.isFunction(parent?.node) && parent.node.params.includes(parameter.node) && parent.node.body
-      ? parent.get('body') : bindingPath;
-  }
-
   function resolveBindingAnnotation(bindingPath, annotation) {
-    const path = bindingAnnotationPath(bindingPath);
-    return withLookupPath(bindingPath, () => resolveTypeAnnotation(annotation, path.scope));
+    return withLookupPath(bindingPath, () => resolveTypeAnnotation(annotation, bindingPath.scope));
   }
 
   // classify a rest binding at any depth of an array OR object destructuring: an array-rest (`[...v]`,
@@ -794,12 +784,11 @@ export function createPatternBindings({
     // annotation on the pattern itself: function foo([a]: string[]) or const [a]: string[] = ...
     const annotation = arrayPattern.typeAnnotation ?? (bindingPath.node.type === 'RestElement' && bindingPath.node.typeAnnotation);
     if (annotation) {
-      const path = bindingAnnotationPath(bindingPath);
       const result = withLookupPath(bindingPath, () => resolveArrayPatternBinding({
         arrayPattern,
         varName,
         annotation,
-        scope: path.scope,
+        scope: bindingPath.scope,
         index,
       }));
       if (result) return result;
@@ -808,13 +797,13 @@ export function createPatternBindings({
     if (t.isVariableDeclarator(bindingPath.node) && bindingPath.node.init) {
       const initInfo = findExpressionAnnotation(bindingPath.get('init'));
       if (initInfo) {
-        const initResult = resolveArrayPatternBinding({
+        const initResult = withLookupPath(initInfo.path, () => resolveArrayPatternBinding({
           arrayPattern,
           varName,
           annotation: initInfo.annotation,
           scope: initInfo.scope,
           index,
-        });
+        }));
         if (initResult) return initResult;
       }
       // runtime init: resolve through variables to the actual value
@@ -847,13 +836,13 @@ export function createPatternBindings({
     if (asyncIterationMethodWritten(forOfPath)) return null;
     const elemInfo = resolveForOfElementAnnotation(forOfPath);
     if (elemInfo) {
-      const elemResult = resolveArrayPatternBinding({
+      const elemResult = withLookupPath(elemInfo.path, () => resolveArrayPatternBinding({
         arrayPattern,
         varName,
         annotation: elemInfo.annotation,
         scope: elemInfo.scope,
         index,
-      });
+      }));
       if (elemResult) return elemResult;
     }
     // runtime: for (const [a] of 'hello') or for (const [k, v] of urlParams.entries()). the
@@ -988,14 +977,16 @@ export function createPatternBindings({
     const right = loop.get('right');
     const source = findExpressionAnnotation(right, depth + 1);
     if (!source) return null;
-    const annotation = extractElementAnnotation(source.annotation, source.scope, 0);
-    if (annotation && loop.node.await) {
-      const protocol = iterationProtocol(source.annotation, source.scope);
-      if (!protocol) return null;
-      const info = awaitedElementAnnotation(right, annotation, source.scope, protocol);
-      return info?.annotation ? { ...source, ...info } : null;
-    }
-    return annotation ? { ...source, annotation } : null;
+    return withLookupPath(source.path, () => {
+      const annotation = extractElementAnnotation(source.annotation, source.scope, 0);
+      if (annotation && loop.node.await) {
+        const protocol = iterationProtocol(source.annotation, source.scope);
+        if (!protocol) return null;
+        const info = awaitedElementAnnotation(right, annotation, source.scope, protocol);
+        return info?.annotation ? { ...source, ...info } : null;
+      }
+      return annotation ? { ...source, annotation } : null;
+    });
   }
 
   // A caller can replace fields of the object it receives, including the
@@ -1043,23 +1034,25 @@ export function createPatternBindings({
     const right = loop.get('right');
     const source = findExpressionAnnotation(right);
     if (source) {
-      const raw = resolveElementType(source.annotation, source.scope, 0);
+      const raw = withLookupPath(source.path, () => resolveElementType(source.annotation, source.scope, 0));
       if (!loop.node.await) return raw ?? resolveRuntimeIterableElement(right);
-      const protocol = iterationProtocol(source.annotation, source.scope);
-      if (protocol === 'sync' || protocol === 'async' && raw?.constructor === 'Promise') {
-        const node = extractElementAnnotation(source.annotation, source.scope, 0);
-        if (node) {
-          const value = awaitedElementAnnotation(right, node, source.scope, protocol);
-          if (value?.annotation && value.annotation !== node) {
-            const type = withTypeReferenceScope(value.annotation, value.scope, at => resolveTypeAnnotation(value.annotation, at));
-            return type?.constructor === 'Promise' ? null : type;
+      return withLookupPath(source.path, () => {
+        const protocol = iterationProtocol(source.annotation, source.scope);
+        if (protocol === 'sync' || protocol === 'async' && raw?.constructor === 'Promise') {
+          const node = extractElementAnnotation(source.annotation, source.scope, 0);
+          if (node) {
+            const value = awaitedElementAnnotation(right, node, source.scope, protocol);
+            if (value?.annotation && value.annotation !== node) {
+              const type = withTypeReferenceScope(value.annotation, value.scope, at => resolveTypeAnnotation(value.annotation, at));
+              return type?.constructor === 'Promise' ? null : type;
+            }
           }
+          if (protocol === 'sync') return unwrapPromise(raw);
         }
-        if (protocol === 'sync') return unwrapPromise(raw);
-      }
-      // PromiseLike describes then alone. Its raw value can also be an Array
-      // or another dispatch family, as can either value of a mixed protocol.
-      return raw?.constructor === 'Promise' || !protocol && !raw?.primitive ? null : raw;
+        // PromiseLike describes then alone. Its raw value can also be an Array
+        // or another dispatch family, as can either value of a mixed protocol.
+        return raw?.constructor === 'Promise' || !protocol && !raw?.primitive ? null : raw;
+      });
     }
     return resolveRuntimeIterableElement(right, loop.node.await);
   }
@@ -1252,7 +1245,7 @@ export function createPatternBindings({
     if (runtimeResult) return runtimeResult;
     if (unionHints) return null;
     const info = findExpressionAnnotation(exprPath);
-    if (info) return resolveAnnotatedMemberPath(info.annotation, keyPath, info.scope);
+    if (info) return withLookupPath(info.path, () => resolveAnnotatedMemberPath(info.annotation, keyPath, info.scope));
     return null;
   }
 
@@ -1299,8 +1292,10 @@ export function createPatternBindings({
     if (!keyPath) return null;
     // annotation on the pattern: const { items }: { items: number[] } = ...
     if (objectPattern.typeAnnotation) {
-      const path = bindingAnnotationPath(bindingPath);
-      const result = withLookupPath(bindingPath, () => resolveAnnotatedMemberPath(objectPattern.typeAnnotation, keyPath, path.scope));
+      const result = withLookupPath(
+        bindingPath,
+        () => resolveAnnotatedMemberPath(objectPattern.typeAnnotation, keyPath, bindingPath.scope),
+      );
       if (result) return result;
     }
     if (t.isVariableDeclarator(bindingPath.node) && bindingPath.node.init) {
@@ -1313,7 +1308,7 @@ export function createPatternBindings({
     const forOfPath = findForLoopParent(bindingPath);
     if (asyncIterationMethodWritten(forOfPath)) return null;
     const elemInfo = resolveForOfElementAnnotation(forOfPath);
-    if (elemInfo) return resolveAnnotatedMemberPath(elemInfo.annotation, keyPath, elemInfo.scope);
+    if (elemInfo) return withLookupPath(elemInfo.path, () => resolveAnnotatedMemberPath(elemInfo.annotation, keyPath, elemInfo.scope));
     // runtime: for (const { name } of [{ name: [1,2,3] }])
     if (t.isForOfStatement(forOfPath?.node)) {
       const iterPath = resolveRuntimeExpression(forOfPath.get('right'));
@@ -1369,7 +1364,7 @@ export function createPatternBindings({
     if (!objInfo) return null;
     const receiver = unwrapTypeAnnotation(objInfo.annotation);
     if (!receiver) return null;
-    const method = findTypeMember({ objectType: receiver, key: propName, scope: objInfo.scope });
+    const method = withLookupPath(objInfo.path, () => findTypeMember({ objectType: receiver, key: propName, scope: objInfo.scope }));
     if (method?.type !== 'TSMethodSignature') return null;
     const cbParam = dropLeadingThisParam(functionTypeParams(method))?.[argIndex];
     const cbFnType = unwrapTypeAnnotation(cbParam?.typeAnnotation);
@@ -1891,7 +1886,7 @@ export function createPatternBindings({
           const info = findExpressionAnnotation(value);
           const annotation = info && unwrapTypeAnnotation(info.annotation);
           if (isUnionType(annotation)) {
-            types.push(...annotation.types.map(arm => ({ type: resolveTypeAnnotation(arm, info.scope) })));
+            types.push(...withLookupPath(info.path, () => annotation.types.map(arm => ({ type: resolveTypeAnnotation(arm, info.scope) }))));
           } else types.push({ type: null, hints: mergeArmHints([value], depth) });
         }
       }
@@ -2012,7 +2007,6 @@ export function createPatternBindings({
     resolveRuntimeIterableElement,
     annotationAtKeyPath,
     findBindingAnnotation,
-    bindingAnnotationPath,
     foldWithPatternDefault,
     callbackParameterAnnotation,
     bindingDestructuringPattern,

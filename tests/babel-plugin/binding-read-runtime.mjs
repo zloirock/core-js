@@ -80,32 +80,265 @@ function update() { value = [17]; } update(); result = value.at(-1); } return re
   ['namespace-loop', `let result = []; namespace Box { let value; ({ value } = { value: 'alice' });
 for (let i = 0; i < 2; i++) { result.push(value.at(-1)); value = [17]; } } return result;`, ['e', 17], []],
   ['parameter-annotation', `function convert(input: number): number[] { return [input]; }
-function read(value: ReturnType<typeof convert> = 'abc') {
+function read(value: ReturnType<typeof convert> = [1, 2]) {
   function convert(input: string) { return input; }
-  return value.includes('bc');
+  return value.includes(2);
 } return read();`, true, []],
-  ['parameter-rest-annotation', `function convert(input: number): number[] { return [input]; }
+  [
+    'parameter-rest-annotation',
+    `function convert(input: number): number[] { return [input]; }
 function read(...values: ReturnType<typeof convert>[]) {
   function convert(input: string) { return input; }
-  return values[0].includes('bc');
-} return read('abc');`, true, []],
+  return values[0].includes(2);
+} return read([1, 2]);`,
+    true,
+    [],
+  ],
   ['parameter-object-annotation', `function convert(input: number): number[] { return [input]; }
-function read({ value }: { value: ReturnType<typeof convert> } = { value: 'abc' }) {
+function read({ value }: { value: ReturnType<typeof convert> } = { value: [1, 2] }) {
   function convert(input: string) { return input; }
-  return value.includes('bc');
+  return value.includes(2);
 } return read();`, true, []],
   ['parameter-array-annotation', `function convert(input: number): number[] { return [input]; }
-function read([value]: ReturnType<typeof convert>[] = ['abc']) {
+function read([value]: ReturnType<typeof convert>[] = [[1, 2]]) {
   function convert(input: string) { return input; }
-  return value.includes('bc');
+  return value.includes(2);
 } return read();`, true, []],
   ['parameter-property-annotation', `function convert(input: number): number[] { return [input]; }
 class Box { result: boolean;
-  constructor(public value: ReturnType<typeof convert> = 'abc') {
+  constructor(public value: ReturnType<typeof convert> = [1, 2]) {
     function convert(input: string) { return input; }
-    this.result = value.includes('bc');
+    this.result = value.includes(2);
   }
 } return new Box().result;`, true, []],
+  [
+    'parameter-callable-typeof',
+    `function convert() { return [1, 2]; }
+function read(fn: typeof convert) {
+  function convert() { return 'x'; }
+  return fn().includes(2);
+} return read(convert);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-callable-return-type',
+    `function convert() { return [1, 2]; }
+function read(fn: () => ReturnType<typeof convert>) {
+  function convert() { return 'x'; }
+  return fn().includes(2);
+} return read(convert);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-member-chain-shadow',
+    `type Outer = { inner: { leaf: number[] } };
+function read(b: Outer) {
+  type Outer = { inner: { leaf: string } };
+  return b.inner.leaf.includes(2);
+} return read({ inner: { leaf: [1, 2] } });`,
+    true,
+    [],
+  ],
+  [
+    'parameter-index-signature-shadow',
+    `type Dict = { [k: string]: number[] };
+function read(d: Dict, k: string) {
+  type Dict = { [k: string]: string };
+  return d[k].includes(2);
+} return read({ a: [1, 2] }, 'a');`,
+    true,
+    [],
+  ],
+  [
+    'parameter-union-hints-shadow',
+    `const convert = () => [1, 2];
+function read(x: ReturnType<typeof convert> | Set<number>) {
+  const convert = () => 'x';
+  return (x as any).includes(2);
+} return read([1, 2]);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-reassigned-union-hints-shadow',
+    `const convert = () => [1, 2];
+function read(p: ReturnType<typeof convert> | Set<number>, flag: boolean) {
+  const convert = () => 'x';
+  let x = new Set<number>();
+  if (flag) x = p as any;
+  return (x as any).includes(2);
+} return read([1, 2], true);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-nested-default-receiver-shadow',
+    `type Box = { items: number[] };
+function read(outer: Box) {
+  type Box = { items: string };
+  function inner({ items: { at } } = outer) { return at.call([1, 2], -1); }
+  return inner();
+} return read({ items: [1, 2] });`,
+    2,
+    [],
+  ],
+  [
+    'parameter-nested-call-receiver-shadow',
+    `type Box = { items: number[] };
+function read(outer: Box) {
+  type Box = { items: string };
+  function inner({ items: { at } }) { return at.call([1, 2], -1); }
+  return inner(outer);
+} return read({ items: [1, 2] });`,
+    2,
+    [],
+  ],
+  [
+    'parameter-body-overload-shadow',
+    `function convert(input: number): number[];
+function convert(input: number) { return [input, 2]; }
+function read(value: ReturnType<typeof convert>) {
+  function convert(input: string): string;
+  function convert(input: string) { return input; }
+  return value.includes(2);
+} return read([1, 2]);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-typeof-arg',
+    `const arg = 'a';
+function read(fn: <U>(x: U) => U) {
+  const arg = [1, 2];
+  return fn<typeof arg>(arg).includes(2);
+} return read(x => x);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-paren-typeof-arg',
+    `const arg = 'a';
+function read(fn: <U>(x: U) => U) {
+  const arg = [1, 2];
+  return fn<(typeof arg)>(arg).includes(2);
+} return read(x => x);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-union-alias-arg',
+    `type Local = string;
+function read(fn: <U>(x: U) => U | undefined) {
+  type Local = number[];
+  return fn<Local>([1, 2])?.includes(2);
+} return read(x => x);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-array-typeof-arg',
+    `const arg = 'a';
+function read(fn: <U>(x: U) => U[]) {
+  const arg = [1, 2];
+  return fn<typeof arg>(arg)[0].includes(2);
+} return read(x => [x]);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-array-union-alias-arg',
+    `type Local = string;
+function read(fn: <U>(x: U) => U[]) {
+  type Local = number[];
+  return fn<Local | undefined>([1, 2])[0]?.includes(2);
+} return read(x => [x]);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-nullable-array-alias-arg',
+    `type Local = string;
+function read(fn: <U>(x: U) => (U | undefined)[]) {
+  type Local = number[];
+  return fn<Local>([1, 2])[0]?.includes(2);
+} return read(x => [x]);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-indexed-access-alias-arg',
+    `type LocalBox = { a: string };
+function read(fn: <U>(x: U) => U[]) {
+  type LocalBox = { a: number[] };
+  return fn<LocalBox['a']>([1, 2])[0].includes(2);
+} return read(x => [x]);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-chained-indexed-access',
+    `type Box = { inner: { a: string } };
+function read(fn: <U>(x: U) => U) {
+  type Box = { inner: { a: number[] } };
+  return fn<Box['inner']['a']>([1, 2]).includes(2);
+} return read(x => x);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-signature-chained-indexed-access',
+    `type Box = { inner: { a: string } };
+function read(fn: <U extends { inner: { a: unknown } }>(x: U) => U['inner']['a']) {
+  type Box = { inner: { a: number[] } };
+  return fn<Box>({ inner: { a: [1, 2] } }).includes(2);
+} return read(x => x.inner.a);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-return-type-typeof',
+    `function make() { return 'x'; }
+function read(fn: <U extends (...args: any[]) => any>(x: U) => ReturnType<U>) {
+  function make() { return [1, 2]; }
+  return fn<typeof make>(make).includes(2);
+} return read(f => f());`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-awaited-typeof',
+    `const p = 'x';
+function read(fn: <U>(x: U) => Awaited<U>) {
+  const p = [1, 2];
+  return fn<typeof p>(p).includes(2);
+} return read(x => x);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-exclude-mixed-scopes',
+    `type Bad = string;
+type L = string | boolean;
+function read(fn: <U>(x: U) => Exclude<U, Bad>) {
+  type Bad = number[];
+  type L = number[] | string;
+  return fn<L>([1, 2]).includes(2);
+} return read(x => x);`,
+    true,
+    [],
+  ],
+  [
+    'parameter-generic-explicit-element-number-index',
+    `type List = string[];
+function read(fn: <U extends readonly unknown[]>(x: U) => U[number]) {
+  type List = number[][];
+  return fn<List>([[1, 2]]).includes(2);
+} return read(xs => xs[0]);`,
+    true,
+    [],
+  ],
   ['parameter-runtime-scope', `function convert() { return 'abc'; }
 function read(value = convert()) {
   function convert() { return [1]; }

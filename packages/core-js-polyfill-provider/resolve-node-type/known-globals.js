@@ -74,6 +74,7 @@ export function createKnownGlobals({
   babelNodeType,
   isMemberLike,
   isGlobalTypeName,
+  withTypeReferenceScope,
   settleValue,
   instanceSlotWritten,
   arrayElementsMayBeRetyped,
@@ -194,7 +195,7 @@ export function createKnownGlobals({
   function promiseRefInner(node, scope) {
     if (!isTypeReferenceNode(node)) return null;
     const name = typeRefName(node);
-    if (!isPromiseRefName(name) || !isGlobalTypeName(name, scope)) return null;
+    if (!isPromiseRefName(name) || !withTypeReferenceScope(node, scope, at => isGlobalTypeName(name, at))) return null;
     return getTypeArgs(node)?.params?.[0] ?? null;
   }
 

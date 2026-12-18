@@ -906,10 +906,12 @@ export function createTypeAnnotationResolve({
         // below keep seeing exactly one concrete shape - the same unwrap the indexed access uses.
         // gated on the segments ALREADY parsed above: this runs on every type reference in the
         // file, and re-deriving the name here cost 15% on a reference-dense source
-        const asUnion = segments.length === 1 && DISTRIBUTIVE_UTILITIES.has(segments[0])
-          ? distributiveUtilityAsUnion(node, scope) : node;
-        if (asUnion !== node) return foldUnionTypes(asUnion.types, arm => resolveTypeAnnotation(arm, scope, depth + 1, seen));
-        return resolveNamedType({ name: segments.join('.'), node, scope, depth, seen });
+        return withTypeReferenceScope(node, scope, at => {
+          const asUnion = segments.length === 1 && DISTRIBUTIVE_UTILITIES.has(segments[0])
+            ? distributiveUtilityAsUnion(node, at) : node;
+          if (asUnion !== node) return foldUnionTypes(asUnion.types, arm => resolveTypeAnnotation(arm, at, depth + 1, seen));
+          return resolveNamedType({ name: segments.join('.'), node, scope: at, depth, seen });
+        });
       }
       // nullish-admitting wrappers: Flow `?T` admits null | undefined, a tuple optional
       // slot (`[T?]`) admits undefined. the inner value shape resolves for receiver
@@ -935,7 +937,8 @@ export function createTypeAnnotationResolve({
       case 'TypeofTypeAnnotation': {
         const arg = node.argument;
         return arg?.type === 'GenericTypeAnnotation'
-          ? resolveTypeofFromSegments(collectQualifiedSegments(arg.id), scope, depth) : null;
+          ? withTypeReferenceScope(node, scope, at => resolveTypeofFromSegments(collectQualifiedSegments(arg.id), at, depth))
+          : null;
       }
       case 'TSConditionalType':
         return evaluateConditionalType(node, null, scope, depth, seen);

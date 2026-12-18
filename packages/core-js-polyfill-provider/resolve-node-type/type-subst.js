@@ -44,6 +44,7 @@ import { getTypeArgs, withTypeArgParams } from '../helpers/ast-patterns.js';
 export function createTypeSubst({
   unwrapTypeAnnotation,
   findTypeDeclaration,
+  withTypeReferenceScope,
   typeParamName,
   buildSubstMap,
   unwrapMappedTypePassthrough,
@@ -391,6 +392,8 @@ export function createTypeSubst({
   function followTypeAliasChain(node, scope) {
     let depth = MAX_DEPTH;
     let subst = null;
+    let declScope = scope;
+    let lastDecl = null;
     // bail on cycle (`type A = B; type B = A;`) before depth exhausts and subst balloons
     const visited = new Set();
     // splice-branch twin of `visited`: an HKT param name spliced ONCE. `visited` can't guard
@@ -403,7 +406,10 @@ export function createTypeSubst({
     while (depth-- && isTypeReferenceNode(node)) {
       const refName = typeRefName(node);
       if (!refName) break;
-      const decl = findTypeDeclaration(refName, scope);
+      const decl = withTypeReferenceScope(node, declScope, at => {
+        declScope = at;
+        return findTypeDeclaration(refName, at);
+      });
       if (!isTypeAlias(decl)) {
         // HKT splice for user-defined F: `type Wrap<F,X> = F<X>` applied as `Wrap<Boxed,...>`.
         // findTypeDeclaration misses F (it's a typeparam binding, not a top-level decl), so
@@ -425,6 +431,7 @@ export function createTypeSubst({
       }
       if (visited.has(decl)) break;
       visited.add(decl);
+      lastDecl = decl;
       // accumulate type-parameter substitutions for generic aliases through the shared
       // capture-avoiding builder. threading the running `subst` as `incomingSubst` keeps the
       // chained-alias resolution (`type A<T> = B<T>; type B<U> = [U, U]` carries T into U) AND
@@ -432,7 +439,7 @@ export function createTypeSubst({
       // chain is resolved to its external declaration instead of recaptured
       const declParams = decl.typeParameters?.params;
       if (declParams?.length) {
-        subst = buildSubstMap(declParams, getTypeArgs(node)?.params, scope, subst);
+        subst = buildSubstMap(declParams, getTypeArgs(node)?.params, declScope, subst);
       }
       node = unwrapTypeAnnotation(typeAliasBody(decl));
     }
@@ -452,7 +459,7 @@ export function createTypeSubst({
         node = unwrapTypeAnnotation(applySubst(passthrough, subst));
       } else if (subst) node = applyAliasSubstDeep(node, subst);
     }
-    return { node, subst, modifiers };
+    return { node, subst, modifiers, decl: lastDecl, scope: declScope };
   }
 
   // Resolve a type query written directly or behind a generic alias. A caller that

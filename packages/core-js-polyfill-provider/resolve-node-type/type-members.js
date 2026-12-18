@@ -263,23 +263,25 @@ export function createTypeMembers({
       const all = [];
       const expanded = new Map();
       let truncated = false;
-      function collect(node, level, alternative) {
+      function collect(node, level, alternative, curScope) {
         if (level > MAX_DEPTH) {
           truncated = true;
           return;
         }
         const inner = peelTSParenthesized(unwrapTypeAnnotation(node));
-        const alias = followTypeAliasChain(inner, scope);
+        const alias = followTypeAliasChain(inner, curScope);
         const part = peelTSParenthesized(alias.node ?? inner);
         if (isUnionType(part) || part.type === 'TSIntersectionType' || part.type === 'IntersectionTypeAnnotation') {
           // An intersection adds overloads on the same receiver. A union adds alternatives
           // that need not coexist, even when two signatures accept exactly the same arguments.
           // Shared generic aliases create fresh AST nodes on substitution. Intern the
           // result for this lookup before testing the visited set.
+          const declPath = alias.decl && declarationPath(alias.decl, alias.scope);
+          const nextScope = declPath?.scope ?? alias.scope;
           const substituted = alias.subst ? typeAnswer(
             collect,
             part,
-            { scope, map: alias.subst },
+            { scope: nextScope, map: alias.subst },
             () => applySubst(part, alias.subst),
           ) : part;
           const source = alternative ?? (isUnionType(part) ? substituted : null);
@@ -287,17 +289,19 @@ export function createTypeMembers({
           if (!seen) expanded.set(source, seen = new Set());
           if (seen.has(substituted)) return;
           seen.add(substituted);
-          for (const branch of substituted.types) collect(branch, level + 1, source);
+          withLookupPath(declPath, () => {
+            for (const branch of substituted.types) collect(branch, level + 1, source, nextScope);
+          });
           return;
         }
-        const members = getTypeMembers({ objectType: inner, scope, depth: level, visited });
+        const members = getTypeMembers({ objectType: inner, scope: curScope, depth: level, visited });
         if (members) {
           onPart?.(members, alternative);
           for (const m of members) all.push(m);
         }
       }
       withCanonQuestion(() => {
-        for (const part of objectType.types) collect(part, depth + 1, null);
+        for (const part of objectType.types) collect(part, depth + 1, null, scope);
       });
       // A missing overload can change which of the collected signatures would win.
       return all.length && !(onPart && truncated) ? all : null;
@@ -306,69 +310,77 @@ export function createTypeMembers({
     // handle dotted refs (`NS.Data`) by passing the segment path through
     const segments = typeRefSegments(objectType);
     if (!segments) return null;
-    // a USER declaration of the same name wins over the built-in utility branches below: those
-    // branches read the type ARGUMENTS the way the global utility defines them, so serving them for
-    // `interface Record<K, V> { stored: number[] }` answers with a synthetic index signature and the
-    // real member is never seen (a missed polyfill, not just lost precision). looked up only for the
-    // handful of names that actually collide, so the common path keeps its single declaration walk
-    const builtInName = segments.length === 1 && (STRUCTURE_PRESERVING_WRAPPERS.has(segments[0])
-      || segments[0] === 'Record' || segments[0] === 'InstanceType' || segments[0] === 'ReturnType')
-      ? segments[0] : null;
-    const shadowedByUserType = builtInName !== null && !!findTypeDeclaration(segments, scope);
-    // structure-preserving wrappers: `Readonly<{...}>.x` / `Pick<T, 'a'>.x` look up on T.
-    // Pick / Omit narrow the member set when their second arg is statically-evaluable
-    // (literal / literal-union); otherwise passthrough as over-emit (per spec section 6 accepted)
-    if (!shadowedByUserType && segments.length === 1 && STRUCTURE_PRESERVING_WRAPPERS.has(segments[0])) {
-      return resolveStructureWrapperMembers({ wrapperName: segments[0], objectType, scope, depth, visited });
-    }
-    // `Record<K, V>` - every member access returns V. emit a synthetic index signature so
-    // findTypeMember's TSIndexSignature fallback picks it up for any key
-    if (!shadowedByUserType && segments.length === 1 && segments[0] === 'Record') {
-      const params = getTypeArgs(objectType)?.params;
-      if (params?.[1]) return [{
-        type: 'TSIndexSignature',
-        // carry a `parameters` slot (the Record key type, defaulting to string) so
-        // resolveIndexedAccessType's `T[string]` discriminator
-        // (`parameters[0].typeAnnotation.typeAnnotation === TSStringKeyword`) matches it
-        parameters: [{
-          type: 'Identifier',
-          typeAnnotation: { type: 'TSTypeAnnotation', typeAnnotation: params[0] ?? { type: 'TSStringKeyword' } },
-        }],
-        typeAnnotation: { type: 'TSTypeAnnotation', typeAnnotation: params[1] },
-      }];
-    }
-    // `InstanceType<typeof Cls>.x` / `ReturnType<typeof fn>.x` -> members of the pointed-to decl
-    if (!shadowedByUserType && segments.length === 1
-      && (segments[0] === 'InstanceType' || segments[0] === 'ReturnType')) {
-      return withUtilityTarget(segments[0], objectType, scope, (target, at) => getTypeMembers({
-        objectType: target,
-        scope: at,
-        depth: depth + 1,
-        visited,
-      }));
-    }
-    // fast path first; only re-walk for the rare interface-merging case
-    const declaration = findTypeDeclaration(segments, scope);
-    if (!declaration) return null;
-    // class / interface decls: collectors substitute receiver's type-args per-source
-    // (each sibling / parent-extends hop builds its own subst against ITS type-param names).
-    // members come back already substituted - callers MUST NOT layer an outer subst on top
-    const receiverArgs = getTypeArgs(objectType)?.params;
-    if (isInterfaceDeclaration(declaration)) {
-      return collectInterfaceMembers({ segments, scope, depth, visited, receiverArgs });
-    }
-    if (isClassLikeDeclaration(declaration)) {
-      return collectClassLikeMembers({ declaration, segments, scope, depth, receiverArgs, visited });
-    }
-    if (isTypeAlias(declaration)) {
-      // substitute the alias's type params into member annotations so
-      // `type Dict<V> = { [k: string]: V }` + `Dict<number[]>[string]` resolves V to number[]
-      return substMembers(
-        getTypeMembers({ objectType: unwrapTypeAnnotation(typeAliasBody(declaration)), scope, depth: depth + 1, visited }),
-        declSubst(declaration, receiverArgs, scope),
-      );
-    }
-    return null;
+    return withTypeReferenceScope(objectType, scope, at => {
+      // a USER declaration of the same name wins over the built-in utility branches below: those
+      // branches read the type ARGUMENTS the way the global utility defines them, so serving them for
+      // `interface Record<K, V> { stored: number[] }` answers with a synthetic index signature and the
+      // real member is never seen (a missed polyfill, not just lost precision). looked up only for the
+      // handful of names that actually collide, so the common path keeps its single declaration walk
+      const builtInName = segments.length === 1 && (STRUCTURE_PRESERVING_WRAPPERS.has(segments[0])
+        || segments[0] === 'Record' || segments[0] === 'InstanceType' || segments[0] === 'ReturnType')
+        ? segments[0] : null;
+      const shadowedByUserType = builtInName !== null && !!findTypeDeclaration(segments, at);
+      // structure-preserving wrappers: `Readonly<{...}>.x` / `Pick<T, 'a'>.x` look up on T.
+      // Pick / Omit narrow the member set when their second arg is statically-evaluable
+      // (literal / literal-union); otherwise passthrough as over-emit (per spec section 6 accepted)
+      if (!shadowedByUserType && segments.length === 1 && STRUCTURE_PRESERVING_WRAPPERS.has(segments[0])) {
+        return resolveStructureWrapperMembers({ wrapperName: segments[0], objectType, scope: at, depth, visited });
+      }
+      // `Record<K, V>` - every member access returns V. emit a synthetic index signature so
+      // findTypeMember's TSIndexSignature fallback picks it up for any key
+      if (!shadowedByUserType && segments.length === 1 && segments[0] === 'Record') {
+        const params = getTypeArgs(objectType)?.params;
+        if (params?.[1]) return [{
+          type: 'TSIndexSignature',
+          // carry a `parameters` slot (the Record key type, defaulting to string) so
+          // resolveIndexedAccessType's `T[string]` discriminator
+          // (`parameters[0].typeAnnotation.typeAnnotation === TSStringKeyword`) matches it
+          parameters: [{
+            type: 'Identifier',
+            typeAnnotation: { type: 'TSTypeAnnotation', typeAnnotation: params[0] ?? { type: 'TSStringKeyword' } },
+          }],
+          typeAnnotation: { type: 'TSTypeAnnotation', typeAnnotation: params[1] },
+        }];
+      }
+      // `InstanceType<typeof Cls>.x` / `ReturnType<typeof fn>.x` -> members of the pointed-to decl
+      if (!shadowedByUserType && segments.length === 1
+        && (segments[0] === 'InstanceType' || segments[0] === 'ReturnType')) {
+        return withUtilityTarget(segments[0], objectType, at, (target, targetScope) => getTypeMembers({
+          objectType: target,
+          scope: targetScope,
+          depth: depth + 1,
+          visited,
+        }));
+      }
+      // fast path first; only re-walk for the rare interface-merging case
+      const declaration = findTypeDeclaration(segments, at);
+      if (!declaration) return null;
+      // class / interface decls: collectors substitute receiver's type-args per-source
+      // (each sibling / parent-extends hop builds its own subst against ITS type-param names).
+      // members come back already substituted - callers MUST NOT layer an outer subst on top
+      const receiverArgs = getTypeArgs(objectType)?.params;
+      if (isInterfaceDeclaration(declaration)) {
+        return collectInterfaceMembers({ segments, scope: at, depth, visited, receiverArgs });
+      }
+      if (isClassLikeDeclaration(declaration)) {
+        return collectClassLikeMembers({ declaration, segments, scope: at, depth, receiverArgs, visited });
+      }
+      if (isTypeAlias(declaration)) {
+        // substitute the alias's type params into member annotations so
+        // `type Dict<V> = { [k: string]: V }` + `Dict<number[]>[string]` resolves V to number[]
+        const path = declarationPath(declaration, at);
+        return substMembers(
+          withLookupPath(path, () => getTypeMembers({
+            objectType: unwrapTypeAnnotation(typeAliasBody(declaration)),
+            scope: path?.scope ?? at,
+            depth: depth + 1,
+            visited,
+          })),
+          declSubst(declaration, receiverArgs, at),
+        );
+      }
+      return null;
+    });
   }
 
   // shared between the interface-only dispatch and the class-as-type collector below, so a
@@ -585,14 +597,14 @@ export function createTypeMembers({
   function arrayElementType(node, scope) {
     let n = unwrapTypeAnnotation(node);
     const name = typeRefName(n);
-    if (name && !isGlobalTypeName(name, scope)) {
+    if (name && !withTypeReferenceScope(n, scope, at => isGlobalTypeName(name, at))) {
       const alias = followTypeAliasChain(n, scope);
       n = unwrapTypeAnnotation(applySubst(alias.node, alias.subst));
     }
     if (n?.type === 'TSTypeOperator' && n.operator === 'readonly') n = n.typeAnnotation;
     if (n?.type === 'TSArrayType') return n.elementType;
     if (n?.type === 'TSTypeReference' && (typeRefName(n) === 'Array' || typeRefName(n) === 'ReadonlyArray')
-      && isGlobalTypeName(typeRefName(n), scope)) {
+      && withTypeReferenceScope(n, scope, at => isGlobalTypeName(typeRefName(n), at))) {
       return getTypeArgs(n)?.params?.[0] ?? null;
     }
     return null;
@@ -700,7 +712,8 @@ export function createTypeMembers({
       const element = findTupleElement(aliased, index, scope, depth, runtime ? findRuntimeTypeMember : undefined);
       return element && withMarkers(applySubst(element, subst), null, runtime && index >= bounds().min);
     }
-    if (typeRefName(aliased) === 'ReturnType' && canonicalArrayIndex(key) !== null && !findTypeDeclaration('ReturnType', scope)) {
+    if (typeRefName(aliased) === 'ReturnType' && canonicalArrayIndex(key) !== null
+      && !withTypeReferenceScope(aliased, scope, at => findTypeDeclaration('ReturnType', at))) {
       const lookup = runtime ? findRuntimeTypeMember : findTypeMember;
       return withUtilityTarget('ReturnType', applySubst(aliased, subst), scope, (target, at) => lookup({
         objectType: target,
@@ -719,13 +732,14 @@ export function createTypeMembers({
       const name = typeRefName(aliased);
       if (name === 'Parameters' || name === 'ConstructorParameters') {
         const index = canonicalArrayIndex(key);
-        return index !== null && !findTypeDeclaration(name, scope)
+        return index !== null && !withTypeReferenceScope(aliased, scope, at => findTypeDeclaration(name, at))
           ? findTupleElement(aliased, index, scope, depth, runtime ? findRuntimeTypeMember : undefined, modifiers) : null;
       }
     }
     const element = aliased?.type === 'ArrayTypeAnnotation' ? aliased.elementType : arrayElementType(aliased, scope);
     if (!element || canonicalArrayIndex(key) === null) return null;
-    if (aliased.type === 'TSTypeReference' && findTypeDeclaration(typeRefName(aliased), scope)) return null;
+    if (aliased.type === 'TSTypeReference'
+      && withTypeReferenceScope(aliased, scope, at => findTypeDeclaration(typeRefName(aliased), at))) return null;
     return withMarkers(applySubst(element, subst), null, runtime);
   }
 

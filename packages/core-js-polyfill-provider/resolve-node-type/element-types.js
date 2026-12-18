@@ -91,11 +91,13 @@ export function createElementTypes({
           const name = typeRefName(node);
           if (!name) return null;
           const params = getTypeArgs(node)?.params;
-          if (!builtinCollection(name, scope)) {
-            return resolveUserTypeElement({ name, typeArgs: params, scope, depth, resolver: resolveElementType, seen });
-          }
-          if (SINGLE_ELEMENT_COLLECTIONS.has(name)) return params?.[0] ? resolveItem(params[0]) : null;
-          return new $Object('Array');
+          return withTypeReferenceScope(node, scope, at => {
+            if (!builtinCollection(name, at)) {
+              return resolveUserTypeElement({ name, typeArgs: params, scope: at, depth, resolver: resolveElementType, seen });
+            }
+            if (SINGLE_ELEMENT_COLLECTIONS.has(name)) return params?.[0] ? resolveItem(params[0]) : null;
+            return new $Object('Array');
+          });
         }
         // iterating a string yields characters (strings)
         case 'TSStringKeyword':
@@ -196,13 +198,15 @@ export function createElementTypes({
           const name = typeRefName(node);
           if (!name) return null;
           const params = getTypeArgs(node)?.params;
-          if (!builtinCollection(name, scope)) {
-            return resolveUserTypeElement({ name, typeArgs: params, scope, depth, resolver: extractElementAnnotation, seen });
-          }
-          if (SINGLE_ELEMENT_COLLECTIONS.has(name)) return params?.[0] ?? null;
-          // Map/ReadonlyMap iterate as [K, V] - synthesize a TSTupleType so `findTupleElement`
-          // can pick up K or V by index
-          return params?.length >= 2 ? { type: 'TSTupleType', elementTypes: [params[0], params[1]] } : null;
+          return withTypeReferenceScope(node, scope, at => {
+            if (!builtinCollection(name, at)) {
+              return resolveUserTypeElement({ name, typeArgs: params, scope: at, depth, resolver: extractElementAnnotation, seen });
+            }
+            if (SINGLE_ELEMENT_COLLECTIONS.has(name)) return params?.[0] ?? null;
+            // Map/ReadonlyMap iterate as [K, V] - synthesize a TSTupleType so `findTupleElement`
+            // can pick up K or V by index
+            return params?.length >= 2 ? { type: 'TSTupleType', elementTypes: [params[0], params[1]] } : null;
+          });
         }
         case 'TSTypeOperator':
           return node.operator !== 'keyof' ? extractElementAnnotation(node.typeAnnotation, scope, depth + 1, seen) : null;
@@ -239,11 +243,14 @@ export function createElementTypes({
     if (!node || depth > MAX_DEPTH) return null;
     const name = typeRefName(node);
     const typeArgs = getTypeArgs(node)?.params;
-    if (name === 'Promise' && isGlobalTypeName(name, scope)) return { annotation: node, scope, payload: typeArgs?.[0] };
-    const decl = name && findTypeDeclaration(name, scope);
-    return isTypeAlias(decl)
-      ? resolveUserTypeElement({ decl, typeArgs, scope, depth, resolver: declaredAsyncElement, seen })
-      : { annotation: node, scope };
+    if (!name) return { annotation: node, scope };
+    return withTypeReferenceScope(node, scope, at => {
+      if (name === 'Promise' && isGlobalTypeName(name, at)) return { annotation: node, scope: at, payload: typeArgs?.[0] };
+      const decl = findTypeDeclaration(name, at);
+      return isTypeAlias(decl)
+        ? resolveUserTypeElement({ decl, typeArgs, scope: at, depth, resolver: declaredAsyncElement, seen })
+        : { annotation: node, scope: at };
+    });
   }
 
   // Async iterators hand over IteratorResult.value as written. Only a sync
@@ -255,17 +262,19 @@ export function createElementTypes({
     }
     if (!node || depth > MAX_DEPTH) return null;
     const name = typeRefName(node);
-    if (name && builtinCollection(name, scope)) {
-      if (name === 'ArrayLike' || name === 'Iterator' || name === 'AsyncIterator') return null;
-      return name.startsWith('Async') ? 'async' : 'sync';
-    }
-    const decl = name && findTypeDeclaration(name, scope);
-    // A custom iterator member or a second parent can provide the other protocol.
-    const inherited = isInterfaceDeclaration(decl) && decl.extends?.length === 1
-      && !decl.body?.body?.length && !decl.body?.properties?.length;
-    if (isTypeAlias(decl) || inherited) {
-      return resolveUserTypeElement({ name, typeArgs: getTypeArgs(node)?.params, scope, depth, resolver: iterationProtocol, seen });
-    }
+    if (name) return withTypeReferenceScope(node, scope, at => {
+      if (builtinCollection(name, at)) {
+        if (name === 'ArrayLike' || name === 'Iterator' || name === 'AsyncIterator') return null;
+        return name.startsWith('Async') ? 'async' : 'sync';
+      }
+      const decl = findTypeDeclaration(name, at);
+      // A custom iterator member or a second parent can provide the other protocol.
+      const inherited = isInterfaceDeclaration(decl) && decl.extends?.length === 1
+        && !decl.body?.body?.length && !decl.body?.properties?.length;
+      return isTypeAlias(decl) || inherited
+        ? resolveUserTypeElement({ name, typeArgs: getTypeArgs(node)?.params, scope: at, depth, resolver: iterationProtocol, seen })
+        : null;
+    });
     switch (node.type) {
       case 'TSArrayType': case 'ArrayTypeAnnotation': case 'TSTupleType': case 'TupleTypeAnnotation':
       case 'TSStringKeyword': case 'StringTypeAnnotation': return 'sync';

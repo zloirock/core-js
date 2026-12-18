@@ -50,6 +50,7 @@ export function createNarrowByGuards({
   foldUnionTypes,
   resolveKnownConstructor,
   findNameAnnotation,
+  withLookupPath,
   followTypeAliasChain,
   applyAliasSubstDeep,
   arrayElementType,
@@ -444,7 +445,7 @@ export function createNarrowByGuards({
     const annotation = findNameAnnotation(binding.path);
     if (!annotation) return { kind: 'none' };
     const { scope } = binding.path;
-    const { node: resolved, subst } = followTypeAliasChain(annotation, scope);
+    const { node: resolved, subst } = withLookupPath(binding.path, () => followTypeAliasChain(annotation, scope));
     if (isUnionType(resolved)) {
       return { kind: 'union', types: resolved.types, subst, scope };
     }
@@ -548,7 +549,7 @@ export function createNarrowByGuards({
   function resolveTypeGuardNarrowing(path) {
     const info = findGuardsForBinding(path);
     if (!info) return null;
-    const { guards, classification } = info;
+    const { binding, guards, classification } = info;
     if (classification.kind === 'union') {
       const { types, subst, scope } = classification;
       if (!types?.length) return null;
@@ -558,8 +559,10 @@ export function createNarrowByGuards({
       // though another arm in the same family (string[]) can still reach the read.
       const excluded = guards.filter(guard => !guard.positive && !guard.optionalCall && guard.partial && guard.annotation)
         .map(guard => predicateArmKey(guard.annotation, guard.scope)).filter(key => key !== null);
-      const remaining = excluded.length ? members.filter(member => !excluded.includes(predicateArmKey(member, scope))) : members;
-      return narrowByGuards(remaining.map(member => resolveTypeAnnotation(member, scope)), guards);
+      return withLookupPath(binding.path, () => {
+        const remaining = excluded.length ? members.filter(member => !excluded.includes(predicateArmKey(member, scope))) : members;
+        return narrowByGuards(remaining.map(member => resolveTypeAnnotation(member, scope)), guards);
+      });
     }
     // 'closed' filtered by findGuardsForBinding - only 'none' / 'open' / 'union' reach here. a
     // positive guard that implies no type of its own (`typeof x === 'object'`, an OR group, a

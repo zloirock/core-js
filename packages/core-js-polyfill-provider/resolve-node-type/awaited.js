@@ -66,6 +66,7 @@ export function createAwaited({
   resolveBodyReturnType,
   resolveAnnotationInContext,
   isFunctionLike,
+  withLookupPath,
   withTypeReferenceScope,
   isNullableOrNeverAnnotation,
   staticKeySet,
@@ -105,7 +106,7 @@ export function createAwaited({
       return unwrapTypeAnnotation(objectType.typeAnnotation);
     }
     const arg = getSingleTypeRefArg(objectType, n => STRUCTURE_PRESERVING_WRAPPERS.has(n)
-      && !(scope && findTypeDeclaration([n], scope)));
+      && !(scope && withTypeReferenceScope(objectType, scope, at => findTypeDeclaration([n], at))));
     return arg ? unwrapTypeAnnotation(arg) : null;
   }
 
@@ -513,7 +514,7 @@ export function createAwaited({
     if (type?.constructor !== 'Promise') {
       if (type) return settleValue(argument, type);
       if (annotation) {
-        const settled = settleTypeAnnotation(annotation, annotationInfo.scope);
+        const settled = withLookupPath(annotationInfo.path, () => settleTypeAnnotation(annotation, annotationInfo.scope));
         if (settled !== undefined) return settled;
       }
     }
@@ -526,7 +527,10 @@ export function createAwaited({
     // peel only handles a direct `Promise<X>` ref, leaving aliased / conditional
     // / union shapes resolving as `$Object('Promise')` - misroutes downstream member
     // dispatch (Promise.<x> isn't in built-in definitions, so polyfill emission skipped)
-    const annotated = annotation && resolveAwaitedAnnotation({ node: annotation, scope: annotationInfo.scope, depth: 0 });
+    const annotated = annotation && withLookupPath(
+      annotationInfo.path,
+      () => resolveAwaitedAnnotation({ node: annotation, scope: annotationInfo.scope, depth: 0 }),
+    );
     if (annotated) return annotated;
     return resolveAwaitedFromCallBody(argument);
   }

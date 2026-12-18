@@ -22,6 +22,7 @@ import {
   AMBIENT_FUNCTION_TYPES,
   getOrInitMap,
   nodePathInScope,
+  nodeRangeContains,
 } from './base.js';
 import { collectQualifiedSegments, isInterfaceDeclaration, isTypeAlias, moduleStatements } from './ast-shapes.js';
 import {
@@ -33,6 +34,7 @@ import {
   memberContextPath,
   pathOfNode,
   pathContainedBy,
+  peelTSParenthesized,
   unwrapExportedDeclaration,
 } from '../helpers/ast-patterns.js';
 
@@ -190,22 +192,17 @@ function isValueDeclarator(node) {
   return node?.type === 'VariableDeclarator';
 }
 
-// A signature may query a function-body value with typeof, but type declarations
-// in that body do not shadow the types visible where the parameters are declared.
+// Parameter type annotations resolve in the function's outer scope, not its body.
 function signatureFunction(path) {
   const param = path?.parentPath?.node?.type === 'TSParameterProperty' ? path.parentPath : path;
   const fn = param?.parentPath;
   return fn?.node.params?.includes(param.node) ? fn : null;
 }
 
-function valueLookupPath(path) {
-  const body = signatureFunction(path)?.get('body');
-  return body?.node ? body : path;
-}
-
 function signatureTypeScope(scope, path) {
   const fn = signatureFunction(path);
-  return fn && (scope === path.scope || scope === fn.get('body')?.scope) ? fn.parentPath?.scope ?? scope : scope;
+  return fn && (scope === path.scope || scope === fn.scope || scope === fn.get('body')?.scope)
+    ? fn.parentPath?.scope ?? scope : scope;
 }
 
 export function createNameResolution({ t, getScopeBinding = () => null }) {
@@ -300,7 +297,7 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
   // declarations written inside it and the call resolves to nothing at all
   let lookupPathAmbientCache = new WeakMap();
   function ambientInLookupPath({ name, matchType, firstMatch = true }) {
-    const path = valueLookupPath(currentLookupPath());
+    const path = currentLookupPath();
     if (!path) return firstMatch ? null : [];
     const byName = getOrInitMap(getOrInitMap(lookupPathAmbientCache, path), matchType);
     const cacheKey = `${ firstMatch ? '1' : '*' }${ name }`;
@@ -329,10 +326,11 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
   let ambientDeclCache = new WeakMap();
   function findAmbientDeclarationPath(name, scope, matchType) {
     if (!scope) return null;
+    const outer = signatureTypeScope(scope, currentLookupPath());
     const anchored = ambientInLookupPath({ name, matchType });
     if (anchored) return ambientShadowedByValue(name, scope, anchored);
-    const byName = getOrInitMap(getOrInitMap(ambientDeclCache, scope), matchType);
-    if (!byName.has(name)) byName.set(name, walkAmbientDeclarationPath({ name, scope, matchType }));
+    const byName = getOrInitMap(getOrInitMap(ambientDeclCache, outer), matchType);
+    if (!byName.has(name)) byName.set(name, walkAmbientDeclarationPath({ name, scope: outer, matchType }));
     return ambientShadowedByValue(name, scope, byName.get(name));
   }
 
@@ -367,10 +365,11 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
   // scope-chain walk is already O(scope-depth): it reads the per-scope ambient index built once by
   // the shared `walkAmbientDeclarationPath`, so an extra (scope, name) layer would buy nothing
   function findAmbientFunctionPaths(name, scope) {
+    const outer = signatureTypeScope(scope, currentLookupPath());
     const matchType = isAmbientFunctionNode;
     const anchored = ambientInLookupPath({ name, matchType, firstMatch: false });
     return ambientShadowedByValue(name, scope, anchored.length
-      ? anchored : walkAmbientDeclarationPath({ name, scope, matchType, firstMatch: false }));
+      ? anchored : walkAmbientDeclarationPath({ name, scope: outer, matchType, firstMatch: false }));
   }
 
   // `declare class X { ... }` - babel doesn't bind the name as a value (unlike runtime
@@ -565,11 +564,20 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
   // A member or element can return a reference from a declaration, or a type argument
   // substituted from its caller. The written name retains its own lexical environment.
   function withTypeReferenceScope(node, scope, read) {
-    if (node?.type !== 'TSTypeReference' && node?.type !== 'GenericTypeAnnotation') return read(scope);
-    const name = node.typeName ?? node.id;
+    const target = peelTSParenthesized(node);
+    let name = target?.type === 'TSTypeReference' || target?.type === 'GenericTypeAnnotation'
+      ? target.typeName ?? target.id
+      : target?.type === 'TSTypeQuery' ? target.exprName
+      : target?.type === 'TypeofTypeAnnotation' ? target.argument?.id : null;
+    while (name?.type === 'TSQualifiedName' || name?.type === 'QualifiedTypeIdentifier') {
+      name = name.left ?? name.qualification;
+    }
+    if (!name) return read(scope);
+    const current = currentLookupPath();
+    if (current && nodeRangeContains(current.node, name)) return read(scope);
     const path = (typeof name?.start !== 'number' && name?.loc)
-      ? nodePathInScope(name, scope, [name.type]) : pathOfNode(currentLookupPath() ?? scope?.path, name);
-    if (!path || pathContainedBy(path, currentLookupPath()?.node)) return read(scope);
+      ? nodePathInScope(name, scope, [name.type]) : pathOfNode(current ?? scope?.path, name);
+    if (!path || pathContainedBy(path, current?.node)) return read(scope);
     let anchor = path;
     for (let cur = path; cur && cur.scope === path.scope; cur = cur.parentPath) {
       if (signatureFunction(cur)) {
@@ -857,7 +865,6 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
   return {
     withLookupPath,
     currentLookupPath,
-    currentValueLookupPath: () => valueLookupPath(currentLookupPath()),
     isFunctionLike,
     isFunctionOrClassDeclaration,
     isClassLikeDeclaration,

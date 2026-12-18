@@ -10,8 +10,8 @@
 // would go quiet instead, so the gate reads them as plain text. A suite whose TS syntax only wraps
 // dynamic JavaScript says why in `createChecker(name, { tsc })`, and that reason fails as soon as no row
 // of the suite needs it
-import { API } from 'typescript/unstable/sync';
-import { createVirtualFileSystem } from 'typescript/unstable/fs';
+import { API } from 'typescript/sync';
+import { createFileSystemLayer } from 'typescript/fs';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { createChecker, scenarioOrigin, scenarioSources, suiteTscIntents } from './harness.mjs';
@@ -102,46 +102,47 @@ function readSource(code, file) {
   };
 }
 
-// The native API keeps the libraries warm across snapshots. Only one source belongs to the virtual
-// project at a time, so script globals never leak between rows. Unhandled paths fall back to disk for
+// The native API keeps the libraries warm across snapshots. Each virtual file path keeps its own
+// clean base snapshot with only that source in the project, so script globals never leak between
+// rows and per-row checks update just the source layer. Unhandled paths fall back to disk for
 // TypeScript's lib and the built core-js types.
 const VIRTUAL_ROOT = path.join(os.tmpdir(), 'core-js-tsc-validity').replaceAll('\\', '/');
 // TypeScript resolves the package's type export from the config directory in this workspace.
 const CONFIG = fileURLToPath(new URL('./tsconfig.json', import.meta.url)).replaceAll(path.sep, '/');
-const virtualFS = createVirtualFileSystem({});
-const api = new API({
-  fs: {
-    ...virtualFS,
-    fileExists: name => virtualFS.fileExists(name) || undefined,
-    directoryExists: name => virtualFS.directoryExists(name) || undefined,
-  },
-});
-let currentFile;
+const api = new API();
+const baseSnapshots = new Map();
 function diagnosticText({ text, messageChain = [] }) {
   return [text, ...messageChain.map(diagnosticText)].join(' ');
 }
 
-function rejections(code, file) {
-  const source = `${ VIRTUAL_ROOT }${ file }`;
-  const deleted = currentFile && currentFile !== source ? [currentFile] : [];
-  for (const name of deleted) virtualFS.removeFile(name);
-  virtualFS.writeFile(source, code);
-  const changed = [source];
-  if (currentFile !== source) {
-    virtualFS.writeFile(CONFIG, JSON.stringify({ compilerOptions: OPTIONS, files: [source] }));
-    changed.push(CONFIG);
-  }
-  const snapshot = api.updateSnapshot({
-    openProjects: currentFile ? [] : [CONFIG],
-    fileChanges: { changed, deleted },
-  });
-  try {
-    const { program } = snapshot.getProject(CONFIG);
-    if (!currentFile) {
-      const diagnostics = program.getProgramDiagnostics();
+function getBaseSnapshot(source) {
+  let base = baseSnapshots.get(source);
+  if (!base) {
+    base = api.createSnapshot({
+      openProjects: [CONFIG],
+      fileSystem: createFileSystemLayer([
+        [CONFIG, JSON.stringify({ compilerOptions: OPTIONS, files: [source] })],
+        [source, ''],
+      ]),
+    });
+    if (!baseSnapshots.size) {
+      const diagnostics = base.getConfiguredProject(CONFIG).program.getProgramDiagnostics();
       if (diagnostics.length) throw new Error(`tsc-validity: ${ diagnostics.map(diagnosticText).join('\n') }\nRun \`npm run build-types\` first.`);
     }
-    currentFile = source;
+    baseSnapshots.set(source, base);
+  }
+  return base;
+}
+
+function rejections(code, file) {
+  const source = `${ VIRTUAL_ROOT }${ file }`;
+  const base = getBaseSnapshot(source);
+  const snapshot = base.update({
+    fileSystem: createFileSystemLayer([[source, code]]),
+    ensurePrograms: true,
+  });
+  try {
+    const { program } = snapshot.getConfiguredProject(CONFIG);
     return [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)]
       .filter(diagnostic => !OPAQUE_PLACEHOLDER_CODES.has(diagnostic.code))
       .map(diagnostic => {
@@ -149,7 +150,7 @@ function rejections(code, file) {
         return `TS${ diagnostic.code } on line ${ line }: ${ diagnosticText(diagnostic) }`;
       });
   } finally {
-    snapshot.dispose();
+    if (snapshot !== base) snapshot.dispose();
   }
 }
 

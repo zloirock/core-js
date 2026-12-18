@@ -31,10 +31,10 @@ const ES_TARGETS = [
   'es6',
 ];
 
-const DEFAULT_TYPE_SCRIPT_VERSION = '7.0';
+const DEFAULT_TYPE_SCRIPT_VERSION = '7.1';
 
 const TYPE_SCRIPT_VERSIONS = [DEFAULT_TYPE_SCRIPT_VERSION, ...ALL_TESTS ? [
-  '7.1.0-beta',
+  '7.0',
   '6.0',
   '5.9',
   '5.8',

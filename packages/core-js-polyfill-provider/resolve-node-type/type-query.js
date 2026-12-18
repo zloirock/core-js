@@ -94,7 +94,7 @@ export function createTypeQuery({
       if (init.node) return resolveNodeType(init);
     } else {
       const annotation = findBindingAnnotation(bindingPath);
-      if (annotation) return resolveTypeAnnotation(annotation, scope, depth + 1);
+      if (annotation) return withLookupPath(bindingPath, () => resolveTypeAnnotation(annotation, bindingPath.scope, depth + 1));
     }
     if (isFunctionOrClassDeclaration(bindingPath.node)) return new $Object('Function');
     return null;
@@ -164,7 +164,9 @@ export function createTypeQuery({
       if (result) return result;
     }
     const annotation = findBindingAnnotation(bindingPath);
-    return annotation ? resolveAnnotatedMemberPath(annotation, memberPath, scope, depth) : null;
+    return annotation
+      ? withLookupPath(bindingPath, () => resolveAnnotatedMemberPath(annotation, memberPath, bindingPath.scope, depth))
+      : null;
   }
 
   // shared dispatch for `typeof X` and `typeof X.Y[.Z...]` - segments is what
@@ -178,7 +180,7 @@ export function createTypeQuery({
   }
 
   function resolveTypeQuery(node, scope, depth = 0) {
-    return resolveTypeofFromSegments(collectQualifiedSegments(node.exprName), scope, depth);
+    return withTypeReferenceScope(node, scope, at => resolveTypeofFromSegments(collectQualifiedSegments(node.exprName), at, depth));
   }
 
   // resolve a member of an object/class binding to its runtime value path
@@ -238,10 +240,12 @@ export function createTypeQuery({
   // what a `typeof` query is read from: the source its path spells, `{ annotation, scope }` with the
   // annotation read at the full path - `unknown` where the declared type names no such member
   function typeofSource(param, scope) {
-    const source = typeofPathSource(collectQualifiedSegments(param.exprName), scope);
-    if (!source?.keys?.length) return source;
-    const annotation = unwrapTypeAnnotation(annotationAtKeyPath(source.annotation, source.keys, source.scope));
-    return { annotation: annotation ?? TS_UNKNOWN_TYPE, keys: [], scope: source.scope };
+    return withTypeReferenceScope(param, scope, at => {
+      const source = typeofPathSource(collectQualifiedSegments(param.exprName), at);
+      if (!source?.keys?.length) return source;
+      const annotation = unwrapTypeAnnotation(annotationAtKeyPath(source.annotation, source.keys, source.scope));
+      return { annotation: annotation ?? TS_UNKNOWN_TYPE, keys: [], scope: source.scope };
+    });
   }
 
   // the node a `typeof` query names once each query whose path spells a type gives way to that type -
@@ -250,8 +254,12 @@ export function createTypeQuery({
   function declaredTypeofTarget(node, scope) {
     let target = { node, scope };
     for (let hops = 0; target.node?.type === 'TSTypeQuery' && hops < MAX_DEPTH; hops++) {
-      const source = typeofSource(target.node, target.scope);
-      if (!source?.annotation) break;
+      let queryScope = target.scope;
+      const source = withTypeReferenceScope(target.node, target.scope, at => {
+        queryScope = at;
+        return typeofSource(target.node, at);
+      });
+      if (!source?.annotation) return { node: target.node, scope: queryScope };
       target = { node: source.annotation, scope: source.scope };
     }
     return target;
@@ -304,26 +312,28 @@ export function createTypeQuery({
 
   function resolveTypeQueryBinding(param, scope) {
     if (param.type !== 'TSTypeQuery') return null;
-    const segments = collectQualifiedSegments(param.exprName);
-    // a path spelling a type names THAT type, which no runtime value stands for
-    if (!segments?.length || typeofPathSource(segments, scope)?.annotation) return null;
-    const [rootName, ...path] = segments;
-    if (path.length === 0) return resolveBareTypeQueryBinding(rootName, scope);
-    // 2-segment runtime member access: `const obj = {fn:...}; typeof obj.fn`. deeper paths
-    // through nested ObjectExpression initializers fall through to the namespace branch -
-    // runtime-init descent isn't wired here. const+namespace declaration merging also
-    // falls through when the value side has no matching member
-    if (path.length === 1) {
-      const bindingPath = constantBindingPath(rootName, scope);
-      if (bindingPath) {
-        const memberValue = resolveMemberValuePath(bindingPath, path[0]);
-        if (memberValue) return memberValue;
+    return withTypeReferenceScope(param, scope, at => {
+      const segments = collectQualifiedSegments(param.exprName);
+      // a path spelling a type names THAT type, which no runtime value stands for
+      if (!segments?.length || typeofPathSource(segments, at)?.annotation) return null;
+      const [rootName, ...path] = segments;
+      if (path.length === 0) return resolveBareTypeQueryBinding(rootName, at);
+      // 2-segment runtime member access: `const obj = {fn:...}; typeof obj.fn`. deeper paths
+      // through nested ObjectExpression initializers fall through to the namespace branch -
+      // runtime-init descent isn't wired here. const+namespace declaration merging also
+      // falls through when the value side has no matching member
+      if (path.length === 1) {
+        const bindingPath = constantBindingPath(rootName, at);
+        if (bindingPath) {
+          const memberValue = resolveMemberValuePath(bindingPath, path[0]);
+          if (memberValue) return memberValue;
+        }
       }
-    }
-    // namespace path: `namespace NS { declare function fn() }` - babel doesn't bind NS as
-    // a value (or has a separate value binding via decl merging). arbitrary-depth qualified
-    // names handled here via TSModuleDeclaration scope walk
-    return findNamespacedFunctionPath(segments, scope);
+      // namespace path: `namespace NS { declare function fn() }` - babel doesn't bind NS as
+      // a value (or has a separate value binding via decl merging). arbitrary-depth qualified
+      // names handled here via TSModuleDeclaration scope walk
+      return findNamespacedFunctionPath(segments, at);
+    });
   }
 
   // locate the function-like TYPE that a `typeof X` / `typeof X.Y[.Z...]` annotation points
@@ -352,18 +362,20 @@ export function createTypeQuery({
       // typeof-family member sites do on accessor kinds
       if (found?.member?.node && !isAccessorKind(found.member.node)) {
         const member = found.member.node;
-        return { type: member.type === 'ObjectTypeProperty' ? member.value : member, scope: binding.scope };
+        return { type: member.type === 'ObjectTypeProperty' ? member.value : member, scope: binding.scope, path: binding };
       }
     }
     let annotation = unwrapTypeAnnotation(findBindingAnnotation(binding));
     if (!annotation) return null;
-    for (const name of path) {
-      const member = findTypeMember({ objectType: annotation, key: name, scope: binding.scope });
-      if (!member) return null;
-      annotation = unwrapTypeAnnotation(member);
-      if (!annotation) return null;
-    }
-    return { type: annotation, scope: binding.scope };
+    return withLookupPath(binding, () => {
+      for (const name of path) {
+        const member = findTypeMember({ objectType: annotation, key: name, scope: binding.scope });
+        if (!member) return null;
+        annotation = unwrapTypeAnnotation(member);
+        if (!annotation) return null;
+      }
+      return { type: annotation, scope: binding.scope, path: binding };
+    });
   }
 
   // legal subjects for `typeof fn` last-head retargeting: an ambient overload head
@@ -385,7 +397,7 @@ export function createTypeQuery({
     if (!resolved) return resolved;
     if (param.type !== 'TSTypeQuery') return resolved;
     if (!isRetargetableOverloadSubject(resolved.node)) return resolved;
-    const overloads = findOverloadsForName(collectQualifiedSegments(param.exprName), scope);
+    const overloads = withTypeReferenceScope(param, scope, at => findOverloadsForName(collectQualifiedSegments(param.exprName), at));
     if (!overloads.length) return resolved;
     // an overload set is a run of same-name declarations in ONE statement list. the head walk stops
     // at the first ENCLOSING scope that declares the name, which may be outside the subject - and a
@@ -403,39 +415,41 @@ export function createTypeQuery({
   // and bails to generic instead of recursing forever - the return-type resolution chain
   // would otherwise reset depth to 0 on every hop
   function resolveReturnTypeFromTypeQuery(param, scope, depth = 0) {
-    // a query whose path spells a type returns what that type does
-    const { node: query, scope: queryScope } = declaredTypeofTarget(param, scope);
-    if (query !== param && query.type !== 'TSTypeQuery') return foldSignatureReturns(query, queryScope, depth);
-    const resolved = pickLastAmbientOverload(resolveTypeQueryBinding(query, queryScope), query, queryScope);
-    if (isFunctionLike(resolved?.node)) {
-      // TS 4.7+ instantiation expression `typeof fn<Args>` carries explicit type-args on
-      // the TSTypeQuery itself. when present, fold them into the function's return-type
-      // substitution so `Q<number[]>` -> `(): number[]` instead of bare `U`. shared
-      // `buildCallSiteSubst` zips fn.typeParameters with param.typeParameters - returns null
-      // when either side is empty / missing, in which case we fall back to body inference
-      const ret = resolved.node.returnType ?? resolved.node.typeAnnotation;
-      const subst = ret && buildCallSiteSubst(resolved.node, query, queryScope);
-      // anchor the return-type resolution at the resolved (possibly in-namespace) fn path: a
-      // `typeof NS.fn` whose declared return references an IN-NAMESPACE type alias (`(): Local`
-      // where `Local` is a sibling in NS) needs NS's module body as the lookup anchor - the
-      // recovered path's scope chain doesn't reach it on estree, so `Local` would bail to generic
-      if (subst) {
-        const substituted = applyAliasSubstDeep(unwrapTypeAnnotation(ret), subst);
-        return withLookupPath(resolved, () => withTypeReferenceScope(
-          substituted,
-          resolved.scope,
-          at => resolveTypeAnnotation(substituted, at, depth + 1),
-        ));
+    return withTypeReferenceScope(param, scope, at => {
+      // a query whose path spells a type returns what that type does
+      const { node: query, scope: queryScope } = declaredTypeofTarget(param, at);
+      if (query !== param && query.type !== 'TSTypeQuery') return foldSignatureReturns(query, queryScope, depth);
+      const resolved = pickLastAmbientOverload(resolveTypeQueryBinding(query, queryScope), query, queryScope);
+      if (isFunctionLike(resolved?.node)) {
+        // TS 4.7+ instantiation expression `typeof fn<Args>` carries explicit type-args on
+        // the TSTypeQuery itself. when present, fold them into the function's return-type
+        // substitution so `Q<number[]>` -> `(): number[]` instead of bare `U`. shared
+        // `buildCallSiteSubst` zips fn.typeParameters with param.typeParameters - returns null
+        // when either side is empty / missing, in which case we fall back to body inference
+        const ret = resolved.node.returnType ?? resolved.node.typeAnnotation;
+        const subst = ret && buildCallSiteSubst(resolved.node, query, queryScope);
+        // anchor the return-type resolution at the resolved (possibly in-namespace) fn path: a
+        // `typeof NS.fn` whose declared return references an IN-NAMESPACE type alias (`(): Local`
+        // where `Local` is a sibling in NS) needs NS's module body as the lookup anchor - the
+        // recovered path's scope chain doesn't reach it on estree, so `Local` would bail to generic
+        if (subst) {
+          const substituted = applyAliasSubstDeep(unwrapTypeAnnotation(ret), subst);
+          return withLookupPath(resolved, () => withTypeReferenceScope(
+            substituted,
+            resolved.scope,
+            targetScope => resolveTypeAnnotation(substituted, targetScope, depth + 1),
+          ));
+        }
+        // an unannotated function is typed by the values it returns: a concrete one asserted to a wider
+        // union keeps its own family (an accepted boundary - such a return type is annotated instead)
+        return withLookupPath(resolved, () => resolveReturnType(resolved, undefined, undefined, depth));
       }
-      // an unannotated function is typed by the values it returns: a concrete one asserted to a wider
-      // union keeps its own family (an accepted boundary - such a return type is annotated instead)
-      return withLookupPath(resolved, () => resolveReturnType(resolved, undefined, undefined, depth));
-    }
-    if (query?.type !== 'TSTypeQuery') return null;
-    // no runtime value stands for the query: the annotation-only path reads what a parameter or an
-    // ambient declaration is declared with, qualified names (`typeof NS.fn`) included
-    const fnType = findTypeQueryFunctionType(query.exprName, queryScope);
-    return fnType ? foldSignatureReturns(fnType.type, fnType.scope, depth) : null;
+      if (query?.type !== 'TSTypeQuery') return null;
+      // no runtime value stands for the query: the annotation-only path reads what a parameter or an
+      // ambient declaration is declared with, qualified names (`typeof NS.fn`) included
+      const fnType = findTypeQueryFunctionType(query.exprName, queryScope);
+      return fnType ? withLookupPath(fnType.path, () => foldSignatureReturns(fnType.type, fnType.scope, depth)) : null;
+    });
   }
 
   // a union of signatures is one value with several shapes - same alternatives fold the call

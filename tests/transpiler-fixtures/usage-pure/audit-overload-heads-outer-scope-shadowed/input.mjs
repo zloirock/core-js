@@ -14,8 +14,9 @@ export declare function exported(input: number): string;
 export declare function exported(input: string): number[];
 export function exported(input: any) { return input; }
 
-function shadowed(result: ReturnType<typeof convert>) {
+function shadowed(raw: unknown) {
   function convert(input: string) { return input; }
+  const result = raw as ReturnType<typeof convert>;
   return result.at(0);
 }
 

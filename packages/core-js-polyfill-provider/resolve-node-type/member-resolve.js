@@ -154,7 +154,6 @@ export function createMemberResolve({
   getTypeMembers,
   keyMatchesName,
   findNameAnnotation,
-  bindingAnnotationPath,
   findExpressionAnnotation,
   resolveOverloadMember,
   withLookupPath,
@@ -258,7 +257,7 @@ export function createMemberResolve({
   // than only the annotation read - see the anchor note at the call site
   function resolveMemberChainFrom(binding, props) {
     let annotation = unwrapTypeAnnotation(findNameAnnotation(binding.path));
-    const scopeRef = bindingAnnotationPath(binding.path).scope;
+    const scopeRef = binding.path.scope;
     // props collected leaf-first; consume from the end to walk root-down. last entry stays
     // for the leaf-member lookup below (its raw signature is what callers need).
     // intermediate hops delegate to `findTypeMember` which handles alias-chain follow,
@@ -509,7 +508,7 @@ export function createMemberResolve({
       // `findExpressionAnnotation` fallback below walks the destructure key path to the binding's own slot
       annotation = unwrapTypeAnnotation(findNameAnnotation(binding.path));
       anchorPath = binding.path;
-      scope = bindingAnnotationPath(anchorPath).scope;
+      scope = anchorPath.scope;
       // identifier without explicit annotation: route through findExpressionAnnotation so
       // binding init chains get traversed (`const obj = wrap('a')` -> wrap's substituted
       // return -> TSTypeLiteral). without this, `obj.foo()` where obj has no `: T` annotation
@@ -728,53 +727,55 @@ export function createMemberResolve({
   function resolveIndexSignatureMember(path, callPath) {
     const objInfo = findExpressionAnnotation(path.get('object'));
     if (!objInfo) return null;
-    const unwrapped = unwrapTypeAnnotation(objInfo.annotation);
-    if (!unwrapped) return null;
-    const { node: aliased, subst } = followTypeAliasChain(unwrapped, objInfo.scope);
-    const target = aliased ?? unwrapped;
-    const keyKind = indexAccessKeyKind(path);
-    function lookup(typeNode) {
-      return resolveIndexSignatureValue(typeNode, objInfo.scope, subst, keyKind);
-    }
-    // resolve one index-signature value (`{ annotation, scope }`) to a type. a CALL through the index
-    // (`d[k]()`) yields the value's RETURN, not the value itself; a non-function value isn't statically
-    // callable (`number[]()` throws at runtime) -> null (generic helper), not the non-callable value type
-    function resolveIndexValue(found) {
-      if (!found) return null;
-      if (callPath) {
-        const ret = functionTypeReturnAnnotation(unwrapTypeAnnotation(found.annotation));
-        return ret ? resolveTypeAnnotation(ret, found.scope) : null;
+    return withLookupPath(objInfo.path, () => {
+      const unwrapped = unwrapTypeAnnotation(objInfo.annotation);
+      if (!unwrapped) return null;
+      const { node: aliased, subst } = followTypeAliasChain(unwrapped, objInfo.scope);
+      const target = aliased ?? unwrapped;
+      const keyKind = indexAccessKeyKind(path);
+      function lookup(typeNode) {
+        return resolveIndexSignatureValue(typeNode, objInfo.scope, subst, keyKind, objInfo.path);
       }
-      return resolveTypeAnnotation(found.annotation, found.scope);
-    }
-    if (isUnionType(target)) {
-      // WIDEN across the union's per-branch index values (`{ [k]: number[] } | { [k]: string }`): fold them
-      // - convergent / compatible containers -> the widened type, DIVERGENT -> null (generic), NOT the first
-      // arm (a value matching a later branch would hit a type-specific Maybe and throw at ie:11)
-      const infos = target.types
-        .map(b => applySubst(unwrapTypeAnnotation(b), subst))
-        .filter(b => !isNullableOrNeverAnnotation(b))
-        .map(lookup);
-      if (!infos.length || infos.some(info => !info)) return resolveKeyofSelfMember(path, callPath, unwrapped, objInfo.scope);
-      const vals = [];
-      for (const info of infos) {
-        const v = resolveIndexValue(info);
-        if (v) {
-          vals.push(v);
-          continue;
+      // resolve one index-signature value (`{ annotation, scope }`) to a type. a CALL through the index
+      // (`d[k]()`) yields the value's RETURN, not the value itself; a non-function value isn't statically
+      // callable (`number[]()` throws at runtime) -> null (generic helper), not the non-callable value type
+      function resolveIndexValue(found) {
+        if (!found) return null;
+        if (callPath) {
+          const ret = functionTypeReturnAnnotation(unwrapTypeAnnotation(found.annotation));
+          return ret ? resolveTypeAnnotation(ret, found.scope) : null;
         }
-        // an index whose value is a non-nullable type we couldn't resolve makes the union uncertain ->
-        // widen rather than collapse to the branches that resolved (a nullable value stays skippable).
-        // the CALL case widens identically: a callable arm whose RETURN fails to resolve (or is void)
-        // yields null here too, and dropping it would over-narrow the surviving arms into a wrong
-        // Maybe - matching the sibling call-return union widens
-        if (!isNullableOrNeverAnnotation(unwrapTypeAnnotation(info.annotation))) return null;
+        return resolveTypeAnnotation(found.annotation, found.scope);
       }
-      return vals.length ? foldUnionTypes(vals, r => r) : null;
-    }
-    const info = lookup(target);
-    if (info) return resolveIndexValue(info);
-    return resolveKeyofSelfMember(path, callPath, unwrapped, objInfo.scope);
+      if (isUnionType(target)) {
+        // WIDEN across the union's per-branch index values (`{ [k]: number[] } | { [k]: string }`): fold them
+        // - convergent / compatible containers -> the widened type, DIVERGENT -> null (generic), NOT the first
+        // arm (a value matching a later branch would hit a type-specific Maybe and throw at ie:11)
+        const infos = target.types
+          .map(b => applySubst(unwrapTypeAnnotation(b), subst))
+          .filter(b => !isNullableOrNeverAnnotation(b))
+          .map(lookup);
+        if (!infos.length || infos.some(info => !info)) return resolveKeyofSelfMember(path, callPath, unwrapped, objInfo.scope);
+        const vals = [];
+        for (const info of infos) {
+          const v = resolveIndexValue(info);
+          if (v) {
+            vals.push(v);
+            continue;
+          }
+          // an index whose value is a non-nullable type we couldn't resolve makes the union uncertain ->
+          // widen rather than collapse to the branches that resolved (a nullable value stays skippable).
+          // the CALL case widens identically: a callable arm whose RETURN fails to resolve (or is void)
+          // yields null here too, and dropping it would over-narrow the surviving arms into a wrong
+          // Maybe - matching the sibling call-return union widens
+          if (!isNullableOrNeverAnnotation(unwrapTypeAnnotation(info.annotation))) return null;
+        }
+        return vals.length ? foldUnionTypes(vals, r => r) : null;
+      }
+      const info = lookup(target);
+      if (info) return resolveIndexValue(info);
+      return resolveKeyofSelfMember(path, callPath, unwrapped, objInfo.scope);
+    });
   }
 
   // --- Runtime dispatch (receiver-aware MemberExpression) ---
@@ -819,7 +820,7 @@ export function createMemberResolve({
           // A declared or asserted optional function can share a known global's name.
           const info = findExpressionAnnotation(operand);
           if (info) {
-            const declared = resolveTypeAnnotation(info.annotation, info.scope);
+            const declared = withLookupPath(info.path, () => resolveTypeAnnotation(info.annotation, info.scope));
             if (!declared || declared.mayBeNullish || isNullableOrNever(declared)) return result.mark('mayBeNullish');
           }
         }

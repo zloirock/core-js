@@ -153,7 +153,6 @@ export function createCallResolution({
   callbackParameterAnnotation,
   forAwaitBindingAnnotation,
   awaitedValueAnnotation,
-  bindingAnnotationPath,
   narrowUnionByAssignmentLiteral,
   buildSubstMap,
   typeParamName,
@@ -483,89 +482,91 @@ export function createCallResolution({
   function resolveCallReturnTypeFromAnnotation(callee, signatureKind = 'call') {
     const info = findExpressionAnnotation(callee);
     if (!info) return null;
-    let { scope } = info;
-    let annotation = unwrapTypeAnnotation(info.annotation);
-    if (!annotation) return null;
-    // follow alias chain to TSTypeQuery: `type Q<T> = typeof fn<T>` (TS 4.7+ instantiation
-    // wrapped in generic alias). without the swap, downstream `functionTypeReturnAnnotation`
-    // treats Q<...> as a TSTypeReference and returns null
-    annotation = swapAliasToTSTypeQueryWithSubst(annotation, scope);
-    // A query naming a declared callable still has these call arguments to infer from.
-    if (annotation?.type === 'TSTypeQuery' && !getTypeArgs(annotation)) {
-      ({ node: annotation, scope } = declaredTypeofTarget(annotation, scope));
-    }
-    if (annotation?.type === 'TSTypeQuery') {
-      // a CALL through an aliased `typeof fn` arg-discriminates the overload set like a
-      // direct call (shared fold); the type-level rightmost-overload rule (`ReturnType<
-      // typeof fn>`) stays on resolveReturnTypeFromTypeQuery for everything else.
-      // the segments channel serves bare AND qualified names (`typeof NS.fn`) alike -
-      // gating on bare Identifiers dropped the qualified set here, mis-resolving the call
-      // to the rightmost overload with the args ignored
-      const segments = collectQualifiedSegments(annotation.exprName);
-      const overloads = segments ? findOverloadsForName(segments, scope) : [];
-      if (overloads.length >= 2) {
-        return foldOverloadReturns(
-          overloads,
-          o => o.node.params,
-          o => resolveReturnType(o, callee.parentPath),
-          o => o.node.returnType,
-          callee.parentPath,
-        );
+    return withLookupPath(info.path, () => {
+      let { scope } = info;
+      let annotation = unwrapTypeAnnotation(info.annotation);
+      if (!annotation) return null;
+      // follow alias chain to TSTypeQuery: `type Q<T> = typeof fn<T>` (TS 4.7+ instantiation
+      // wrapped in generic alias). without the swap, downstream `functionTypeReturnAnnotation`
+      // treats Q<...> as a TSTypeReference and returns null
+      annotation = swapAliasToTSTypeQueryWithSubst(annotation, scope);
+      // A query naming a declared callable still has these call arguments to infer from.
+      if (annotation?.type === 'TSTypeQuery' && !getTypeArgs(annotation)) {
+        ({ node: annotation, scope } = declaredTypeofTarget(annotation, scope));
       }
-      return resolveReturnTypeFromTypeQuery(annotation, scope);
-    }
-    // TSIndexedAccessType callee annotation (`T['method']` directly OR via alias `type M =
-    // T['method']`). follow the alias chain to surface the indexed-access body, then peel
-    // through findTypeMember. method-shape detection (Layer 2) returns the full signature,
-    // not just its return, so functionTypeReturnAnnotation below extracts the substituted
-    // return slot. without the peel, indexed-access aliases bypass call narrowing entirely
-    // follow the alias chain (carrying generic subst) BEFORE extracting the return, so a fn-type
-    // alias (`type F = () => number[]`) or generic one (`type Mk<T> = () => T[]; f: Mk<number>`)
-    // surfaces its TSFunctionType - the bare TSTypeReference is not a function-type node, so
-    // `functionTypeReturnAnnotation` would bail to the generic helper. an indexed-access alias still
-    // peels through `findTypeMember` first; a non-function alias yields null (generic), as before
-    const aliased = followTypeAliasChain(annotation, scope);
-    let target = aliased.subst ? applyAliasSubstDeep(aliased.node, aliased.subst) : aliased.node;
-    if (target?.type === 'TSIndexedAccessType' || target?.type === 'IndexedAccessType') {
-      const peeled = resolveIndexedAccessMemberAnnotationAST(target, scope, 0);
-      if (peeled) target = peeled;
-    }
-    // a UNION callee IS one of its arms and nothing here says which, so every arm's return goes
-    // through the shared alternatives fold
-    return foldUnionArmTypes(target, returnOfCallableTarget);
-
-    // the return TYPE of a single (non-union) callable annotation, resolved in the callee's scope
-    function returnOfCallableTarget(callable) {
-      let ret = functionTypeReturnAnnotation(callable);
-      // a callable / constructable object type or interface (`{ (): T }` / `interface C { new (): T }`)
-      // carries its signature as a member, not a bare function-type node. resolve the type's members
-      // (getTypeMembers handles inline literals, interface merge / extends, and generic-arg subst) and
-      // peel the signature matching the context - a CALL narrows through the call signature, a `new`
-      // through the construct signature, so the two never cross-resolve (`new` on a call-only type
-      // stays unresolved instead of narrowing to the call return)
-      if (!ret) {
-        const sigType = signatureKind === 'construct' ? 'TSConstructSignatureDeclaration' : 'TSCallSignatureDeclaration';
-        const sigs = (getTypeMembers({ objectType: callable, scope }) ?? []).filter(m => m.type === sigType);
-        // an OVERLOADED signature set arg-discriminates one arm or widens through the shared
-        // fold - picking last narrowed a divergent set to the wrong arm's type-specific Maybe
-        // (`(x: number): number[]; (x: string): string` called with 5 must resolve number[])
-        if (sigs.length >= 2) {
-          return foldOverloadReturns(sigs, m => m.parameters ?? m.params, m => {
-            const r = functionTypeReturnAnnotation(m);
-            return r ? resolveTypeAnnotation(r, scope) : null;
-          }, m => functionTypeReturnAnnotation(m), callee.parentPath);
+      if (annotation?.type === 'TSTypeQuery') {
+        // a CALL through an aliased `typeof fn` arg-discriminates the overload set like a
+        // direct call (shared fold); the type-level rightmost-overload rule (`ReturnType<
+        // typeof fn>`) stays on resolveReturnTypeFromTypeQuery for everything else.
+        // the segments channel serves bare AND qualified names (`typeof NS.fn`) alike -
+        // gating on bare Identifiers dropped the qualified set here, mis-resolving the call
+        // to the rightmost overload with the args ignored
+        const segments = collectQualifiedSegments(annotation.exprName);
+        const overloads = segments ? findOverloadsForName(segments, scope) : [];
+        if (overloads.length >= 2) {
+          return foldOverloadReturns(
+            overloads,
+            o => o.node.params,
+            o => withLookupPath(o, () => resolveReturnType(o, callee.parentPath)),
+            o => o.node.returnType,
+            callee.parentPath,
+          );
         }
-        if (sigs.length === 1) ret = functionTypeReturnAnnotation(sigs[0]);
+        return resolveReturnTypeFromTypeQuery(annotation, scope);
       }
-      if (!ret) return null;
-      const signature = callable.value ?? callable;
-      if (signature.typeParameters?.params?.length) {
-        const inferred = applyCallSiteSubst(unwrapTypeAnnotation(ret), { node: signature, scope }, callee.parentPath);
-        if (inferred) return inferred;
-        ret = applySubst(ret, shadowMethodTypeParams(signature.typeParameters, null));
+      // TSIndexedAccessType callee annotation (`T['method']` directly OR via alias `type M =
+      // T['method']`). follow the alias chain to surface the indexed-access body, then peel
+      // through findTypeMember. method-shape detection (Layer 2) returns the full signature,
+      // not just its return, so functionTypeReturnAnnotation below extracts the substituted
+      // return slot. without the peel, indexed-access aliases bypass call narrowing entirely
+      // follow the alias chain (carrying generic subst) BEFORE extracting the return, so a fn-type
+      // alias (`type F = () => number[]`) or generic one (`type Mk<T> = () => T[]; f: Mk<number>`)
+      // surfaces its TSFunctionType - the bare TSTypeReference is not a function-type node, so
+      // `functionTypeReturnAnnotation` would bail to the generic helper. an indexed-access alias still
+      // peels through `findTypeMember` first; a non-function alias yields null (generic), as before
+      const aliased = followTypeAliasChain(annotation, scope);
+      let target = aliased.subst ? applyAliasSubstDeep(aliased.node, aliased.subst) : aliased.node;
+      if (target?.type === 'TSIndexedAccessType' || target?.type === 'IndexedAccessType') {
+        const peeled = resolveIndexedAccessMemberAnnotationAST(target, scope, 0);
+        if (peeled) target = peeled;
       }
-      return resolveTypeAnnotation(ret, scope);
-    }
+      // a UNION callee IS one of its arms and nothing here says which, so every arm's return goes
+      // through the shared alternatives fold
+      return foldUnionArmTypes(target, returnOfCallableTarget);
+
+      // the return TYPE of a single (non-union) callable annotation, resolved in the callee's scope
+      function returnOfCallableTarget(callable) {
+        let ret = functionTypeReturnAnnotation(callable);
+        // a callable / constructable object type or interface (`{ (): T }` / `interface C { new (): T }`)
+        // carries its signature as a member, not a bare function-type node. resolve the type's members
+        // (getTypeMembers handles inline literals, interface merge / extends, and generic-arg subst) and
+        // peel the signature matching the context - a CALL narrows through the call signature, a `new`
+        // through the construct signature, so the two never cross-resolve (`new` on a call-only type
+        // stays unresolved instead of narrowing to the call return)
+        if (!ret) {
+          const sigType = signatureKind === 'construct' ? 'TSConstructSignatureDeclaration' : 'TSCallSignatureDeclaration';
+          const sigs = (getTypeMembers({ objectType: callable, scope }) ?? []).filter(m => m.type === sigType);
+          // an OVERLOADED signature set arg-discriminates one arm or widens through the shared
+          // fold - picking last narrowed a divergent set to the wrong arm's type-specific Maybe
+          // (`(x: number): number[]; (x: string): string` called with 5 must resolve number[])
+          if (sigs.length >= 2) {
+            return foldOverloadReturns(sigs, m => m.parameters ?? m.params, m => {
+              const r = functionTypeReturnAnnotation(m);
+              return r ? resolveTypeAnnotation(r, scope) : null;
+            }, m => functionTypeReturnAnnotation(m), callee.parentPath);
+          }
+          if (sigs.length === 1) ret = functionTypeReturnAnnotation(sigs[0]);
+        }
+        if (!ret) return null;
+        const signature = callable.value ?? callable;
+        if (signature.typeParameters?.params?.length) {
+          const inferred = applyCallSiteSubst(unwrapTypeAnnotation(ret), { node: signature, scope }, callee.parentPath);
+          if (inferred) return inferred;
+          ret = applySubst(ret, shadowMethodTypeParams(signature.typeParameters, null));
+        }
+        return resolveTypeAnnotation(ret, scope);
+      }
+    });
   }
 
   // --- Expression annotation walker ---
@@ -641,57 +642,59 @@ export function createCallResolution({
     const propName = resolveMemberPropertyName(path);
     const objInfo = findExpressionAnnotation(path.get('object'), depth + 1);
     if (!objInfo) return null;
-    const unwrapped = unwrapTypeAnnotation(objInfo.annotation);
-    if (!unwrapped) return null;
-    const { node: aliased, subst } = followTypeAliasChain(unwrapped, objInfo.scope);
-    const target = aliased ?? unwrapped;
-    const keyKind = propName === null ? indexAccessKeyKind(path) : null;
-    // the member being CALLED carries its call args for overload discrimination downstream
-    const parentType = path.parentPath?.node?.type;
-    const callPath = (parentType === 'CallExpression' || parentType === 'OptionalCallExpression')
-      && path.parentPath.node.callee === path.node ? path.parentPath : null;
-    // a numeric index into a POSITIONAL type is neither a named member nor an index signature, so
-    // neither arm below can answer it: `getTypeMembers` on a tuple yields nothing to match by name,
-    // and a tuple declares no index signature. the SIBLING lane already answers it - `findTypeMember`
-    // routes a numeric key to `findTupleElement` - so without the same arm here the two member-lookup
-    // lanes disagree, and which one runs depends on the shape of the FIRST hop: `o.inner[1]` resolved
-    // (named hop enters the sibling lane) while `t[0][1]` and `t[0].v` died at the index hop, because
-    // this lane returned no annotation for `t[0]` and the whole chain stopped there
-    // the two INDEXABLE kinds are asked in the order the sibling lane asks them: a tuple answers
-    // positionally, an array-shaped type answers with its element whatever the index. `arrayElementType`
-    // is the right canon for the second and `extractElementAnnotation` is NOT - the latter answers
-    // "element when ITERATED" and synthesizes `[K, V]` for a Map, whose `m[0]` is `undefined` at
-    // runtime: narrowing that to a tuple would be a wrong family, not a coarse one
-    const numericIndex = canonicalArrayIndex(propName);
-    function lookup(typeNode) {
-      if (numericIndex !== null) {
-        const element = findTupleElement(typeNode, numericIndex, objInfo.scope) ?? arrayElementType(typeNode);
-        if (element) return { annotation: applySubst(element, subst), scope: objInfo.scope, path: objInfo.path };
+    return withLookupPath(objInfo.path, () => {
+      const unwrapped = unwrapTypeAnnotation(objInfo.annotation);
+      if (!unwrapped) return null;
+      const { node: aliased, subst } = followTypeAliasChain(unwrapped, objInfo.scope);
+      const target = aliased ?? unwrapped;
+      const keyKind = propName === null ? indexAccessKeyKind(path) : null;
+      // the member being CALLED carries its call args for overload discrimination downstream
+      const parentType = path.parentPath?.node?.type;
+      const callPath = (parentType === 'CallExpression' || parentType === 'OptionalCallExpression')
+        && path.parentPath.node.callee === path.node ? path.parentPath : null;
+      // a numeric index into a POSITIONAL type is neither a named member nor an index signature, so
+      // neither arm below can answer it: `getTypeMembers` on a tuple yields nothing to match by name,
+      // and a tuple declares no index signature. the SIBLING lane already answers it - `findTypeMember`
+      // routes a numeric key to `findTupleElement` - so without the same arm here the two member-lookup
+      // lanes disagree, and which one runs depends on the shape of the FIRST hop: `o.inner[1]` resolved
+      // (named hop enters the sibling lane) while `t[0][1]` and `t[0].v` died at the index hop, because
+      // this lane returned no annotation for `t[0]` and the whole chain stopped there
+      // the two INDEXABLE kinds are asked in the order the sibling lane asks them: a tuple answers
+      // positionally, an array-shaped type answers with its element whatever the index. `arrayElementType`
+      // is the right canon for the second and `extractElementAnnotation` is NOT - the latter answers
+      // "element when ITERATED" and synthesizes `[K, V]` for a Map, whose `m[0]` is `undefined` at
+      // runtime: narrowing that to a tuple would be a wrong family, not a coarse one
+      const numericIndex = canonicalArrayIndex(propName);
+      function lookup(typeNode) {
+        if (numericIndex !== null) {
+          const element = findTupleElement(typeNode, numericIndex, objInfo.scope) ?? arrayElementType(typeNode);
+          if (element) return { annotation: applySubst(element, subst), scope: objInfo.scope, path: objInfo.path };
+        }
+        return propName === null
+          ? resolveIndexSignatureValue(typeNode, objInfo.scope, subst, keyKind, objInfo.path)
+          : resolveMemberInTypeMembers({ typeNode, propName, scope: objInfo.scope, anchor: objInfo.path, subst, callPath });
       }
-      return propName === null
-        ? resolveIndexSignatureValue(typeNode, objInfo.scope, subst, keyKind)
-        : resolveMemberInTypeMembers({ typeNode, propName, scope: objInfo.scope, anchor: objInfo.path, subst, callPath });
-    }
-    if (isUnionType(target)) {
-      // FOLD across the branches instead of taking the first that resolves: a value matching a
-      // LATER branch would otherwise dispatch through the first branch's type-specific Maybe
-      // and throw where the generic helper works. convergent branches keep the narrow (their
-      // resolved types agree), divergent ones degrade to null - the same widen the sibling
-      // member / index-signature unions perform
-      const infos = [];
-      for (const branch of target.types) {
-        const peeled = applySubst(unwrapTypeAnnotation(branch), subst);
-        if (isNullableOrNeverAnnotation(peeled)) continue;
-        const result = lookup(peeled);
-        // a branch whose member is missing / unresolvable leaves the union uncertain
-        if (!result) return null;
-        infos.push(result);
+      if (isUnionType(target)) {
+        // FOLD across the branches instead of taking the first that resolves: a value matching a
+        // LATER branch would otherwise dispatch through the first branch's type-specific Maybe
+        // and throw where the generic helper works. convergent branches keep the narrow (their
+        // resolved types agree), divergent ones degrade to null - the same widen the sibling
+        // member / index-signature unions perform
+        const infos = [];
+        for (const branch of target.types) {
+          const peeled = applySubst(unwrapTypeAnnotation(branch), subst);
+          if (isNullableOrNeverAnnotation(peeled)) continue;
+          const result = lookup(peeled);
+          // a branch whose member is missing / unresolvable leaves the union uncertain
+          if (!result) return null;
+          infos.push(result);
+        }
+        if (!infos.length) return null;
+        if (infos.length > 1 && !branchResultsAgree(infos)) return null;
+        return infos[0];
       }
-      if (!infos.length) return null;
-      if (infos.length > 1 && !branchResultsAgree(infos)) return null;
-      return infos[0];
-    }
-    return lookup(target);
+      return lookup(target);
+    });
   }
 
   // member-by-name lookup against a single (non-union) type's structural members.
@@ -762,7 +765,7 @@ export function createCallResolution({
     return present.length ? unionAnnotationOf(present) : null;
   }
 
-  function resolveIndexSignatureValue(typeNode, scope, subst, keyKind) {
+  function resolveIndexSignatureValue(typeNode, scope, subst, keyKind, anchor = null) {
     const members = typeNode ? getTypeMembers({ objectType: typeNode, scope }) : null;
     if (!members) return null;
     let numberSig = null;
@@ -796,7 +799,7 @@ export function createCallResolution({
       // answered with a family the access may never produce, so it degrades instead
       default: picked = stringSig ? unionOfSignatures([stringSig, numberSig, symbolSig]) : null;
     }
-    return picked ? { annotation: applySubst(picked, subst), scope } : null;
+    return picked ? { annotation: applySubst(picked, subst), scope, path: anchor } : null;
   }
 
   // a DESTRUCTURED name binds a MEMBER of the initializer, not the initializer itself. handing
@@ -813,34 +816,36 @@ export function createCallResolution({
     const pattern = node.type === 'VariableDeclarator' ? node.id : node;
     const keyPath = findPatternKeyPath(pattern, name, bindingPath.scope);
     if (!keyPath) return info;
-    // a negative index is the array walker's REST sentinel: the binding is a SLICE of the source,
-    // not a slot. a slice taken from position 0 IS the whole source, and every slice of a NON-
-    // positional container (`string[]`) has the container's own type - both keep `info`. a
-    // positional container (tuple, `Parameters<>`) sliced past 0 holds a different type at each
-    // index, so handing the container back types the slice by the SOURCE's element 0 - a wrong
-    // family, not merely a coarse one. `findTupleElement` is the positional test because it peels
-    // wrappers and follows the alias chain, which a raw `tupleElements` read misses for `type T = [A, B]`
-    const restAt = keyPath.findIndex(key => typeof key === 'number' && key < 0);
-    if (restAt !== -1) {
-      const sliceStart = -keyPath[restAt] - 1;
-      if (!sliceStart) return info;
-      const host = restAt ? annotationAtKeyPath(info.annotation, keyPath.slice(0, restAt), info.scope) : info.annotation;
-      const unwrapped = host ? unwrapTypeAnnotation(host) : null;
-      return unwrapped && findTupleElement(unwrapped, 0, info.scope) ? null : info;
-    }
-    const host = keyPath.length > 1
-      ? annotationAtKeyPath(info.annotation, keyPath.slice(0, -1), info.scope) : info.annotation;
-    if (!host) return null;
-    // an OVERLOADED member cannot be answered here: this lane resolves the NAME, and the canon that
-    // picks a head (`resolveMemberInTypeMembers`) needs the CALL to discriminate on. picking the
-    // first head would be a guess, and in usage-pure a wrong head is a throw while an unresolved
-    // name only degrades - hand the container back and let the generic dispatch serve it
-    const leaf = keyPath.at(-1);
-    const hostMembers = getTypeMembers({ objectType: unwrapTypeAnnotation(host), scope: info.scope }) ?? [];
-    if (hostMembers.filter(m => m.type === 'TSMethodSignature'
-      && keyMatchesName(m.key, leaf, info.scope, m.computed)).length >= 2) return info;
-    const annotation = annotationAtKeyPath(host, [leaf], info.scope);
-    return annotation ? { ...info, annotation } : null;
+    return withLookupPath(info.path, () => {
+      // a negative index is the array walker's REST sentinel: the binding is a SLICE of the source,
+      // not a slot. a slice taken from position 0 IS the whole source, and every slice of a NON-
+      // positional container (`string[]`) has the container's own type - both keep `info`. a
+      // positional container (tuple, `Parameters<>`) sliced past 0 holds a different type at each
+      // index, so handing the container back types the slice by the SOURCE's element 0 - a wrong
+      // family, not merely a coarse one. `findTupleElement` is the positional test because it peels
+      // wrappers and follows the alias chain, which a raw `tupleElements` read misses for `type T = [A, B]`
+      const restAt = keyPath.findIndex(key => typeof key === 'number' && key < 0);
+      if (restAt !== -1) {
+        const sliceStart = -keyPath[restAt] - 1;
+        if (!sliceStart) return info;
+        const host = restAt ? annotationAtKeyPath(info.annotation, keyPath.slice(0, restAt), info.scope) : info.annotation;
+        const unwrapped = host ? unwrapTypeAnnotation(host) : null;
+        return unwrapped && findTupleElement(unwrapped, 0, info.scope) ? null : info;
+      }
+      const host = keyPath.length > 1
+        ? annotationAtKeyPath(info.annotation, keyPath.slice(0, -1), info.scope) : info.annotation;
+      if (!host) return null;
+      // an OVERLOADED member cannot be answered here: this lane resolves the NAME, and the canon that
+      // picks a head (`resolveMemberInTypeMembers`) needs the CALL to discriminate on. picking the
+      // first head would be a guess, and in usage-pure a wrong head is a throw while an unresolved
+      // name only degrades - hand the container back and let the generic dispatch serve it
+      const leaf = keyPath.at(-1);
+      const hostMembers = getTypeMembers({ objectType: unwrapTypeAnnotation(host), scope: info.scope }) ?? [];
+      if (hostMembers.filter(m => m.type === 'TSMethodSignature'
+        && keyMatchesName(m.key, leaf, info.scope, m.computed)).length >= 2) return info;
+      const annotation = annotationAtKeyPath(host, [leaf], info.scope);
+      return annotation ? { ...info, annotation } : null;
+    });
   }
 
   // an annotation always travels with the declaration it was WRITTEN at: `scope` is where its
@@ -884,12 +889,11 @@ export function createCallResolution({
       // shape: TS treats `let f: Foo = init; f = { kind: 'b', ... }` as narrowing `f`
       // to FooB after the assignment. without this `f.data` after the assignment
       // resolves on the declared union and emits the generic polyfill
-      const annotationPath = bindingAnnotationPath(binding.path);
-      const narrowed = narrowUnionByAssignmentLiteral(path, annotation, annotationPath.scope);
+      const narrowed = withLookupPath(binding.path, () => narrowUnionByAssignmentLiteral(path, annotation, binding.path.scope));
       // the annotation of a destructured binding describes its CONTAINER (`function f({ m }: I)`),
       // so the same key-path descent the initializer lane needs applies here too
       return destructuredMemberAnnotation(
-        annotationAt(narrowed ?? annotation, binding.path, annotationPath.scope),
+        annotationAt(narrowed ?? annotation, binding.path, binding.path.scope),
         binding.path,
         path.node.name,
       );
@@ -998,7 +1002,7 @@ export function createCallResolution({
         const memberInfo = findExpressionAnnotation(callee, depth + 1);
         if (memberInfo) {
           const unwrappedMember = unwrapTypeAnnotation(memberInfo.annotation);
-          const ret = signatureReturn(unwrappedMember, memberInfo.scope);
+          const ret = withLookupPath(memberInfo.path, () => signatureReturn(unwrappedMember, memberInfo.scope));
           if (ret) return { ...memberInfo, annotation: ret };
         }
       } else if (callee.node.type === 'Identifier') {
@@ -1007,7 +1011,7 @@ export function createCallResolution({
         // receiver narrowing past the call hop because findExpressionAnnotation falls through
         const calleeInfo = findExpressionAnnotation(callee, depth + 1);
         const calleeAnnot = calleeInfo?.annotation && unwrapTypeAnnotation(calleeInfo.annotation);
-        const ret = signatureReturn(calleeAnnot, calleeInfo?.scope ?? path.scope);
+        const ret = calleeInfo && withLookupPath(calleeInfo.path, () => signatureReturn(calleeAnnot, calleeInfo.scope));
         if (ret) return { ...calleeInfo, annotation: ret };
       }
     }

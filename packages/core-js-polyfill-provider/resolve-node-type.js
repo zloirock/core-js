@@ -300,7 +300,7 @@ function createResolveNodeType(babelNodeType, t, {
   // every type-layer binding lookup routes through this wrap: the violation list is merged with
   // the canonical AST scan (the native scope models mis-attribute e.g. switch-DISCRIMINANT
   // writes under a case-level shadow), and the per-binding cache keeps identity compares stable
-  getScopeBinding = wrapScopeBindingLookup(getScopeBinding, nestedTSRuntimeDeclarations, () => currentValueLookupPath());
+  getScopeBinding = wrapScopeBindingLookup(getScopeBinding, nestedTSRuntimeDeclarations, () => currentLookupPath());
   const babelBindingAdapter = makeBabelBindingAdapter(
     getPolyfillBindingHint,
     babelNodeType,
@@ -511,14 +511,17 @@ function createResolveNodeType(babelNodeType, t, {
     } else if (argPath) {
       const declared = isKeyofTargeting(indexNodes[0], root, scope) && findExpressionAnnotation(argPath);
       const declaredType = declared && unwrapTypeAnnotation(declared.annotation);
-      const members = declaredType && getTypeMembers({ objectType: declaredType, scope: declared.scope });
+      const members = declaredType && withLookupPath(declared.path, () => getTypeMembers({
+        objectType: declaredType,
+        scope: declared.scope,
+      }));
       const keys = literalKeys[0] === null ? members && staticKeyNames(members) : literalKeys;
       let read = null;
       if (keys?.length) read = foldUnionTypes(keys, key => memberResolveCluster.resolveMemberOfObjectPath(argPath, key, null));
       else if (declaredType && !keys) {
         const indexType = { type: 'TSTypeOperator', operator: 'keyof', typeAnnotation: declaredType };
         const access = { type: 'TSIndexedAccessType', objectType: declaredType, indexType };
-        read = resolveTypeAnnotation(access, declared.scope, depth + 1, seen);
+        read = withLookupPath(declared.path, () => resolveTypeAnnotation(access, declared.scope, depth + 1, seen));
       }
       if (read) return read;
     }
@@ -841,7 +844,6 @@ function createResolveNodeType(babelNodeType, t, {
   const {
     withLookupPath,
     currentLookupPath,
-    currentValueLookupPath,
     isFunctionLike,
     isFunctionOrClassDeclaration,
     isClassLikeDeclaration,
@@ -1001,7 +1003,7 @@ function createResolveNodeType(babelNodeType, t, {
     const info = findExpressionAnnotation(argument, depth + 1);
     const annotated = info && unwrapTypeAnnotation(info.annotation);
     if (annotated && !isConstAssertionType(annotated)) {
-      const chain = followTypeAliasChain(annotated, info.scope);
+      const chain = withLookupPath(info.path, () => followTypeAliasChain(annotated, info.scope));
       const literal = literalTypeValueNode(chain?.node ? applySubst(chain.node, chain.subst) : annotated);
       return literal ? literalTypeAnnotation(literalExactValue(literal)) : null;
     }
@@ -1054,6 +1056,7 @@ function createResolveNodeType(babelNodeType, t, {
     resolveGlobalStaticReference,
     resolveKnownGlobalReference,
   } = createKnownGlobals({
+    withTypeReferenceScope,
     // thunk: `commonType` is declared further down the factory - same forward-decl shape the
     // other late deps use
     commonType: (...args) => commonType(...args),
@@ -1280,6 +1283,7 @@ function createResolveNodeType(babelNodeType, t, {
   } = createTypeSubst({
     unwrapTypeAnnotation,
     findTypeDeclaration,
+    withTypeReferenceScope,
     typeParamName,
     // forward-decl thunk: `buildSubstMap` (user-type-resolve cluster) is instantiated later;
     // `followTypeAliasChain` accumulates each generic hop through it as the one capture-avoiding builder
@@ -1598,6 +1602,7 @@ function createResolveNodeType(babelNodeType, t, {
     resolveBodyReturnType,
     resolveAnnotationInContext,
     isFunctionLike,
+    withLookupPath,
     withTypeReferenceScope,
     isNullableOrNeverAnnotation,
     staticKeySet: node => typeMembersCluster.staticKeySet(node),
@@ -1742,7 +1747,7 @@ function createResolveNodeType(babelNodeType, t, {
     if (!written) {
       const info = findExpressionAnnotation(path);
       if (info) {
-        const settled = settleTypeAnnotation(info.annotation, info.scope);
+        const settled = withLookupPath(info.path, () => settleTypeAnnotation(info.annotation, info.scope));
         if (settled !== undefined) return settled;
       }
     }
@@ -2229,9 +2234,10 @@ function createResolveNodeType(babelNodeType, t, {
     // direct annotation: identifier with type, type cast, etc.
     const info = findExpressionAnnotation(exprPath);
     if (info) {
-      const params = generatorTypeParams(info.annotation, info.scope);
-      if (params?.[paramIndex]) return resolveTypeAnnotation(params[paramIndex], info.scope);
-      return null;
+      return withLookupPath(info.path, () => {
+        const params = generatorTypeParams(info.annotation, info.scope);
+        return params?.[paramIndex] ? resolveTypeAnnotation(params[paramIndex], info.scope) : null;
+      });
     }
     // call expression: resolve callee function's return type annotation. async-generator
     // `yield* await inner()` parses the delegate as AwaitExpression wrapping the call -
@@ -2827,7 +2833,6 @@ function createResolveNodeType(babelNodeType, t, {
     resolveArrayLiteralElement,
     resolveArrayLiteralCommonType,
     findBindingAnnotation,
-    bindingAnnotationPath,
     bindingDestructuringPattern,
     findNameAnnotation,
     isOwnBindingWrite,
@@ -2914,7 +2919,10 @@ function createResolveNodeType(babelNodeType, t, {
       if (pathSlotWritten(value, ['then']) || instanceSlotWritten(value, 'then')
         || isMutatedStatic('Promise.prototype', 'then') || isMutatedStatic('Object.prototype', 'then')) return null;
       const arg = unwrapTypeAnnotation(info.annotation);
-      const annotation = awaitedCluster.peelAwaitedArgument({ arg, scope: info.scope, depth, runtime: true });
+      const annotation = withLookupPath(
+        info.path,
+        () => awaitedCluster.peelAwaitedArgument({ arg, scope: info.scope, depth, runtime: true }),
+      );
       return annotation && annotation !== arg ? { ...info, annotation } : null;
     },
     foldUnionArmTypes,
@@ -2964,7 +2972,6 @@ function createResolveNodeType(babelNodeType, t, {
     getTypeMembers: (...args) => getTypeMembers(...args),
     keyMatchesName,
     findBindingAnnotation,
-    bindingAnnotationPath,
     findPatternKeyPath,
     annotationAtKeyPath,
     findTupleElement,
@@ -3151,7 +3158,6 @@ function createResolveNodeType(babelNodeType, t, {
     getTypeMembers,
     keyMatchesName,
     findNameAnnotation,
-    bindingAnnotationPath,
     withLookupPath,
     findExpressionAnnotation,
     resolveOverloadMember: callResolutionCluster.resolveOverloadMember,
@@ -3332,6 +3338,7 @@ function createResolveNodeType(babelNodeType, t, {
     foldUnionTypes,
     resolveKnownConstructor,
     findNameAnnotation,
+    withLookupPath,
     followTypeAliasChain,
     applyAliasSubstDeep,
     arrayElementType,
@@ -3919,7 +3926,7 @@ function createResolveNodeType(babelNodeType, t, {
     const levels = defaults.map(path => ({ path, depth: collectPatternKeyPath(path.get('left')).length }));
     const rootDefault = !sites?.length && levels.find(level => level.depth === 0)?.path.get('right');
     const rootDefaultInfo = rootDefault?.node ? findExpressionAnnotation(rootDefault) : null;
-    const rootDefaultType = rootDefaultInfo && (keyPath.length
+    const rootDefaultType = rootDefaultInfo && withLookupPath(rootDefaultInfo.path, () => keyPath.length
       ? resolveAnnotatedMemberPath(rootDefaultInfo.annotation, keyPath, rootDefaultInfo.scope)
       : resolveTypeAnnotation(rootDefaultInfo.annotation, rootDefaultInfo.scope));
     // An open parameter has no runtime caller census. A written receiver annotation still
@@ -3930,12 +3937,15 @@ function createResolveNodeType(babelNodeType, t, {
       // A supplied value follows the parameter's written annotation in its declaration scope.
       // Runtime defaults keep their own source arm; an opaque annotation proves no family.
       if (supplied && parameterAnnotation && (keys.length || source === parameter)) {
-        const type = keys.length ? resolveAnnotatedMemberPath(parameterAnnotation, keys, parameter.scope)
-          : resolveTypeAnnotation(parameterAnnotation, parameter.scope);
-        if (!unionHints) return type;
-        const projected = unwrapTypeAnnotation(annotationAtKeyPath(parameterAnnotation, keys, parameter.scope));
-        return isUnionType(projected) ? annotationUnionHints(projected, parameter.scope)
-          : type && mergeArmHints([source], 0, () => type);
+        return withLookupPath(parameter, () => {
+          const type = keys.length
+            ? resolveAnnotatedMemberPath(parameterAnnotation, keys, parameter.scope)
+            : resolveTypeAnnotation(parameterAnnotation, parameter.scope);
+          if (!unionHints) return type;
+          const projected = unwrapTypeAnnotation(annotationAtKeyPath(parameterAnnotation, keys, parameter.scope));
+          return isUnionType(projected) ? annotationUnionHints(projected, parameter.scope)
+            : type && mergeArmHints([source], 0, () => type);
+        });
       }
       if (!source?.node) return keys.length ? null : unionHints ? new Set() : new $Primitive('undefined');
       // A slot write does not erase the caller's explicit annotation; runtime values still use the field walk below.
@@ -3955,7 +3965,7 @@ function createResolveNodeType(babelNodeType, t, {
       const runtime = resolveObjectMemberPath(resolveRuntimeExpression(source), keys, source, unionHints);
       if (runtime || unionHints) return runtime;
       const info = findExpressionAnnotation(source);
-      return info ? resolveAnnotatedMemberPath(info.annotation, keys, info.scope) : null;
+      return info ? withLookupPath(info.path, () => resolveAnnotatedMemberPath(info.annotation, keys, info.scope)) : null;
     }
     function project(source, offset = 0, at = 0, supplied = false) {
       for (; at < levels.length; at++) {
@@ -4253,7 +4263,7 @@ function createResolveNodeType(babelNodeType, t, {
     if (installed) return installed;
     const info = findExpressionAnnotation(path);
     const annotation = info && unwrapTypeAnnotation(info.annotation);
-    if (isUnionType(annotation)) return annotationUnionHints(annotation, info.scope);
+    if (isUnionType(annotation)) return withLookupPath(info.path, () => annotationUnionHints(annotation, info.scope));
     // a constructor or namespace the realm holds is a FUNCTION or a plain object value, whatever
     // the arm spells (`c ? Map : Set`, `globalThis.Math`, the binding our own render swapped in) -
     // never an instance of its own family. only a name no binding captures reads the realm: an
