@@ -291,6 +291,28 @@ for (const [firstId, otherId, equivalent] of [
   const independentSingle = createPlugin(options).transform(independentPost, '/independent-key-single.mjs')?.code ?? independentPost;
   check('pre+post keeps write-site table for independent key introduced in post', independentOut, independentSingle);
 
+  // Lowering a parameter between passes can hide a write through it.
+  // Keep the write without treating every global as replaced.
+  const wrapper = createPlugin({ ...options, importStyle: 'require' });
+  const wrapperId = '/computed-write.cjs';
+  const wrapperSource = `function read(key) {
+    function install({ root }) { root[key] = { values() { return [99]; } }; }
+    install({ root: globalThis });
+    let O;
+    try { ({ Object: O } = globalThis); } finally {}
+    return O.values({ x: 7 });
+  }
+  module.exports = [read('Object'), typeof Promise];`;
+  const before = wrapper.transform(wrapperSource, wrapperId, 'pre')?.code ?? wrapperSource;
+  const { code: lowered } = await transformAsync(before, {
+    configFile: false,
+    babelrc: false,
+    plugins: [createRequire(import.meta.url).resolve('@babel/plugin-transform-parameters')],
+  });
+  const after = wrapper.transform(lowered, wrapperId, 'post')?.code ?? lowered;
+  check('pre+post keeps the replacement after lowering a parameter', await evaluate(after), '[[99],"function"]');
+  checkTruthy('the inherited write does not disable unrelated globals', after.includes('/promise'));
+
   const liftedGuard = createPlugin(options);
   liftedGuard.transform('Array.isArray = () => true;', '/lifted-guard.mjs', 'pre');
   const liftedGuardPost = "import { install } from './lifted.mjs';\ninstall();\nexport function f(x) { return Array.isArray(x) ? x.at(-1) : null; }";
@@ -313,6 +335,19 @@ for (const [firstId, otherId, equivalent] of [
     return originalStore.call(this, id, entry, environment, request);
   };
   try {
+    // Post may have no writes of its own. Only the named write belongs in its mutation set.
+    const mixed = createPlugin(options);
+    mixed.transform('globalThis[key] = replacement; Array.from = patch;', '/mixed.mjs', 'pre');
+    const mixedSummary = captured.at(-1).entry.mutatedStatics;
+    const merged = mergeMutatedStatics(mixedSummary, null);
+    check('the inherited write still names Array.from', merged.has('Array.from'), true);
+    check('an unknown global write does not disable every import', merged.has('globalThis.*'), false);
+    check('the next snapshot retains the unknown write', snapshotMutatedStatics(merged).has('globalThis.*'), true);
+
+    const onlyUnknown = mergeMutatedStatics(new Map([['globalThis.*', -1]]), null);
+    const inherited = mergeMutatedStatics(onlyUnknown, null);
+    check('a set with no named writes retains the unknown write', snapshotMutatedStatics(inherited)?.get('globalThis.*'), -1);
+
     const plainPlugin = createPlugin(options);
     const bomPatch = '\uFEFFArray.from = () => [99];';
     check('BOM-only mutation pre returns null', plainPlugin.transform(bomPatch, '/bom-null.mjs', 'pre'), null);

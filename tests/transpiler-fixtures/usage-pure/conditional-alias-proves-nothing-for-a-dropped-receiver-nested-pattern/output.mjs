@@ -1,14 +1,14 @@
+import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
-// A CONDITIONALLY assigned alias holds the realm only on the paths through its branch: off them the name is the hoisted
-// `undefined`, and reading a member off it THROWS.
+// When the branch runs, check the captured constructor before using
+// the Array.from polyfill. Otherwise destructuring undefined must throw.
 export function nestedPattern(flag) {
   if (flag) {
     var G = _globalThis;
   }
   const {
-    Array: {
-      from
-    }
-  } = G;
+      Array: _ref
+    } = G,
+    from = _ref === Array ? _Array$from : _ref.from;
   return from([2]);
 }

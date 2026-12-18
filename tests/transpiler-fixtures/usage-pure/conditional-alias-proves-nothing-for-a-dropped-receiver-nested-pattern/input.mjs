@@ -1,5 +1,5 @@
-// A CONDITIONALLY assigned alias holds the realm only on the paths through its branch: off them the name is the hoisted
-// `undefined`, and reading a member off it THROWS.
+// When the branch runs, check the captured constructor before using
+// the Array.from polyfill. Otherwise destructuring undefined must throw.
 export function nestedPattern(flag) {
   if (flag) { var G = globalThis; }
   const { Array: { from } } = G;

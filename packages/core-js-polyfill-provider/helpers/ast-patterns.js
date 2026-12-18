@@ -6071,13 +6071,25 @@ function settlingConstructBefore({ before, declaration, usagePath, name, readNod
     ? { construct, owner } : null;
 }
 
-// the value a SETTLED write installs, read where the write stands: a declarator's init, a plain
-// assignment's right. the construct's completeness is already proved by the branching walk, so what
-// is left to ask is whether the writes AGREE - and the general reaching-value reader answers only
-// for the host shapes its own walk knows, which an arm of an else-if chain, a `switch` case or a
-// `catch` is not one of. null for anything else, which refuses the whole set
-function settledWriteValue(node) {
+// A complete branch settles a plain write even inside an else-if arm, switch case or catch.
+// Select the binding's own slot in a pattern. With an unknown realm write, keep the
+// original source comparison across all arms: the global name may already refer to its replacement.
+function settledWriteValue(node, owner, name, ctx) {
   const write = unwrapRuntimeExpr(node);
+  if (isDestructurePattern(write?.id ?? unwrapRuntimeExpr(write?.left))) {
+    if (ctx?.adapter?.method === 'usage-pure' && ctx.adapter.isMutatedStaticSlot?.('globalThis', MUTATED_MEMBERS_UNKNOWN, ctx)) {
+      // An unknown key needs a guard on the captured value, not a proof from the whole RHS.
+      if (ctx.adapter.hasDynamicRealmWrite?.(ctx.path)) return null;
+      return write.init ?? write.right;
+    }
+    const root = unwrapRuntimeExpr(write.init ?? write.right);
+    if (!ctx?.adapter || root?.type !== 'Identifier') return null;
+    const hint = ctx.adapter.getBinding?.({ ...ctx, name: root.name, read: root })?.polyfillHint;
+    if (!proxySurfaceIdentifier(root, ctx) && !isPristineProxyGlobal(ctx.adapter, hint)) return null;
+    const slot = reassignmentRhsForBinding(write, owner, name, ctx);
+    return slot?.type === 'MemberExpression' && slot.object === root
+      && !isMutatedGlobalSlot(ctx.adapter, staticMemberKeyName(slot)) ? slot : null;
+  }
   if (write?.type === 'VariableDeclarator') return write.init ?? null;
   if (write?.type === 'AssignmentExpression' && write.operator === '=') return write.right;
   return null;
@@ -7047,12 +7059,11 @@ export function reachingReassignmentValueNode({
   if (!usagePath || writesPastCeiling(binding.constantViolations)) return null;
   const adapter = ctx?.adapter;
   const owner = findNearestVarScopeOwner(usagePath);
-  if (!owner) return null;
   // `usageNode` overrides the textual read position for a multi-hop alias hop (`const b = a` reads `a`
   // at the declarator, not at the eventual use of `b`): a write to `a` AFTER that read does not reach
   // the captured value, so it is excluded below and the live declarator-init resolves
   const readNode = usageNode ?? usagePath.node;
-  if (nodeSitsInLoopRerunWithin(owner.node, readNode, usagePath)) return null;
+  if (!owner || nodeSitsInLoopRerunWithin(owner.node, readNode, usagePath)) return null;
   // a read in a deferred context BELOW its own var-scope owner - an instance field initializer, run
   // at `new`-time - has no textually-last write: any write in the owner may run before it. the gate
   // the pure and union siblings already carry, at the one branch that reasoned from positions alone
@@ -7090,8 +7101,8 @@ export function reachingReassignmentValueNode({
   // the construct there only where none does, as the closure lane below takes its one write - and only
   // where no function declaration holding the read may run before the construct (`valueObservedBefore`)
   const settled = settlingConstructBefore({ before, declaration, usagePath, name: bindingName, readNode });
-  const closureRead = settled && settled.owner.node !== owner.node;
-  if (settled && (!closureRead || ((!requireSingleObservation || writes.every(node => precedesOrUnordered(node, readNode)))
+  if (settled && (settled.owner.node === owner.node
+    || ((!requireSingleObservation || writes.every(node => precedesOrUnordered(node, readNode)))
     && !(valueObservedBefore({ declaration, before, node: settled.construct }) && hoistedFunctionRunsBefore({
       closure: closureCreatedBy(owner, settled.owner).node,
       holder: settled.owner.node,
@@ -7100,14 +7111,17 @@ export function reachingReassignmentValueNode({
       usagePath,
       adapter,
     }))))) {
-    const { construct } = settled;
     // ... the binding's own declarator included where it stands in the construct (`if (c) var K = 'of';
     // else var K = 'from'` declares in one arm and redeclares in the other) and its arm can run
-    const declared = declaration?.init && nodeRangeContains(construct, declaration)
+    const declared = declaration?.init && nodeRangeContains(settled.construct, declaration)
       && !writeNeverRuns({ write: declaration, usagePath, adapter }) ? [declaration] : [];
-    const settledWrites = [...declared, ...before.filter(node => nodeRangeContains(construct, node))];
-    const values = settledWrites.map(settledWriteValue);
+    const settledWrites = [...declared, ...before.filter(node => nodeRangeContains(settled.construct, node))];
+    const values = settledWrites.map(node => settledWriteValue(node, settled.owner.node, bindingName, writeCtx));
     const [first] = values;
+    // Do not retry a refused final pattern as an unconditional write in a later lane.
+    const index = settledWrites.reduce((best, node, i) => node.start <= settledWrites[best].start ? best : i, 0);
+    const last = unwrapRuntimeExpr(settledWrites[index]);
+    if (!values[index] && isDestructurePattern(last?.id ?? unwrapRuntimeExpr(last?.left))) return null;
     if (first && values.every(value => writeValuesAgree(value, first, writeCtx))
       && settledWrites.every(node => !writeReadsBlockShadow(settled.owner.node, node, declaration))) return first;
   }

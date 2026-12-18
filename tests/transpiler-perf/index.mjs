@@ -810,6 +810,20 @@ const CASES = [
     'usage-global': { babel: 1, unplugin: 1 },
     'usage-pure': { babel: 1, unplugin: 1 },
   } },
+  // Each exported call sees every assignment to cell, each of which can read every row.
+  {
+    name: 'synthetic reused writer arguments, 900 calls',
+    source: () => [
+      'export function put(cell, key, text) { cell[key] = text; }',
+      'export function fill(rows, data, c) { let row, cell;',
+      syntheticLines(900, i => `row = rows[${ i }]; cell = row[c]; put(cell, "title", data[${ i }]);`),
+      'return data.at(-1); }',
+    ].join('\n'),
+    bounds: {
+      'usage-global': { babel: 1, unplugin: 1 },
+      'usage-pure': { babel: 1, unplugin: 1 },
+    },
+  },
   { name: 'synthetic positional array reads, 1200 references', source: () => syntheticArraySlotReads(1200), bounds: {
     'usage-global': { babel: 1, unplugin: 1 },
     'usage-pure': { babel: 1, unplugin: 1 },

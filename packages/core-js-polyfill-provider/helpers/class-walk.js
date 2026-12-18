@@ -675,7 +675,9 @@ function unconditionalStatementPlacement(stmtPath, withinNode = null, readNode =
     // default - is refused first: the statement runs, the write may not - unless the read stands
     // in that same slot, which runs both or neither, as across a function boundary below. a slot a
     // render rebuilt (a helper call around a default) keeps no span, and holds the read by identity
-    if (conditionalEvaluationEdge(parent?.node, stmt.node)) {
+    // A detached write keeps its source range, but the branch now holds its replacement.
+    const operand = stmt.removed && !stmt.listKey ? parent?.node?.[stmt.key] : stmt.node;
+    if (conditionalEvaluationEdge(parent?.node, operand)) {
       return nodeRangeContains(stmt.node, readNode) || (!hasRange(stmt.node) && subtreeContainsNode(stmt.node, readNode));
     }
     if (CONTROL_TEST_HOSTS.has(parentType)) {

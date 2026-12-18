@@ -1,6 +1,129 @@
 import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 import { withWindowPresence } from './unbacked-window-host.cjs';
 
+QUnit.test('destructuring: only the taken branch installs the constructor aliases', assert => {
+  function read(flag) {
+    let M, S;
+    flag ? { Map: M, Set: S } = globalThis : 0;
+    return [M.groupBy([7], value => value).get(7)[0], typeof S];
+  }
+  assert.throws(() => read(false), TypeError);
+  assert.deepEqual(read(true), [7, 'function']);
+});
+
+QUnit.test('destructuring: a realm assigned in try supplies its static to a computed target', assert => {
+  function read(useRealm) {
+    let source = { Object: { values: () => [42] } };
+    try {
+      if (useRealm) source = globalThis;
+    } catch { /* keep the original receiver */ }
+    const out = {};
+    let index = 0;
+    ({ Object: { values: out[index++] } } = source);
+    assert.same(index, 1);
+    return out[0]({ x: 7 })[0];
+  }
+  assert.same(read(true), 7);
+  assert.same(read(false), 42);
+});
+
+QUnit.test('destructuring: a completed try assigns the selected constructor', assert => {
+  let M;
+  try {
+    ({ Map: M } = globalThis);
+  } finally {
+    assert.same(typeof M, 'function');
+  }
+  assert.same(M.groupBy([7], value => value).get(7)[0], 7);
+});
+
+QUnit.test('destructuring: a completed try reads the selected static on a native constructor', assert => {
+  let O;
+  try {
+    ({ Object: O } = globalThis);
+  } finally {
+    assert.same(O, Object);
+  }
+  assert.deepEqual(O.values({ x: 7 }), [7]);
+});
+
+QUnit.test('destructuring: a nested instance read survives a possible static with the same name', assert => {
+  function read(flag) {
+    let g = { Object: { values: [10, 20] } };
+    try {
+      if (flag) g = globalThis;
+    } catch { /* keep the original receiver */ }
+    const { Object: { values: { at } } } = g;
+    return at.call([10, 20], -1);
+  }
+  assert.same(read(false), 20);
+});
+
+QUnit.test('destructuring: a key returned in try observes the write before the call', assert => {
+  let name = 'from';
+  function keys() {
+    return { method: name };
+  }
+  name = 'isArray';
+  let key;
+  try {
+    ({ method: key } = keys());
+  } finally {
+    assert.same(key, 'isArray');
+  }
+  assert.same(Array[key]([1]), true);
+});
+
+QUnit.test('destructuring: an adjacent realm constructor keeps its static method', assert => {
+  let g, values, groupBy;
+  try {
+    g = globalThis;
+  } catch { /* leave the source unassigned */ }
+  ({ Object: { values }, Map: { groupBy } } = g);
+  assert.notSame(values, groupBy);
+  assert.same(groupBy([7], value => value).get(7)[0], 7);
+});
+
+QUnit.test('destructuring: a sibling default keeps the selected instance method', assert => {
+  function read(flag) {
+    let g = { Object: [10, 20] };
+    try {
+      if (flag) g = globalThis;
+    } catch { /* keep the original receiver */ }
+    const { Object: { values, extra = 1 } } = g;
+    return [values.call([10, 20]).next().value, extra];
+  }
+  assert.deepEqual(read(false), [10, 1]);
+});
+
+QUnit.test('destructuring: an assignment in finally replaces the earlier value', assert => {
+  const slot = { type: Array };
+  const source = { slot };
+  slot.type = { from() { return 42; } };
+  let C;
+  try {
+    C = source;
+  } finally {
+    ({ slot: { type: C } } = source);
+  }
+  const read = () => C.from([7]);
+  assert.same(read(), 42);
+});
+
+QUnit.test('destructuring: an earlier write through an alias reaches a nested slot in try', assert => {
+  const slot = { type: Array };
+  const source = { slot };
+  slot.type = { from() { return 42; } };
+  let C;
+  try {
+    ({ slot: { type: C } } = source);
+  } finally {
+    assert.same(C, slot.type);
+  }
+  const read = () => C.from([7]);
+  assert.same(C.from([7]), 42);
+  assert.same(read(), 42);
+});
 QUnit.test('destructuring: an inner array default preserves the selected element', assert => {
   let at;
   ([[{ at } = {}]] = [[[7]]]);
@@ -329,11 +452,13 @@ QUnit.test('destructuring: a custom iterator supplies the method receiver', asse
 });
 
 QUnit.test('destructuring: a primitive prototype initializer leaves the default prototype', assert => {
+  // eslint-disable-next-line no-proto -- read the default prototype after a primitive initializer
   const { __proto__: { at } } = { __proto__: 'abc' };
   assert.same(at, undefined);
 });
 
 QUnit.test('destructuring: a default prototype and a supplied own property have different receivers', assert => {
+  // eslint-disable-next-line no-proto -- distinguish the inherited accessor from an own data property
   function read({ __proto__: { at } } = { __proto__: [7] }) {
     return at;
   }
@@ -344,7 +469,7 @@ QUnit.test('destructuring: a default prototype and a supplied own property have 
 QUnit.test('destructuring: a repeated default key respects the disabled occurrence', assert => {
   function read({
     from: first,
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- keep the second occurrence native
     from: second,
     of,
   } = Array) {
@@ -355,7 +480,7 @@ QUnit.test('destructuring: a repeated default key respects the disabled occurren
   let count = 0;
   const observed = read({ get from() { return ++count; }, of: 3 });
   assert.deepEqual(observed, [1, 2, 3]);
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- compare the second binding with the native Array.from
   const nativeFrom = Array.from;
   const result = read();
   assert.deepEqual(result[0]('ab'), ['a', 'b']);
@@ -367,12 +492,12 @@ QUnit.test('destructuring: a constant key can opt out independently of its other
   const key = 'from';
   function read({
     from: first,
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- keep only the computed occurrence native
     [key]: second,
   } = Array) {
     return [first, second];
   }
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- compare the computed binding with the native Array.from
   const nativeFrom = Array.from;
   const result = read();
   assert.deepEqual(result[0]('ab'), ['a', 'b']);
@@ -384,14 +509,14 @@ QUnit.test('destructuring: a constant key can opt out independently of its other
 QUnit.test('destructuring: a repeated key can feed a local result', assert => {
   function read({
     from: first,
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- keep the second binding native in the local result
     from: second,
     of,
   } = Array) {
     const result = [first, second, of];
     return result;
   }
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- read the native Array.from for comparison
   const nativeFrom = Array.from;
   const result = read();
   assert.deepEqual(result[0]('ab'), ['a', 'b']);
@@ -402,12 +527,12 @@ QUnit.test('destructuring: a repeated key can feed a local result', assert => {
 QUnit.test('destructuring: an opted-out method belongs to the native constructor', assert => {
   function read({
     withResolvers: first,
-    // core-js-disable-next-line
+    // core-js-disable-next-line -- keep the second withResolvers binding native
     withResolvers: second,
   } = Promise) {
     return [first, second];
   }
-  // core-js-disable-next-line
+  // core-js-disable-next-line -- read the native method even when the constructor is absent
   const nativeWithResolvers = typeof Promise === 'undefined' ? undefined : Promise.withResolvers;
   const result = read();
   assert.same(typeof result[0], 'function');

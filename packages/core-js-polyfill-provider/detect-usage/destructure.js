@@ -132,6 +132,7 @@ import {
   peelZeroArgIifeReturn,
   positionalElementPath,
   plainSynthKeyName,
+  MUTATED_MEMBERS_UNKNOWN,
   NON_WRITABLE_VALUE_GLOBALS,
   POSSIBLE_GLOBAL_OBJECTS,
   PRIMITIVE_LITERAL_TYPES,
@@ -12351,11 +12352,48 @@ function destructuringHostInitMeta({ descriptor, key, adapter, resolvePure, unio
   });
 }
 
-// A nested binding can read a constructor through a realm alias captured before its replacement.
-function capturedNestedStaticMeta({ outerProp, objectPattern }, key, adapter, resolveStaticKey) {
-  if (adapter.method !== 'usage-pure' || !adapter.mutatedStatics?.size || outerProp.node.value !== objectPattern.node) return null;
-  const source = outerProp.parentPath && classifyDestructureLeafHost({ objectPattern: outerProp.parentPath })?.initNode;
+// A nested binding can read a constructor from a conditional realm alias or
+// from one captured before its replacement. Only the latter proves a receiver.
+function capturedNestedStaticMeta({ outerProp, objectPattern }, key, adapter, resolveStaticKey, resolvePure) {
+  if (adapter.method !== 'usage-pure' || outerProp.node.value !== objectPattern.node) return null;
+  const guard = resolvePure && hasStaticDefinitionKey(key);
+  if (!guard && !adapter.mutatedStatics?.size) return null;
+  const host = classifyDestructureLeafHost({ objectPattern: outerProp.parentPath });
+  const source = host?.initNode;
   const slot = source && foldedPropertyKeyName(outerProp.node);
+  // A relocated loop head reads the captured element, not a later value of its source name.
+  const init = host?.host === 'init' && (host.path.node.init ?? host.path.node.right);
+  const aliasNode = guard && init === source && unwrapRuntimeExpr(source);
+  if (aliasNode?.type === 'Identifier' && NATIVE_STATIC_OWNERS.has(slot) && !isMutatedGlobalSlot(adapter, slot)
+    && (!adapter.isMutatedStaticSlot?.('globalThis', MUTATED_MEMBERS_UNKNOWN, host) || adapter.hasDynamicRealmWrite?.(host.path))
+    // A split assignment would leave the other receivers unprocessed. Inside
+    // the selected level the guard can split only plain sibling bindings.
+    && (host.path.node.type !== 'AssignmentExpression' || outerProp.parentPath.node.properties.length === 1)
+    && objectPattern.node.properties.every(prop => isPropertyNode(prop)
+      && (objectPattern.node.properties.length === 1 ? !isDestructurePattern(patternSlotTarget(prop.value))
+        : !prop.computed && prop.value.type === 'Identifier'))
+    && resolvePure({ kind: 'property', object: slot, key, placement: 'static' }, objectPattern)?.kind === 'static') {
+    const sources = reachableAliasValues({
+      aliasNode,
+      scope: host.scope,
+      adapter,
+      path: host.path,
+      includeDeclaredCandidates: true,
+      // Do not reclaim an imported fallback from a previous pass.
+      resolve: ({ node, ctx, readNode }) => !explicitImportSource(node, ctx)
+        && resolveObjectName({ objectNode: node, ...ctx, usageNode: readNode }),
+    });
+    if (sources.some(name => isPristineProxyGlobal(adapter, name))) return {
+      kind: 'property',
+      object: null,
+      key,
+      placement: 'static',
+      receiverHint: null,
+      guardedAliasHint: slot,
+      guardOnly: true,
+    };
+  }
+  if (!adapter.mutatedStatics?.size) return null;
   const captured = slot && capturedRealmConstructor(memberFromKeyName(source, slot), {
     scope: outerProp.scope,
     path: outerProp,
@@ -12511,7 +12549,13 @@ export function buildDestructureLeafMeta({
       }
       // the leaf's own pattern reads the slot, ahead of a write of it or not
       const read = { node: descriptor.objectPattern.node, path: descriptor.objectPattern };
-      const captured = capturedNestedStaticMeta(descriptor, key, adapter, resolveStaticKey);
+      const captured = capturedNestedStaticMeta(
+        descriptor,
+        key,
+        adapter,
+        resolveStaticKey,
+        constructor === null && !candidates.length ? resolvePure : null,
+      );
       if (captured) return captured;
       if (constructor !== null && adapter.isMutatedStatic?.(constructor, key, read)) {
         const meta = {

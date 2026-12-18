@@ -46,7 +46,7 @@ import {
   staticMethodUsesReceiver,
   symbolStaticMeta,
 } from './detect-usage/globals.js';
-import { hasInheritedConstructorFamily, resolve as resolveBuiltIn } from './index.js';
+import { hasInheritedConstructorFamily } from './index.js';
 import { PRIMITIVE_WRAPPERS } from './resolve-node-type/base.js';
 import { polyfillOrderComparator, sortByPolyfillOrder } from './plugin-options/inject.js';
 
@@ -144,11 +144,8 @@ export function renderInheritedStaticCall(meta, imported, args, embed) {
 // Capture the original method before a source write can replace it.
 export function renderNativeStaticMethod(owner, key, injectImport) {
   const realm = identifier(injectImport('global-this', 'globalThis'));
-  if (owner === 'globalThis') return callExpression(identifier(injectImport('reflect/get', 'Reflect$get')), [realm, literal(key)]);
-  // Keep the native constructor even when another pass replaces named globals such as Promise.
-  const ctor = resolveBuiltIn({ kind: 'global', name: owner })?.desc.pure
-    ? callExpression(identifier(injectImport('reflect/get', 'Reflect$get')), [realm, literal(owner)])
-    : memberExpression(realm, identifier(owner));
+  if (owner === 'globalThis') return memberFromKeyName(realm, key);
+  const ctor = memberFromKeyName(realm, owner);
   return memberFromKeyName(logicalExpression('||', ctor, objectExpression([])), key);
 }
 

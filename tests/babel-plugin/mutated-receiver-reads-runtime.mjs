@@ -79,7 +79,7 @@ const cases = [
   [
     'reassigned user capture',
     'import values from "@core-js/pure/actual/object/values"; import realm from "@core-js/pure/actual/global-this"; '
-      + 'let _nativeglobalThis$Object = (function (object, key) { return object[key]; })(realm, "Object"); '
+      + 'let _nativeglobalThis$Object = realm.Object; '
       + '_nativeglobalThis$Object = {}; export function use(target) { '
       + 'return (target != null && target === _nativeglobalThis$Object ? { values } : target).values(); } r = use([3]).next().value;',
     3,
@@ -89,7 +89,7 @@ const cases = [
   [
     'local function in a heritage guard',
     'import values from "@core-js/pure/actual/object/values"; import realm from "@core-js/pure/actual/global-this"; '
-      + 'const _nativeglobalThis$Object = (function (object, key) { return object[key]; })(realm, "Object"); '
+      + 'const _nativeglobalThis$Object = realm.Object; '
       + 'function getPrototypeOf() { return null; } export function use(target) { '
       + 'return (target != null && getPrototypeOf(target) === _nativeglobalThis$Object ? { values } : target).values().next().value; } r = use([3]);',
     3,

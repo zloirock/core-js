@@ -19,6 +19,134 @@ import { adapters, createChecker, resolvePure } from './harness.mjs';
 const { checkTruthy, finish } = createChecker('written-binding-complexity');
 
 const SHAPES = {
+  'reused slots passed to an exported writer': k => [
+    'export function put(cell, key, text) { cell[key] = text; }',
+    'export function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; put(cell, "title", data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'slots under reassigned rows passed to an exported writer': k => [
+    'export function put(cell, key, text) { cell[key] = text; }',
+    'export function fill(rows, data, c) { let row;',
+    ...Array.from({ length: k }, (unused, i) => `row = rows[${ i }]; put(row[c], "title", data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'reused named slots passed to an exported writer': k => [
+    'export function put(cell, key, text) { cell[key] = text; }',
+    'export function fill(rows, data) { let row, cell;',
+    ...Array.from({ length: k }, (unused, i) => `row = rows[${ i }]; cell = row.Array; put(cell, "title", data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'calls through a reassigned writer': k => [
+    'export function run(target, select) { let put;',
+    ...Array.from({ length: k }, (unused, i) => `put = select ? left : right; put(target, ${ i });`),
+    'return target.at(-1); }',
+  ],
+  'writes below a selected constructor': k => [
+    'let w;',
+    ...Array.from({ length: k }, (unused, i) => `w = c ? Map : Set; w[k${ i }].from = ${ i };`),
+    'list.at(-1);',
+  ],
+  // Each use selects a value before reading the same binding's writes.
+  ...Object.fromEntries(['cell || {}', 'ok ? cell : other', '(0, cell)', 'ok && cell'].map(argument => [
+    `exported writer receiving ${ argument }`,
+    k => [
+      'export function put(cell, key, text) { cell[key] = text; }',
+      'export function fill(rows, data) { let cell;',
+      ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; put(${ argument }, "title", data[${ i }]);`),
+      'return data.at(-1); }',
+    ],
+  ])),
+  ...Object.fromEntries(['put || fallback', 'select ? put : fallback'].map(callee => [
+    `calls through ${ callee }`,
+    k => [
+      'export function run(target, select) { let put;',
+      ...Array.from({ length: k }, (unused, i) => `put = select ? left : right; (${ callee })(target, ${ i });`),
+      'return target.at(-1); }',
+    ],
+  ])),
+  'awaited argument passed to an exported writer': k => [
+    'export function put(cell, key, text) { cell[key] = text; }',
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; put(await cell, "title", data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'awaited fallback passed to an exported writer': k => [
+    'export function put(cell, key, text) { cell[key] = text; }',
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; put(await (cell || {}), "title", data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'calls through an awaited writer with a fallback': k => [
+    'export async function run(target, select) { let put;',
+    ...Array.from({ length: k }, (unused, i) => `put = select ? left : right; ((await put) || fallback)(target, ${ i });`),
+    'return target.at(-1); }',
+  ],
+  'awaited receiver in a deletion': k => [
+    'export async function clear(rows) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; Reflect.deleteProperty(await cell, 'Array');`),
+    'return rows.at(-1); }',
+  ],
+  'Object.assign to an awaited target': k => [
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; Object.assign(await cell, data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'call through a reassigned writer with a fallback': k => [
+    'export function fill(obj, data) { let put;',
+    ...Array.from({ length: k }, (unused, i) => `put = ok ? left : right; (put || fb).call(null, obj, data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'Reflect.apply through a reassigned writer with a fallback': k => [
+    'export function fill(obj, data) { let put;',
+    ...Array.from({ length: k }, (unused, i) => `put = ok ? left : right; Reflect.apply(put || fb, null, [obj, data[${ i }]]);`),
+    'return data.at(-1); }',
+  ],
+  'fresh awaited aliases passed to Reflect.deleteProperty': k => [
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; const t${ i } = await cell; Reflect.deleteProperty(t${ i }, "Array");`),
+    'return data.at(-1); }',
+  ],
+  'fresh awaited aliases passed to Reflect.set': k => [
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; const t${ i } = await cell; Reflect.set(t${ i }, "Array");`),
+    'return data.at(-1); }',
+  ],
+  'fresh aliases of a reassigned writer': k => [
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = ok ? left : right; const t${ i } = cell; (t${ i } || fb)(obj, data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'a fresh alias with two writes after await': k => [
+    'export async function fill(rows, data) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; const q${ i } = await cell; `
+      + `let t${ i } = null; t${ i } = q${ i }; Reflect.deleteProperty(t${ i }, "Array");`),
+    'return data.at(-1); }',
+  ],
+  'fresh aliases of a self-referencing binding': k => [
+    'export function put(t, v) { t.title = v; }',
+    'export async function fill(rows, data) { let cell = rows[0];',
+    ...Array.from({ length: k }, (unused, i) => `cell = ok ? cell : rows[${ i }]; const t${ i } = await cell; put(t${ i }, 0);`),
+    'return data.at(-1); }',
+  ],
+  'each awaited alias used in turn': k => [
+    'export function put(t, v) { t.title = v; }',
+    'export async function fill(rows, data) { const t0 = rows[0];',
+    ...Array.from({ length: k }, (unused, i) => `const t${ i + 1 } = await t${ i }; put(t${ i + 1 }, 0);`),
+    'return data.at(-1); }',
+  ],
+  'calls to a writer taken from a reassigned source': k => [
+    'export function fill(rows, data, dst) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; `
+      + `const { assign: t${ i } } = cell; (t${ i } || copy)(dst, data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
+  'calls to a writer taken from an array slot': k => [
+    'export function fill(rows, data, dst) { let cell;',
+    ...Array.from({ length: k }, (unused, i) => `cell = rows[${ i }]; `
+      + `const [t${ i }] = cell; (t${ i } || copy)(dst, data[${ i }]);`),
+    'return data.at(-1); }',
+  ],
   'plain writes between the reads': k => [
     'let w = [0];',
     ...Array.from({ length: k }, (unused, i) => `w = [${ i }];\nw.at(${ i });`),

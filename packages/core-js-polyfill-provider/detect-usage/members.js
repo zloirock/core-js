@@ -2119,24 +2119,6 @@ export function planGuardedStaticNarrow({
   const isCallee = ((parent?.type === 'CallExpression' || parent?.type === 'OptionalCallExpression')
     && unwrapRuntimeExpr(parent.callee) === memberNode)
     || tagged;
-  // Absorb a captured call or an ordinary call whose arguments can be observed. Binding a
-  // missing raw method would reject before its arguments. Quiet calls keep their bound spelling.
-  // A tagged-template tag is not a call this render can absorb.
-  // A sealed callee also invokes the short-circuited value. Its absent branch retains
-  // that invocation, including argument evaluation before the non-callable throw.
-  const absorbableCall = Boolean(isCallee
-    && (parent.type === 'CallExpression' || parent.type === 'OptionalCallExpression')
-    && (captureReceiver || parent.optional || memberNode.optional || (!optionalHops.length
-      && parent.arguments.some(argument => callArgumentMayBeObserved(
-        argument,
-        adapter && path ? { scope: path.scope, adapter, path } : null,
-      )))));
-  const sealedCall = absorbableCall && optionalHops.length && sealedLayerBetween(parent.callee, memberNode) ? parent : null;
-  // a live `?.` has exactly one render each: at the member or in its receiver it rides the hoisted
-  // guard above the whole continuation, and ON the call it rides the raw branch, which only the
-  // absorbed-call spelling has. every other callee under a live `?.` keeps bailing - a bound raw
-  // branch cannot reproduce a short-circuit its own callee slot never sees
-  if (isCallee && (parent.optional || optionalHops.length) && !absorbableCall) return { bail: true };
   // each candidate carries its own ctor reference - the guard chains them, innermost-last.
   // resolved BY NAME, like every other name-only ctor caller: this reference is SYNTHESIZED for an
   // identity test and the source spells no ctor at this position, so handing the member's path in
@@ -2156,9 +2138,32 @@ export function planGuardedStaticNarrow({
       || adapter?.available?.({ kind: 'global', name: candidate.ctorName }) === false);
     const ctorRealmPure = realmRead ? resolvePure({ kind: 'global', name: 'globalThis' }, null) : null;
     if (realmRead && (!ctorRealmPure || ctorRealmPure.kind === 'instance')) return [];
-    return { ...candidate, ctorPure, ctorRealmPure };
+    // A computed global write may have replaced the very name we would compare against.
+    const writer = !ctorPure && candidate.staticPure.kind === 'static'
+      && adapter?.unknownRealmStaticWriter?.(candidate.ctorName, meta.key, path, candidate.missing);
+    return { ...candidate, ctorPure, ctorRealmPure, absorbs: !!writer, missing: writer || candidate.missing };
   });
   if (!branches.length) return meta.guardOnly ? { bail: true } : null;
+  // Absorb a captured call or an ordinary call whose arguments can be observed. Binding a
+  // missing raw method would reject before its arguments. Quiet calls keep their bound spelling.
+  // A tagged-template tag is not a call this render can absorb.
+  // A sealed callee also invokes the short-circuited value. Its absent branch retains
+  // that invocation, including argument evaluation before the non-callable throw.
+  const absorbableCall = Boolean(isCallee
+    && (parent.type === 'CallExpression' || parent.type === 'OptionalCallExpression')
+    && (captureReceiver || parent.optional || memberNode.optional
+      // Invoke a replacement with its receiver without looking up bind on the user's method.
+      || !optionalHops.length && (branches.some(branch => branch.absorbs)
+        || parent.arguments.some(argument => callArgumentMayBeObserved(
+          argument,
+          adapter && path ? { scope: path.scope, adapter, path } : null,
+        )))));
+  const sealedCall = absorbableCall && optionalHops.length && sealedLayerBetween(parent.callee, memberNode) ? parent : null;
+  // a live `?.` has exactly one render each: at the member or in its receiver it rides the hoisted
+  // guard above the whole continuation, and ON the call it rides the raw branch, which only the
+  // absorbed-call spelling has. every other callee under a live `?.` keeps bailing - a bound raw
+  // branch cannot reproduce a short-circuit its own callee slot never sees
+  if (isCallee && (parent.optional || optionalHops.length) && !absorbableCall) return { bail: true };
   const instanceFallback = resolvePure({ kind: 'property', key: meta.key, placement: 'prototype' }, path);
   // Captured calls must preserve argument evaluation before a non-callable method throws, so only the
   // absorbed call renders - its raw branch invoking the instance dispatch's method through `.call` where
