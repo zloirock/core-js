@@ -144,6 +144,14 @@ for (const { fork, firefox, floor, scope: required } of [
   notStrictEqual(api.chooseBundle({ 'user-agent': gecko }), api.plan.baseline.bundleId, `resolver-6 #24: Firefox ${ firefox }`);
 }
 
+const samsung = createService({ targets: { samsung: '1.0', ios: '11' }, scope: ['es.array.reverse', 'es.array.at'] });
+const tv = 'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 SamsungBrowser/1.1 TV Safari/538.1';
+strictEqual(samsung.chooseBundle({ 'user-agent': tv }), samsung.plan.baseline.bundleId, 'resolver-6 #44');
+const phone = tv.replace('SMART-TV; ', '').replace(' TV ', ' Mobile ');
+strictEqual(samsung.chooseBundle({ 'user-agent': phone }), samsung.plan.baseline.bundleId, 'resolver-6 #45');
+notStrictEqual(samsung.chooseBundle({ 'user-agent': phone.replace('Tizen 2.4.0', 'Android 4.2') }),
+  samsung.plan.baseline.bundleId, 'resolver-6 #49');
+
 const webViewUA = 'Mozilla/5.0 (Linux; Android 12; Mobile; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Version/4.0 Chrome/100.0.0.0 Mobile Safari/537.36';
 for (const [targets, required] of [

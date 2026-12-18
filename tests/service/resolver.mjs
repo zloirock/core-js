@@ -4,6 +4,17 @@ import parseUserAgent from '../../packages/core-js-service/internals/infrastruct
 import { CHROME, IE } from './user-agent-fixtures.mjs';
 
 const resolve = createResolver({ parseUserAgent });
+
+deepStrictEqual(parseUserAgent(CHROME), {
+  browser: { name: 'Chrome', version: '143.0.0.0' },
+  os: { name: 'Windows', version: 'NT 10.0' },
+}, 'resolver-6 #41');
+deepStrictEqual(parseUserAgent('Chrome'), {
+  browser: { name: 'Chrome', version: null },
+  os: { name: null, version: null },
+}, 'resolver-6 #42');
+strictEqual(parseUserAgent(''), null, 'resolver-1 #13');
+
 // what these assertions are about is which engine and version a string identifies, so the pair is
 // read back as `<engine> <version>` rather than spelled out at every one of them
 function resolveUA(userAgent) {
@@ -133,6 +144,17 @@ strictEqual(resolveUA(webView.replace('Version/4.0 Chrome/37.0', 'Version/100.0'
 strictEqual(resolveUA(webView.replace('Chrome/37.0', 'Chromium/50.0 Chrome/100.0')), 'android 50.0', 'resolver-6 #38');
 strictEqual(resolveUA(webView.replace('Chrome/37.0', 'Chromium/100.0 Chrome/36.0')), 'chrome-android 36.0', 'resolver-6 #39');
 strictEqual(resolveUA(`${ webView } OPR/70.0`), 'opera-android 70.0', 'resolver-6 #40');
+
+const tizenTV = 'Mozilla/5.0 (SMART-TV; Linux; Tizen 10.0) AppleWebKit/537.36 SamsungBrowser/9.0 Chrome/130.0 TV Safari/537.36';
+strictEqual(resolveUA(tizenTV.replace('Chrome/130.0 ', '')), null, 'resolver-6 #46');
+strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen 2.4.0')), null, 'resolver-6 #47');
+strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen')), null, 'resolver-6 #50');
+strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen 2')), null, 'resolver-6 #51');
+const samsungOnChrome = { engine: 'samsung', version: '9.0', alternate: { engine: 'chrome', version: '130.0' } };
+deepStrictEqual(resolve({ 'user-agent': tizenTV }), samsungOnChrome, 'resolver-6 #48');
+const samsungDesktop = tizenTV.replace('SMART-TV; Linux; Tizen 10.0', 'X11; Linux x86_64').replace(' TV ', ' ');
+deepStrictEqual(resolve({ 'user-agent': `${ samsungDesktop } Citizen/2.0` }), samsungOnChrome, 'resolver-6 #52');
+strictEqual(resolveUA(`Citizen/10.0 ${ tizenTV.replace('Tizen 10.0', 'Tizen 2') }`), null, 'resolver-6 #53');
 
 // the engines the compat data counts separately on Android
 strictEqual(resolveUA(CHROME), 'chrome 143.0.0.0', 'identify desktop Chrome');
