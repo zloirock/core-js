@@ -53,17 +53,6 @@ var REGEXP_REPLACE_SUBSTITUTES_UNDEFINED_CAPTURE = (function () {
   return false;
 })();
 
-var REPLACE_SUPPORTS_NAMED_GROUPS = !fails(function () {
-  var re = /./;
-  re.exec = function () {
-    var result = [];
-    result.groups = { a: '7' };
-    return result;
-  };
-  // eslint-disable-next-line regexp/no-useless-dollar-replacements -- false positive
-  return ''.replace(re, '$<a>') !== '7';
-});
-
 // ChakraCore ignores the `u` flag in `AdvanceStringIndex` in both `String#replace` and `RegExp#@@replace`;
 // JSC ignores it in `String#replace` before Safari 16.5 / Bun 0.7.1 (https://commits.webkit.org/264365@main).
 // This probe misses empty replacements in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
@@ -77,6 +66,24 @@ var UNICODE_STRING_BUG = unicodeRe && fails(function () {
 });
 var UNICODE_REPLACE_BUG = UNICODE_STRING_BUG && fails(function () {
   return unicodeRe[REPLACE]('\uD83D\uDE00', '-') !== '-\uD83D\uDE00';
+});
+
+// Reuse the named groups probe to check that an empty Unicode match advances past the end.
+// core-js < 3.49 can loop here after another copy replaces `exec`. Stop on the second call
+// and avoid delegating back to the broken @@replace.
+var REPLACE_SUPPORTS_NAMED_GROUPS = !fails(function () {
+  var re = unicodeRe || /./;
+  var calls = 0;
+  re.exec = function () {
+    if (calls++) {
+      if (this.lastIndex === 0) UNICODE_REPLACE_BUG = true;
+      return null;
+    }
+    var result = [''];
+    result.groups = { a: '7' };
+    return result;
+  };
+  return ''.replace(re, '$<a>') !== '7';
 });
 
 // Safari and Bun < 1.4.0 ignore lastIndex for a non-global sticky RegExp in String#replace.

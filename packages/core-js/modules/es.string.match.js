@@ -26,6 +26,18 @@ try {
   BROKEN_UNICODE_ADVANCE = true;
   // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
   BROKEN_UNICODE_ADVANCE = '\uD83D\uDE00'.match(unicodeRe).length !== 1;
+  // core-js < 3.49 can loop on an empty Unicode match at the end after another copy
+  // replaces `exec`. Stop on the second call even if lastIndex did not advance.
+  if (!BROKEN_UNICODE_ADVANCE) {
+    var calls = 0;
+    unicodeRe.exec = function () {
+      if (!calls++) return [''];
+      BROKEN_UNICODE_ADVANCE = this.lastIndex === 0;
+      return null;
+    };
+    // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
+    ''.match(unicodeRe);
+  }
 } catch (error) { /* empty */ }
 
 // @@match logic
