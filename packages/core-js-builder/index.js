@@ -79,7 +79,8 @@ export default async function ({
       // rolldown helpers / wrappers contain es2015 syntax
       const syntax = compat({ targets, configPath, ignoreBrowserslistConfig, modules: ModernSyntax, __external: true }).list;
 
-      const SWCOptions = { env: { include: syntax.map(it => `transform-${ it }`) } };
+      // Keep SWC on its default preset without a second lookup of the project's Browserslist config.
+      const SWCOptions = { env: { targets: 'defaults', include: syntax.map(it => `transform-${ it }`) } };
 
       if (minify) Object.assign(SWCOptions, MinifyOptions);
 
