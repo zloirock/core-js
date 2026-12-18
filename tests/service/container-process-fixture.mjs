@@ -44,6 +44,10 @@ await startContainer({
         return { ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) };
       },
       async serveScript(request, response) {
+        if (request.url === '/polyfills.js?large') {
+          response.end(Buffer.alloc(8 * 1024 * 1024));
+          return;
+        }
         if (process.env.CONTAINER_REQUEST_FAILURE) {
           if (process.env.CONTAINER_REQUEST_FAILURE === 'after_headers') response.write('incomplete');
           throw new Error('fixture script failed');

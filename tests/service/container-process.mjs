@@ -287,11 +287,19 @@ try {
   const linkPath = join(directory, 'container-entry.js');
   await symlink(fileURLToPath(entry), linkPath);
   const linkedPort = await freePort();
-  const linked = launch(validPath, linkedPort, {}, { script: pathToFileURL(linkPath) });
+  const linked = launch(validPath, linkedPort, { HOST: 'localhost' }, { script: pathToFileURL(linkPath) });
   const linkedStatus = await until(linkedPort, response => response.status === 200 &&
     JSON.parse(response.body).baselineReady, 'linked entry readiness', linked.exit);
   strictEqual(JSON.parse(linkedStatus.body).state, 'ready', 'container-process-2 #13');
-  deepStrictEqual(await stop(linked), { code: 0, signal: null }, 'container-process-2 #14');
+  // IPv4 can be the secondary localhost listener. Partial headers must not hold it open.
+  const partial = connect(linkedPort, '127.0.0.1');
+  try {
+    partial.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\nGET /status HTTP/1.1\r\n');
+    await within(once(partial, 'data'), 'status before incomplete headers');
+    deepStrictEqual(await stop(linked), { code: 0, signal: null }, 'container-process-2 #14');
+  } finally {
+    partial.destroy();
+  }
 
   const planPort = await freePort();
   const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry, ipc: true });
@@ -351,9 +359,17 @@ try {
       socket.write(`GET ${ path } HTTP/1.1\r\nHost: localhost\r\n\r\n`);
       strictEqual((await within(accepted, 'accepted request'))[0], 'accepted', 'container-process-2 #2');
     }
+    // Leave a response larger than the socket buffers unread until after shutdown starts.
+    const slow = request({ host: '127.0.0.1', port: heldPort, path: '/polyfills.js?large' });
+    slow.end();
+    const [large] = await within(once(slow, 'response'), 'large response headers');
     const shuttingDown = once(held.child, 'message');
     held.child.kill('SIGINT');
     strictEqual((await within(shuttingDown, 'shutdown signal'))[0], 'warm-up stopped', 'container-process-2 #12');
+    let received = 0;
+    large.on('data', chunk => { received += chunk.length; });
+    await within(once(large, 'end'), 'large response body');
+    strictEqual(received, 8 * 1024 * 1024, 'container-process-2 #21: finish sending the entire response');
     const firstResponse = once(socket, 'data');
     held.child.send(paths[0]);
     await within(firstResponse, 'first pipelined response');

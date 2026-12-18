@@ -18,7 +18,7 @@ The example below assumes the ready manifest is available as `app-modules.json` 
 
 ## Build and start the container
 
-Run these commands from the repository root. The image is built from the current checkout of the monorepo:
+The build requires Dockerfile syntax 1.14 or later for [symbolic COPY modes](https://docs.docker.com/reference/dockerfile/#copy---chmod). Run these commands from the repository root. The image is built from the current checkout of the monorepo:
 
 ```sh
 docker build -f packages/core-js-service-container/Dockerfile -t core-js-service .

@@ -1,5 +1,5 @@
 import fastify from 'fastify';
-import { ServerResponse } from 'node:http';
+import { tracingChannel } from 'node:diagnostics_channel';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import createService from '@core-js/service';
@@ -24,22 +24,45 @@ async function loadCacheKey() {
   }
 }
 
-function createHttpServer(signal) {
-  const lastResponse = new WeakMap();
-  class ContainerResponse extends ServerResponse {
-    constructor(request, options) {
-      super(request, options);
-      const { socket } = request;
-      lastResponse.set(socket, this);
-      this.once('finish', () => {
-        // HTTP/1.1 sends pipelined responses in request order.
-        if (lastResponse.get(socket) !== this) return;
-        lastResponse.delete(socket);
-        if (signal.aborted) socket.destroySoon();
-      });
+function trackConnections(server, signal) {
+  const lastResponse = new Map();
+  server.on('connection', socket => {
+    if (signal.aborted) return socket.destroy();
+    lastResponse.set(socket, null);
+    socket.once('close', () => lastResponse.delete(socket));
+  });
+  server.prependListener('request', ({ socket }, response) => {
+    lastResponse.set(socket, response);
+    response.once('finish', () => {
+      // HTTP/1.1 sends pipelined responses in request order.
+      if (lastResponse.get(socket) !== response) return;
+      lastResponse.set(socket, null);
+      if (signal.aborted) socket.destroySoon();
+    });
+  });
+  // Server.close() can discard writes after end() and wait on incomplete request headers.
+  server.closeIdleConnections = () => {
+    for (const [socket, response] of lastResponse) {
+      if (!response) socket.destroySoon();
     }
+  };
+}
+
+async function listen(app, options, signal) {
+  trackConnections(app.server, signal);
+  if (options.host !== 'localhost') return app.listen(options);
+
+  // Fastify may open a second listener for localhost. Both use the same request handler.
+  const opening = tracingChannel('net.server.listen').asyncStart;
+  function trackSecondary({ server }) {
+    if (server !== app.server && server.listeners('request').includes(app.routing)) trackConnections(server, signal);
   }
-  return fastify({ logger: false, http: { ServerResponse: ContainerResponse } });
+  opening.subscribe(trackSecondary);
+  try {
+    return await app.listen(options);
+  } finally {
+    opening.unsubscribe(trackSecondary);
+  }
 }
 
 export default async function startContainer({ createService: serviceFactory = createService } = {}) {
@@ -48,7 +71,7 @@ export default async function startContainer({ createService: serviceFactory = c
   const { manifestPath, releases, cacheDirectory, host, port } = configFromEnv(env, cacheKey);
   const shutdownController = new AbortController();
   const { signal } = shutdownController;
-  const app = createHttpServer(signal);
+  const app = fastify({ logger: false });
   const planner = releases && serviceFactory === createService ? createReleasePlanner() : undefined;
   function lifecycleFor(path, release) {
     const versioned = release !== undefined;
@@ -72,7 +95,7 @@ export default async function startContainer({ createService: serviceFactory = c
   const lifecycle = registry ? undefined : lifecycleFor(manifestPath);
   createServer({ lifecycle, releases: registry, fastify: app, log: error => logIncident('request_failed', error) });
 
-  const listening = app.listen({ host, port });
+  const listening = listen(app, { host, port }, signal);
   async function shutdown() {
     if (signal.aborted) return;
     shutdownController.abort();

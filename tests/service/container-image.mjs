@@ -1,5 +1,5 @@
 import { deepStrictEqual, match, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rename, writeFile, rm } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,13 +13,19 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
   const volume = `${ image }-cache`;
   const cacheRoot = '/var/cache/core-js';
   const manifestPath = join(directory, 'manifest.json');
+  // The image runs as node, which may have a different UID from the test runner.
+  async function writeManifest(file, contents) {
+    await writeFile(file, contents);
+    await chmod(file, 0o644);
+  }
+
   let container;
   try {
     const readme = await readFile('packages/core-js-service-container/README.md', 'utf8');
     const [, example] = readme.split('```json\n', 2);
     ok(example, 'container README must show a manifest');
     const [manifest] = example.split('\n```', 1);
-    await writeFile(manifestPath, manifest);
+    await writeManifest(manifestPath, manifest);
     await $`docker build -f packages/core-js-service-container/Dockerfile -t ${ image } .`;
     await copyFile('.dockerignore', join(directory, '.dockerignore'));
     await writeFile(join(directory, 'app-modules.json'), manifest);
@@ -43,9 +49,10 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
         'packages/core-js-service-container/CLAUDE.md']) {
         if (fs.existsSync(path.join(root, name))) throw Error('Unexpected image file: ' + name);
       }
-      for (const name of ['node_modules/rolldown', 'node_modules/@swc/core',
+      for (const name of ['LICENSE', 'packages/core-js-service-container/LICENSE',
+        'node_modules/rolldown', 'node_modules/@swc/core',
         'packages/core-js/modules/es.array.from.js', 'packages/core-js-compat/data.json']) {
-        if (!fs.existsSync(path.join(root, name))) throw Error('Missing image file: ' + name);
+        fs.accessSync(path.join(root, name), fs.constants.R_OK);
       }
       console.log(fs.readFileSync(path.join(root, 'packages/core-js-service-container/cache-key'), 'utf8'));
     ` }`;
@@ -149,7 +156,7 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     await stop();
 
     const { modules } = JSON.parse(manifest);
-    await writeFile(manifestPath, JSON.stringify({ modules: modules.toReversed() }));
+    await writeManifest(manifestPath, JSON.stringify({ modules: modules.toReversed() }));
     const restartedPort = await start();
     deepStrictEqual(await cachedFiles(), originalFiles, 'container-cache-1 #2');
     const restartedScript = await get(restartedPort, '/polyfills.js', headers);
@@ -168,8 +175,9 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     await stop();
 
     const releases = join(directory, 'releases');
-    await mkdir(releases, { mode: 0o755 });
-    await writeFile(join(releases, 'release-1.json'), manifest);
+    await mkdir(releases);
+    await chmod(releases, 0o755);
+    await writeManifest(join(releases, 'release-1.json'), manifest);
     const versioned = await start({
       source: releases, mount: '/releases', setting: 'CORE_JS_RELEASES_DIR', status: '/status/release-1',
     });
@@ -178,7 +186,7 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     deepStrictEqual(first.body, script.body, 'container-releases-4 #9');
 
     const pending = join(releases, 'release-2.tmp');
-    await writeFile(pending, JSON.stringify({ modules: [] }));
+    await writeManifest(pending, JSON.stringify({ modules: [] }));
     await rename(pending, join(releases, 'release-2.json'));
     await waitForWarm(versioned, '/status/release-2');
     const second = await get(versioned, '/polyfills/release-2.js', {
