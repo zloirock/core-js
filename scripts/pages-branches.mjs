@@ -42,7 +42,7 @@ async function hasNewerPush() {
   return false;
 }
 
-async function checkArtifacts(branches) {
+async function checkArtifacts(branches, trigger) {
   const pages = join(RUNNER_TEMP, 'pages');
   await mkdir(pages, { recursive: true });
   const directories = await readdir(pages);
@@ -56,6 +56,8 @@ async function checkArtifacts(branches) {
   }
 
   console.log('publish=true');
+  // A partial deployment can omit the triggering branch.
+  if (trigger && directories.includes(trigger.directory)) console.log(`directory=${ trigger.directory }`);
 }
 
 async function writeOutputs() {
@@ -120,7 +122,7 @@ async function writeOutputs() {
   } else if (!current || snapshot !== PAGES_SNAPSHOT) {
     console.warn('Skipping stale Pages deployment: branch heads changed');
   } else {
-    await checkArtifacts(branches);
+    await checkArtifacts(branches, trigger);
   }
 }
 

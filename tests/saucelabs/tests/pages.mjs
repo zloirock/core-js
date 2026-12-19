@@ -29,6 +29,10 @@ try {
   ok(!needs.includes('combine-pages-and-deploy'), 'Sauce can run when publication is skipped');
   ok(!needs.includes('cancel-previous-sauce'), 'the current build can test even if cancellation fails');
   const deploy = jobs['combine-pages-and-deploy'];
+  const pages = deploy.steps.find(step => step.uses?.startsWith('actions/configure-pages@'));
+  equal(pages.id, 'pages');
+  const link = "steps.current.outputs.directory && format('{0}/{1}/compat/', steps.pages.outputs.base_url, steps.current.outputs.directory)";
+  ok(deploy.environment.url.includes(link), 'link to the compatibility page only if the triggering branch was built');
   deepEqual(deploy.needs, ['list-branches', 'build-trigger', 'build-others']);
   match(deploy.if, /!cancelled\(\) && needs\.list-branches\.result == 'success'/, 'a skipped group does not block publication');
   const build = jobs['build-trigger'];
@@ -239,7 +243,9 @@ try {
   equal((await sauce('missing', first)).stdout, '', 'a deleted branch cannot start Sauce for a sibling at the same SHA');
   await artifact('master', head);
   await artifact(topic.directory, first);
-  equal((await runPages(plan.snapshot)).stdout, 'publish=true\n');
+  const published = 'publish=true\ndirectory=master\n';
+  equal((await runPages(plan.snapshot)).stdout, published);
+  equal((await runPages(plan.snapshot, first, 'topic/a')).stdout, 'publish=true\ndirectory=topic~2Fa\n', 'link to the published directory of the triggering branch');
   equal((await runPages(plan.snapshot, first)).stdout, '', 'an old triggering commit cannot publish');
   equal((await sauce('master', first)).stdout, '', 'a superseded commit does not start Sauce');
 
@@ -251,7 +257,7 @@ try {
   await run`git update-ref refs/heads/master ${ first } ${ head }`;
   equal((await sauce('master', first)).stdout, selected, 'returning to the event SHA selects the pinned artifact');
   await artifact('master', first);
-  equal((await runPages(earlier.snapshot, first)).stdout, 'publish=true\n');
+  equal((await runPages(earlier.snapshot, first)).stdout, published);
   await run`git update-ref refs/heads/master ${ head } ${ first }`;
   await artifact('master', head);
 
@@ -272,7 +278,7 @@ try {
   equal((await sauce()).stdout, selected, 'a push to another branch cannot skip Sauce for master');
   await rejects(runPages(next.snapshot), /Unexpected Pages artifact/);
   await artifact(topic.directory, head);
-  equal((await runPages(next.snapshot)).stdout, 'publish=true\n');
+  equal((await runPages(next.snapshot)).stdout, published);
 
   await run`git branch -M Master`;
   await fs.rename(page('master'), page('Master'));

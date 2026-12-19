@@ -165,7 +165,8 @@ jobs:
       queue: max
     environment:
       name: github-pages
-      url: ${{ steps.deployment-final.outputs.page_url || steps.deployment-retry.outputs.page_url || steps.deployment.outputs.page_url }}
+      url: >-
+        ${{ steps.pages.outputs.base_url && steps.current.outputs.directory && format('{0}/{1}/compat/', steps.pages.outputs.base_url, steps.current.outputs.directory) || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -183,6 +184,7 @@ jobs:
           PAGES_SNAPSHOT: ${{ needs.list-branches.outputs.snapshot }}
         run: node scripts/pages-branches.mjs >> "$GITHUB_OUTPUT"
       - name: Setup Pages
+        id: pages
         if: steps.current.outputs.publish == 'true'
         uses: actions/configure-pages@v6
       - name: Upload GitHub Pages artifact
