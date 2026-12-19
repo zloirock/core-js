@@ -1,6 +1,9 @@
 # Changelog
 ### Unreleased
-- Nothing
+- Compat data improvements:
+  - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
+    - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
+    - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)
 
 ### [3.52.0 - 2026.12.18](https://github.com/zloirock/core-js/releases/tag/v3.52.0)
 - Changes [v3.51.0...v3.52.0](https://github.com/zloirock/core-js/compare/v3.51.0...v3.52.0) (725 commits)

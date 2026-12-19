@@ -1313,7 +1313,7 @@ export const data = {
   },
   'es.math.sum-precise': {
     // https://bugs.webkit.org/show_bug.cgi?id=315450
-    // bun: '1.2.18',
+    bun: '1.5.0', // '1.2.18',
     // https://issues.chromium.org/issues/500536164
     // https://issues.chromium.org/issues/572987948
     chrome: '158', // '147',
@@ -3425,11 +3425,13 @@ export const data = {
   'esnext.observable.of': {
   },
   'esnext.promise.all-keyed': {
+    bun: '1.5.0',
     firefox: '155',
   },
   // TODO: Remove from `core-js@4`
   'esnext.promise.all-settled': null,
   'esnext.promise.all-settled-keyed': {
+    bun: '1.5.0',
     firefox: '155',
   },
   // TODO: Remove from `core-js@4`
