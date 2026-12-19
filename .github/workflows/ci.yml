@@ -74,11 +74,8 @@ jobs:
     strategy:
       matrix:
         node: &node-versions
-          - ^20.19
-          - ^22.12
-          - 23
-          - 24
-          - 25
+          - ^22.22.2
+          - ^24.15
           - 26
     runs-on: ubuntu-latest
     steps:

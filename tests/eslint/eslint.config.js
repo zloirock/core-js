@@ -30,7 +30,7 @@ import { blogPosts, ignores } from './ignores.js';
 
 const PACKAGES_NODE_VERSIONS = '8.9.0';
 const COMPAT_NODE_VERSIONS = '6.4.0';
-const DEV_NODE_VERSIONS = '^20.19';
+const DEV_NODE_VERSIONS = '^22.22.2 || >=24.15.0';
 
 const ERROR = 'error';
 const OFF = 'off';
@@ -2343,11 +2343,32 @@ const nodeDev = {
   'node/no-unsupported-features/es-syntax': [ERROR, { version: DEV_NODE_VERSIONS }],
   // disallow unsupported ECMAScript built-ins on the specified version
   'node/no-unsupported-features/node-builtins': [ERROR, { version: DEV_NODE_VERSIONS, ignores: ['fetch'], allowExperimental: false }],
-  ...forbidES2024BuiltIns,
-  'es/no-regexp-v-flag': OFF,
-  'es/no-string-prototype-iswellformed': OFF,
-  'es/no-string-prototype-towellformed': OFF,
   ...forbidES2025BuiltIns,
+  'es/no-iterator': OFF,
+  'es/no-iterator-prototype-drop': OFF,
+  'es/no-iterator-prototype-every': OFF,
+  'es/no-iterator-prototype-filter': OFF,
+  'es/no-iterator-prototype-find': OFF,
+  'es/no-iterator-prototype-flatmap': OFF,
+  'es/no-iterator-prototype-foreach': OFF,
+  'es/no-iterator-prototype-map': OFF,
+  'es/no-iterator-prototype-reduce': OFF,
+  'es/no-iterator-prototype-some': OFF,
+  'es/no-iterator-prototype-take': OFF,
+  'es/no-iterator-prototype-toarray': OFF,
+  'es/no-set-prototype-difference': OFF,
+  'es/no-set-prototype-intersection': OFF,
+  'es/no-set-prototype-isdisjointfrom': OFF,
+  'es/no-set-prototype-issubsetof': OFF,
+  'es/no-set-prototype-issupersetof': OFF,
+  'es/no-set-prototype-symmetricdifference': OFF,
+  'es/no-set-prototype-union': OFF,
+  // prefer iterator helpers over temporary arrays from iterators
+  'unicorn/prefer-iterator-helpers': ERROR,
+  // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
+  'unicorn/prefer-iterator-to-array': ERROR,
+  // prefer `Set` methods for `Set` operations
+  'unicorn/prefer-set-methods': ERROR,
   ...forbidES2026BuiltIns,
   ...forbidES2027BuiltIns,
   ...forbidES2025IntlBuiltIns,
@@ -2355,6 +2376,13 @@ const nodeDev = {
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
+  // allow JSON imports with attributes and trailing commas in `import()`
+  'es/no-import-attributes': OFF,
+  'es/no-dynamic-import-options': OFF,
+  'es/no-trailing-dynamic-import-commas': OFF,
+  'es/no-json-modules': OFF,
+  // prefer JSON imports over reading and parsing JSON files
+  'unicorn/prefer-json-import': ERROR,
   // prefer printable ASCII and short escapes over numeric escape sequences
   'unicorn/prefer-literal-ascii': ERROR,
   'unicorn/prefer-short-escape-sequences': ERROR,

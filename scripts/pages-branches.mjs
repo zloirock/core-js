@@ -89,7 +89,7 @@ async function writeOutputs() {
   heads.delete('v2');
   const branches = new Map();
   let trigger;
-  for (const branch of [...heads.keys()].sort()) {
+  for (const branch of heads.keys().toArray().sort()) {
     // Git forbids ~ in refs, so escaped bytes stay distinct and the directory is URL-safe.
     const escaped = encodeURIComponent(branch).replaceAll('%', '~');
     // Artifact names use a fixed-length ID for each case-sensitive ref.
@@ -107,7 +107,7 @@ async function writeOutputs() {
     return;
   }
 
-  const matrix = [...branches.values()];
+  const matrix = branches.values().toArray();
   const snapshot = hash('sha256', JSON.stringify(matrix));
   if (PAGES_SNAPSHOT === undefined) {
     // Sauce needs only the triggering build. Pages still checks the snapshot of all branches.

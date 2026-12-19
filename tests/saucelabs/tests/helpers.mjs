@@ -70,10 +70,8 @@ async function runFake({
   let hungPage;
   let nextResult = firstResult;
   const started = [];
-  let releaseSlow;
-  let nextStarted;
-  const slow = new Promise(resolve => { releaseSlow = resolve; });
-  const next = new Promise(resolve => { nextStarted = resolve; });
+  const { promise: slow, resolve: releaseSlow } = Promise.withResolvers();
+  const { promise: next, resolve: nextStarted } = Promise.withResolvers();
   let fastFinished = false;
   const sessionsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saucelabs-'));
   const sessionsFile = path.join(sessionsDir, 'sessions');

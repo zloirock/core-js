@@ -441,7 +441,7 @@ for (PATH of ['core-js-pure', 'core-js']) {
     ok(new (load(NS).Map)([[1, 2]]).get(1) === 2);
     const Iterator = load(NS, 'iterator');
     throws(() => new Iterator(), TypeError);
-    deepEqual([...Iterator.from([1, 2])], [1, 2]);
+    deepEqual(Iterator.from([1, 2]).toArray(), [1, 2]);
     deepEqual([...load(NS, 'iterator/chunks')([1, 2, 3].values(), 2)], [[1, 2], [3]]);
     ok(load(NS, 'iterator/concat')([2]).next().value === 2);
     deepEqual([...load(NS, 'iterator/drop')([1, 2, 3].values(), 2)], [3]);

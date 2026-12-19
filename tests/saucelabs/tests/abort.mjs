@@ -43,12 +43,6 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
   if (!scenarios.includes(scenario)) throw new Error(`Unknown abort scenario: ${ scenario }`);
   if (!sessionsFile) throw new Error('SAUCE_SESSIONS_FILE is required by the abort scenario');
 
-  function deferred() {
-    let resolve;
-    const promise = new Promise(resolvePromise => { resolve = resolvePromise; });
-    return { promise, resolve };
-  }
-
   process.env.SAUCE_USERNAME = 'test';
   process.env.SAUCE_ACCESS_KEY = 'test';
   process.env.SAUCE_REGION = 'eu-central-1';
@@ -56,8 +50,8 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
   globalThis.argv = { _: ['http://example.test/branch', commit] };
   globalThis.chalk = { cyan: String, green: String, red: String, yellow: String };
 
-  const ready = deferred();
-  const release = deferred();
+  const ready = Promise.withResolvers();
+  const release = Promise.withResolvers();
   const annotating = ['annotating', 'annotation-error', 'annotating-failed'].includes(scenario);
   const otherPassed = scenario !== 'annotating-failed';
   const otherFinished = annotating || scenario === 'closing';

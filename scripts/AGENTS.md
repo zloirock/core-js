@@ -2,7 +2,7 @@
 
 ## Target environment
 
-Target Node 20.19 for development scripts. The locked `npm-run-all2` requires Node `^22.22.2 || ^24.15.0 || >=26.0.0` for composites such as `npm test`, `npm run lint` and `npm run bundle`.
+Scripts follow the [tooling baseline](../AGENTS.md#target-environment). The locked `npm-run-all2` requires Node `^22.22.2 || ^24.15.0 || >=26.0.0` for composites such as `npm test`, `npm run lint` and `npm run bundle`, and dependencies of some runners can require newer Node releases.
 
 Use the root npm commands. For a zx script the bootstrap is `npm run zxi [time] [cd] path/to/script.mjs [-- -- args...]`.
 
