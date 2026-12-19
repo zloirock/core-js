@@ -1030,6 +1030,21 @@ QUnit.module('structuredClone', () => {
     assert.same(multiClone.a, multiClone.b, 'multiple references deduplicated');
   });
 
+  QUnit.test('Map and Set with a shadowed forEach', assert => {
+    for (const [M, S] of [[Map, Set], [PureMap, PureSet]]) {
+      const map = new M();
+      const set = new S();
+      map.set('key', 1);
+      set.add(2);
+      map.forEach = set.forEach = () => { /* empty */ };
+      for (const clone of [structuredClone, pureStructuredClone]) {
+        const copy = clone({ map, set });
+        assert.same(copy.map.get('key'), 1, 'Map entry preserved');
+        assert.true(copy.set.has(2), 'Set entry preserved');
+      }
+    }
+  });
+
   QUnit.test('Map and Set references', assert => {
     for (const [M, S] of [[Map, Set], [PureMap, PureSet]]) {
       const value = { data: 1 };

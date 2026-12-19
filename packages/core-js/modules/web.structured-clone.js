@@ -8,6 +8,7 @@ var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
+var isPrototypeOf = require('../internals/object-is-prototype-of');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var fails = require('../internals/fails');
 var uid = require('../internals/uid');
@@ -375,6 +376,22 @@ var cloneView = function (value, type, map) {
   return new C(cloneBuffer(buffer, map), offset, length);
 };
 
+// Both flavors can receive native collections and core-js-pure wrappers.
+// Read their entries without looking up `forEach` on the input.
+var getCollectionForEach = function (type, prototype) {
+  var forEach = uncurryThis(prototype.forEach);
+  var nativeForEach = IS_PURE && uncurryThis(getBuiltInPrototypeMethod(type, 'forEach'));
+  return function (value, callback) {
+    var state = InternalStateModule.get(value);
+    var collection = state.type === type && state.collection || value;
+    if (nativeForEach && !isPrototypeOf(prototype, collection)) nativeForEach(collection, callback);
+    else forEach(collection, callback);
+  };
+};
+
+var mapForEach = getCollectionForEach('Map', MapHelpers.proto);
+var setForEach = getCollectionForEach('Set', SetHelpers.proto);
+
 var structuredCloneInternal = function (value, map) {
   if (isSymbol(value)) throwUncloneable('Symbol');
   if (!isObject(value)) return value;
@@ -615,7 +632,7 @@ var structuredCloneInternal = function (value, map) {
       } break;
     case 'Map':
       entries = [];
-      value.forEach(function (v, k) {
+      mapForEach(value, function (v, k) {
         push(entries, [k, v]);
       });
       for (i = 0; i < entries.length; i++) {
@@ -623,7 +640,7 @@ var structuredCloneInternal = function (value, map) {
       } break;
     case 'Set':
       entries = [];
-      value.forEach(function (v) {
+      setForEach(value, function (v) {
         push(entries, v);
       });
       for (i = 0; i < entries.length; i++) {
