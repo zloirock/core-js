@@ -1,0 +1,300 @@
+// Transpiler-differential coordinator: a differential parity check over GENERATED inputs. Each snippet
+// passes when babel-plugin and unplugin agree on the injected import-set AND on runtime behaviour
+// (native == babel == unplugin), neither plugin throws, and (for grammar snippets) the polyfilled
+// output reproduces native in a builtin-absent realm. Body-shape (AST codegen vs text rewrite) is
+// NOT compared - that divergence is the architectural sidecar, not a bug.
+//
+// Parallelism is by PROCESS CHUNKING, not in-process concurrency: the corpus mutates globals
+// (`Array.of = patched`, `globalThis.Map = shim`), so a shared realm would let concurrent runs
+// interleave (a promise-pool produced false fails). The corpus splits into CHUNKS - each one a
+// fresh shard.mjs process with its own evaluation workers. Each shard processes rows in order.
+// Limit the active shards to about half the cores. The chunk count is a whole
+// number of pool passes - one chunk per slot, doubled and tripled as the per-process snippet cap
+// below demands - so a growing corpus never leaves a half-empty tail pass with idle slots, whatever
+// its size. A chunk that dies without a result is retried once in a fresh process (see the pool) -
+// the Windows worker-teardown race is probabilistic, a deterministic crash still fails on its
+// second death.
+import { fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readShardResult } from './shard-result.mjs';
+import { removeDeadRuns } from './temporary-directory.mjs';
+import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
+import { applyRuntimeStamps, importsRuntime, mergeCases, nextRound } from './cache-store.mjs';
+import { LEGS, coverageShortfalls, differentialModes, mergeCoverage, runnerShare, skippedTotal } from './coverage.mjs';
+import { generate } from './generate.mjs';
+import { RUNTIME_TREES } from './runtime-stamps.mjs';
+import { openWorktreeCache } from './worktree-cache.mjs';
+
+const { pureOnly: PURE_ONLY, emitter: EMITTER } = differentialModes(argv);
+const corpus = [...generate()];
+// CI splits one run between runners: `DIFF_RUNNER="r/R"` leaves this process the share `runnerShare`
+// describes. Every runner judges, accounts for and caches its own share, so nothing joins them afterwards
+const { DIFF_RUNNER = '0/1' } = process.env;
+const [RUNNER, RUNNERS] = /^\d+\/\d+$/.test(DIFF_RUNNER) ? DIFF_RUNNER.split('/').map(Number) : [];
+if (!(RUNNER < RUNNERS)) throw new Error(`incorrect DIFF_RUNNER '${ DIFF_RUNNER }' - expected 'index/total'`);
+// these suites judge the corpus and the emitters as a whole, not a share of the snippets:
+// the first runner speaks for all of them
+if (EMITTER === 'both' && RUNNER === 0) {
+  const { checkCorpusCoverage } = await import('./corpus-coverage.mjs');
+  checkCorpusCoverage(corpus);
+  await import('./method-call-evaluation.mjs');
+  await import('./arming-coverage.mjs');
+}
+
+const { cyan, green, red } = chalk;
+const { ensureDir, remove } = fs;
+const { join } = path;
+const HERE = import.meta.dirname;
+const ROOT = join(HERE, '..', '..');
+const TMP_ROOT = join(HERE, 'tmp');
+// this run's own subdirectory: concurrent runs must never share a tree - the old whole-root
+// clear raced a concurrent run's live writers (rm walks the dir, a writer adds a file, the
+// final rmdir hits ENOTEMPTY) and swept its modules mid-import
+const TMP = join(TMP_ROOT, `run-${ process.pid }`);
+const CONCURRENCY = Math.max(1, Math.floor(os.cpus().length / 2));
+// Bound the module caches independently of concurrency. Each row imports fresh URLs into
+// the shared workers. Ending the shard releases those caches, even on a single-core runner.
+const SHARD_CAP = 1500;
+
+// each eval writes a fresh temp module (dynamic-import never reuses a URL), so trees grow
+// unbounded across runs. reap ONLY dead runs' trees (a killed run never cleans after itself)
+// Other tests own their own temporary directories under the same root.
+await ensureDir(TMP_ROOT);
+await removeDeadRuns(TMP_ROOT);
+await ensureDir(TMP);
+
+// generation is cheap string building (no transforms), so the corpus is materialized just to size
+// the pool. the count is a MULTIPLE of the slot count: the corpus splits evenly over the slots, and
+// each slot's share splits again only when it would breach the memory cap. sizing the count from
+// the cap alone leaves a partly idle tail pass whenever the corpus is not a neat multiple of it.
+// the NAMES ride along as the cache's liveness set: a group whose snippet the generator dropped is
+// dropped with it, which is what holds the file at corpus size instead of letting it grow forever
+const corpusNames = new Set();
+const runtimeSources = new Set();
+const corpusTotal = corpus.length;
+for (const snippet of corpus) {
+  corpusNames.add(snippet.name);
+  // an imported runtime moves the raw legs too, so such a group follows the runtime stamp whole
+  if (importsRuntime(snippet.code)) runtimeSources.add(snippet.name);
+}
+const CHUNKS = CONCURRENCY * Math.max(1, Math.ceil(corpusTotal / SHARD_CAP / CONCURRENCY));
+const { chunks: OWN_CHUNKS, snippets: ownTotal } = runnerShare({ chunks: CHUNKS, total: corpusTotal, runner: RUNNER, runners: RUNNERS });
+
+const partitions = Array.from({ length: CHUNKS }, () => []);
+for (const [index, snippet] of corpus.entries()) partitions[index % CHUNKS].push(snippet);
+await Promise.all(partitions.map((rows, index) => fs.writeJson(join(TMP, `chunk-${ index }.json`), rows)));
+
+echo(green(`Transpiler differential: ${ cyan(corpusTotal) } snippets in ${ cyan(CHUNKS) } chunks (${ cyan(CONCURRENCY) } concurrent), four oracles per snippet (full-env three-way + pure stripped worker + the print-through + usage-global stripped realm); progress streams below every ${ cyan(100) } snippets`));
+if (RUNNERS > 1) echo(`Runner ${ cyan(`${ RUNNER + 1 }/${ RUNNERS }`) }: ${ cyan(ownTotal) } snippets in ${ cyan(OWN_CHUNKS.length) } of the chunks`);
+if (PURE_ONLY) echo(red('PURE-ONLY RUN: the usage-global leg is SKIPPED - not a full verification, gates need the default run'));
+if (EMITTER !== 'both') echo(red(`SINGLE-EMITTER RUN (${ EMITTER }): the other emitter and the import-parity oracle are OFF - not a full verification`));
+
+// the evaluation cache (see cache-store.mjs): valid only for THIS machinery - every file a result
+// flows through (both legs and their workers, the manifest, the serializer, the harness's
+// writeModule / TS-strip, the shard's ordering, the alias rig the raw snippets import), the babel
+// packages doing that strip, and the node binary. the hash keys the FILENAME, so branches and
+// machinery edits coexist instead of poisoning each other. the plugins under test are absent on
+// purpose - a changed output invalidates its own cell by its own hash, which is exactly the
+// property that makes an edit cost proportional to its size
+
+// NUL between parts: a bare concat would let two different states hash equal when bytes move
+// across a boundary (file tail to next file head, version digit to the next version)
+const machinery = createHash('sha256');
+for (const name of CACHE_MACHINERY) machinery.update(await fs.readFile(join(HERE, name))).update('\0');
+for (const name of STRIP_DEPS) machinery.update((await fs.readJson(join(ROOT, 'node_modules', name, 'package.json'))).version).update('\0');
+machinery.update(process.version);
+// `DIFF_STRICT_RUNTIME=1`, which CI sets: a core-js edit voids the evaluations that ran on the old
+// runtime (`applyRuntimeStamps`). a file of its own, because the lenient default writes the new
+// stamp over cells it did not re-run - read strictly, they would pass for verified ones
+const STRICT_RUNTIME = process.env.DIFF_STRICT_RUNTIME === '1';
+if (STRICT_RUNTIME) machinery.update('\0strict-runtime');
+const CACHE_DIR = join(os.homedir(), '.cache', 'core-js-differential');
+const CACHE_NAME = `cache-${ machinery.digest('hex').slice(0, 12) }.json`;
+// manual reset, for a suspicion the cache hashes cannot express. It discards the CONTENTS; the file
+// is still read, because the audit's rotation counter is coverage bookkeeping rather than cached
+// data - resetting it would restart the sample from the same cells after every manual reset
+const INVALIDATE = process.env.INVALIDATE_CACHE === '1';
+const evaluationCache = await openWorktreeCache({ root: ROOT, directory: CACHE_DIR, name: CACHE_NAME, trees: RUNTIME_TREES, invalidate: INVALIDATE, strict: STRICT_RUNTIME });
+const { runtime, stored, borrowedFrom } = evaluationCache;
+const { cases: liveCases, stale } = applyRuntimeStamps(stored, runtime, runtimeSources, STRICT_RUNTIME);
+// a first run for this machinery has no stamps to match, which is not a runtime change
+const hadCache = Boolean(Object.keys(stored.cases ?? {}).length);
+// Every shard reads this run's immutable snapshot. Another run, even in this same tree, cannot
+// change the runtime/cells underneath a worker that has not loaded its cache yet.
+const CACHE_INPUT = join(TMP, 'cache.json');
+if (!INVALIDATE) await evaluationCache.snapshot(CACHE_INPUT, { round: stored.round ?? 0, cases: liveCases });
+if (INVALIDATE) echo(red('INVALIDATE_CACHE=1: the evaluation cache is ignored - every leg runs live and the file is rewritten'));
+else if (stale.length && hadCache && STRICT_RUNTIME) echo(`core-js runtime changed: ${ cyan(stale.join(', ')) } cells and groups importing core-js dropped`);
+else if (stale.length && hadCache) echo(`${ borrowedFrom ? `Evaluation cache seeded from ${ cyan(borrowedFrom) }, which ran on another core-js` : 'core-js runtime changed' }: groups importing core-js dropped, other evaluations kept - ${ cyan('DIFF_STRICT_RUNTIME=1') } re-runs them, as CI does`);
+else if (borrowedFrom) echo(`Evaluation cache seeded from ${ cyan(borrowedFrom) }; writes stay in this worktree`);
+
+const children = [];
+function runChunk(chunk) {
+  // execArgv: [] so the shard (a file module) does not inherit a loader / --input-type flag
+  const child = fork(join(HERE, 'shard.mjs'), [], {
+    timeout: 30 * 60_000,
+    execArgv: [],
+    env: {
+      ...process.env,
+      DIFF_SHARD: `${ chunk }/${ CHUNKS }`,
+      DIFF_TMP: TMP,
+      DIFF_INPUT: join(TMP, `chunk-${ chunk }.json`),
+      DIFF_LEGS: PURE_ONLY ? 'pure' : 'full',
+      DIFF_EMITTER: EMITTER,
+      // empty path = no cache to read; the shard still reports its working set, so the run
+      // rewrites the file from live evaluations
+      DIFF_CACHE: INVALIDATE ? '' : CACHE_INPUT,
+    },
+    stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+  });
+  children.push(child);
+  return readShardResult(child, chunk);
+}
+
+// bounded pool: at most CONCURRENCY chunk processes alive at once, the rest queue. each finished
+// chunk releases its workers and their module caches before the next starts.
+// a marker-less chunk death gets ONE retry in a fresh process: the worker-thread churn the
+// usage-global leg lives on is exposed to a NATIVE teardown race on Windows (0xC0000005) that
+// no JS-side ordering fully closes - a probabilistic crash must not fail the whole run, while
+// a DETERMINISTIC one still fails loudly on its second identical death. the crashed chunk's
+// snippets all re-run (its accumulated verdicts died with it), so a real product divergence
+// can never hide behind the retry.
+// `aborted` gates BOTH new chunks and retries: after a terminal failure the coordinator's
+// kill sweep tears the survivors down, and a retry forked past it (a sweep-killed sibling
+// lands in the same catch) would outlive the run as an orphan
+async function runAllChunks() {
+  const results = new Array(CHUNKS);
+  let next = 0;
+  let aborted = false;
+  async function pump() {
+    while (!aborted && next < OWN_CHUNKS.length) {
+      const chunk = OWN_CHUNKS[next++];
+      try {
+        results[chunk] = await runChunk(chunk);
+      } catch (error) {
+        if (aborted) throw error;
+        echo`${ red('chunk crashed') } ${ cyan(String(error?.message ?? error)) } - retrying once in a fresh process`;
+        try {
+          results[chunk] = await runChunk(chunk);
+        } catch (retryError) {
+          aborted = true;
+          throw retryError;
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, OWN_CHUNKS.length) }, pump));
+  return OWN_CHUNKS.map(chunk => results[chunk]);
+}
+
+// on the FIRST terminal failure Promise.all rejects while sibling chunks keep running - each is a
+// live process with its own evaluation threads.
+// Kill any surviving chunk; its evaluation threads end with it.
+function killSurvivingChunks() {
+  for (const child of children) {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  }
+}
+
+let results;
+try {
+  results = await runAllChunks();
+} finally {
+  killSurvivingChunks();
+}
+let passed = 0;
+let seen = 0;
+const failures = [];
+const timings = {};
+const cache = { hits: 0, evaluated: 0, audited: 0, volatile: 0, drifted: 0 };
+for (const r of results) {
+  passed += r.passed;
+  seen += r.seen ?? 0;
+  failures.push(...r.failures);
+  const phaseTimes = r.timings;
+  if (phaseTimes) for (const [phase, ms] of Object.entries(phaseTimes)) timings[phase] = (timings[phase] ?? 0) + ms;
+  const stats = r.cacheStats;
+  if (stats) for (const [name, value] of Object.entries(stats)) cache[name] += value;
+}
+const coverage = mergeCoverage(results.map(r => r.coverage));
+// the corpus itself, bounded from below: every accounting here is scale-free and holds at zero, so
+// a generator that stops yielding is otherwise the fastest green run there is
+const CORPUS_FLOOR = 8000;
+
+// COVERAGE IS ENFORCED, not merely printed. Every deep leg has to account for the whole corpus,
+// snippet by snippet, as CHECKED or under one of the reasons coverage.mjs names; a leg that stops
+// deep-checking leaves the difference unaccounted, which is the shortfall below. Without this a
+// regression can drop most of the corpus from a leg and the run still exits 0
+const coverageFailures = seen === ownTotal ? [] : [`the chunks reported ${ seen } snippets of ${ ownTotal } they hold`];
+if (corpusTotal < CORPUS_FLOOR) coverageFailures.push(`the generated corpus collapsed to ${ corpusTotal } snippets, under its floor of ${ CORPUS_FLOOR }`);
+const off = [];
+if (PURE_ONLY) off.push('global-stripped');
+if (EMITTER === 'babel') off.push('ast-print-through');
+coverageFailures.push(...coverageShortfalls(coverage, ownTotal, { off }));
+for (const f of failures) echo`${ red('FAIL') } ${ cyan(f) }`;
+for (const f of coverageFailures) echo`${ red('COVERAGE') } ${ cyan(f) }`;
+
+const modeNotes = [];
+if (PURE_ONLY) modeNotes.push(red('usage-global leg SKIPPED (pure-only run - NOT a full verification)'));
+if (EMITTER !== 'both') modeNotes.push(red(`${ EMITTER }-only, parity oracle OFF`));
+echo`\nChunks: ${ cyan(OWN_CHUNKS.length) } | Passed: ${ green(passed) }, Failed: ${ failures.length ? red(failures.length) : green(0) }${ modeNotes.length ? ` | ${ modeNotes.join(' | ') }` : '' }`;
+// what was and was not DEEP-CHECKED, per leg. the `global-stripped` row's checked count IS the
+// leg's armed count, and a corpus edit that disarms it shows up as `not-armed` swallowing the row
+echo(green(`Coverage per deep leg (checked + named skips = ${ ownTotal } snippets):`));
+const legWidth = Math.max(...Object.keys(LEGS).map(leg => leg.length));
+for (const [leg, stats] of Object.entries(coverage)) {
+  const reasons = Object.entries(stats.skipped)
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, count]) => `${ reason } ${ count }`);
+  const skipped = `${ cyan(String(skippedTotal(stats)).padStart(6)) } skipped${ reasons.length ? `: ${ cyan(reasons.join(', ')) }` : '' }`;
+  echo(`  ${ cyan(leg.padEnd(legWidth)) } ${ cyan(String(stats.checked).padStart(6)) } checked | ${ skipped }`);
+}
+// what the run actually EXECUTED, spelled out: a fully memoized run evaluates nothing, and the
+// audit count is the only evidence that the cached keys were checked against live ones at all
+const volatileNote = cache.volatile ? `, ${ cyan(cache.volatile) } not cacheable (result not a function of the code alone)` : '';
+const driftNote = cache.drifted ? `, ${ cyan(cache.drifted) } drifted (stale realm - replayed live and rewritten)` : '';
+echo`Cache: ${ cyan(cache.hits) } hits, ${ cyan(cache.evaluated) } evaluated, ${ cyan(cache.audited) } audited${ volatileNote }${ driftNote }`;
+
+// phase table: per-phase wall-time SUMMED over parallel shards (a CPU-time share, not the run's
+// wall-clock) - the shares, robust to machine noise, are what optimization decisions read.
+// `(inside ...)` phases run within another phase and are excluded from the percentage base
+const shareBase = Object.entries(timings)
+  .filter(([phase]) => !phase.includes('(inside'))
+  .reduce((sum, [, ms]) => sum + ms, 0);
+if (shareBase) {
+  echo(green('Phase profile (summed across shards):'));
+  const padWidth = Math.max(...Object.keys(timings).map(phase => phase.length));
+  for (const [phase, ms] of Object.entries(timings).sort((a, b) => b[1] - a[1])) {
+    const share = phase.includes('(inside') ? 'subset' : `${ (100 * ms / shareBase).toFixed(1) }%`;
+    echo`  ${ cyan(phase.padEnd(padWidth)) } ${ cyan(`${ (ms / 1000).toFixed(1) }s`.padStart(8)) }  ${ cyan(share) }`;
+  }
+}
+
+// persist the run's evaluations - failures do not invalidate them: a cell records what the code
+// DID, which is what the next run compares against, not whether the comparison passed. a scoped run
+// merges cell-wise, so the emitter or leg it skipped keeps its cells instead of losing them.
+// fail-open: cache trouble must never fail the run
+try {
+  await evaluationCache.write({
+    round: nextRound(stored),
+    cases: mergeCases({
+      existing: liveCases,
+      sets: results.map(r => r.cases ?? {}),
+      names: corpusNames,
+      evicted: results.flatMap(r => r.evicted ?? []),
+      reset: INVALIDATE,
+    }),
+  });
+  // Prune dead machinery only in this worktree; other trees and the legacy donor remain untouched.
+  await evaluationCache.prune();
+} catch { /* cache trouble must not shadow the verdict above */ }
+// the self-teaching line goes LAST - consumers read run TAILS (a `| tail -N` pipe cuts a top
+// banner off), and an agent that paid for one full run learns the cheap edit-loop modes here
+if (!PURE_ONLY && EMITTER === 'both') echo`edit-loop scoping: ${ cyan('pure') } skips the usage-global leg, ${ cyan('babel') } / ${ cyan('unplugin') } runs one emitter - combinable positional tokens; the bare run stays the gate`;
+// a clean run leaves nothing behind; a failed one keeps its modules for reproduction (the tree
+// is reaped as dead by the next run's startup sweep)
+if (!failures.length && !coverageFailures.length) await remove(TMP);
+// the coverage verdict goes FIRST: a leg that stopped accounting for the corpus makes the pass
+// count above a statement about an unknown subset of it, so it is the more urgent thing to say
+if (coverageFailures.length) throw new Error(`differential coverage is not accounted for: ${ coverageFailures.join('; ') }`);
+if (failures.length) throw new Error('Some tests have failed');

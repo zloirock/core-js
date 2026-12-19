@@ -1,6 +1,4 @@
 'use strict';
-// TODO: Remove from `core-js@4` since it's moved to entry points
-require('../modules/es.regexp.exec');
 var $ = require('../internals/export');
 var anObject = require('../internals/an-object');
 var toString = require('../internals/to-string');
@@ -21,6 +19,7 @@ var DELEGATES_TO_EXEC = function () {
 // https://tc39.es/ecma262/#sec-regexp.prototype.test
 $({ target: 'RegExp', proto: true, forced: !DELEGATES_TO_EXEC || UNSUPPORTED_DOT_ALL }, {
   test: function test(S) {
+    // @dependency: es.regexp.exec
     return regExpExec(anObject(this), toString(S)) !== null;
-  }
+  },
 });

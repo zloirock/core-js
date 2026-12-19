@@ -1,5 +1,4 @@
 import { createIterable, createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
-import { DESCRIPTORS } from '../helpers/constants.js';
 
 QUnit.test('Iterator.zip', assert => {
   const { zip } = Iterator;
@@ -159,7 +158,7 @@ QUnit.test('Iterator.zip', assert => {
     assert.same(it1.returnCalls, 1, 'closes the remaining iterator when another return throws');
   }
 
-  if (DESCRIPTORS) {
+  {
     const expectedError = new Error('input value');
     const closed = [];
     const inner = createIterator([], {
@@ -196,7 +195,7 @@ QUnit.test('Iterator.zip', assert => {
   assert.throws(() => zip([[1]], { mode: 'Shortest' }), TypeError, 'rejects incorrect mode');
   assert.throws(() => zip([[1]], { mode: 'longest', padding: 'a' }), TypeError, 'rejects non-object padding');
   assert.deepEqual(from(zip([[1]], { padding: 'a' })), [[1]], 'ignores padding in other modes');
-  if (DESCRIPTORS) {
+  {
     let valueRead = false;
     function exhausted() {
       return {
@@ -264,10 +263,9 @@ QUnit.test('Iterator.zip, closing of iterators', assert => {
   }
 
   function throwingNext(name) {
-    return {
-      ...logReturn(name),
-      next() { throw error; },
-    };
+    const methods = logReturn(name);
+    methods.next = () => { throw error; };
+    return methods;
   }
 
   closed = [];
@@ -304,7 +302,7 @@ QUnit.test('Iterator.zip, closing of iterators', assert => {
   assert.deepEqual(closed, ['b', 'a'], 'iterators are closed on padding `return` error');
 });
 
-if (DESCRIPTORS) QUnit.test('Iterator.zip copies open iterators over inherited setters', assert => {
+QUnit.test('Iterator.zip copies open iterators over inherited setters', assert => {
   let closed = 0;
   const inner = createIterable([], {
     return() {

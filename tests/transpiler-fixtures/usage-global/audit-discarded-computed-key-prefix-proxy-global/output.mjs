@@ -1,0 +1,22 @@
+import "core-js/modules/es.symbol.constructor";
+import "core-js/modules/es.symbol.description";
+import "core-js/modules/es.symbol.iterator";
+import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.at";
+import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.includes";
+import "core-js/modules/es.array.of";
+import "core-js/modules/es.global-this";
+import "core-js/modules/es.string.iterator";
+import "core-js/modules/web.dom-collections.iterator";
+import "core-js/modules/web.self";
+// Usage-global resolves polyfills past pure proxy-global sequence prefixes in computed keys;
+// `Array.of` keeps the static row observable independently of spread syntax's `es.array.from`.
+let n = 0;
+const arr = [[1]];
+const instanceKey = arr[globalThis, 'includes'](1);
+const staticKey = Array[globalThis.self, 'of'](1, 2);
+const symbolKey = [...arr[globalThis, Symbol.iterator]()];
+const mixedSe = arr[n++, globalThis, 'at'](0);
+export { instanceKey, staticKey, symbolKey, mixedSe, n };

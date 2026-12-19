@@ -5,10 +5,10 @@ var anObject = require('../internals/an-object');
 var isCallable = require('../internals/is-callable');
 var hasOwn = require('../internals/has-own-property');
 var classof = require('../internals/classof-raw');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var getInternalState = require('../internals/internal-state').get;
 var regexpExec = require('../internals/regexp-exec');
 
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var $TypeError = TypeError;
 var RegExpPrototype = RegExp.prototype;
 var IS_PATCHED = !!getInternalState(regexpExec).patchedRegExpExec;
@@ -27,6 +27,7 @@ var isSharedLegacyExec = function (exec, state) {
 // https://tc39.es/ecma262/#sec-regexpexec
 // when `stopOnGlobalNull` is truthy, returns `false` if our built-in `exec` exhausted a non-sticky search
 var regExpExec = module.exports = function (R, S, stopOnGlobalNull) {
+  // @dependency: es.regexp.exec
   var exec = R.exec;
   if (!isCallable(exec)) {
     if (classof(R) !== 'RegExp') throw new $TypeError('RegExp#exec called on incompatible receiver');

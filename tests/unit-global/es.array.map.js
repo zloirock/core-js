@@ -1,4 +1,3 @@
-import { DESCRIPTORS, PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#map', assert => {
@@ -22,10 +21,10 @@ QUnit.test('Array#map', assert => {
   assert.deepEqual([1, 2, 3].map(function () {
     return +this;
   }, 2), [2, 2, 2]);
-  if (STRICT) {
-    assert.throws(() => map.call(null, () => { /* empty */ }), TypeError);
-    assert.throws(() => map.call(undefined, () => { /* empty */ }), TypeError);
-  }
+
+  assert.throws(() => map.call(null, () => { /* empty */ }), TypeError);
+  assert.throws(() => map.call(undefined, () => { /* empty */ }), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -33,7 +32,7 @@ QUnit.test('Array#map', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.map(Boolean).foo, 1, '@@species');
-  const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array, Symbol.species);
+  const descriptor = Object.getOwnPropertyDescriptor(Array, Symbol.species);
   if (descriptor && descriptor.configurable) {
     Object.defineProperty(Array, Symbol.species, { configurable: true, get: () => function () {
       return { foo: 1 };
@@ -45,7 +44,5 @@ QUnit.test('Array#map', assert => {
       Object.defineProperty(Array, Symbol.species, descriptor);
     }
   }
-  if (DESCRIPTORS && PROTO) {
-    assert.same(createSpeciesShrinkingArray().map(it => it)[2], 'inherited', 'copies inherited elements after species lookup');
-  }
+  assert.same(createSpeciesShrinkingArray().map(it => it)[2], 'inherited', 'copies inherited elements after species lookup');
 });

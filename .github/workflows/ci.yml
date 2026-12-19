@@ -6,7 +6,32 @@ on: [push, pull_request]
 permissions:
   contents: read # to fetch code (actions/checkout)
 
+# a newer push to a working branch cancels the run of the previous one;
+# `master`, `v4`, tags, pull requests and re-runs get a group of their own and are never cancelled
+concurrency:
+  group: ci-${{ startsWith(github.ref, 'refs/heads/') && github.ref_name != 'master' && github.ref_name != 'v4' && github.run_attempt == 1 && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # a cancelled run marks its commit as failed, a deleted one does not
+  drop-cancelled-runs:
+    if: startsWith(github.ref, 'refs/heads/') && github.ref_name != 'master' && github.ref_name != 'v4'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to delete workflow runs
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          # only a completed run can be deleted, and cancellation takes a while; a failed lookup is repeated
+          until runs=$(gh run list -w ci.yml -e push -b "$GITHUB_REF_NAME" --json databaseId,status,conclusion,createdAt,updatedAt) &&
+            jq -e --argjson id $GITHUB_RUN_ID 'all(.[]; .databaseId >= $id or .status == "completed")' <<< "$runs" || (( SECONDS > 300 )); do sleep 10; done
+          # superseded is a run cancelled after a newer one had appeared: one that timed out or was cancelled by hand stays;
+          # the oldest goes first and a failure stops the rest, since that newer run is the only evidence
+          superseded='reverse | .[] as $run | select($run.databaseId < $id and $run.conclusion == "cancelled" and any(.[]; .databaseId > $run.databaseId and .createdAt <= $run.updatedAt)) | $run.databaseId'
+          for id in $(jq --argjson id $GITHUB_RUN_ID "$superseded" <<< "$runs"); do gh run delete $id || break; done
+
   lint:
     if: &not-duplicate github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
@@ -26,6 +51,22 @@ jobs:
       - run: pip install codespell
       - run: npx run-s lint-raw
 
+  type-definitions:
+    if: *not-duplicate
+    strategy:
+      # the shards are parts of one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-node
+      - *prepare-monorepo
+      - run: npx run-s build-types types-coverage test-type-definitions-all
+        env:
+          TYPE_DEFINITIONS_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
+
   karma:
     if: *not-duplicate
     runs-on: windows-2022
@@ -36,14 +77,91 @@ jobs:
       - *checkout
       - uses: actions/setup-node@v7
         with:
-          node-version: ^24.18
+          node-version: 26.0.0
           cache: npm
+      # the browsers belong to the playwright version, not to the lockfile: keying on the file
+      # would re-download a gigabyte on every unrelated dependency bump
+      - id: playwright
+        shell: bash
+        run: |
+          version=$(node -p "require('./tests/karma/package-lock.json').packages['node_modules/playwright'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: D:\ms-playwright
-          key: playwright-windows-2022-${{ hashFiles('tests/unit-karma/package-lock.json') }}
+          key: playwright-windows-2022-${{ steps.playwright.outputs.version }}
       - *prepare-monorepo
-      - run: npx run-s bundle test-unit-karma
+      - run: npx run-s bundle-package test-unit-karma
+
+  e2e-usage-pure-karma:
+    if: *not-duplicate
+    runs-on: windows-2022
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
+    steps:
+      - *checkout
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.0.0
+          cache: npm
+      # the browsers belong to the playwright version, not to the lockfile: keying on the file
+      # would re-download a gigabyte on every unrelated dependency bump
+      - id: playwright
+        shell: bash
+        run: |
+          version=$(node -p "require('./tests/karma/package-lock.json').packages['node_modules/playwright'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: D:\ms-playwright
+          key: playwright-windows-2022-${{ steps.playwright.outputs.version }}
+      - *prepare-monorepo
+      - run: npm run test-e2e-usage-pure-karma
+
+  e2e-libs:
+    if: *not-duplicate
+    strategy:
+      # the shards are parts of one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
+    steps:
+      - *checkout
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.0.0
+          cache: npm
+      # the browsers belong to the playwright version, not to the lockfile: keying on the file
+      # would re-download a gigabyte on every unrelated dependency bump
+      - id: playwright
+        shell: bash
+        run: |
+          version=$(node -p "require('./tests/karma/package-lock.json').packages['node_modules/playwright'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: D:\ms-playwright
+          key: playwright-windows-2022-${{ steps.playwright.outputs.version }}
+      - *prepare-monorepo
+      # the runner has four vCPUs, and the default takes half of `os.cpus()`, which leaves two of
+      # them idle while the runtime tier builds - its cells are CPU-bound, one build per process
+      - run: npm run test-e2e-libs
+        timeout-minutes: 35
+        env:
+          E2E_LIBS_RUNNER: ${{ strategy.job-index }}/${{ strategy.job-total }}
+          E2E_LIBS_SHARDS: 4
+      # the per-cell pages are the node pre-flight's table, re-runnable in a browser, and
+      # manifest.json records aggregate cell verdicts. browser-results.json identifies which
+      # browser reported each one, including IE11. Build failures are reported in the run log.
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-libs-artifacts-${{ matrix.shard }}
+          path: tests/e2e-libs/artifacts
 
   bun:
     if: *not-duplicate
@@ -55,7 +173,7 @@ jobs:
         with:
           bun-version: latest
       - *prepare-monorepo
-      - run: npx run-s bundle test-unit-bun
+      - run: npx run-s bundle-package test-unit-bun
 
   deno:
     if: *not-duplicate
@@ -67,9 +185,9 @@ jobs:
         with:
           deno-version: latest
       - *prepare-monorepo
-      - run: npx run-s bundle test-unit-deno
+      - run: npx run-s bundle-package test-unit-deno
 
-  promises-and-observables:
+  promises:
     if: *not-duplicate
     strategy:
       matrix:
@@ -86,7 +204,7 @@ jobs:
             node-version: ${{ matrix.node }}
             cache: npm
       - *prepare-monorepo
-      - run: npx run-s test-promises test-observables
+      - run: npm run test-promises
 
   saucelabs-runner:
     if: *not-duplicate
@@ -111,4 +229,99 @@ jobs:
       - *checkout
       - *setup-matrix-node
       - *prepare-monorepo
-      - run: npx run-s bundle test-unit-node test-entries test-compat-data test-compat-tools test-builder
+      - run: npx run-s bundle-package test-unit-node test-entries test-compat-data test-compat-tools test-canon test-builder
+
+  transpiling:
+    if: *not-duplicate
+    name: transpiling (${{ matrix.suite.name }}, ${{ matrix.os }})
+    strategy:
+      # the suites are one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        os: [windows, macos, ubuntu]
+        suite:
+          - name: provider
+            scripts: test-polyfill-provider test-e2e-usage-pure test-transpiler-integration
+          - name: babel-plugin-fixtures
+            scripts: test-babel-plugin-fixtures test-babel-plugin-fixtures-v7 test-babel-plugin-unit-os
+          - name: unplugin
+            scripts: test-unplugin-fixtures test-unplugin-unit test-unplugin-roundtrip
+        include:
+          # each system on its own Node
+          - os: windows
+            node: ^22.22.2
+          - os: macos
+            node: ^24.15
+          - os: ubuntu
+            node: 26
+          # the unit passes of the plugin are as long as the rest together, so one system runs them;
+          # the others run only `test-babel-plugin-unit-os`, the part that depends on the system
+          - os: ubuntu
+            node: 26
+            suite:
+              name: babel-plugin-unit
+              scripts: test-babel-plugin-unit
+              # one process already keeps the four cores busy with its realm workers, a second one only competes for them
+              shards: 1
+          - os: ubuntu
+            node: 26
+            suite:
+              name: babel-plugin-unit-v7
+              scripts: test-babel-plugin-unit-v7
+    runs-on: ${{ matrix.os }}-latest
+    env:
+      # the sharded runners take half of the cores, which is one process on the three cores of a macOS runner
+      FIXTURE_SHARDS: ${{ matrix.suite.shards || matrix.os == 'macos' && 3 || '' }}
+    steps:
+      - *checkout
+      - *setup-matrix-node
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - *prepare-monorepo
+      - run: npx run-s build-types ${{ matrix.suite.scripts }}
+
+  transpiler-differential:
+    if: *not-duplicate
+    strategy:
+      # the parts are one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - id: node
+        uses: actions/setup-node@v7
+        with:
+          node-version: latest
+          cache: npm
+      - *prepare-monorepo
+      # a new snapshot advances the audit counter and retains newly evaluated cells;
+      # each part keeps its own and restores no other: that one holds nothing of this part's share
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/core-js-differential
+          key: transpiler-differential-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ strategy.job-index }}of${{ strategy.job-total }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: transpiler-differential-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ strategy.job-index }}of${{ strategy.job-total }}-
+      - run: npm run test-transpiler-differential
+        env:
+          DIFF_RUNNER: ${{ strategy.job-index }}/${{ strategy.job-total }}
+          # a core-js edit re-runs the evaluations cached before it; a local run keeps them
+          DIFF_STRICT_RUNTIME: 1
+
+  transpiler-perf:
+    if: *not-duplicate
+    strategy:
+      # the shards are parts of one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-node
+      - *prepare-monorepo
+      - run: npm run test-transpiler-perf -- --samples=3
+        env:
+          TRANSPILER_PERF_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}

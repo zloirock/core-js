@@ -1,0 +1,8 @@
+// Non-ambient class getter with an explicit `: T[]` return annotation over an opaque `#raw: any` field:
+// narrowing `bag.items.at(0)` to `_atMaybeArray` relies strictly on the getter's return annotation.
+class Bucket<T extends number> {
+  #raw: any;
+  get items(): T[] { return this.#raw; }
+}
+const bag = new Bucket<number>();
+bag.items.at(0);

@@ -1,3 +1,4 @@
+// @types: annex-b/object-prototype-accessor-methods
 'use strict';
 var lookupAccessor = require('../internals/object-lookup-accessor');
 

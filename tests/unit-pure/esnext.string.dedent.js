@@ -1,11 +1,11 @@
 import { withIndexSetter } from '../helpers/helpers.js';
-import defineProperties from 'core-js-pure/es/object/define-properties';
-import isFrozen from 'core-js-pure/es/object/is-frozen';
-import { DESCRIPTORS, FREEZING, GLOBAL } from '../helpers/constants.js';
-import Symbol from 'core-js-pure/es/symbol';
-import cooked from 'core-js-pure/full/string/cooked';
-import dedent from 'core-js-pure/full/string/dedent';
-import freeze from 'core-js-pure/es/object/freeze';
+import defineProperties from '@core-js/pure/es/object/define-properties';
+import isFrozen from '@core-js/pure/es/object/is-frozen';
+import { GLOBAL } from '../helpers/constants.js';
+import Symbol from '@core-js/pure/es/symbol';
+import cooked from '@core-js/pure/full/string/cooked';
+import dedent from '@core-js/pure/full/string/dedent';
+import freeze from '@core-js/pure/es/object/freeze';
 
 QUnit.test('String.dedent', assert => {
   assert.isFunction(dedent);
@@ -82,15 +82,11 @@ QUnit.test('String.dedent, template identity', assert => {
   assert.notSame(tag({ raw: freeze(['\n  a\n']) }), result, 'equal raw strings with a different identity');
   assert.arrayEqual(result, ['a']);
   assert.arrayEqual(result.raw, ['a']);
-  if (FREEZING) {
-    assert.true(isFrozen(result), 'cooked array is frozen');
-    assert.true(isFrozen(result.raw), 'raw array is frozen');
-  }
-  if (DESCRIPTORS) {
-    assert.nonEnumerable(result, 'raw');
-    assert.nonWritable(result, 'raw');
-    assert.nonConfigurable(result, 'raw');
-  }
+  assert.true(isFrozen(result), 'cooked array is frozen');
+  assert.true(isFrozen(result.raw), 'raw array is frozen');
+  assert.nonEnumerable(result, 'raw');
+  assert.nonWritable(result, 'raw');
+  assert.nonConfigurable(result, 'raw');
 });
 
 QUnit.test('String.dedent, captured RegExp methods', assert => {
@@ -161,17 +157,15 @@ QUnit.test('String.dedent, raw validation', assert => {
     assert.throws(() => tag({ raw }), TypeError, 'wrapped tag validates raw');
   }
   assert.same(dedent({ raw: freeze({ 0: '\n  a\n', length: 1 }) }), 'a', 'frozen array-like object');
-  if (FREEZING) {
-    assert.throws(() => dedent({ raw: ['\n  a\n'] }), TypeError, 'raw must be frozen');
-    assert.throws(() => tag({ raw: ['\n  a\n'] }), TypeError, 'wrapped tag requires frozen raw');
-  }
+  assert.throws(() => dedent({ raw: ['\n  a\n'] }), TypeError, 'raw must be frozen');
+  assert.throws(() => tag({ raw: ['\n  a\n'] }), TypeError, 'wrapped tag requires frozen raw');
 });
 
 QUnit.test('String.dedent, large raw length', assert => {
   for (const length of [0x100000000, 0x1FFFFFFFFFFFFF, Infinity]) {
     assert.throws(() => dedent({ raw: freeze({ length }) }), TypeError, 'invalid first element');
   }
-  if (DESCRIPTORS) {
+  {
     const error = new Error('first element');
     let lengthCalls = 0;
     const raw = freeze(defineProperties({}, {
@@ -188,13 +182,14 @@ QUnit.test('String.dedent, large raw length', assert => {
   }
 });
 
-if (DESCRIPTORS) QUnit.test('String.dedent copies tag arguments over inherited setters', assert => {
+QUnit.test('String.dedent copies tag arguments over inherited setters', assert => {
   const raw = freeze(['\n  a', 'b\n']);
   const tag = dedent((strings, value) => value);
   const template = defineProperties({}, {
     raw: {
       get() {
-        // The arguments have been copied. NodeJS 0.8 - 0.10 can invoke the setter in Object.isFrozen.
+        // the arguments have been copied, the setter should not affect the internal lists of the method;
+        // NodeJS 0.8 - 0.10 can also invoke it in Object.isFrozen
         delete Object.prototype[1];
         return raw;
       },

@@ -1,11 +1,10 @@
 import { createIterable, createIterator } from '../helpers/helpers.js';
-import { DESCRIPTORS } from '../helpers/constants.js';
 
-import concat from 'core-js-pure/es/iterator/concat';
-import Iterator from 'core-js-pure/es/iterator';
-import Symbol from 'core-js-pure/es/symbol';
-import from from 'core-js-pure/es/array/from';
-import defineProperty from 'core-js-pure/es/object/define-property';
+import concat from '@core-js/pure/es/iterator/concat';
+import Iterator from '@core-js/pure/es/iterator';
+import Symbol from '@core-js/pure/es/symbol';
+import from from '@core-js/pure/es/array/from';
+import defineProperty from '@core-js/pure/es/object/define-property';
 
 QUnit.test('Iterator.concat', assert => {
   assert.isFunction(concat);
@@ -101,7 +100,9 @@ QUnit.test('Iterator.concat', assert => {
 // https://issues.chromium.org/issues/580293064
 QUnit.test('Iterator.concat, abrupt iterator steps', assert => {
   const expectedError = new Error('iterator step');
-  function isExpectedError(error) { return error === expectedError; }
+  function isExpectedError(error) {
+    return error === expectedError;
+  }
   function check(next, expected, message) {
     let returnCalls = 0;
     const iterator = concat(createIterable([], {
@@ -119,11 +120,9 @@ QUnit.test('Iterator.concat, abrupt iterator steps', assert => {
   }
   check(() => { throw expectedError; }, isExpectedError, 'next throws');
   check(() => 42, TypeError, 'next returns a primitive');
-  if (DESCRIPTORS) {
-    for (const key of ['done', 'value']) {
-      check(() => defineProperty({ done: false }, key, {
-        get() { throw expectedError; },
-      }), isExpectedError, `${ key } getter throws`);
-    }
+  for (const key of ['done', 'value']) {
+    check(() => defineProperty({ done: false }, key, {
+      get() { throw expectedError; },
+    }), isExpectedError, `${ key } getter throws`);
   }
 });

@@ -2,7 +2,6 @@
 var GLOBAL = typeof global != 'undefined' ? global : Function('return this')();
 
 GLOBAL.runTests = function () {
-  // eslint-disable-next-line es/no-object-create -- available in all engines using this runner
   var results = Object.create(null);
   var tests = GLOBAL.tests;
 

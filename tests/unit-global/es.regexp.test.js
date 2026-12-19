@@ -1,5 +1,3 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
-
 QUnit.test('RegExp#test', assert => {
   const { test } = RegExp.prototype;
   assert.isFunction(test);
@@ -32,15 +30,13 @@ QUnit.test('RegExp#test delegates to exec', assert => {
   re.exec = () => 3;
   assert.throws(() => re.test('abc'), '#4');
 
-  if (DESCRIPTORS) {
-    const sticky = RegExp('a$', 'y');
-    sticky.exec = null;
-    assert.false(sticky.test('ba'), 'sticky match must start at lastIndex');
-    sticky.lastIndex = 1;
-    assert.true(sticky.test('ba'), 'sticky match at lastIndex');
+  const sticky = RegExp('a$', 'y');
+  sticky.exec = null;
+  assert.false(sticky.test('ba'), 'sticky match must start at lastIndex');
+  sticky.lastIndex = 1;
+  assert.true(sticky.test('ba'), 'sticky match at lastIndex');
 
-    const dotAll = RegExp('.', 's');
-    dotAll.exec = null;
-    assert.true(dotAll.test('\n'), 'dotAll with a non-callable exec');
-  }
+  const dotAll = RegExp('.', 's');
+  dotAll.exec = null;
+  assert.true(dotAll.test('\n'), 'dotAll with a non-callable exec');
 });

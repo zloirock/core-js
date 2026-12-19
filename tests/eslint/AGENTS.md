@@ -1,9 +1,28 @@
-# ESLint
+# eslint
 
-The zx bootstrap installs ESLint and its plugins here. Use the [root commands](../../AGENTS.md#checking-a-change) to lint specific files.
+The runner applies `eslint.config.js` to code and `markdown.config.js` to Markdown text.
 
-- `eslint.config.js` checks code and fenced JavaScript and JSON examples. `markdown.config.js` with `--no-inline-config` checks Markdown text independently of example directives. Both use `ignores.js`.
-- Check all matching bindings in the exported array. Later rules win. Define rules in the appropriate rule set, explain each group in a comment and compose sets in the glob bindings.
-- Keep ES3 syntax and built-in restrictions separate. Runtime packages, compat scripts in `.js`, browser scripts and `tests/unit-karma/qunit-errors.js` use ES3 syntax. Probes must access modern features. Transpiled pure tests, helpers and WPT resources still need built-in restrictions.
-- Register new polyfilled built-ins here. Check published package rules separately from the development tooling rules, especially for the compat package's `src/` inputs.
-- Verify each config edit with files the binding should include and exclude. Reserve `npm run test-eslint` for repo-wide checks.
+## Target environment
+
+Node `^22.18.0 || >=24.11.0`. The directory has its own `package.json`, so the `zxi` bootstrap installs ESLint and every plugin here rather than at the root.
+
+## How the code config is shaped
+
+Rule sets are declared as plain objects at the top - `base` and `baseStyle` first, then the layers that restrict or relax it: `forbidModernBuiltIns`, `forbidES5BuiltIns`, `forbidNonStandardBuiltIns`, `forbidESAnnexBBuiltIns`, `useES5Syntax`, `nodeDev`, `tests`, `qunit`, `ts`, `markdown` and the rest. The exported array at the bottom is what binds them to globs.
+
+That bottom part decides what actually applies to a file, and it is dozens of bindings with deliberately overlapping globs - no summary here can replace reading the ones that match. Three examples, picked because they carry product consequences rather than style:
+
+- ES5 *syntax* is bound to `packages/core-js?(-pure)/**`, `tests/compat/*.js`, `tests/unit-browser/*.js`, `tests/e2e-libs/harness/*.js` and `tests/helpers/**/*.cjs` (CommonJS helpers bypass the syntax-lowering loader in test bundles)
+- the forbidden built-ins are a separate set. They apply to the same runtime packages, `tests/unit-browser/*.js`, `tests/helpers/`, `tests/unit-pure/`, `tests/wpt-url-resources/`, `tests/compat/*-runner.js` and `tests/e2e-libs/harness/*.js`. The pure tests import the helpers, and `tests/compat/tests.js` uses modern built-ins to probe the engine
+- the default pass checks fenced JavaScript and JSON examples in Markdown. The second pass checks the GitHub Flavored Markdown text.
+
+Files that are not bound anywhere are usually not mis-globbed but listed in `ignores.js`, shared by both configs.
+
+## Rules
+
+- For Markdown text, use `--config ./tests/eslint/markdown.config.js --no-inline-config` so directives for examples cannot suppress checks on the surrounding text
+- A new built-in polyfilled by the library has to be registered here as well, or the rules that forbid unpolyfilled built-ins will not know about it
+- Adding a rule means adding it to the rule-set object it belongs to, not to a glob binding; the bindings compose rule sets, they do not spell out rules
+- Bindings are ordered, later ones win. When a file ends up with unexpected rules, read the bindings that match it from the bottom up
+- Every rule is introduced by a comment saying what it does, one comment for a run of related rules - the config is documentation as much as configuration, so keep that up when adding one
+- Verify a config change by linting the files it is supposed to affect - a file the new glob should catch, and one it should not. `npm run test-eslint` lints the entire repository and is the release gate, not the way to check that an edit did what you meant; reach for it only when the question genuinely is repo-wide, such as a rule you have just turned on everywhere

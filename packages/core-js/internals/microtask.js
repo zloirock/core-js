@@ -1,19 +1,17 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var call = require('../internals/function-call');
-var bind = require('../internals/function-bind-context');
 var isCallable = require('../internals/is-callable');
 var macrotask = require('../internals/task').set;
 var Queue = require('../internals/queue');
-var DESCRIPTORS = require('../internals/descriptors');
 var IS_PURE = require('../internals/is-pure');
 var IS_IOS = require('../internals/environment-is-ios');
 var IS_IOS_PEBBLE = require('../internals/environment-is-ios-pebble');
 var IS_WEBOS_WEBKIT = require('../internals/environment-is-webos-webkit');
 var IS_NODE = require('../internals/environment-is-node');
 
-var MutationObserver = globalThis.MutationObserver || globalThis.WebKitMutationObserver;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+var MutationObserver = globalThis.MutationObserver;
 var document = globalThis.document;
 var navigator = globalThis.navigator;
 // A context can have `navigator` of NodeJS without its `process`, like a `vm` context
@@ -26,15 +24,14 @@ var microtask, notify, toggle, node, promise, then, $setTimeout;
 var RN_NATIVE_QUEUE = !IS_NODE && (globalThis.RN$Bridgeless === true || globalThis.RN$enableMicrotasksInReact === true);
 var IS_REACT_NATIVE = RN_NATIVE_QUEUE || !IS_NODE && navigator && navigator.product === 'ReactNative';
 
-if (DESCRIPTORS && !RN_NATIVE_QUEUE) {
+if (!RN_NATIVE_QUEUE) {
   // Workers inherit `queueMicrotask`. Stop at accessors to avoid the Node.js 11 warning.
-  // eslint-disable-next-line es/no-object-getprototypeof -- safe
   var getPrototypeOf = Object.getPrototypeOf;
   var object = globalThis;
   var descriptor;
   while (object && object !== Object.prototype) {
     descriptor = getOwnPropertyDescriptor(object, 'queueMicrotask');
-    if (descriptor || !getPrototypeOf) break;
+    if (descriptor) break;
     object = getPrototypeOf(object);
   }
   microtask = descriptor && descriptor.value;
@@ -78,7 +75,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
     promise = Promise.resolve(undefined);
     // workaround of WebKit ~ iOS Safari 10.1 bug
     promise.constructor = Promise;
-    then = bind(promise.then, promise);
+    then = promise.then.bind(promise);
     notify = function () {
       then(flush);
     };
@@ -91,11 +88,10 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
   // - setImmediate
   // - MessageChannel
   // - window.postMessage
-  // - onreadystatechange
   // - setTimeout
   } else {
-    // `webpack` dev server bug on IE global methods - use bind(fn, global)
-    macrotask = bind(macrotask, globalThis);
+    // `webpack` dev server bug on IE global methods - use macrotask.bind(globalThis)
+    macrotask = macrotask.bind(globalThis);
     notify = function () {
       macrotask(flush);
     };
@@ -111,5 +107,5 @@ module.exports = {
   enqueue: microtask,
   // Bun < 1.4.0 bug
   // https://github.com/oven-sh/bun/issues/9249
-  forced: nativeQueueMicrotask !== microtask || nativeQueueMicrotask.length !== 1
+  forced: nativeQueueMicrotask !== microtask || nativeQueueMicrotask.length !== 1,
 };

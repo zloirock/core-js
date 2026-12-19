@@ -15,9 +15,8 @@ var toString = require('../internals/to-string');
 var getMethod = require('../internals/get-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var getInternalState = require('../internals/internal-state').get;
-// read the installed wrapper after `fix-regexp-well-known-symbol-logic` loads `es.regexp.exec`
+// read the installed wrapper after `es.regexp.exec`
 var defaultExec = RegExp.prototype.exec;
 var exec = require('../internals/regexp-exec');
 var regExpExec = require('../internals/regexp-exec-abstract');
@@ -32,6 +31,7 @@ if (isSharedLegacyExec(defaultExec, execState)) execState = getInternalState(exe
 var SKIPS_LAST_INDEX = execState.skipsLastIndex;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var push = uncurryThis([].push);
 var stringSlice = uncurryThis(''.slice);
 var stringIndexOf = uncurryThis(''.indexOf);
@@ -49,7 +49,7 @@ var SPLIT_WORKS_WITH_OVERWRITTEN_EXEC = !fails(function () {
   return result.length !== 2 || result[0] !== 'a' || result[1] !== 'b';
 });
 
-// eslint-disable-next-line unicorn/prefer-split-limit -- probe the native split bug without a limit
+// eslint-disable-next-line unicorn/prefer-split-limit -- probing native split bug; a limit would change the result shape
 var BUGGY = 'abbc'.split(/(b)*/)[1] === 'c' ||
   // eslint-disable-next-line regexp/no-empty-group -- required for testing
   'test'.split(/(?:)/, -1).length !== 4 ||
@@ -105,7 +105,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
         (hasRegExpMatcher ? hasRegExpMatcher(separator) : classof(separator) === 'RegExp') &&
         !(SPLIT in separator)
       ) return call(nativeSplit, S, separator, limit);
-      // IE8 mode swallows errors from limit.valueOf() and mishandles negative limits.
+      // the limit should be converted before the separator
       var lim = limit === undefined ? undefined : limit >>> 0;
       if (separator === undefined) return lim === 0 ? [] : [S];
       return call(nativeSplit, S, toString(separator), lim);
@@ -115,6 +115,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
     function (string, limit) {
       var rx = anObject(this);
       var S = toString(string);
+      // @dependency: es.regexp.species
       var C = speciesConstructor(rx, RegExp);
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
@@ -186,6 +187,6 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       }
       push(A, stringSlice(S, p));
       return A;
-    }
+    },
   ];
 }, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE, false, SKIPS_LAST_INDEX);

@@ -1,0 +1,17 @@
+{
+  "plugins": [
+    [
+      "@core-js",
+      {
+        "method": "usage-pure",
+        "version": "4.0",
+        "targets": {
+          "node": 24
+        },
+        "include": [
+          "es\\.(array|string)\\.at"
+        ]
+      }
+    ]
+  ]
+}

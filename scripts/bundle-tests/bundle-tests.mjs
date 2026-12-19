@@ -1,3 +1,10 @@
+import { generateTestsIndex } from './generate-tests-index.mjs';
+
+await generateTestsIndex({ name: 'unit-global', pkg: 'core-js' });
+await generateTestsIndex({ name: 'unit-pure', pkg: '@core-js/pure' });
+
+echo(chalk.green('tests indexes generated'));
+
 await Promise.all([
   ['unit-global/index', 'unit-global'],
   ['unit-pure/index', 'unit-pure'],

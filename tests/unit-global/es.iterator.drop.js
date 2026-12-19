@@ -1,4 +1,3 @@
-import { STRICT } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Iterator#drop', assert => {
@@ -16,10 +15,8 @@ QUnit.test('Iterator#drop', assert => {
   assert.arrayEqual(drop.call(createIterator([1, 2, 3]), 0).toArray(), [1, 2, 3], 'zero');
   assert.arrayEqual(drop.call(createIterator([1, 2, 3]), Infinity).toArray(), [], Infinity);
 
-  if (STRICT) {
-    assert.throws(() => drop.call(undefined, 1), TypeError);
-    assert.throws(() => drop.call(null, 1), TypeError);
-  }
+  assert.throws(() => drop.call(undefined, 1), TypeError);
+  assert.throws(() => drop.call(null, 1), TypeError);
 
   assert.throws(() => drop.call({}, 1).next(), TypeError);
   assert.throws(() => drop.call([], 1).next(), TypeError);
@@ -29,6 +26,21 @@ QUnit.test('Iterator#drop', assert => {
     assert.throws(() => drop.call(it, limit), RangeError, `${ limit }`);
     assert.true(it.closed, `drop closes iterator on ${ limit }`);
   }
+  // .return() on wrapper propagates to underlying iterator
+  {
+    let returnCount = 0;
+    const it2 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    const dropped = drop.call(it2, 1);
+    dropped.next();
+    dropped.return();
+    assert.same(returnCount, 1, '.return() on dropped iterator propagates to underlying');
+  }
+
   // https://issues.chromium.org/issues/336839115
   const invalid = drop.call({ next: null }, 0);
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');

@@ -4,8 +4,10 @@ The generator of the documentation site. Its content comes from `docs/`.
 
 ## Target environment
 
-- Use the [development baseline](../scripts/AGENTS.md#target-environment) for build scripts. Vite and its dependencies are installed from the local `package.json`.
-- The site's JavaScript (`src/js/`) and CSS (`src/scss/`) target IE11, Chrome 38, Safari 7.1 and Firefox 15. The library itself supports older engines. Keep legacy chunks at ES5 with Terser in `vite.config.mjs`. The site loads the built core-js bundles and disables the legacy plugin's polyfills.
+Two of them:
+
+- the build itself is Node `^22.18.0 || >=24.11.0`, with its own `package.json` and Vite as the bundler
+- the pages are held to the same baseline as the library: the site of a polyfill has to run where the polyfill runs. `vite.config.mjs` states it - the legacy plugin targets IE 11, Chrome 38, Safari 7.1 and Firefox 15 and derives the CSS targets from the same list - so `src/js/` and `src/scss/` are written against that, not against a current browser. The legacy plugin injects no polyfills of its own; the pages load a built core-js bundle instead
 
 ## Commands
 
@@ -14,9 +16,7 @@ npm run build-website-local    # what you want locally: builds core-js, gathers 
 npm run build-website          # render prepared inputs (all versions unless branch=<name> is supplied)
 ```
 
-`index.mjs` cleans the output, runs Vite (which loads `vite.config.mjs` without `zx`), renders pages, copies assets and checks links. A push to `master` builds the configured versions. Other branches get individual previews.
-
-The [website workflow](../.github/workflows/website.yml) uploads `scripts/runner.sh`, `scripts/runner.mjs` and `scripts/helpers.mjs` independently of the checkout. The two JavaScript files must run under plain Node with only `node:` imports. Keep `docs/AGENTS.md` out of the blog and remove stale post copies on repeat builds.
+`index.mjs` cleans the output, runs Vite (which loads `vite.config.mjs` without `zx`), renders pages, copies assets and checks links. The [website workflow](../.github/workflows/website.yml) copies only `scripts/runner.sh`, `scripts/runner.mjs` and `scripts/helpers.mjs` to the server, where `runner.sh` starts `runner.mjs` under a bare `node` before the repository is cloned or dependencies are installed, so `runner.mjs` and `helpers.mjs` must stay on `node:` builtins alone. A push to `master` covers every version in the registry; a push to any other branch builds that branch alone, into its own path.
 
 ## Layout
 

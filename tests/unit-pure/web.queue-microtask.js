@@ -1,7 +1,7 @@
 import { HAS_FALSY_CALLABLE } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
-import queueMicrotask from 'core-js-pure/full/queue-microtask';
+import queueMicrotask from '@core-js/pure/full/queue-microtask';
 
 QUnit.test('queueMicrotask', assert => {
   assert.isFunction(queueMicrotask);

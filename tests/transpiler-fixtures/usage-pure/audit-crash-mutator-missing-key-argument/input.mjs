@@ -1,0 +1,7 @@
+// Analyze a missing key argument on all four mutators. On an ordinary target, the defineProperty calls
+// throw for the missing descriptor. The Reflect delete and set operations use the key 'undefined'.
+Object.defineProperty(target);
+Reflect.defineProperty(target);
+Reflect.deleteProperty(target);
+Reflect.set(target);
+export const seen = rows.at(0);

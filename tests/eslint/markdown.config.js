@@ -43,7 +43,10 @@ const markdownContent = {
   // Old browsers must be able to run the compat tests without a modern TLS stack.
   'unicorn/prefer-https': [
     ERROR,
-    { ignore: ['http://zloirock.github.io/core-js/master/compat', 'http://zloirock.github.io/core-js/master/compat/'] },
+    { ignore: [
+      'http://zloirock.github.io/core-js/master/compat',
+      'http://zloirock.github.io/core-js/v4/compat/',
+    ] },
   ],
   // check repository paths, excluding routes resolved by the website build
   'unicorn/no-missing-local-resource': [ERROR, { ignore: ['docs/web/docs/**/{docs-version}/**', 'docs/web/docs/contributing'] }],

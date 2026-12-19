@@ -1,21 +1,16 @@
 // Originally from: https://github.com/web-platform-tests/wpt/blob/4b35e758e2fc4225368304b02bcec9133965fd1a/IndexedDB/structured-clone.any.js
 // Copyright © web-platform-tests contributors. Available under the 3-Clause BSD License.
-import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
-import { enforce } from 'core-js-pure/internals/internal-state';
-import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
-import PureMap from 'core-js-pure/es/map';
-import PureSet from 'core-js-pure/es/set';
-import pureStructuredClone from 'core-js-pure/stable/structured-clone';
-import { DESCRIPTORS, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
+import URLSearchParamsState from '@core-js/pure/modules/web.url-search-params.constructor';
+import PureMap from '@core-js/pure/es/map';
+import PureSet from '@core-js/pure/es/set';
+import pureStructuredClone from '@core-js/pure/stable/structured-clone';
+import { GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
 import { bufferToArray, createIterator, fromSource, observableReturn, readBlob } from '../helpers/helpers.js';
 
 const { from } = Array;
 const { assign, create: objectCreate, defineProperty, getPrototypeOf, keys } = Object;
 
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
-// Firefox 4-6 report an inherited non-configurable accessor as own after deleting the shadowing property; fixed in Firefox 7.
-// https://bugzilla.mozilla.org/show_bug.cgi?id=637994
-const FIREFOX_INHERITED_AS_OWN = FIREFOX_VERSION >= 4 && FIREFOX_VERSION < 7;
 
 QUnit.module('structuredClone', () => {
   QUnit.test('identity', assert => {
@@ -145,424 +140,438 @@ QUnit.module('structuredClone', () => {
     for (const regex of regexes) cloneObjectTest(assert, regex, (orig, clone) => {
       assert.same(orig.toString(), clone.toString(), `regex ${ regex }`);
     });
-    if (DESCRIPTORS) {
-      // Named group literals do not parse in old engines.
-      const re = RegExp('(?<letter>b)\\k<letter>', 'gi');
-      re.lastIndex = 2;
-      const clone = structuredClone(re);
-      assert.same(clone.lastIndex, 0);
-      assert.same(clone.exec('BB')?.groups?.letter, 'B');
-      assert.same(re.lastIndex, 2);
+    // Named group literals do not parse in old engines.
+    const re = RegExp('(?<letter>b)\\k<letter>', 'gi');
+    re.lastIndex = 2;
+    const clone = structuredClone(re);
+    assert.same(clone.lastIndex, 0);
+    assert.same(clone.exec('BB')?.groups?.letter, 'B');
+    assert.same(re.lastIndex, 2);
+  });
+
+  // ArrayBuffer
+  QUnit.test('ArrayBuffer', assert => {
+    cloneObjectTest(assert, new Uint8Array([0, 1, 254, 255]).buffer, (orig, clone) => {
+      assert.arrayEqual(new Uint8Array(orig), new Uint8Array(clone));
+    });
+
+    const descriptor = Object.getOwnPropertyDescriptor(ArrayBuffer, Symbol.species);
+    if (descriptor && descriptor.configurable) {
+      const buffer = new ArrayBuffer(4);
+      let reads = 0;
+      defineProperty(ArrayBuffer, Symbol.species, {
+        configurable: true,
+        get() {
+          reads++;
+          return ArrayBuffer;
+        },
+      });
+      try {
+        const clone = structuredClone(buffer);
+        assert.same(getPrototypeOf(clone), ArrayBuffer.prototype, 'uses the ordinary buffer prototype');
+        assert.same(reads, 0, 'does not read ArrayBuffer[@@species]');
+      } finally {
+        defineProperty(ArrayBuffer, Symbol.species, descriptor);
+      }
     }
   });
 
-  if (fromSource('ArrayBuffer.prototype.slice || DataView')) {
-    // ArrayBuffer
-    if (typeof Uint8Array == 'function') QUnit.test('ArrayBuffer', assert => { // Crashes
-      cloneObjectTest(assert, new Uint8Array([0, 1, 254, 255]).buffer, (orig, clone) => {
-        assert.arrayEqual(new Uint8Array(orig), new Uint8Array(clone));
-      });
+  if (GLOBAL.WebAssembly?.Memory) QUnit.test('empty WebAssembly memory', assert => {
+    const memory = new GLOBAL.WebAssembly.Memory({ initial: 0 });
+    const { buffer } = memory;
+    const view = new Uint8Array(buffer);
+    const clone = structuredClone(buffer);
+    assert.notSame(clone, buffer, 'buffer copied');
+    assert.same(clone.byteLength, 0, 'empty buffer');
+    assert.same(structuredClone(view).length, 0, 'empty view');
+    assert.same(new DataView(buffer).byteLength, 0, 'source is attached');
+    // Node 10.24 and Chrome 67-73 keep the old empty buffer usable after growth.
+    // Check detachment after growing non-empty memory instead.
+    memory.grow(1);
+    const nonEmptyBuffer = memory.buffer;
+    const nonEmptyView = new Uint8Array(nonEmptyBuffer);
+    memory.grow(1);
+    assert.throws(() => structuredClone(nonEmptyBuffer), error => error.name === 'DataCloneError', 'old buffer is detached');
+    assert.throws(() => structuredClone(nonEmptyView), error => error.name === 'DataCloneError', 'old view is detached');
+  });
 
-      const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(ArrayBuffer, Symbol.species);
-      if (descriptor && descriptor.configurable) {
-        const buffer = new ArrayBuffer(4);
-        let reads = 0;
-        defineProperty(ArrayBuffer, Symbol.species, { configurable: true, get() {
-          reads++;
-          return ArrayBuffer;
-        } });
-        try {
-          const clone = structuredClone(buffer);
-          assert.same(getPrototypeOf(clone), ArrayBuffer.prototype, 'uses the ordinary buffer prototype');
-          assert.same(reads, 0, 'does not read ArrayBuffer[@@species]');
-        } finally {
-          defineProperty(ArrayBuffer, Symbol.species, descriptor);
+  const SharedArrayBuffer = fromSource('SharedArrayBuffer');
+  // without native structured cloning, length-tracking views are cloned as fixed-length views
+  const NATIVE_STRUCTURED_CLONE = !structuredClone.sham;
+  if (SharedArrayBuffer) QUnit.test('SharedArrayBuffer', assert => {
+    const buffer = new SharedArrayBuffer(8);
+    const view = new Uint8Array(buffer);
+    const copy = structuredClone({ buffer, view });
+    assert.notSame(copy.view, view, 'view copied');
+    assert.same(copy.view.buffer, copy.buffer, 'shared buffer reference');
+    new Uint8Array(copy.buffer)[0] = 73;
+    assert.same(view[0], 73, 'memory stays shared');
+  });
+
+  if (SharedArrayBuffer && 'growable' in SharedArrayBuffer.prototype) {
+    QUnit.test('Growable SharedArrayBuffer views', assert => {
+      for (const C of [Uint8Array, Uint16Array, DataView]) {
+        for (const bufferFirst of [false, true]) {
+          const buffer = new SharedArrayBuffer(8, { maxByteLength: 16 });
+          const tracking = new C(buffer, 2);
+          const fixed = new C(buffer, 2, 6 / (C.BYTES_PER_ELEMENT || 1));
+          const emptyTracking = new C(buffer, 8);
+          const emptyFixed = new C(buffer, 8, 0);
+          const graph = bufferFirst
+            ? { buffer, tracking, fixed, emptyTracking, emptyFixed }
+            : { tracking, fixed, emptyTracking, emptyFixed, buffer };
+          let reads = 0;
+          defineProperty(graph, 'again', {
+            enumerable: true,
+            get() {
+              reads++;
+              return tracking;
+            },
+          });
+          graph.self = graph;
+          graph.error = new AggregateError([tracking], 'shared', { cause: fixed });
+          graph.map = new Map([['first', 1], [tracking, buffer], [buffer, fixed], ['last', tracking]]);
+          graph.set = new Set(['first', tracking, buffer, fixed]);
+          graph.set.add(graph.set);
+
+          const copy = structuredClone(graph);
+          assert.same(buffer.byteLength, 8, 'cloning does not grow the source');
+          assert.true(copy.buffer instanceof SharedArrayBuffer, 'shared buffer type preserved');
+          if (NODE && !DENO) assert.notSame(copy.buffer, buffer, 'distinct wrappers share the same memory');
+          assert.same(copy.again, copy.tracking, 'repeated view reference');
+          assert.same(reads, 1, 'source getter runs once');
+          assert.same(copy.self, copy, 'circular reference');
+          assert.same(copy.error.errors[0], copy.tracking, 'AggregateError shares the tracking view');
+          assert.same(copy.error.cause, copy.fixed, 'AggregateError shares the fixed view');
+          for (const key of ['tracking', 'fixed', 'emptyTracking', 'emptyFixed']) {
+            assert.same(copy[key].buffer, copy.buffer, `${ key } shares the cloned buffer`);
+            assert.same(copy[key].byteOffset, graph[key].byteOffset, `${ key } offset`);
+          }
+          assert.arrayEqual(from(copy.map.keys()), ['first', copy.tracking, copy.buffer, 'last'], 'Map key order');
+          assert.same(copy.map.get(copy.tracking), copy.buffer, 'Map value reference');
+          assert.same(copy.map.get(copy.buffer), copy.fixed, 'Map buffer key');
+          assert.arrayEqual(from(copy.set), ['first', copy.tracking, copy.buffer, copy.fixed, copy.set], 'Set order and cycle');
+          copy.buffer.grow(16);
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 14, 'tracking view grows');
+          assert.same(copy.fixed.byteLength, 6, 'fixed view keeps its length');
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.emptyTracking.byteLength, 8, 'empty tracking view grows');
+          assert.same(copy.emptyFixed.byteLength, 0, 'empty fixed view stays empty');
+          assert.same(buffer.byteLength, 16, 'growth stays shared');
+          new Uint8Array(copy.buffer)[0] = 73;
+          assert.same(new Uint8Array(buffer)[0], 73, 'writes stay shared');
         }
       }
     });
 
-    if (GLOBAL.WebAssembly?.Memory) QUnit.test('empty WebAssembly memory', assert => {
-      const memory = new GLOBAL.WebAssembly.Memory({ initial: 0 });
-      const { buffer } = memory;
-      const view = new Uint8Array(buffer);
-      const clone = structuredClone(buffer);
-      assert.notSame(clone, buffer, 'buffer copied');
-      assert.same(clone.byteLength, 0, 'empty buffer');
-      assert.same(structuredClone(view).length, 0, 'empty view');
-      assert.same(new DataView(buffer).byteLength, 0, 'source is attached');
-      // Node 10.24 and Chrome 67-73 keep the old empty buffer usable after growth.
-      // Check detachment after growing non-empty memory instead.
-      memory.grow(1);
-      const nonEmptyBuffer = memory.buffer;
-      const nonEmptyView = new Uint8Array(nonEmptyBuffer);
-      memory.grow(1);
-      assert.throws(() => structuredClone(nonEmptyBuffer), error => error.name === 'DataCloneError', 'old buffer is detached');
-      assert.throws(() => structuredClone(nonEmptyView), error => error.name === 'DataCloneError', 'old view is detached');
-    });
-
-    const SharedArrayBuffer = fromSource('SharedArrayBuffer');
-    // without native structured cloning, length-tracking views are cloned as fixed-length views
-    const NATIVE_STRUCTURED_CLONE = !structuredClone.sham;
-    if (SharedArrayBuffer) QUnit.test('SharedArrayBuffer', assert => {
-      const buffer = new SharedArrayBuffer(8);
-      const view = new Uint8Array(buffer);
-      const copy = structuredClone({ buffer, view });
-      assert.notSame(copy.view, view, 'view copied');
-      assert.same(copy.view.buffer, copy.buffer, 'shared buffer reference');
-      new Uint8Array(copy.buffer)[0] = 73;
-      assert.same(view[0], 73, 'memory stays shared');
-    });
-
-    if (SharedArrayBuffer && 'growable' in SharedArrayBuffer.prototype) {
-      QUnit.test('Growable SharedArrayBuffer views', assert => {
-        for (const C of [Uint8Array, Uint16Array, DataView]) {
-          for (const bufferFirst of [false, true]) {
-            const buffer = new SharedArrayBuffer(8, { maxByteLength: 16 });
-            const tracking = new C(buffer, 2);
-            const fixed = new C(buffer, 2, 6 / (C.BYTES_PER_ELEMENT || 1));
-            const emptyTracking = new C(buffer, 8);
-            const emptyFixed = new C(buffer, 8, 0);
-            const graph = bufferFirst
-              ? { buffer, tracking, fixed, emptyTracking, emptyFixed }
-              : { tracking, fixed, emptyTracking, emptyFixed, buffer };
-            let reads = 0;
-            defineProperty(graph, 'again', {
-              enumerable: true,
-              get() {
-                reads++;
-                return tracking;
-              },
-            });
-            graph.self = graph;
-            graph.error = new AggregateError([tracking], 'shared', { cause: fixed });
-            graph.map = new Map([['first', 1], [tracking, buffer], [buffer, fixed], ['last', tracking]]);
-            graph.set = new Set(['first', tracking, buffer, fixed]);
-            graph.set.add(graph.set);
-
-            const copy = structuredClone(graph);
-            assert.same(buffer.byteLength, 8, 'cloning does not grow the source');
-            assert.true(copy.buffer instanceof SharedArrayBuffer, 'shared buffer type preserved');
-            if (NODE && !DENO) assert.notSame(copy.buffer, buffer, 'distinct wrappers share the same memory');
-            assert.same(copy.again, copy.tracking, 'repeated view reference');
-            assert.same(reads, 1, 'source getter runs once');
-            assert.same(copy.self, copy, 'circular reference');
-            assert.same(copy.error.errors[0], copy.tracking, 'AggregateError shares the tracking view');
-            assert.same(copy.error.cause, copy.fixed, 'AggregateError shares the fixed view');
-            for (const key of ['tracking', 'fixed', 'emptyTracking', 'emptyFixed']) {
-              assert.same(copy[key].buffer, copy.buffer, `${ key } shares the cloned buffer`);
-              assert.same(copy[key].byteOffset, graph[key].byteOffset, `${ key } offset`);
-            }
-            assert.arrayEqual(from(copy.map.keys()), ['first', copy.tracking, copy.buffer, 'last'], 'Map key order');
-            assert.same(copy.map.get(copy.tracking), copy.buffer, 'Map value reference');
-            assert.same(copy.map.get(copy.buffer), copy.fixed, 'Map buffer key');
-            assert.arrayEqual(from(copy.set), ['first', copy.tracking, copy.buffer, copy.fixed, copy.set], 'Set order and cycle');
-            copy.buffer.grow(16);
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 14, 'tracking view grows');
-            assert.same(copy.fixed.byteLength, 6, 'fixed view keeps its length');
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.emptyTracking.byteLength, 8, 'empty tracking view grows');
-            assert.same(copy.emptyFixed.byteLength, 0, 'empty fixed view stays empty');
-            assert.same(buffer.byteLength, 16, 'growth stays shared');
-            new Uint8Array(copy.buffer)[0] = 73;
-            assert.same(new Uint8Array(buffer)[0], 73, 'writes stay shared');
-          }
-        }
-      });
-
-      QUnit.test('Empty growable SharedArrayBuffer views', assert => {
-        for (const C of [Uint8Array, Uint16Array, DataView]) {
-          for (const maxByteLength of [0, 8]) {
-            const buffer = new SharedArrayBuffer(0, { maxByteLength });
-            const tracking = new C(buffer);
-            const fixed = new C(buffer, 0, 0);
-            const copy = structuredClone({ buffer, tracking, fixed });
-            assert.same(copy.tracking.buffer, copy.buffer, 'tracking buffer reference');
-            assert.same(copy.fixed.buffer, copy.buffer, 'fixed buffer reference');
-            copy.buffer.grow(maxByteLength);
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
-            assert.same(copy.fixed.byteLength, 0, 'fixed view stays empty');
-          }
-        }
-      });
-    }
-
-    // Array Buffer Views
-    if (typeof Int8Array != 'undefined') {
-      QUnit.test('%TypedArray%', assert => {
-        const arrays = [
-          new Uint8Array([]),
-          new Uint8Array([0, 1, 254, 255]),
-          new Uint16Array([0x0000, 0x0001, 0xFFFE, 0xFFFF]),
-          new Uint32Array([0x00000000, 0x00000001, 0xFFFFFFFE, 0xFFFFFFFF]),
-          new Int8Array([0, 1, 254, 255]),
-          new Int16Array([0x0000, 0x0001, 0xFFFE, 0xFFFF]),
-          new Int32Array([0x00000000, 0x00000001, 0xFFFFFFFE, 0xFFFFFFFF]),
-          new Float32Array([-Infinity, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, Infinity, NaN]),
-          new Float64Array([-Infinity, -Number.MAX_VALUE, -Number.MIN_VALUE, 0, Number.MIN_VALUE, Number.MAX_VALUE, Infinity, NaN]),
-        ];
-
-        if (typeof Uint8ClampedArray != 'undefined') {
-          arrays.push(new Uint8ClampedArray([0, 1, 254, 255]));
-        }
-
-        for (const array of arrays) cloneObjectTest(assert, array, (orig, clone) => {
-          assert.arrayEqual(orig, clone);
-        });
-      });
-
-      if (typeof DataView != 'undefined') QUnit.test('DataView', assert => {
-        const array = new Int8Array([1, 2, 3, 4]);
-        const view = new DataView(array.buffer);
-
-        cloneObjectTest(assert, view, (orig, clone) => {
-          assert.same(orig.byteLength, clone.byteLength);
-          assert.same(orig.byteOffset, clone.byteOffset);
-          assert.arrayEqual(new Int8Array(orig.buffer), new Int8Array(clone.buffer));
-        });
-
-        const copy = structuredClone({ buffer: array.buffer, view: new DataView(array.buffer, 1, 2), bytes: array });
-        assert.notSame(copy.buffer, array.buffer, 'buffer copied');
-        assert.same(copy.view.buffer, copy.buffer, 'DataView shares the cloned buffer');
-        assert.same(copy.bytes.buffer, copy.buffer, 'typed array shares the cloned buffer');
-        assert.same(copy.view.getUint8(1), 3, 'DataView offset preserved');
-
-        // Clone the view first with an own constructor on its buffer.
-        array.buffer.constructor = ArrayBuffer;
-        const reversed = structuredClone({ view, bytes: array, buffer: array.buffer });
-        assert.same(reversed.view.buffer, reversed.buffer, 'view cloned first');
-        assert.same(reversed.bytes.buffer, reversed.buffer, 'typed array shares the same copy');
-        reversed.view.setUint8(0, 42);
-        assert.same(reversed.bytes[0], 42, 'write visible through the other view');
-        assert.same(array[0], 1, 'source unchanged');
-
-        const buffer = new ArrayBuffer(4);
-        const data = new DataView(buffer);
-        const buffers = new Map();
-        buffers.set(buffer, 1);
-        buffers.set(data.buffer, 2);
-        for (const bufferFirst of [true, false]) {
-          const pair = structuredClone(bufferFirst ? { buffer, data, buffers } : { data, buffer, buffers });
-          assert.same(pair.buffer === pair.data.buffer, buffer === data.buffer, 'buffer identity preserved');
-          assert.same(pair.buffers.size, buffers.size, 'distinct buffer keys preserved');
-          assert.same(pair.buffers.get(pair.buffer), buffers.get(buffer), 'buffer key');
-          assert.same(pair.buffers.get(pair.data.buffer), 2, 'view buffer key');
-          pair.data.setUint8(0, 42);
-          assert.same(new Uint8Array(pair.buffer)[0], 42, 'view writes to the cloned buffer');
-          assert.same(data.getUint8(0), 0, 'original buffer unchanged');
-        }
-
-        const emptyView = new Uint8Array(0);
-        const empty = emptyView.buffer;
-        empty.constructor = ArrayBuffer;
-        const emptyCopy = structuredClone({ empty, emptyView, same: empty });
-        assert.notSame(emptyCopy.empty, empty, 'empty buffer copied');
-        assert.same(emptyCopy.empty.byteLength, 0, 'empty buffer length');
-        assert.same(emptyCopy.same, emptyCopy.empty, 'repeated buffer reference');
-        assert.same(emptyCopy.emptyView.buffer, emptyCopy.empty, 'empty view shares the cloned buffer');
-
-        // in Firefox 15 only a fully polyfilled `DataView` exposes getters for shadowed fields
-        // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
-        if (FIREFOX_VERSION === 15 && !fromSource('Object.getOwnPropertyDescriptor(DataView.prototype, "byteOffset").get')) {
-          for (const key of ['buffer', 'byteOffset', 'byteLength']) {
-            const value = key === 'buffer' ? new ArrayBuffer(4) : 0;
-            for (const descriptor of [{ get: () => assert.avoid(key) }, { value }]) {
-              const shadowed = new DataView(array.buffer, 1, 2);
-              defineProperty(shadowed, key, descriptor);
-              assert.throws(() => structuredClone(shadowed), error => error.name === 'DataCloneError', key);
-            }
-          }
-        }
-      });
-    }
-
-    if ('resizable' in ArrayBuffer.prototype) {
-      QUnit.test('Resizable ArrayBuffer views', assert => {
-        const constructors = [Uint8Array, Uint16Array, DataView];
-        const BigInt64Array = fromSource('BigInt64Array');
-        if (BigInt64Array) constructors.push(BigInt64Array);
-
-        for (const C of constructors) {
-          const bytes = C.BYTES_PER_ELEMENT || 1;
-          for (const bufferFirst of [false, true]) {
-            const buffer = new ArrayBuffer(16, { maxByteLength: 32 });
-            const data = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-            new Uint8Array(buffer).set(data);
-            const tracking = new C(buffer, 8);
-            const fixed = new C(buffer, 8, 8 / bytes);
-            const emptyTracking = new C(buffer, 16);
-            const emptyFixed = new C(buffer, 16, 0);
-            const graph = bufferFirst
-              ? { buffer, tracking, fixed, emptyTracking, emptyFixed }
-              : { tracking, fixed, emptyTracking, emptyFixed, buffer };
-            graph.again = tracking;
-            graph.self = graph;
-            graph.error = new AggregateError([tracking], 'message', { cause: fixed });
-
-            const copy = structuredClone(graph);
-            assert.same(copy.again, copy.tracking, 'repeated view reference');
-            assert.same(copy.self, copy, 'circular reference');
-            assert.same(copy.error.errors[0], copy.tracking, 'AggregateError shares the tracking view');
-            assert.same(copy.error.cause, copy.fixed, 'AggregateError shares the fixed view');
-            for (const key of ['tracking', 'fixed', 'emptyTracking', 'emptyFixed']) {
-              assert.same(copy[key].buffer, copy.buffer, `${ key } shares the cloned buffer`);
-              assert.same(copy[key].byteOffset, graph[key].byteOffset, `${ key } offset`);
-            }
-            assert.arrayEqual(bufferToArray(copy.buffer), data, 'cloned bytes');
-            copy.buffer.resize(32);
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 24, 'tracking view grows');
-            assert.same(copy.fixed.byteLength, 8, 'fixed view keeps its length');
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.emptyTracking.byteLength, 16, 'empty tracking view grows');
-            assert.same(copy.emptyFixed.byteLength, 0, 'empty fixed view stays empty');
-            copy.buffer.resize(8);
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 0, 'tracking view shrinks to an empty view');
-            copy.buffer.resize(16);
-            assert.same(copy.fixed.byteLength, 8, 'fixed view returns in bounds');
-            assert.same(buffer.byteLength, 16, 'source length is unchanged');
-            assert.arrayEqual(bufferToArray(buffer), data, 'source bytes are unchanged');
-
-            const standalone = structuredClone(tracking);
-            standalone.buffer.resize(32);
-            if (NATIVE_STRUCTURED_CLONE) assert.same(standalone.byteLength, 24, 'standalone tracking view grows');
-          }
-        }
-      });
-
-      QUnit.test('Empty resizable ArrayBuffer views', assert => {
-        for (const C of [Uint8Array, Uint16Array, DataView]) {
-          for (const maxByteLength of [0, 16]) {
-            const buffer = new ArrayBuffer(0, { maxByteLength });
-            const tracking = new C(buffer);
-            const fixed = new C(buffer, 0, 0);
-            const copy = structuredClone({ buffer, tracking, fixed });
-            assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the cloned buffer');
-            assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the cloned buffer');
-            copy.buffer.resize(maxByteLength);
-            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
-            assert.same(copy.fixed.byteLength, 0, 'fixed view stays empty');
-          }
-        }
-      });
-
-      QUnit.test('Resizable ArrayBuffer views with shadowed properties', assert => {
-        for (const C of [DataView, Uint8Array]) {
-          const view = new C(new ArrayBuffer(4, { maxByteLength: 8 }), 1, 2);
-          for (const key of ['buffer', 'byteOffset', 'byteLength', 'length']) {
-            defineProperty(view, key, { get: () => assert.avoid(key) });
-          }
-          const copy = structuredClone(view);
-          assert.same(copy.byteOffset, 1, 'offset preserved');
-          assert.same(copy.byteLength, 2, 'length preserved');
-        }
-      });
-
-      QUnit.test('Out-of-bounds resizable ArrayBuffer views', assert => {
-        for (const C of [Uint8Array, Uint16Array, DataView]) {
-          const bytes = C.BYTES_PER_ELEMENT || 1;
-          const buffer = new ArrayBuffer(16, { maxByteLength: 32 });
-          const views = [
-            new C(buffer, 0, 16 / bytes),
-            new C(buffer, 8, 8 / bytes),
-            new C(buffer, 8),
-            new C(buffer, 16, 0),
-          ];
-          const inBounds = [new C(buffer, 0, 0), new C(buffer, 4), new C(buffer, 4, 0)];
-          buffer.resize(4);
-          for (const view of inBounds) {
-            const copy = structuredClone(view);
-            assert.same(copy.byteOffset, view.byteOffset, 'empty view offset preserved');
-            assert.same(copy.byteLength, 0, 'empty view remains in bounds');
-          }
-          for (const view of views) {
-            assert.throws(() => structuredClone(view), error => error.name === 'DataCloneError', 'out-of-bounds view');
-            assert.throws(() => structuredClone({ buffer, view }), error => error.name === 'DataCloneError', 'buffer cloned first');
-            assert.throws(() => structuredClone(view, { transfer: [buffer] }), error => error.name === 'DataCloneError', 'out-of-bounds transfer');
-            assert.same(buffer.byteLength, 4, 'failed transfer preserves the source buffer');
-          }
-        }
-      });
-
-      if (ArrayBuffer.prototype.transfer) QUnit.test('Resizable ArrayBuffer views with transfer', assert => {
-        for (const C of [Uint8Array, Uint16Array, DataView]) {
-          const buffer = new ArrayBuffer(8, { maxByteLength: 16 });
+    QUnit.test('Empty growable SharedArrayBuffer views', assert => {
+      for (const C of [Uint8Array, Uint16Array, DataView]) {
+        for (const maxByteLength of [0, 8]) {
+          const buffer = new SharedArrayBuffer(0, { maxByteLength });
           const tracking = new C(buffer);
-          const fixed = new C(buffer, 0, 8 / (C.BYTES_PER_ELEMENT || 1));
-          new Uint8Array(buffer)[1] = 123;
-          const copy = structuredClone({ buffer, tracking, fixed }, { transfer: [buffer] });
-          assert.same(buffer.byteLength, 0, 'source buffer detached');
-          assert.same(copy.buffer.maxByteLength, 16, 'maximum length preserved');
-          assert.same(new Uint8Array(copy.buffer)[1], 123, 'transferred byte preserved');
-          assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the transferred buffer');
-          assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the transferred buffer');
-          copy.buffer.resize(16);
-          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 16, 'tracking view grows');
-          assert.same(copy.fixed.byteLength, 8, 'fixed view keeps its length');
-          assert.throws(() => structuredClone(tracking), error => error.name === 'DataCloneError', 'detached tracking view');
-          assert.throws(() => structuredClone(fixed), error => error.name === 'DataCloneError', 'detached fixed view');
+          const fixed = new C(buffer, 0, 0);
+          const copy = structuredClone({ buffer, tracking, fixed });
+          assert.same(copy.tracking.buffer, copy.buffer, 'tracking buffer reference');
+          assert.same(copy.fixed.buffer, copy.buffer, 'fixed buffer reference');
+          copy.buffer.grow(maxByteLength);
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
+          assert.same(copy.fixed.byteLength, 0, 'fixed view stays empty');
         }
-        for (const resizable of [false, true]) {
-          for (const length of [0, 4]) {
-            const source = new ArrayBuffer(length, resizable ? { maxByteLength: 8 } : undefined);
-            const views = [new DataView(source), new Uint8Array(source)];
-            const copy = structuredClone(source);
-            assert.notSame(copy, source, 'attached buffer is cloned');
-            assert.same(copy.byteLength, length, 'byte length is preserved');
-            assert.same(copy.resizable, resizable, 'resizability is preserved');
-            structuredClone(null, { transfer: [source] });
-            for (const value of [source, ...views]) {
-              assert.throws(() => structuredClone(value), error => error.name === 'DataCloneError', 'detached buffer or view');
-            }
+      }
+    });
+  }
+
+  // Array Buffer Views
+  QUnit.test('%TypedArray%', assert => {
+    const arrays = [
+      new Uint8Array([]),
+      new Uint8Array([0, 1, 254, 255]),
+      new Uint16Array([0x0000, 0x0001, 0xFFFE, 0xFFFF]),
+      new Uint32Array([0x00000000, 0x00000001, 0xFFFFFFFE, 0xFFFFFFFF]),
+      new Int8Array([0, 1, 254, 255]),
+      new Int16Array([0x0000, 0x0001, 0xFFFE, 0xFFFF]),
+      new Int32Array([0x00000000, 0x00000001, 0xFFFFFFFE, 0xFFFFFFFF]),
+      new Float32Array([-Infinity, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, Infinity, NaN]),
+      new Float64Array([-Infinity, -Number.MAX_VALUE, -Number.MIN_VALUE, 0, Number.MIN_VALUE, Number.MAX_VALUE, Infinity, NaN]),
+    ];
+
+    arrays.push(new Uint8ClampedArray([0, 1, 254, 255]));
+
+    for (const array of arrays) cloneObjectTest(assert, array, (orig, clone) => {
+      assert.arrayEqual(orig, clone);
+    });
+  });
+
+  QUnit.test('DataView', assert => {
+    const array = new Int8Array([1, 2, 3, 4]);
+    const view = new DataView(array.buffer);
+
+    cloneObjectTest(assert, view, (orig, clone) => {
+      assert.same(orig.byteLength, clone.byteLength);
+      assert.same(orig.byteOffset, clone.byteOffset);
+      assert.arrayEqual(new Int8Array(orig.buffer), new Int8Array(clone.buffer));
+    });
+
+    const copy = structuredClone({ buffer: array.buffer, view: new DataView(array.buffer, 1, 2), bytes: array });
+    assert.notSame(copy.buffer, array.buffer, 'buffer copied');
+    assert.same(copy.view.buffer, copy.buffer, 'DataView shares the cloned buffer');
+    assert.same(copy.bytes.buffer, copy.buffer, 'typed array shares the cloned buffer');
+    assert.same(copy.view.getUint8(1), 3, 'DataView offset preserved');
+
+    // Clone the view first with an own constructor on its buffer.
+    array.buffer.constructor = ArrayBuffer;
+    const reversed = structuredClone({ view, bytes: array, buffer: array.buffer });
+    assert.same(reversed.view.buffer, reversed.buffer, 'view cloned first');
+    assert.same(reversed.bytes.buffer, reversed.buffer, 'typed array shares the same copy');
+    reversed.view.setUint8(0, 42);
+    assert.same(reversed.bytes[0], 42, 'write visible through the other view');
+    assert.same(array[0], 1, 'source unchanged');
+
+    const buffer = new ArrayBuffer(4);
+    const data = new DataView(buffer);
+    const buffers = new Map();
+    buffers.set(buffer, 1);
+    buffers.set(data.buffer, 2);
+    for (const bufferFirst of [true, false]) {
+      const pair = structuredClone(bufferFirst ? { buffer, data, buffers } : { data, buffer, buffers });
+      assert.same(pair.buffer === pair.data.buffer, buffer === data.buffer, 'buffer identity preserved');
+      assert.same(pair.buffers.size, buffers.size, 'distinct buffer keys preserved');
+      assert.same(pair.buffers.get(pair.buffer), buffers.get(buffer), 'buffer key');
+      assert.same(pair.buffers.get(pair.data.buffer), 2, 'view buffer key');
+      pair.data.setUint8(0, 42);
+      assert.same(new Uint8Array(pair.buffer)[0], 42, 'view writes to the cloned buffer');
+      assert.same(data.getUint8(0), 0, 'original buffer unchanged');
+    }
+
+    const emptyView = new Uint8Array(0);
+    const empty = emptyView.buffer;
+    empty.constructor = ArrayBuffer;
+    const emptyCopy = structuredClone({ empty, emptyView, same: empty });
+    assert.notSame(emptyCopy.empty, empty, 'empty buffer copied');
+    assert.same(emptyCopy.empty.byteLength, 0, 'empty buffer length');
+    assert.same(emptyCopy.same, emptyCopy.empty, 'repeated buffer reference');
+    assert.same(emptyCopy.emptyView.buffer, emptyCopy.empty, 'empty view shares the cloned buffer');
+
+    // in Firefox 15 only a fully polyfilled `DataView` exposes getters for shadowed fields
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=734215
+    if (FIREFOX_VERSION === 15 && !fromSource('Object.getOwnPropertyDescriptor(DataView.prototype, "byteOffset").get')) {
+      for (const key of ['buffer', 'byteOffset', 'byteLength']) {
+        const value = key === 'buffer' ? new ArrayBuffer(4) : 0;
+        for (const descriptor of [{ get: () => assert.avoid(key) }, { value }]) {
+          const shadowed = new DataView(array.buffer, 1, 2);
+          defineProperty(shadowed, key, descriptor);
+          assert.throws(() => structuredClone(shadowed), error => error.name === 'DataCloneError', key);
+        }
+      }
+    }
+  });
+
+  if ('resizable' in ArrayBuffer.prototype) {
+    QUnit.test('Resizable ArrayBuffer views', assert => {
+      const constructors = [Uint8Array, Uint16Array, DataView];
+      const BigInt64Array = fromSource('BigInt64Array');
+      if (BigInt64Array) constructors.push(BigInt64Array);
+
+      for (const C of constructors) {
+        const bytes = C.BYTES_PER_ELEMENT || 1;
+        for (const bufferFirst of [false, true]) {
+          const buffer = new ArrayBuffer(16, { maxByteLength: 32 });
+          const data = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+          new Uint8Array(buffer).set(data);
+          const tracking = new C(buffer, 8);
+          const fixed = new C(buffer, 8, 8 / bytes);
+          const emptyTracking = new C(buffer, 16);
+          const emptyFixed = new C(buffer, 16, 0);
+          const graph = bufferFirst
+            ? { buffer, tracking, fixed, emptyTracking, emptyFixed }
+            : { tracking, fixed, emptyTracking, emptyFixed, buffer };
+          graph.again = tracking;
+          graph.self = graph;
+          graph.error = new AggregateError([tracking], 'message', { cause: fixed });
+
+          const copy = structuredClone(graph);
+          assert.same(copy.again, copy.tracking, 'repeated view reference');
+          assert.same(copy.self, copy, 'circular reference');
+          assert.same(copy.error.errors[0], copy.tracking, 'AggregateError shares the tracking view');
+          assert.same(copy.error.cause, copy.fixed, 'AggregateError shares the fixed view');
+          for (const key of ['tracking', 'fixed', 'emptyTracking', 'emptyFixed']) {
+            assert.same(copy[key].buffer, copy.buffer, `${ key } shares the cloned buffer`);
+            assert.same(copy[key].byteOffset, graph[key].byteOffset, `${ key } offset`);
+          }
+          assert.arrayEqual(bufferToArray(copy.buffer), data, 'cloned bytes');
+          copy.buffer.resize(32);
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 24, 'tracking view grows');
+          assert.same(copy.fixed.byteLength, 8, 'fixed view keeps its length');
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.emptyTracking.byteLength, 16, 'empty tracking view grows');
+          assert.same(copy.emptyFixed.byteLength, 0, 'empty fixed view stays empty');
+          copy.buffer.resize(8);
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 0, 'tracking view shrinks to an empty view');
+          copy.buffer.resize(16);
+          assert.same(copy.fixed.byteLength, 8, 'fixed view returns in bounds');
+          assert.same(buffer.byteLength, 16, 'source length is unchanged');
+          assert.arrayEqual(bufferToArray(buffer), data, 'source bytes are unchanged');
+
+          const standalone = structuredClone(tracking);
+          standalone.buffer.resize(32);
+          if (NATIVE_STRUCTURED_CLONE) assert.same(standalone.byteLength, 24, 'standalone tracking view grows');
+        }
+      }
+    });
+
+    QUnit.test('Empty resizable ArrayBuffer views', assert => {
+      for (const C of [Uint8Array, Uint16Array, DataView]) {
+        for (const maxByteLength of [0, 16]) {
+          const buffer = new ArrayBuffer(0, { maxByteLength });
+          const tracking = new C(buffer);
+          const fixed = new C(buffer, 0, 0);
+          const copy = structuredClone({ buffer, tracking, fixed });
+          assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the cloned buffer');
+          assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the cloned buffer');
+          copy.buffer.resize(maxByteLength);
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
+          assert.same(copy.fixed.byteLength, 0, 'fixed view stays empty');
+        }
+      }
+    });
+
+    QUnit.test('Resizable ArrayBuffer views with shadowed properties', assert => {
+      for (const C of [DataView, Uint8Array]) {
+        const view = new C(new ArrayBuffer(4, { maxByteLength: 8 }), 1, 2);
+        for (const key of ['buffer', 'byteOffset', 'byteLength', 'length']) {
+          defineProperty(view, key, { get: () => assert.avoid(key) });
+        }
+        const copy = structuredClone(view);
+        assert.same(copy.byteOffset, 1, 'offset preserved');
+        assert.same(copy.byteLength, 2, 'length preserved');
+      }
+    });
+
+    QUnit.test('Resizable ArrayBuffer views with a replaced method', assert => {
+      const { getUint8 } = DataView.prototype;
+      const buffer = new ArrayBuffer(4, { maxByteLength: 16 });
+      const views = { buffer, tracking: new DataView(buffer), fixed: new DataView(buffer, 0, 4), empty: new DataView(buffer, 4) };
+      let copy;
+      // eslint-disable-next-line no-extend-native -- required for testing
+      DataView.prototype.getUint8 = () => assert.avoid('should use the original method');
+      try {
+        copy = structuredClone(views);
+      } finally {
+        // eslint-disable-next-line no-extend-native -- required for testing
+        DataView.prototype.getUint8 = getUint8;
+      }
+      copy.buffer.resize(12);
+      if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 12, 'tracking view grows');
+      assert.same(copy.fixed.byteLength, 4, 'fixed view keeps its length');
+      if (NATIVE_STRUCTURED_CLONE) assert.same(copy.empty.byteLength, 8, 'empty tracking view grows');
+    });
+
+    QUnit.test('Out-of-bounds resizable ArrayBuffer views', assert => {
+      for (const C of [Uint8Array, Uint16Array, DataView]) {
+        const bytes = C.BYTES_PER_ELEMENT || 1;
+        const buffer = new ArrayBuffer(16, { maxByteLength: 32 });
+        const views = [
+          new C(buffer, 0, 16 / bytes),
+          new C(buffer, 8, 8 / bytes),
+          new C(buffer, 8),
+          new C(buffer, 16, 0),
+        ];
+        const inBounds = [new C(buffer, 0, 0), new C(buffer, 4), new C(buffer, 4, 0)];
+        buffer.resize(4);
+        for (const view of inBounds) {
+          const copy = structuredClone(view);
+          assert.same(copy.byteOffset, view.byteOffset, 'empty view offset preserved');
+          assert.same(copy.byteLength, 0, 'empty view remains in bounds');
+        }
+        for (const view of views) {
+          assert.throws(() => structuredClone(view), error => error.name === 'DataCloneError', 'out-of-bounds view');
+          assert.throws(() => structuredClone({ buffer, view }), error => error.name === 'DataCloneError', 'buffer cloned first');
+          assert.throws(() => structuredClone(view, { transfer: [buffer] }), error => error.name === 'DataCloneError', 'out-of-bounds transfer');
+          assert.same(buffer.byteLength, 4, 'failed transfer preserves the source buffer');
+        }
+      }
+    });
+
+    if (ArrayBuffer.prototype.transfer) QUnit.test('Resizable ArrayBuffer views with transfer', assert => {
+      for (const C of [Uint8Array, Uint16Array, DataView]) {
+        const buffer = new ArrayBuffer(8, { maxByteLength: 16 });
+        const tracking = new C(buffer);
+        const fixed = new C(buffer, 0, 8 / (C.BYTES_PER_ELEMENT || 1));
+        new Uint8Array(buffer)[1] = 123;
+        const copy = structuredClone({ buffer, tracking, fixed }, { transfer: [buffer] });
+        assert.same(buffer.byteLength, 0, 'source buffer detached');
+        assert.same(copy.buffer.maxByteLength, 16, 'maximum length preserved');
+        assert.same(new Uint8Array(copy.buffer)[1], 123, 'transferred byte preserved');
+        assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the transferred buffer');
+        assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the transferred buffer');
+        copy.buffer.resize(16);
+        if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 16, 'tracking view grows');
+        assert.same(copy.fixed.byteLength, 8, 'fixed view keeps its length');
+        assert.throws(() => structuredClone(tracking), error => error.name === 'DataCloneError', 'detached tracking view');
+        assert.throws(() => structuredClone(fixed), error => error.name === 'DataCloneError', 'detached fixed view');
+      }
+      for (const resizable of [false, true]) {
+        for (const length of [0, 4]) {
+          const source = new ArrayBuffer(length, resizable ? { maxByteLength: 8 } : undefined);
+          const views = [new DataView(source), new Uint8Array(source)];
+          const copy = structuredClone(source);
+          assert.notSame(copy, source, 'attached buffer is cloned');
+          assert.same(copy.byteLength, length, 'byte length is preserved');
+          assert.same(copy.resizable, resizable, 'resizability is preserved');
+          structuredClone(null, { transfer: [source] });
+          for (const value of [source, ...views]) {
+            assert.throws(() => structuredClone(value), error => error.name === 'DataCloneError', 'detached buffer or view');
           }
         }
-      });
-      QUnit.test('Resizable ArrayBuffer', assert => {
-        const array = [1, 2, 3, 4, 5, 6, 7, 8];
+      }
+    });
+    QUnit.test('Resizable ArrayBuffer', assert => {
+      const array = [1, 2, 3, 4, 5, 6, 7, 8];
 
-        let buffer = new ArrayBuffer(8, { maxByteLength: 16 });
-        new Int8Array(buffer).set(array);
-        let copy = structuredClone(buffer);
-        assert.arrayEqual(bufferToArray(copy), array, 'resizable-ab-1');
-        assert.true(copy.resizable, 'resizable-ab-1');
+      let buffer = new ArrayBuffer(8, { maxByteLength: 16 });
+      new Int8Array(buffer).set(array);
+      let copy = structuredClone(buffer);
+      assert.arrayEqual(bufferToArray(copy), array, 'resizable-ab-1');
+      assert.true(copy.resizable, 'resizable-ab-1');
 
-        buffer = new ArrayBuffer(8);
-        new Int8Array(buffer).set(array);
-        copy = structuredClone(buffer);
-        assert.arrayEqual(bufferToArray(copy), array, 'non-resizable-ab-1');
-        assert.false(copy.resizable, 'non-resizable-ab-1');
+      buffer = new ArrayBuffer(8);
+      new Int8Array(buffer).set(array);
+      copy = structuredClone(buffer);
+      assert.arrayEqual(bufferToArray(copy), array, 'non-resizable-ab-1');
+      assert.false(copy.resizable, 'non-resizable-ab-1');
 
-        for (const key of ['constructor', 'slice', 'byteLength', 'resizable', 'maxByteLength']) {
-          defineProperty(buffer, key, { get() { throw new Error(key); } });
-        }
-        copy = structuredClone(buffer);
-        assert.false(copy.resizable, 'shadowed properties do not make a fixed buffer resizable');
-        assert.arrayEqual(bufferToArray(copy), array, 'copies fixed buffer bytes with shadowed properties');
+      for (const key of ['constructor', 'slice', 'byteLength', 'resizable', 'maxByteLength']) {
+        defineProperty(buffer, key, { get() { throw new Error(key); } });
+      }
+      copy = structuredClone(buffer);
+      assert.false(copy.resizable, 'shadowed properties do not make a fixed buffer resizable');
+      assert.arrayEqual(bufferToArray(copy), array, 'copies fixed buffer bytes with shadowed properties');
 
-        const length = 0x100003;
-        const large = new ArrayBuffer(length, { maxByteLength: length + 1 });
-        const bytes = new Uint8Array(large);
-        const tail = [0x80, 0xFF, 0x7F, 1];
-        bytes.set(tail, length - tail.length);
-        for (const key of ['byteLength', 'resizable', 'maxByteLength']) {
-          defineProperty(large, key, { get() { throw new Error(key); } });
-        }
-        const largeCopy = structuredClone(large);
-        bytes[length - 1] = 0;
-        assert.same(largeCopy.maxByteLength, length + 1, 'preserves the maximum length');
-        assert.arrayEqual(new Uint8Array(largeCopy, length - tail.length), tail, 'copies the tail of a large buffer into independent storage');
+      const length = 0x100003;
+      const large = new ArrayBuffer(length, { maxByteLength: length + 1 });
+      const bytes = new Uint8Array(large);
+      const tail = [0x80, 0xFF, 0x7F, 1];
+      bytes.set(tail, length - tail.length);
+      for (const key of ['byteLength', 'resizable', 'maxByteLength']) {
+        defineProperty(large, key, { get() { throw new Error(key); } });
+      }
+      const largeCopy = structuredClone(large);
+      bytes[length - 1] = 0;
+      assert.same(largeCopy.maxByteLength, length + 1, 'preserves the maximum length');
+      assert.arrayEqual(new Uint8Array(largeCopy, length - tail.length), tail, 'copies the tail of a large buffer into independent storage');
 
-        buffer = new ArrayBuffer(8, { maxByteLength: 16 });
-        let tarray = new Int8Array(buffer);
-        tarray.set(array);
-        copy = structuredClone(tarray).buffer;
-        assert.arrayEqual(bufferToArray(copy), array, 'resizable-ab-2');
-        assert.true(copy.resizable, 'resizable-ab-2');
+      buffer = new ArrayBuffer(8, { maxByteLength: 16 });
+      let tarray = new Int8Array(buffer);
+      tarray.set(array);
+      copy = structuredClone(tarray).buffer;
+      assert.arrayEqual(bufferToArray(copy), array, 'resizable-ab-2');
+      assert.true(copy.resizable, 'resizable-ab-2');
 
-        buffer = new ArrayBuffer(8);
-        tarray = new Int8Array(buffer);
-        tarray.set(array);
-        copy = structuredClone(tarray).buffer;
-        assert.arrayEqual(bufferToArray(copy), array, 'non-resizable-ab-2');
-        assert.false(copy.resizable, 'non-resizable-ab-2');
-      });
-    }
+      buffer = new ArrayBuffer(8);
+      tarray = new Int8Array(buffer);
+      tarray.set(array);
+      copy = structuredClone(tarray).buffer;
+      assert.arrayEqual(bufferToArray(copy), array, 'non-resizable-ab-2');
+      assert.false(copy.resizable, 'non-resizable-ab-2');
+    });
   }
 
   // Map
@@ -580,81 +589,79 @@ QUnit.module('structuredClone', () => {
     });
   });
 
-  if (DESCRIPTORS) {
-    QUnit.test('Map entries changed during cloning', assert => {
-      for (const mutateKey of [false, true]) {
-        const map = new Map();
-        const shared = { value: 1 };
-        const order = [];
-        const mutator = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            order.push('mutator');
-            map.delete('deleted');
-            map.set('updated', 'new');
-            map.set('added', 'late');
-            shared.value = 2;
-            return map;
-          },
-        });
-        const other = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            order.push('other');
-            return shared;
-          },
-        });
-        map.set(mutateKey ? mutator : other, mutateKey ? other : mutator);
-        map.set('deleted', shared);
-        map.set('updated', shared);
-        map.set(map, shared);
+  QUnit.test('Map entries changed during cloning', assert => {
+    for (const mutateKey of [false, true]) {
+      const map = new Map();
+      const shared = { value: 1 };
+      const order = [];
+      const mutator = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          order.push('mutator');
+          map.delete('deleted');
+          map.set('updated', 'new');
+          map.set('added', 'late');
+          shared.value = 2;
+          return map;
+        },
+      });
+      const other = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          order.push('other');
+          return shared;
+        },
+      });
+      map.set(mutateKey ? mutator : other, mutateKey ? other : mutator);
+      map.set('deleted', shared);
+      map.set('updated', shared);
+      map.set(map, shared);
 
-        const copy = structuredClone(map);
-        const entries = from(copy);
-        const copiedMutator = entries[0][mutateKey ? 0 : 1];
-        const copiedOther = entries[0][mutateKey ? 1 : 0];
-        assert.arrayEqual(from(copy.keys()), [entries[0][0], 'deleted', 'updated', copy], 'entry snapshot and order');
-        assert.same(copiedMutator.value, copy, 'circular reference preserved');
-        assert.same(copy.get('deleted'), copiedOther.value, 'deleted value retains its reference');
-        assert.same(copy.get('updated'), copiedOther.value, 'replaced value retains its reference');
-        assert.same(copy.get(copy), copiedOther.value, 'self key retains its value');
-        assert.same(copiedOther.value.value, mutateKey ? 2 : 1, 'values are cloned when visited');
-        assert.arrayEqual(order, mutateKey ? ['mutator', 'other'] : ['other', 'mutator'], 'keys are cloned before values');
-      }
-    });
+      const copy = structuredClone(map);
+      const entries = from(copy);
+      const copiedMutator = entries[0][mutateKey ? 0 : 1];
+      const copiedOther = entries[0][mutateKey ? 1 : 0];
+      assert.arrayEqual(from(copy.keys()), [entries[0][0], 'deleted', 'updated', copy], 'entry snapshot and order');
+      assert.same(copiedMutator.value, copy, 'circular reference preserved');
+      assert.same(copy.get('deleted'), copiedOther.value, 'deleted value retains its reference');
+      assert.same(copy.get('updated'), copiedOther.value, 'replaced value retains its reference');
+      assert.same(copy.get(copy), copiedOther.value, 'self key retains its value');
+      assert.same(copiedOther.value.value, mutateKey ? 2 : 1, 'values are cloned when visited');
+      assert.arrayEqual(order, mutateKey ? ['mutator', 'other'] : ['other', 'mutator'], 'keys are cloned before values');
+    }
+  });
 
-    QUnit.test('Set entries changed during cloning', assert => {
-      for (const clear of [false, true]) {
-        const set = new Set();
-        const shared = { value: 1 };
-        let reads = 0;
-        const mutator = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            reads++;
-            if (clear) set.clear();
-            else set.delete(shared);
-            set.add('late');
-            shared.value = 2;
-            return set;
-          },
-        });
-        set.add(mutator);
-        set.add(shared);
-        set.add(set);
+  QUnit.test('Set entries changed during cloning', assert => {
+    for (const clear of [false, true]) {
+      const set = new Set();
+      const shared = { value: 1 };
+      let reads = 0;
+      const mutator = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          reads++;
+          if (clear) set.clear();
+          else set.delete(shared);
+          set.add('late');
+          shared.value = 2;
+          return set;
+        },
+      });
+      set.add(mutator);
+      set.add(shared);
+      set.add(set);
 
-        const copy = structuredClone(set);
-        const entries = from(copy);
-        assert.same(copy.size, 3, 'entry snapshot size');
-        assert.same(entries[0].value, copy, 'circular reference preserved');
-        assert.deepEqual(entries[1], { value: 2 }, 'deleted value is cloned when visited');
-        assert.notSame(entries[1], shared, 'deleted value is copied');
-        assert.same(entries[2], copy, 'self entry preserves its position');
-        assert.false(copy.has('late'), 'added entry is ignored');
-        assert.same(reads, 1, 'getter runs once');
-      }
-    });
-  }
+      const copy = structuredClone(set);
+      const entries = from(copy);
+      assert.same(copy.size, 3, 'entry snapshot size');
+      assert.same(entries[0].value, copy, 'circular reference preserved');
+      assert.deepEqual(entries[1], { value: 2 }, 'deleted value is cloned when visited');
+      assert.notSame(entries[1], shared, 'deleted value is copied');
+      assert.same(entries[2], copy, 'self entry preserves its position');
+      assert.false(copy.has('late'), 'added entry is ignored');
+      assert.same(reads, 1, 'getter runs once');
+    }
+  });
 
   // Error
   QUnit.test('Error', assert => {
@@ -738,65 +745,63 @@ QUnit.module('structuredClone', () => {
     }
   });
 
-  if (DESCRIPTORS) {
-    QUnit.test('Object properties changed during cloning', assert => {
-      for (const inherited of FIREFOX_INHERITED_AS_OWN ? [false] : [false, true]) {
-        const prototype = {};
-        let inheritedReads = 0;
-        let reads = 0;
-        if (inherited) defineProperty(prototype, 'deleted', {
-          get() {
-            inheritedReads++;
-            return 'inherited';
-          },
-        });
-        const object = objectCreate(prototype);
-        defineProperty(object, 'first', {
-          enumerable: true,
-          get() {
-            reads++;
-            delete object.deleted;
-            delete object.replaced;
-            object.replaced = 3;
-            object.added = 4;
-            defineProperty(object, 'hidden', { enumerable: false });
-            return 1;
-          },
-        });
-        defineProperty(object, 'deleted', { value: 2, enumerable: true, configurable: true });
-        object.replaced = 2;
-        object.hidden = 5;
-
-        const copy = structuredClone(object);
-        assert.deepEqual(copy, { first: 1, replaced: 3, hidden: 5 }, 'deleted and added properties are ignored');
-        assert.arrayEqual(keys(copy), ['first', 'replaced', 'hidden'], 'original key order and enumerability');
-        assert.same(inheritedReads, 0, 'inherited getter is not called');
-        assert.same(reads, 1, 'own getter runs once');
-      }
-    });
-
-    QUnit.test('Array properties changed during cloning', assert => {
-      const array = [0, 1];
+  QUnit.test('Object properties changed during cloning', assert => {
+    for (const inherited of [false, true]) {
+      const prototype = {};
+      let inheritedReads = 0;
       let reads = 0;
-      // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
-      defineProperty(array, '0', {
+      if (inherited) defineProperty(prototype, 'deleted', {
+        get() {
+          inheritedReads++;
+          return 'inherited';
+        },
+      });
+      const object = objectCreate(prototype);
+      defineProperty(object, 'first', {
         enumerable: true,
         get() {
           reads++;
-          delete array[1];
-          array[2] = 2;
+          delete object.deleted;
+          delete object.replaced;
+          object.replaced = 3;
+          object.added = 4;
+          defineProperty(object, 'hidden', { enumerable: false });
           return 1;
         },
       });
-      defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
+      defineProperty(object, 'deleted', { value: 2, enumerable: true, configurable: true });
+      object.replaced = 2;
+      object.hidden = 5;
 
-      const copy = structuredClone(array);
-      assert.same(copy.length, 2, 'original length preserved');
-      assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
-      assert.same(copy[0], 1, 'getter result copied');
-      assert.same(reads, 1, 'getter runs once');
+      const copy = structuredClone(object);
+      assert.deepEqual(copy, { first: 1, replaced: 3, hidden: 5 }, 'deleted and added properties are ignored');
+      assert.arrayEqual(keys(copy), ['first', 'replaced', 'hidden'], 'original key order and enumerability');
+      assert.same(inheritedReads, 0, 'inherited getter is not called');
+      assert.same(reads, 1, 'own getter runs once');
+    }
+  });
+
+  QUnit.test('Array properties changed during cloning', assert => {
+    const array = [0, 1];
+    let reads = 0;
+    // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
+    defineProperty(array, '0', {
+      enumerable: true,
+      get() {
+        reads++;
+        delete array[1];
+        array[2] = 2;
+        return 1;
+      },
     });
-  }
+    defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
+
+    const copy = structuredClone(array);
+    assert.same(copy.length, 2, 'original length preserved');
+    assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
+    assert.same(copy[0], 1, 'getter result copied');
+    assert.same(reads, 1, 'getter runs once');
+  });
 
   // [Serializable] Platform objects
 
@@ -832,7 +837,7 @@ QUnit.module('structuredClone', () => {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
       });
-      if (DESCRIPTORS && DOMPoint.prototype.toJSON) {
+      if (DOMPoint.prototype.toJSON) {
         const point = new DOMPoint(1, 2, 3, 4);
         defineProperty(point, 'x', { value: 5 });
         assert.same(structuredClone(point).x, 1, 'shadowed x');
@@ -1044,13 +1049,7 @@ QUnit.module('structuredClone', () => {
       for (const clone of [structuredClone, pureStructuredClone]) {
         const copy = clone({ map, set, value });
         assert.notSame(copy.value, value, 'object key is cloned');
-        // Without descriptors, internal collection metadata is enumerable and differs between `value` and its clone,
-        // so QUnit's `for..in`-based `deepEqual` fails on it.
-        if (DESCRIPTORS) assert.deepEqual(copy.value, value, 'object key data');
-        else {
-          if (M === Map && clone === structuredClone) assert.deepEqual(keys(copy.value), ['data'], 'object key keys');
-          assert.same(copy.value.data, 1, 'object key data');
-        }
+        assert.deepEqual(copy.value, value, 'object key data');
         assert.same(copy.map.get(copy.value), 1, 'shared map key');
         assert.same(copy.map.get(2), copy.value, 'shared map value');
         assert.same(copy.map.get(copy.map), copy.set, 'map used as its own key');
@@ -1059,7 +1058,6 @@ QUnit.module('structuredClone', () => {
         assert.true(copy.set.has(copy.set), 'set contains itself');
       }
     }
-    // Without descriptors, a pre-existing global `Object.keys` must not cause `pureStructuredClone` to recurse on its own metadata.
     assert.deepEqual(pureStructuredClone({ data: 1 }), { data: 1 }, 'pure clone of plain object');
   });
 
@@ -1070,29 +1068,25 @@ QUnit.module('structuredClone', () => {
     assert.same(iterator.returnCalls, 0, 'conversion failure leaves the iterator open');
     assert.same(iterator.next().value, 2, 'conversion stops at the primitive entry');
 
-    if (DESCRIPTORS) {
-      const growing = [];
-      const marker = new Error();
-      defineProperty(growing, 0, { get() {
-        defineProperty(growing, 1, { get() { throw marker; } });
-        return {};
-      } });
-      assert.throws(() => structuredClone(1, { transfer: growing }), error => error === marker, 'reads an entry appended during iteration');
+    const growing = [];
+    const marker = new Error();
+    defineProperty(growing, 0, { get() {
+      defineProperty(growing, 1, { get() { throw marker; } });
+      return {};
+    } });
+    assert.throws(() => structuredClone(1, { transfer: growing }), error => error === marker, 'reads an entry appended during iteration');
 
-      const shrinking = [{}, 1];
-      defineProperty(shrinking, 0, { get() {
-        shrinking.length = 1;
-        return {};
-      } });
-      assert.throws(() => structuredClone(1, { transfer: shrinking }), isTransferError, 'checks the remaining object after the list shrinks');
-    }
+    const shrinking = [{}, 1];
+    defineProperty(shrinking, 0, { get() {
+      shrinking.length = 1;
+      return {};
+    } });
+    assert.throws(() => structuredClone(1, { transfer: shrinking }), isTransferError, 'checks the remaining object after the list shrinks');
 
     assert.throws(() => structuredClone(1, { transfer: [{}] }), isTransferError, 'non-transferable object');
-    if (typeof ArrayBuffer == 'function') {
-      const buffer = new ArrayBuffer(8);
-      assert.throws(() => structuredClone(buffer, { transfer: [buffer, buffer] }), error => error.name === 'DataCloneError', 'duplicate transferable');
-      assert.same(buffer.byteLength, 8, 'duplicate transfer preserves the buffer');
-    }
+    const buffer = new ArrayBuffer(8);
+    assert.throws(() => structuredClone(buffer, { transfer: [buffer, buffer] }), error => error.name === 'DataCloneError', 'duplicate transferable');
+    assert.same(buffer.byteLength, 8, 'duplicate transfer preserves the buffer');
     const shared = fromSource('new SharedArrayBuffer(8)');
     if (shared) {
       assert.throws(() => structuredClone(1, { transfer: [shared] }), error => error.name === 'DataCloneError', 'SharedArrayBuffer is not transferable');
@@ -1102,7 +1096,7 @@ QUnit.module('structuredClone', () => {
 
   // Transfer
   // `ArrayBuffer#transfer` is installed only where the polyfill has a way to detach a buffer, the same one `structuredClone` uses
-  if (typeof Uint8Array == 'function' && ArrayBuffer.prototype.transfer) QUnit.test('transfer', assert => {
+  if (ArrayBuffer.prototype.transfer) QUnit.test('transfer', assert => {
     const empty = new ArrayBuffer(0);
     assert.same(structuredClone(empty, { transfer: [empty] }).byteLength, 0, 'empty buffer transferred');
     assert.throws(() => structuredClone(empty), error => error.name === 'DataCloneError', 'detached empty buffer is not cloneable');
@@ -1137,8 +1131,7 @@ QUnit.module('structuredClone', () => {
       structuredClone(null, { transfer: [image.data.buffer] });
       assert.throws(() => structuredClone(image), error => error.name === 'DataCloneError', 'detached ImageData');
     }
-    for (const C of [Uint8Array, fromSource('DataView')]) {
-      if (!C) continue;
+    for (const C of [Uint8Array, DataView]) {
       const source = new ArrayBuffer(4);
       const view = new C(source);
       const input = { buffer: source };
@@ -1152,7 +1145,7 @@ QUnit.module('structuredClone', () => {
       assert.throws(() => structuredClone(input), error => error.name === 'DataCloneError', 'detached view after its buffer was cloned');
       assert.throws(() => structuredClone(view), error => error.name === 'DataCloneError', 'a detached view is not cloneable');
     }
-  }); else if (typeof Uint8Array == 'function') QUnit.test('unsupported transfer', assert => {
+  }); else QUnit.test('unsupported transfer', assert => {
     const buffer = new ArrayBuffer(4);
     let reads = 0;
     const value = defineProperty({}, 'buffer', { enumerable: true, get() {
@@ -1204,7 +1197,10 @@ QUnit.module('structuredClone', () => {
     QUnit.test('failed transfer preserves MessagePort', assert => {
       // Node marks the ArrayBuffers backing its Buffer pool as untransferable. Mark a fresh buffer
       // to check that a failed clone preserves the MessagePort that precedes it in the transfer list.
-      const markAsUntransferable = NODE && !DENO && getBuiltInNodeModule('worker_threads')?.markAsUntransferable;
+      // `process.getBuiltinModule` is missing before Node 20.16 / 22.3, the main module of the runner can require
+      const workerThreads = NODE && !DENO && (GLOBAL.process.getBuiltinModule?.('worker_threads')
+        || fromSource('process.mainModule.require("worker_threads")'));
+      const markAsUntransferable = workerThreads?.markAsUntransferable;
       for (const scenario of ['uncloneable', 'getter', 'invalid', 'duplicate', 'duplicate buffer', 'view', 'shared', 'detached buffer', 'marked buffer']) {
         const markedBuffer = scenario === 'marked buffer';
         if (markedBuffer && !markAsUntransferable) continue;
@@ -1504,8 +1500,6 @@ QUnit.module('structuredClone', () => {
     const object = objectCreate(Iterator.prototype);
     object.type = 'WrapForValidIterator';
     assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'public tag and type');
-    enforce(object);
-    assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'internal state without a type');
   });
 
   // Non-serializable types

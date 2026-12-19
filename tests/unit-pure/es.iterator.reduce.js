@@ -1,7 +1,6 @@
 import { createIterator } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
 
-import Iterator from 'core-js-pure/es/iterator';
+import Iterator from '@core-js/pure/es/iterator';
 
 QUnit.test('Iterator#reduce', assert => {
   const { reduce } = Iterator.prototype;
@@ -16,17 +15,15 @@ QUnit.test('Iterator#reduce', assert => {
   assert.same(reduce.call(createIterator([1, 2, 3]), (a, b, counter) => `${ a }${ counter }`, ''), '012', 'counter incremented');
   assert.same(reduce.call(createIterator([1, 2, 3]), (a, b, counter) => `${ a }${ counter }`), '112', 'counter incremented, no init');
   reduce.call(createIterator([2]), function (a, b, counter) {
-    assert.same(this, STRICT_THIS, 'this');
+    assert.same(this, undefined, 'this');
     assert.same(arguments.length, 3, 'arguments length');
     assert.same(a, 1, 'argument 1');
     assert.same(b, 2, 'argument 2');
     assert.same(counter, 0, 'counter');
   }, 1);
 
-  if (STRICT) {
-    assert.throws(() => reduce.call(undefined, (a, b) => a + b, 0), TypeError);
-    assert.throws(() => reduce.call(null, (a, b) => a + b, 0), TypeError);
-  }
+  assert.throws(() => reduce.call(undefined, (a, b) => a + b, 0), TypeError);
+  assert.throws(() => reduce.call(null, (a, b) => a + b, 0), TypeError);
 
   assert.throws(() => reduce.call({}, (a, b) => a + b, 0), TypeError);
   assert.throws(() => reduce.call([], (a, b) => a + b, 0), TypeError);
@@ -39,4 +36,17 @@ QUnit.test('Iterator#reduce', assert => {
   assert.throws(() => reduce.call(closable, () => { throw 42; }, 1), error => error === 42, 'callback error propagates');
   assert.true(closable.closed, 'reduce closes iterator on callback error');
   assert.returns(() => reduce.call(createIterator([]), () => false, undefined), undefined, 'correct result on undefined initial parameter');
+
+  // .return() called when callback throws during iteration
+  {
+    let returnCount = 0;
+    const it2 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    assert.throws(() => reduce.call(it2, () => { throw new Error('test'); }, 0), Error);
+    assert.same(returnCount, 1, '.return() called when callback throws');
+  }
 });

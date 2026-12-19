@@ -1,7 +1,7 @@
-import { DESCRIPTORS, NATIVE, STRICT, TYPED_ARRAYS, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
+import { NATIVE, TYPED_ARRAYS, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
-if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
+QUnit.test('%TypedArray%.from', assert => {
   // we can't implement %TypedArray% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray, $ } of TYPED_ARRAYS_WITH_BIG_INT) {
     assert.isFunction(TypedArray.from, `${ name }.from is function`);
@@ -38,20 +38,18 @@ if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
       assert.same(this, context, 'correct callback context');
       return $(1);
     }, context);
-    if (STRICT) {
-      let receiver;
-      // eslint-disable-next-line no-extend-native -- required for testing
-      Number.prototype[Symbol.iterator] = function () {
-        receiver = typeof this;
-        return createIterator([$(1), $(2)]);
-      };
-      try {
-        assert.deepEqual(TypedArray.from(42), new TypedArray([$(1), $(2)]), 'works with iterable primitives');
-      } finally {
-        delete Number.prototype[Symbol.iterator];
-      }
-      assert.same(receiver, 'number', 'does not wrap primitives for @@iterator');
+    let receiver;
+    // eslint-disable-next-line no-extend-native -- required for testing
+    Number.prototype[Symbol.iterator] = function () {
+      receiver = typeof this;
+      return createIterator([$(1), $(2)]);
+    };
+    try {
+      assert.deepEqual(TypedArray.from(42), new TypedArray([$(1), $(2)]), 'works with iterable primitives');
+    } finally {
+      delete Number.prototype[Symbol.iterator];
     }
+    assert.same(receiver, 'number', 'does not wrap primitives for @@iterator');
     assert.throws(() => TypedArray.from.call(undefined, []), "isn't generic #1");
     if (NATIVE) {
       assert.throws(() => TypedArray.from.call(Array, []), "isn't generic #2");
@@ -65,7 +63,7 @@ if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
   }
 });
 
-if (DESCRIPTORS) QUnit.test('%TypedArray%.from rejects non-object iterator results', assert => {
+QUnit.test('%TypedArray%.from rejects non-object iterator results', assert => {
   for (const { name, TypedArray, $ } of TYPED_ARRAYS_WITH_BIG_INT) {
     // Safari 14 only fails after successful calls warm up the native method.
     for (let i = 0; i < 1000; i++) TypedArray.from(createIterable([$(1)]));
@@ -93,13 +91,13 @@ if (DESCRIPTORS) QUnit.test('%TypedArray%.from rejects non-object iterator resul
   }
 });
 
-if (DESCRIPTORS) QUnit.test('%TypedArray%.from, abrupt iterator steps', assert => {
+QUnit.test('%TypedArray%.from, abrupt iterator steps', assert => {
   for (const { TypedArray } of TYPED_ARRAYS_WITH_BIG_INT) {
     checkIteratorStepErrors(assert, iterable => TypedArray.from(iterable));
   }
 });
 
-if (DESCRIPTORS) QUnit.test('%TypedArray%.from, iterator protocol', assert => {
+QUnit.test('%TypedArray%.from, iterator protocol', assert => {
   for (const { TypedArray } of TYPED_ARRAYS) {
     checkIteratorNextReadOnce(assert, iterable => TypedArray.from(iterable));
   }

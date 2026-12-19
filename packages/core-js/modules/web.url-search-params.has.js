@@ -1,9 +1,11 @@
+// @no-types: because of a conflict with lib.dom.d.ts
 'use strict';
 var defineBuiltIn = require('../internals/define-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
 var toUSVString = require('../internals/to-usv-string');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
 
+// @dependency: web.url-search-params.constructor
 // eslint-disable-next-line no-restricted-globals -- the entry point loads the constructor first
 var $URLSearchParams = URLSearchParams;
 var URLSearchParamsPrototype = $URLSearchParams.prototype;

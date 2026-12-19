@@ -1,9 +1,7 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
-
-import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import getOwnPropertyDescriptors from 'core-js-pure/es/object/get-own-property-descriptors';
-import keys from 'core-js-pure/es/object/keys';
+import Symbol from '@core-js/pure/es/symbol';
+import create from '@core-js/pure/es/object/create';
+import getOwnPropertyDescriptors from '@core-js/pure/es/object/get-own-property-descriptors';
+import keys from '@core-js/pure/es/object/keys';
 
 QUnit.test('Object.getOwnPropertyDescriptors', assert => {
   assert.isFunction(getOwnPropertyDescriptors);
@@ -21,21 +19,12 @@ QUnit.test('Object.getOwnPropertyDescriptors', assert => {
     writable: true,
     value: 2,
   });
-  if (DESCRIPTORS) {
-    assert.deepEqual(descriptors.e, {
-      enumerable: false,
-      configurable: false,
-      writable: false,
-      value: 3,
-    });
-  } else {
-    assert.deepEqual(descriptors.e, {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: 3,
-    });
-  }
+  assert.deepEqual(descriptors.e, {
+    enumerable: false,
+    configurable: false,
+    writable: false,
+    value: 3,
+  });
   assert.same(descriptors[symbol].value, 4);
 
   const orderTarget = create({ q: 1 }, { e: { value: 3 } });
@@ -46,8 +35,4 @@ QUnit.test('Object.getOwnPropertyDescriptors', assert => {
   const ordered = {};
   for (let i = 0; i < keyOrder.length; i++) ordered[keyOrder.charAt(i)] = i;
   assert.same(keys(getOwnPropertyDescriptors(ordered)).join(''), keyOrder, 'preserves key order');
-});
-
-QUnit.test('Object.getOwnPropertyDescriptors.sham flag', assert => {
-  assert.same(getOwnPropertyDescriptors.sham, DESCRIPTORS ? undefined : true);
 });

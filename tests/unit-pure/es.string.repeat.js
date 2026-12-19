@@ -1,7 +1,5 @@
-import { STRICT } from '../helpers/constants.js';
-
-import Symbol from 'core-js-pure/es/symbol';
-import repeat from 'core-js-pure/es/string/repeat';
+import Symbol from '@core-js/pure/es/symbol';
+import repeat from '@core-js/pure/es/string/repeat';
 
 QUnit.test('String#repeat', assert => {
   assert.isFunction(repeat);
@@ -15,8 +13,6 @@ QUnit.test('String#repeat', assert => {
     assert.throws(() => repeat(Symbol('repeat test')), 'throws on symbol context');
   }
 
-  if (STRICT) {
-    assert.throws(() => repeat(null, 1), TypeError);
-    assert.throws(() => repeat(undefined, 1), TypeError);
-  }
+  assert.throws(() => repeat(null, 1), TypeError);
+  assert.throws(() => repeat(undefined, 1), TypeError);
 });

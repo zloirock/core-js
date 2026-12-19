@@ -1,15 +1,3 @@
-import defineProperty from 'core-js-pure/es/object/define-property';
-
-export const DESCRIPTORS = !!(() => {
-  try {
-    return defineProperty({}, 'a', {
-      get() {
-        return 7;
-      },
-    }).a === 7;
-  } catch { /* empty */ }
-})();
-
 // V8 < 4.9 (Chrome < 49, Node < 6) cannot preserve property order when collecting non-enumerable keys.
 export const OBJECT_NAMES_ORDER = (() => {
   try {
@@ -17,7 +5,6 @@ export const OBJECT_NAMES_ORDER = (() => {
     const keys = 'qwertyuiopasdfghjklz';
     for (let i = 0; i < keys.length; i++) object[keys.charAt(i)] = i;
     delete object._;
-    // eslint-disable-next-line es/no-object-getownpropertynames -- required for testing
     return Object.getOwnPropertyNames(object).join('') === keys;
   } catch {
     return false;
@@ -63,7 +50,7 @@ export const FIREFOX_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 116 && FIREFO
 
 // Safari 6.1-11.0, iOS 7-11.2 and PhantomJS 2 use push for Object.getOwnPropertyNames, invoking inherited setters.
 // https://github.com/apple-oss-distributions/JavaScriptCore/blob/JavaScriptCore-7605.1.33.0.2/runtime/ObjectConstructor.cpp#L877
-export const WEBKIT_NAMES_SETTER_BUG = /Version\/(?:6\.[12]|[7-9]|10|11\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:10|11_[0-2]|[7-9])\D|PhantomJS\/2\./.test(GLOBAL.navigator?.userAgent);
+export const WEBKIT_NAMES_SETTER_BUG = /Version\/(?:7\.1|[89]|10|11\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:10|11_[0-2]|[89])\D/.test(GLOBAL.navigator?.userAgent);
 
 // Safari 10-14.0 / iOS 10-14.4 move proxy symbol keys after string keys.
 // https://bugs.webkit.org/show_bug.cgi?id=216227
@@ -77,13 +64,16 @@ export const SAFARI_NAMED_GROUPS_PROTOTYPE_BUG = /Version\/(?:11\.1|12|13\.0)\D.
 // https://bugs.webkit.org/show_bug.cgi?id=178175
 export const SAFARI_NAMED_REFERENCE_BUG = /Version\/(?:11\.1|1[23])\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:11_[34]|1[23])\D/.test(GLOBAL.navigator?.userAgent);
 
-const IE_DOCUMENT_MODE = +(GLOBAL.document?.documentMode || 0);
-// IE8- document modes: `window` stored in a property of `window`, like `globalThis` or native `self`,
-// reads back as `document.parentWindow`, a wrapper that is `!== window`.
-export const IE8_WINDOW_WRAPPER = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
-
 // Rhino's Reflect.ownKeys moves proxy symbol keys after string keys.
 export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototype) === '[object Continuation]';
+
+function getThis() {
+  return this;
+}
+
+// In Rhino 1.7.13-1.9.3, a plain call gets the global object even in strict mode.
+// In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
+export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
 
 export const NATIVE = GLOBAL.NATIVE || false;
 
@@ -114,23 +104,10 @@ const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 // NodeJS 0.11.0-0.11.14 and 7.0-8.6 can format the stack header before DOMException sets the error name.
 // https://github.com/nodejs/node/blob/v0.11.15/deps/v8/src/messages.js#L1126
 // https://github.com/nodejs/node/blob/v8.7.0/deps/v8/src/builtins/builtins-error.cc#L61-L76
-export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER && (
-  nodeVersion[0] === '0' && nodeVersion[1] === '11' && nodeVersion[2] < 15
-  || nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7
-);
-// NodeJS 0.11.0-0.11.3 has its own implementation of buffers and views:
-// a native `DataView` can't be created on an empty buffer or at the end of a buffer.
-export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeVersion[1] < 11 || nodeVersion[1] === '11' && nodeVersion[2] < 4);
+export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER
+  && (nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7);
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
-// Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
-// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
-export const V8_SLICE_SETTER_BUG = /^3\.(?:\d|1[0-4])\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 25;
-// V8 3.11 can enumerate dictionary keys in hash order instead of insertion order.
-export const V8_UNORDERED_KEYS = /^3\.11\./.test(v8Version);
-// Chrome < 28 and NodeJS 0.8-0.10 read the prototype for `__proto__`.
-// Chrome 25-27 also forbids defining an own data property with that name.
-export const V8_PROTO_READ_BUG = /^3\.1[1-4]\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 28;
 // V8 11.1-11.3 (Chrome 111-113, NodeJS 20): a length-tracking view can't be created on a resizable buffer
 // with a byte length that is not a multiple of the element size, https://github.com/v8/v8/commit/b21c7b097995
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;
@@ -162,8 +139,6 @@ export const CLASS_NAMED_REFERENCE_BUG = /^(?:6\.[4-9]\.|[78]\.|9\.[0-5]\.)/.tes
   || CHROME_VERSION > 63 && CHROME_VERSION < 96 && !/Edge\//.test(GLOBAL.navigator?.userAgent)
   || FIREFOX_VERSION > 77 && FIREFOX_VERSION < 105 || SAFARI_NAMED_REFERENCE_BUG || HERMES_BYTECODE_VERSION > 89
   || /Ladybird\//.test(GLOBAL.navigator?.userAgent);
-// NodeJS 0.11.4-0.11.8 (V8 3.20-3.21): native `ArrayBuffer.prototype.slice` takes the length from an own `byteLength`.
-export const NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG = NODE && /^3\.2[01]\./.test(GLOBAL.process.versions.v8);
 // Node.js 17-20 throws a TypeError for a MessagePort omitted from the transfer list.
 // https://github.com/nodejs/node/issues/40841
 export const NODE_MESSAGE_PORT_TYPE_ERROR = NODE && !DENO && nodeVersion[0] >= 17 && nodeVersion[0] < 21;
@@ -202,83 +177,32 @@ for (const name of ['BigInt64Array', 'BigUint64Array']) if (GLOBAL[name] && GLOB
   $: BigInt,
 });
 
-export const LITTLE_ENDIAN = (() => {
-  try {
-    return new GLOBAL.Uint8Array(new GLOBAL.Uint16Array([1]).buffer)[0] === 1;
-  } catch {
-    return true;
-  }
-})();
-
-// eslint-disable-next-line es/no-object-setprototypeof -- detection
-export const PROTO = !!Object.setPrototypeOf || '__proto__' in Object.prototype;
-
-export let REDEFINABLE_PROTO = false;
-
-try {
-  // Chrome 27- bug, also a bug for native `JSON.parse`
-  defineProperty({}, '__proto__', { value: 42, writable: true, configurable: true, enumerable: true });
-  REDEFINABLE_PROTO = true;
-} catch { /* empty */ }
-
-function getThis() {
-  return this;
-}
-
-export const STRICT_THIS = getThis();
-export const STRICT = !STRICT_THIS;
-// In Rhino 1.7.13-1.9.3, a plain call gets the global object even in strict mode.
-// In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
-export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
-
-export const FREEZING = !function () {
-  try {
-    // eslint-disable-next-line es/no-object-isextensible, es/no-object-preventextensions -- detection
-    return Object.isExtensible(Object.preventExtensions({}));
-  } catch {
-    return true;
-  }
-}();
-
-// Safari 5.1 `Object.freeze([])` leaves `length` writable.
-export const FREEZES_ARRAY_LENGTH = FREEZING && !function () {
-  try {
-    // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
-    return Object.getOwnPropertyDescriptor(Object.freeze([]), 'length').writable;
-  } catch {
-    return true;
-  }
-}();
+export const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 // Safari 5.1 and Hermes `Object.freeze(fn)` leave unmaterialized `prototype` writable.
-export const FREEZES_FUNCTION_PROTOTYPE = FREEZING && !function () {
+export const FREEZES_FUNCTION_PROTOTYPE = !function () {
   try {
     function fn() { /* empty */ }
-    // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
     return Object.getOwnPropertyDescriptor(Object.freeze(fn), 'prototype').writable;
   } catch {
     return true;
   }
 }();
 
-export const CORRECT_PROTOTYPE_GETTER = !function () {
+// FF < 23 bug
+export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = !function () {
   try {
-    function F() { /* empty */ }
-    F.prototype.constructor = null;
-    // eslint-disable-next-line es/no-object-getprototypeof -- detection
-    return Object.getPrototypeOf(new F()) !== F.prototype;
+    Object.defineProperty([], 'length', { writable: false });
   } catch {
     return true;
   }
 }();
 
-// FF < 23 bug
-export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = DESCRIPTORS && !function () {
+export const CONFIGURABLE_FUNCTION_NAME = !!function () {
+  function f() { /* empty */ }
   try {
-    defineProperty([], 'length', { writable: false });
-  } catch {
-    return true;
-  }
+    return Object.defineProperty(f, 'name', { value: 'new' }).name === 'new';
+  } catch { /* empty */ }
 }();
 
 export const WHITESPACES = '\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u202F\u205F\u3000\u2028\u2029\uFEFF';

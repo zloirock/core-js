@@ -7,6 +7,7 @@ QUnit.test('Array#indexOf', assert => {
   assert.name(indexOf, 'indexOf');
   assert.looksNative(indexOf);
   assert.nonEnumerable(Array.prototype, 'indexOf');
+
   assert.same([1, 1, 1].indexOf(1), 0);
   assert.same([1, 2, 3].indexOf(1, 1), -1);
   assert.same([1, 2, 3].indexOf(2, 1), 1);
@@ -22,6 +23,7 @@ QUnit.test('Array#indexOf', assert => {
   assert.same(indexOf.call({ 0: 1, length: -1 }, 1, '0'), -1, 'uses ToLength with primitive fromIndex');
   assert.same(indexOf.call({ 0: 1, length: 4294967296 }, 1), 0, 'uses ToLength at 2 ** 32');
   assert.same(indexOf.call({ 0: 1, 4294967296: 1, length: 4294967297 }, 1, 4294967296), 4294967296, 'uses ToLength above 2 ** 32');
+
   if (STRICT_CALL) {
     assert.throws(() => indexOf.call(null, 0), TypeError);
     assert.throws(() => indexOf.call(undefined, 0), TypeError);

@@ -3,7 +3,6 @@ var arraySlice = require('../internals/array-slice-simple');
 
 var floor = Math.floor;
 
-// Keep increments out of subscripting to avoid a Safari 5.1 DFG JIT bug.
 var sortRange = function (array, comparefn, buffer, start, end) {
   var length = end - start;
   var i, j, element, middle;
@@ -30,14 +29,7 @@ var sortRange = function (array, comparefn, buffer, start, end) {
     i = 0;
     j = middle;
     while (i < length) {
-      if (j === end || comparefn(buffer[i], array[j]) <= 0) {
-        array[start] = buffer[i];
-        i++;
-      } else {
-        array[start] = array[j];
-        j++;
-      }
-      start++;
+      array[start++] = j === end || comparefn(buffer[i], array[j]) <= 0 ? buffer[i++] : array[j++];
     }
   }
 };

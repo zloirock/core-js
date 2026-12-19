@@ -1,15 +1,16 @@
+// @types: proposals/change-array-by-copy
 'use strict';
 var globalThis = require('../internals/global-this');
-var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
 var uncurryThis = require('../internals/function-uncurry-this');
 var aCallable = require('../internals/a-callable');
+var exportTypedArrayMethod = require('../internals/export-typed-array-method');
+var aTypedArray = require('../internals/a-typed-array');
+var getTypedArrayConstructor = require('../internals/get-typed-array-constructor');
 var arrayFromConstructorAndList = require('../internals/array-from-constructor-and-list');
 var fails = require('../internals/fails');
 
-var aTypedArray = ArrayBufferViewCore.aTypedArray;
-var getTypedArrayConstructor = ArrayBufferViewCore.getTypedArrayConstructor;
-var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
-var sort = uncurryThis(ArrayBufferViewCore.TypedArrayPrototype.sort);
+// @dependency: es.typed-array.sort
+var sort = uncurryThis(Int8Array.prototype.sort);
 var Float16Array = globalThis.Float16Array;
 
 // V8 12.4 - 13.4 with `Float16Array` enabled (Deno 1.43 - 2.2.4) sorts its values by bits without a comparator

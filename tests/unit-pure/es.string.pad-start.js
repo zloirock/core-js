@@ -1,7 +1,7 @@
-import { STRICT, V8_STRING_PAD_BUG } from '../helpers/constants.js';
+import { V8_STRING_PAD_BUG } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import padStart from 'core-js-pure/es/string/pad-start';
+import Symbol from '@core-js/pure/es/symbol';
+import padStart from '@core-js/pure/es/string/pad-start';
 
 QUnit.test('String#padStart', assert => {
   assert.isFunction(padStart);
@@ -28,8 +28,6 @@ QUnit.test('String#padStart', assert => {
     assert.throws(() => padStart('foo', 2 ** 32 + 5, 'b'), RangeError, 'too big length');
   }
 
-  if (STRICT) {
-    assert.throws(() => padStart(null, 0), TypeError);
-    assert.throws(() => padStart(undefined, 0), TypeError);
-  }
+  assert.throws(() => padStart(null, 0), TypeError);
+  assert.throws(() => padStart(undefined, 0), TypeError);
 });

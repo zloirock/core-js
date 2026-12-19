@@ -4,13 +4,11 @@ var globalThis = require('../internals/global-this');
 var fails = require('../internals/fails');
 var hasIndex = require('../internals/array-has-index');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var toIndexedObject = require('../internals/to-indexed-object');
+var toObject = require('../internals/to-object');
 var createProperty = require('../internals/create-property');
 var getOwnPropertyNames = require('../internals/object-get-own-property-names').f;
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var arraySpeciesConstructor = require('../internals/array-species-constructor');
@@ -21,13 +19,14 @@ var nativeSlice = require('../internals/array-slice');
 var V8_VERSION = require('../internals/environment-v8-version');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
-// V8 3.15 - 3.29 can assign elements through inherited setters. Earlier versions can invoke
-// accessors just by listing the names on Object.prototype. In NodeJS, environment-v8-version returns 1 for V8 3.x.
+// V8 < 3.30 can assign elements through inherited setters. In NodeJS, environment-v8-version returns 1 for V8 3.x.
 // https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
 var versions = V8_VERSION === 1 && globalThis.process && globalThis.process.versions;
-var CHECK_PROTOTYPES = V8_VERSION >= 25 && V8_VERSION < 40 || versions && /^3\.(?:1[5-9]|2\d)\./.test(versions.v8);
+var CHECK_PROTOTYPES = V8_VERSION > 1 && V8_VERSION < 40 || versions && /^3\.2/.test(versions.v8);
 var ObjectPrototype = Object.prototype;
 var $Array = Array;
+var isArray = $Array.isArray;
+var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = $Array.prototype;
 var SPECIES = wellKnownSymbol('species');
 var max = Math.max;
@@ -55,7 +54,7 @@ var SKIPS_EMPTY_LENGTH = HAS_SPECIES_SUPPORT && !arrayMethodSetsPositiveLength([
 // ChakraCore copies only up to the current length, so when the bounds conversion or the species lookup shrinks an array
 // with indices on its own prototype, the inherited elements of the dropped range are lost
 // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L11318
-var LOSES_INHERITED_ELEMENTS = HAS_SPECIES_SUPPORT && !!setPrototypeOf && fails(function () {
+var LOSES_INHERITED_ELEMENTS = HAS_SPECIES_SUPPORT && fails(function () {
   var array = setPrototypeOf([0, 0], setPrototypeOf({ 1: 1 }, ArrayPrototype));
   var start = { valueOf: function () {
     array.length = 1;
@@ -78,7 +77,6 @@ var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || 
 
 // `Array.prototype.slice` method
 // https://tc39.es/ecma262/#sec-array.prototype.slice
-// fallback for not array-like ES3 strings and DOM objects
 $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
     var Species;
@@ -94,16 +92,16 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       return nativeSlice(this, start, end);
     }
     // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);
-    // primitive bounds cannot shrink the array, and branching on `end === undefined` avoids IE <= 8 treating it as 0
+    // primitive bounds cannot shrink the array
     // Rhino 1.7.13 throws a Java exception in Array.isArray on an undefined receiver
     if (!CHECK_PROTOTYPES && !HAS_SPECIES_SUPPORT && this !== undefined && isArray(this)
       && isSimpleBound(start) && isSimpleBound(end)
       && ArrayPrototype.constructor === $Array
       && !hasOwn(this, 'constructor') && getPrototypeOf(this) === ArrayPrototype
       && ((Species = $Array[SPECIES]) === $Array || Species === undefined || Species === null)) {
-      return end === undefined ? nativeSlice(this, start) : nativeSlice(this, start, end);
+      return nativeSlice(this, start, end);
     }
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var length = lengthOfArrayLike(O);
     var k = toAbsoluteIndex(start, length);
     var fin = end === undefined ? length : toAbsoluteIndex(end, length);
@@ -120,5 +118,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     for (n = 0; k < fin; k++, n++) if (hasIndex(O, k)) createProperty(result, n, O[k]);
     setArrayLength(result, n);
     return result;
-  }
+  },
 });

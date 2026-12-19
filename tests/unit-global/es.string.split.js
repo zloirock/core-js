@@ -1,6 +1,6 @@
 /* eslint-disable regexp/no-empty-group, regexp/no-empty-capturing-group -- required for testing */
 /* eslint-disable regexp/optimal-lookaround-quantifier, regexp/no-lazy-ends -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { GLOBAL, NATIVE } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 // In Safari 11.1-13.1, even a restored RegExp prototype can disable the native split fast path.
@@ -722,9 +722,10 @@ QUnit.test('RegExp#@@split basic behavior', assert => {
 });
 
 QUnit.test('String#split delegates to @@split', assert => {
-  const string = STRICT ? 'string' : Object('string');
-  const number = STRICT ? 42 : Object(42);
+  const string = 'string';
+  const number = 42;
   const object = {};
+  /* eslint-disable es/no-nonstandard-array-prototype-properties -- @@split */
   object[Symbol.split] = function (a, b) {
     return { a, b };
   };
@@ -740,13 +741,12 @@ QUnit.test('String#split delegates to @@split', assert => {
   assert.same(string.split(regexp, 42).b, 42);
   assert.same(''.split.call(number, regexp, 42).a, number);
   assert.same(''.split.call(number, regexp, 42).b, 42);
-  if (DESCRIPTORS) {
-    const tagged = { toString() { return 'b'; } };
-    Object.defineProperty(tagged, Symbol.toStringTag, {
-      get() { throw new Error('unexpected @@toStringTag access'); },
-    });
-    assert.arrayEqual('abc'.split(tagged), ['a', 'c'], 'does not read @@toStringTag');
-  }
+  /* eslint-enable es/no-nonstandard-array-prototype-properties -- @@split */
+  const tagged = { toString() { return 'b'; } };
+  Object.defineProperty(tagged, Symbol.toStringTag, {
+    get() { throw new Error('unexpected @@toStringTag access'); },
+  });
+  assert.arrayEqual('abc'.split(tagged), ['a', 'c'], 'does not read @@toStringTag');
   // V8 5.0-5.9 and Firefox 49 call a null `@@split`.
   const withNull = { toString() { return 'b'; } };
   withNull[Symbol.split] = null;
@@ -774,7 +774,7 @@ QUnit.test('String#split delegates to @@split', assert => {
   assert.arrayEqual(order, ['lim', 'sep'], 'null @@split coerces limit before separator');
 });
 
-if (DESCRIPTORS) QUnit.test('RegExp#@@split observes patched exec without reading @@match after limit coercion', assert => {
+QUnit.test('RegExp#@@split observes patched exec without reading @@match after limit coercion', assert => {
   const matchDescriptor = Object.getOwnPropertyDescriptor(RegExp.prototype, Symbol.match);
   const { exec } = RegExp.prototype;
   const positions = [];
@@ -862,7 +862,7 @@ QUnit.test('RegExp#@@split delegates to exec', assert => {
   assert.throws(() => re[Symbol.split]('123451234'));
 });
 
-if (DESCRIPTORS) QUnit.test('RegExp#@@split preserves named groups in the splitter', assert => {
+QUnit.test('RegExp#@@split preserves named groups in the splitter', assert => {
   const re = RegExp('(?<sep>,)');
   let separator;
   assert.deepEqual('a,b'.split(re), ['a', ',', 'b']);
@@ -964,38 +964,36 @@ QUnit.test('RegExp#@@split preserves left context and full-string exec without n
   assert.notSame(repeatedYFlags.indexOf('yy'), -1, 'preserves repeated y flags for constructor validation');
   assert.deepEqual('a\n'.split(/^/m, '10'), ['a\n'], 'trailing newline with multiline start anchor');
   assert.deepEqual('a\nb'.split(/^/m, '10'), ['a\n', 'b'], 'multiline start anchor between lines');
-  if (DESCRIPTORS) {
-    assert.deepEqual('x\na\nb'.split(RegExp('a.', 'ms')), ['x\n', 'b'], 'dotAll with multiline');
-    assert.deepEqual('hello\nworld'.split(RegExp('\\b', 's')), ['hello', '\n', 'world'], 'dotAll with word boundary');
-    assert.deepEqual('a\na'.split(RegExp('^a', 's')), ['', '\na'], 'dotAll with start anchor');
-    assert.deepEqual('ba\n'.split(RegExp('a.', 'sy')), ['b', ''], 'dotAll with sticky');
-    assert.deepEqual('hello world'.split(RegExp('\\b', 'sy')), ['hello', ' ', 'world'], 'dotAll and sticky word boundary');
+  assert.deepEqual('x\na\nb'.split(RegExp('a.', 'ms')), ['x\n', 'b'], 'dotAll with multiline');
+  assert.deepEqual('hello\nworld'.split(RegExp('\\b', 's')), ['hello', '\n', 'world'], 'dotAll with word boundary');
+  assert.deepEqual('a\na'.split(RegExp('^a', 's')), ['', '\na'], 'dotAll with start anchor');
+  assert.deepEqual('ba\n'.split(RegExp('a.', 'sy')), ['b', ''], 'dotAll with sticky');
+  assert.deepEqual('hello world'.split(RegExp('\\b', 'sy')), ['hello', ' ', 'world'], 'dotAll and sticky word boundary');
 
-    assert.deepEqual('a1b2c'.split(RegExp('\\d', 'y')), ['a', 'b', 'c'], 'sticky separator');
-    // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
-    assert.deepEqual('a1b2c'.split(RegExp('\\d', 'gy')), ['a', 'b', 'c'], 'global sticky separator');
+  assert.deepEqual('a1b2c'.split(RegExp('\\d', 'y')), ['a', 'b', 'c'], 'sticky separator');
+  // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
+  assert.deepEqual('a1b2c'.split(RegExp('\\d', 'gy')), ['a', 'b', 'c'], 'global sticky separator');
 
-    const stickySpecies = /a/;
-    stickySpecies.constructor = {
-      // eslint-disable-next-line object-shorthand -- constructor
-      [Symbol.species]: function () {
-        return RegExp(',', 'y');
-      },
-    };
-    assert.deepEqual('a,b'.split(stickySpecies), ['a', 'b'], 'does not break early when species returns a sticky regexp');
+  const stickySpecies = /a/;
+  stickySpecies.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function () {
+      return RegExp(',', 'y');
+    },
+  };
+  assert.deepEqual('a,b'.split(stickySpecies), ['a', 'b'], 'does not break early when species returns a sticky regexp');
 
-    const taggedDotAll = RegExp('[,:]', 's');
-    taggedDotAll.constructor = {
-      // eslint-disable-next-line object-shorthand -- constructor
-      [Symbol.species]: function (source, flags) {
-        const splitter = new RegExp(source, flags);
-        splitter[Symbol.toStringTag] = 'TaggedRegExp';
-        return splitter;
-      },
-    };
-    assert.deepEqual('abc'.split(taggedDotAll), ['abc'], 'does not fail on dotAll splitter with custom @@toStringTag');
-    assert.throws(() => RegExp.prototype[Symbol.split].call({ source: 'a', flags: 'yy' }, 'bab'), SyntaxError, 'rejects repeated y flags');
-  }
+  const taggedDotAll = RegExp('[,:]', 's');
+  taggedDotAll.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function (source, flags) {
+      const splitter = new RegExp(source, flags);
+      splitter[Symbol.toStringTag] = 'TaggedRegExp';
+      return splitter;
+    },
+  };
+  assert.deepEqual('abc'.split(taggedDotAll), ['abc'], 'does not fail on dotAll splitter with custom @@toStringTag');
+  assert.throws(() => RegExp.prototype[Symbol.split].call({ source: 'a', flags: 'yy' }, 'bab'), SyntaxError, 'rejects repeated y flags');
 
   const withSpecies = /a/m;
   withSpecies.constructor = {

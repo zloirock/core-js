@@ -1,14 +1,13 @@
-import Promise from 'core-js-pure/es/promise';
-import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import hasOwn from 'core-js-pure/es/object/has-own';
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import ITERATOR from 'core-js-pure/es/symbol/iterator';
-import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
-import { DESCRIPTORS, FREEZES_ARRAY_LENGTH, FREEZING, GLOBAL, RHINO, STRICT } from './constants.js';
+import Promise from '@core-js/pure/es/promise';
+import Symbol from '@core-js/pure/es/symbol';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import freeze from '@core-js/pure/es/object/freeze';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import hasOwn from '@core-js/pure/es/object/has-own';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
+import ITERATOR from '@core-js/pure/es/symbol/iterator';
+import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
+import { GLOBAL, RHINO } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
 export function checkErrorStack(assert, createError) {
@@ -50,7 +49,7 @@ export function is(a, b) {
 export function nullProto(source) {
   // plain copy loop: helpers run inside the unit-pure bundles too, where the modern
   // standard library must not be touched
-  const result = create(null);
+  const result = Object.create(null);
   for (const key in source) {
     if (Object.prototype.hasOwnProperty.call(source, key)) result[key] = source[key];
   }
@@ -59,7 +58,7 @@ export function nullProto(source) {
 
 // An array with an inherited index beyond the length the shrinking tests cut it to.
 export function createInheritingArray() {
-  const prototype = create(Array.prototype);
+  const prototype = Object.create(Array.prototype);
   prototype[2] = 'inherited';
   return setPrototypeOf([1, 2, 3], prototype);
 }
@@ -91,7 +90,6 @@ export function withIndexSetter(assert, run) {
 }
 
 export function checkNoArraySpecies(assert, run) {
-  if (!DESCRIPTORS) return;
   const species = getOwnPropertyDescriptor(Array, Symbol.species);
   if (!species || !species.configurable) return;
   let reads = 0;
@@ -195,12 +193,14 @@ export function createIterable(elements, methods) {
 // a consumer of an iterable should not close the iterator on errors from IteratorStepValue
 function createIteratorStepErrorCases() {
   const expectedError = new Error('iterator step');
-  function isExpectedError(error) { return error === expectedError; }
+  function isExpectedError(error) {
+    return error === expectedError;
+  }
   const cases = [
     { next: () => { throw expectedError; }, expected: isExpectedError, message: 'next throws' },
     { next: () => 42, expected: error => error instanceof TypeError, message: 'next returns a primitive' },
   ];
-  if (DESCRIPTORS) for (const key of ['done', 'value']) cases.push({
+  for (const key of ['done', 'value']) cases.push({
     next: () => defineProperty({ done: false }, key, {
       get() { throw expectedError; },
     }),
@@ -256,8 +256,7 @@ export function checkPrimitiveIterable(assert, consume) {
   } finally {
     delete Number.prototype[ITERATOR];
   }
-  // without strict mode, `this` of a method is always an object
-  assert.same(receiver, STRICT ? 'number' : 'object', 'does not wrap a primitive for @@iterator');
+  assert.same(receiver, 'number', 'does not wrap a primitive for @@iterator');
 }
 
 // a consumer of an iterable should read `next` once, not on each step
@@ -328,7 +327,7 @@ function arrayFromView(view) {
 }
 
 export function arrayFromArrayLike(source) {
-  if (GLOBAL.ArrayBuffer?.isView?.(source)) return arrayFromView(source);
+  if (ArrayBuffer.isView?.(source)) return arrayFromView(source);
   const { length } = source;
   const result = Array(length);
   for (let index = 0; index < length; index++) {
@@ -393,94 +392,90 @@ function createTrapProxy(target, ops) {
 
 // TC39 ecma262#4103: `Array.prototype.sort` returns `ToObject(this)` without accessing indexed properties when `length <= 1`
 export function checkArraySortSingleElement(assert, callSort) {
-  function noop() { return 0; }
+  function noop() {
+    return 0;
+  }
 
   assert.throws(() => callSort([10], null), TypeError, 'throws on null comparator for length 1');
   assert.throws(() => callSort([], null), TypeError, 'throws on null comparator for length 0');
 
-  if (FREEZING) {
-    const frozen0 = freeze([]);
-    const frozen1 = freeze([10]);
-    const frozenObj1 = freeze({ 0: 10, length: 1 });
-    const frozenObjFloat = freeze({ 0: 10, length: 1.9 });
-    assert.same(callSort(frozen0), frozen0, 'frozen empty array');
-    assert.same(callSort(frozen1), frozen1, 'frozen single-element array');
-    assert.same(callSort(frozen1, noop), frozen1, 'frozen single-element array with comparator');
-    assert.same(callSort(frozenObj1), frozenObj1, 'frozen single-element array-like');
-    assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
-    assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
-    assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
-    if (STRICT && FREEZES_ARRAY_LENGTH) {
-      assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
-    }
-  }
+  const frozen0 = freeze([]);
+  const frozen1 = freeze([10]);
+  const frozenObj1 = freeze({ 0: 10, length: 1 });
+  const frozenObjFloat = freeze({ 0: 10, length: 1.9 });
+  assert.same(callSort(frozen0), frozen0, 'frozen empty array');
+  assert.same(callSort(frozen1), frozen1, 'frozen single-element array');
+  assert.same(callSort(frozen1, noop), frozen1, 'frozen single-element array with comparator');
+  assert.same(callSort(frozenObj1), frozenObj1, 'frozen single-element array-like');
+  assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
+  assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
+  assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
+  assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
 
-  if (DESCRIPTORS) {
-    assert.throws(() => callSort(defineProperty({}, 'length', {
+  assert.throws(() => callSort(defineProperty({}, 'length', {
+    get() {
+      throw new RangeError('should not read length');
+    },
+  }), null), TypeError, 'validates comparator before reading length');
+
+  assert.throws(() => callSort(defineProperty({}, 'length', {
+    get() {
+      throw new RangeError('length error');
+    },
+  })), RangeError, 'still reads length');
+
+  const readonly1 = defineProperty([10], 0, { writable: false });
+  assert.same(callSort(readonly1), readonly1, 'non-writable index 0 without comparator');
+  assert.same(callSort(readonly1, noop), readonly1, 'non-writable index 0 with comparator');
+
+  let reads = 0;
+  let writes = 0;
+  const accessor = {
+    get() {
+      reads++;
+      return 10;
+    },
+    set() {
+      writes++;
+    },
+  };
+  const getterArr = defineProperty([0], 0, accessor);
+  const getterObj = defineProperty({ length: 1 }, 0, accessor);
+  assert.same(callSort(getterArr), getterArr, 'accessor array without comparator');
+  assert.same(callSort(getterArr, noop), getterArr, 'accessor array with comparator');
+  assert.same(callSort(getterObj), getterObj, 'accessor array-like without comparator');
+  assert.same(callSort(getterObj, noop), getterObj, 'accessor array-like with comparator');
+  assert.same(reads, 0, 'does not read index 0 for length 1');
+  assert.same(writes, 0, 'does not write index 0 for length 1');
+
+  const getterOnlyArr = defineProperty([0], 0, { get() { return 10; } });
+  const getterOnlyObj = defineProperty({ length: 1 }, 0, { get() { return 10; } });
+  assert.same(callSort(getterOnlyArr, noop), getterOnlyArr, 'getter-only array with comparator');
+  assert.same(callSort(getterOnlyObj, noop), getterOnlyObj, 'getter-only array-like with comparator');
+
+  for (const len of [0, 1]) {
+    let lengthReads = 0;
+    const generic = defineProperty({ 0: 3, 1: 1 }, 'length', {
       get() {
-        throw new RangeError('should not read length');
-      },
-    }), null), TypeError, 'validates comparator before reading length');
-
-    assert.throws(() => callSort(defineProperty({}, 'length', {
-      get() {
-        throw new RangeError('length error');
-      },
-    })), RangeError, 'still reads length');
-
-    const readonly1 = defineProperty([10], 0, { writable: false });
-    assert.same(callSort(readonly1), readonly1, 'non-writable index 0 without comparator');
-    assert.same(callSort(readonly1, noop), readonly1, 'non-writable index 0 with comparator');
-
-    let reads = 0;
-    let writes = 0;
-    const accessor = {
-      get() {
-        reads++;
-        return 10;
-      },
-      set() {
-        writes++;
-      },
-    };
-    const getterArr = defineProperty([0], 0, accessor);
-    const getterObj = defineProperty({ length: 1 }, 0, accessor);
-    assert.same(callSort(getterArr), getterArr, 'accessor array without comparator');
-    assert.same(callSort(getterArr, noop), getterArr, 'accessor array with comparator');
-    assert.same(callSort(getterObj), getterObj, 'accessor array-like without comparator');
-    assert.same(callSort(getterObj, noop), getterObj, 'accessor array-like with comparator');
-    assert.same(reads, 0, 'does not read index 0 for length 1');
-    assert.same(writes, 0, 'does not write index 0 for length 1');
-
-    const getterOnlyArr = defineProperty([0], 0, { get() { return 10; } });
-    const getterOnlyObj = defineProperty({ length: 1 }, 0, { get() { return 10; } });
-    assert.same(callSort(getterOnlyArr, noop), getterOnlyArr, 'getter-only array with comparator');
-    assert.same(callSort(getterOnlyObj, noop), getterOnlyObj, 'getter-only array-like with comparator');
-
-    for (const len of [0, 1]) {
-      let lengthReads = 0;
-      const generic = defineProperty({ 0: 3, 1: 1 }, 'length', {
-        get() {
-          lengthReads++;
-          return len;
-        },
-      });
-      assert.same(callSort(generic), generic, `generic length ${ len } returns receiver`);
-      assert.same(lengthReads, 1, `generic length ${ len } reads length once`);
-    }
-
-    let flipped = false;
-    const flipping = defineProperty({ 0: 7, 1: 1 }, 'length', {
-      get() {
-        if (flipped) return 1;
-        flipped = true;
-        return 2;
+        lengthReads++;
+        return len;
       },
     });
-    assert.same(callSort(flipping), flipping, 'generic fluctuating length returns receiver');
-    assert.same(flipping[0], 1, 'generic fluctuating length sorted #0');
-    assert.same(flipping[1], 7, 'generic fluctuating length sorted #1');
+    assert.same(callSort(generic), generic, `generic length ${ len } returns receiver`);
+    assert.same(lengthReads, 1, `generic length ${ len } reads length once`);
   }
+
+  let flipped = false;
+  const flipping = defineProperty({ 0: 7, 1: 1 }, 'length', {
+    get() {
+      if (flipped) return 1;
+      flipped = true;
+      return 2;
+    },
+  });
+  assert.same(callSort(flipping), flipping, 'generic fluctuating length returns receiver');
+  assert.same(flipping[0], 1, 'generic fluctuating length sorted #0');
+  assert.same(flipping[1], 7, 'generic fluctuating length sorted #1');
 
   if (typeof GLOBAL.Proxy == 'function') {
     for (const [label, target] of [['array', [10]], ['object', { 0: 10, length: 1 }], ['hole', Array(1)]]) {
@@ -496,35 +491,33 @@ export function checkArraySortSingleElement(assert, callSort) {
 }
 
 export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) {
-  if (DESCRIPTORS) {
-    assert.throws(() => callToSorted(defineProperty({}, 'length', {
-      get() {
-        throw new RangeError('should not read length');
-      },
-    }), null), TypeError, 'validates comparator before reading length');
+  assert.throws(() => callToSorted(defineProperty({}, 'length', {
+    get() {
+      throw new RangeError('should not read length');
+    },
+  }), null), TypeError, 'validates comparator before reading length');
 
-    for (const [len, expected] of [[0, []], [1, [7]], [2, [1, 3]]]) {
-      let lengthReads = 0;
-      const generic = defineProperty({ 0: len === 1 ? 7 : 3, 1: 1 }, 'length', {
-        get() {
-          lengthReads++;
-          return len;
-        },
-      });
-      assert.deepEqual(callToSorted(generic), expected, `generic length ${ len } result`);
-      assert.same(lengthReads, 1, `generic length ${ len } reads length once`);
-    }
-
-    let flipped = false;
-    const flipping = defineProperty({ 0: 7, 1: 1 }, 'length', {
+  for (const [len, expected] of [[0, []], [1, [7]], [2, [1, 3]]]) {
+    let lengthReads = 0;
+    const generic = defineProperty({ 0: len === 1 ? 7 : 3, 1: 1 }, 'length', {
       get() {
-        if (flipped) return 1;
-        flipped = true;
-        return 2;
+        lengthReads++;
+        return len;
       },
     });
-    assert.deepEqual(callToSorted(flipping), [1, 7], 'generic fluctuating length uses first read');
+    assert.deepEqual(callToSorted(generic), expected, `generic length ${ len } result`);
+    assert.same(lengthReads, 1, `generic length ${ len } reads length once`);
   }
+
+  let flipped = false;
+  const flipping = defineProperty({ 0: 7, 1: 1 }, 'length', {
+    get() {
+      if (flipped) return 1;
+      flipped = true;
+      return 2;
+    },
+  });
+  assert.deepEqual(callToSorted(flipping), [1, 7], 'generic fluctuating length uses first read');
 
   assert.notThrows(() => {
     assert.deepEqual(callToSorted([], () => { throw new Error('should not call'); }), [], 'empty result');
@@ -570,14 +563,7 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
   // Safari 5.1 ignores inherited indexed getters and cannot delete configurable indexed accessors on arrays in strict mode;
   // Rhino 1.8+ keeps its native `toSorted` (which writes via `[[Set]]`) and exposes static `Array.findLast` in every language mode.
   // eslint-disable-next-line es/no-nonstandard-array-properties -- Rhino 1.8+ detection
-  if (DESCRIPTORS && !(RHINO && typeof Array.findLast == 'function')) {
-    let indexedAccessorsWork = false;
-    try {
-      const probe = [];
-      defineProperty(probe, 0, { configurable: true, get() { return 42; }, set() { /* empty */ } });
-      indexedAccessorsWork = probe[0] === 42 && delete probe[0];
-    } catch { /* empty */ }
-
+  if (!(RHINO && typeof Array.findLast == 'function')) {
     function withIndex(holder, key, descriptor, fn) {
       const prevLength = ArrayPrototype.length;
       try {
@@ -601,7 +587,7 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
     ];
     if (sym) singleCases.push(['[Symbol]', () => [sym], sym]);
 
-    if (indexedAccessorsWork) for (const [label, holder] of [['Array.prototype', ArrayPrototype], ['Object.prototype', Object.prototype]]) {
+    for (const [label, holder] of [['Array.prototype', ArrayPrototype], ['Object.prototype', Object.prototype]]) {
       let reads = 0;
       let writes = 0;
       const accessor = {
@@ -755,6 +741,19 @@ export function readBlob(blob) {
   });
 }
 
+// calls the callback with the global object of another realm, in the environments which can create it
+export function withForeignRealm(callback) {
+  const { document } = GLOBAL;
+  if (!document) return;
+  const iframe = document.createElement('iframe');
+  document.documentElement.appendChild(iframe);
+  try {
+    callback(iframe.contentWindow);
+  } finally {
+    document.documentElement.removeChild(iframe);
+  }
+}
+
 export function fromSource(source) {
   try {
     return Function(`return ${ source }`)();
@@ -764,7 +763,6 @@ export function fromSource(source) {
 export function arrayToBuffer(array) {
   const { length } = array;
   const buffer = new ArrayBuffer(length);
-  // eslint-disable-next-line es/no-typed-arrays -- safe
   const view = new DataView(buffer);
   for (let i = 0; i < length; ++i) {
     view.setUint8(i, array[i]);
@@ -774,7 +772,6 @@ export function arrayToBuffer(array) {
 
 export function bufferToArray(buffer) {
   const array = [];
-  // eslint-disable-next-line es/no-typed-arrays -- safe
   const view = new DataView(buffer);
   for (let i = 0, { byteLength } = view; i < byteLength; ++i) {
     array.push(view.getUint8(i));

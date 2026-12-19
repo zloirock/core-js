@@ -1,27 +1,28 @@
+// @no-types: because of a conflict with lib.dom.d.ts
 'use strict';
 var defineBuiltIn = require('../internals/define-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
-var create = require('../internals/object-create');
-var hasOwn = require('../internals/has-own-property');
 var toUSVString = require('../internals/to-usv-string');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
 var ENVIRONMENT = require('../internals/environment');
 
+var create = Object.create;
+// @dependency: web.url-search-params.constructor
 // eslint-disable-next-line no-restricted-globals -- the entry point loads the constructor first
 var $URLSearchParams = URLSearchParams;
 var URLSearchParamsPrototype = $URLSearchParams.prototype;
 var append = uncurryThis(URLSearchParamsPrototype.append);
-var $delete = uncurryThis(URLSearchParamsPrototype['delete']);
+var $delete = uncurryThis(URLSearchParamsPrototype.delete);
 var forEach = uncurryThis(URLSearchParamsPrototype.forEach);
 var has = uncurryThis(URLSearchParamsPrototype.has);
 var set = uncurryThis(URLSearchParamsPrototype.set);
 var push = uncurryThis([].push);
 var params = new $URLSearchParams('a=1&a=2&b=3');
 
-params['delete']('a', 1);
+params.delete('a', 1);
 // `undefined` case is a Chromium 117 bug
 // https://issues.chromium.org/issues/40278437
-params['delete']('b', undefined);
+params.delete('b', undefined);
 
 if (params + '' !== 'a=2') {
   defineBuiltIn(URLSearchParamsPrototype, 'delete', function (name /* , value */) {
@@ -49,16 +50,16 @@ if (params + '' !== 'a=2') {
           return;
         }
       }
-      if (!hasOwn(firstIndexes, k)) firstIndexes[k] = entries.length;
+      if (!(k in firstIndexes)) firstIndexes[k] = entries.length;
       push(entries, { key: k, value: v });
     });
     if (!matched) {
       // Even without a match, deleting must run the URL update steps.
-      while (hasOwn(firstIndexes, key)) key += '\0';
+      while (key in firstIndexes) key += '\0';
       if (ENVIRONMENT === 'BUN') append(this, key, '');
       return $delete(this, key);
     }
-    if (!hasOwn(firstIndexes, key)) return $delete(this, key);
+    if (!(key in firstIndexes)) return $delete(this, key);
     // Keep the prefix, extending the tail back over keys shared with it.
     var entriesLength = entries.length;
     var index = entriesLength;

@@ -19,6 +19,9 @@ const BUNDLE_NAMES = [BUNDLE_NAME, ESMODULES_BUNDLE_NAME];
 const BUNDLES_TIMEOUT = 5 * 60e3;
 const BUNDLES_POLL = 5e3;
 
+// agent instructions live next to the blog posts, but are not content
+const NOT_BLOG_POSTS = new Set(['AGENTS.md']);
+
 export async function isExists(target) {
   try {
     await access(target, constants.F_OK);
@@ -70,7 +73,7 @@ export async function copyBlogPosts(srcDir) {
   await mkdir(toDir, { recursive: true });
   const targetEntries = await readdir(toDir, { withFileTypes: true });
   const postNames = new Set(sourceEntries
-    .filter(entry => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'AGENTS.md')
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md') && !NOT_BLOG_POSTS.has(entry.name))
     .map(({ name }) => name));
   // remove stale copies before writing so case-only renames do not unlink the new file on case-insensitive filesystems
   await Promise.all(targetEntries
@@ -187,7 +190,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   // `node_modules` is ignored by git, so after a checkout it still holds the dependencies of the previous version
   await installDependencies(srcDir, checkout);
 
-  // the package keeps the last build, and local tests of `core-js-bundle` need the standard one
+  // the package keeps the last build, and local tests of `@core-js/bundle` need the standard one
   await bundlePackage(true);
   await bundlePackage(false);
 

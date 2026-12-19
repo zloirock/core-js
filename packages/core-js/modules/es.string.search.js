@@ -9,10 +9,10 @@ var toString = require('../internals/to-string');
 var normalizeStringArgument = require('../internals/normalize-string-argument');
 var getMethod = require('../internals/get-method');
 var regExpExec = require('../internals/regexp-exec-abstract');
-var defineProperty = require('../internals/object-define-property').f;
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
+var defineProperty = Object.defineProperty;
 var SEARCH = wellKnownSymbol('search');
 
 // Safari 11-13, Rhino 1.9.0-1.9.3 and V8 5.5 treat `-0` as `+0`.
@@ -78,6 +78,6 @@ fixRegExpWellKnownSymbolLogic('search', function () {
       var result = regExpExec(rx, S);
       if (!sameValue(rx.lastIndex, previousLastIndex)) rx.lastIndex = previousLastIndex;
       return result === null ? -1 : result.index;
-    }
+    },
   ];
 }, false, false, BROKEN_LAST_INDEX);

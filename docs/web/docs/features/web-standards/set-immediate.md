@@ -1,9 +1,9 @@
 # setImmediate
 
 ## Modules
-[`web.immediate`](https://github.com/zloirock/core-js/blob/master/packages/core-js/modules/web.immediate.js).
+[`web.set-immediate`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/web.set-immediate.js).
 
-[`setImmediate`](https://w3c.github.io/setImmediate/) polyfill.
+[`setImmediate` and `clearImmediate`](https://w3c.github.io/setImmediate/) polyfills.
 
 ## Built-ins signatures
 ```ts
@@ -13,9 +13,12 @@ function clearImmediate(id: number): void;
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
-core-js(-pure)/stable|actual|full/set-immediate
-core-js(-pure)/stable|actual|full/clear-immediate
+{ core-js, @core-js/pure }/stable|actual|full/set-immediate
+{ core-js, @core-js/pure }/stable|actual|full/clear-immediate
 ```
+
+## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)
+[`@core-js/types/web/set-immediate`](https://github.com/zloirock/core-js/blob/v4/packages/core-js-types/src/base/web/set-immediate.d.ts)
 
 ## Examples
 ```js
