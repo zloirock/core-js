@@ -1,4 +1,4 @@
-name: Build and Deploy pages to GitHub Pages
+name: Pages and Sauce Labs
 on: [push, workflow_dispatch]
 
 permissions:
@@ -13,7 +13,9 @@ jobs:
       actions: read
       contents: read
     outputs:
-      branches: ${{ steps.set-branches.outputs.branches }}
+      trigger: ${{ steps.set-branches.outputs.trigger }}
+      others: ${{ steps.set-branches.outputs.others }}
+      workflow: ${{ steps.set-branches.outputs.workflow }}
       snapshot: ${{ steps.set-branches.outputs.snapshot }}
       recipe: ${{ steps.set-branches.outputs.recipe }}
       sauce: ${{ steps.set-branches.outputs.sauce }}
@@ -26,10 +28,15 @@ jobs:
           node-version: 26
       - name: Get branch list and set output
         id: set-branches
+        shell: bash
         run: |
           node scripts/pages-branches.mjs ${{ !github.event.deleted && '--pin' || '' }} >> "$GITHUB_OUTPUT"
-          # the artifacts of a branch are cached per build recipe too: a matrix job checks out that branch, not this file
-          echo "recipe=$(sha256sum .github/workflows/build-and-deploy-pages.yml | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          # Each matrix entry checks out its own SHA. Only the shared build job affects its cached files.
+          workflow=${GITHUB_WORKFLOW_REF%%@*}
+          workflow=${workflow##*/}
+          recipe=$(yq -e -o=json '.jobs.build-trigger' ".github/workflows/$workflow" | sha256sum)
+          echo "workflow=$workflow" >> "$GITHUB_OUTPUT"
+          echo "recipe=${recipe:0:16}" >> "$GITHUB_OUTPUT"
       - name: &previous-pushes-step Find older active pushes to this branch
         id: previous
         if: github.repository == 'zloirock/core-js' && github.event_name == 'push' && github.run_attempt == 1 && !github.event.deleted && steps.set-branches.outputs.current == 'true'
@@ -37,10 +44,11 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ steps.set-branches.outputs.workflow }}
         shell: bash
         run: |
           for status in in_progress waiting pending queued requested; do
-            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-and-deploy-pages.yml/runs" \
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs" \
               -f event=push -f branch="$GITHUB_REF_NAME" -f status="$status" -F per_page=100 \
               --paginate --jq '.workflow_runs[] | @json' || exit 1
           done |
@@ -57,22 +65,23 @@ jobs:
     concurrency:
       group: cancel-sauce-labs-${{ matrix.run }}
       queue: max
-    uses: ./.github/workflows/cancel-sauce-run.yml
+    uses: ./.github/workflows/cancel-sauce.yml
     with:
       run-id: ${{ matrix.run }}
 
-  build-compat-pages:
+  build-trigger:
     needs: list-branches
+    if: needs.list-branches.outputs.trigger != ''
     runs-on: ubuntu-latest
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.list-branches.outputs.branches) }}
-    name: Build for ${{ matrix.branch }}
-    env:
+        include: ${{ fromJson(needs.list-branches.outputs.trigger) }}
+    name: &build-name Build for ${{ matrix.branch }}
+    env: &build-env
       CACHE_KEY: pages-${{ matrix.sha }}-${{ needs.list-branches.outputs.recipe }}
-    steps:
+    steps: &build-steps
       - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.sha }}
@@ -128,8 +137,23 @@ jobs:
           path: ${{ runner.temp }}/pages
           overwrite: true
 
+  build-others:
+    needs: list-branches
+    if: needs.list-branches.outputs.others != ''
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.list-branches.outputs.others) }}
+    name: *build-name
+    env: *build-env
+    steps: *build-steps
+
   combine-pages-and-deploy:
-    needs: [list-branches, build-compat-pages]
+    needs: [list-branches, build-trigger, build-others]
+    # Either build can be skipped, for example on a single-branch fork or a branch deletion.
+    if: ${{ !cancelled() && needs.list-branches.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -200,7 +224,7 @@ jobs:
           artifact_name: *pages-artifact
 
   sauce-labs:
-    needs: [list-branches, build-compat-pages]
+    needs: [list-branches, build-trigger]
     if: github.repository == 'zloirock/core-js' && !github.event.deleted && needs.list-branches.outputs.sauce != ''
     runs-on: ubuntu-latest
     permissions:
@@ -221,6 +245,7 @@ jobs:
         id: branch
         env:
           GH_TOKEN: ${{ github.token }}
+          SAUCE_WORKFLOW: ${{ needs.list-branches.outputs.workflow }}
           SAUCE_PUSH_STEP: *previous-pushes-step
         run: node scripts/pages-branches.mjs --sauce >> "$GITHUB_OUTPUT"
       - name: Download the triggering branch's build

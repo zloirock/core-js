@@ -22,12 +22,12 @@ async function * actionItems(resource, key, params, signal) {
 }
 
 async function hasNewerPush() {
-  const { GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER, GH_TOKEN, SAUCE_PUSH_STEP } = process.env;
+  const { GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER, GH_TOKEN, SAUCE_PUSH_STEP, SAUCE_WORKFLOW } = process.env;
   if (GITHUB_EVENT_NAME !== 'push' || !GH_TOKEN || !SAUCE_PUSH_STEP) return false;
   try {
     const query = { event: 'push', branch: GITHUB_REF_NAME, head_sha: GITHUB_SHA };
     const signal = AbortSignal.timeout(15000);
-    for await (const run of actionItems('workflows/build-and-deploy-pages.yml/runs', 'workflow_runs', query, signal)) {
+    for await (const run of actionItems(`workflows/${ SAUCE_WORKFLOW }/runs`, 'workflow_runs', query, signal)) {
       if (!(run.run_number > Number(GITHUB_RUN_NUMBER)) || run.event !== 'push'
         || run.head_branch !== GITHUB_REF_NAME || run.head_sha !== GITHUB_SHA) continue;
       // A deletion can be reported at the default branch's SHA. Only an eligible push executes this step on its first attempt.
@@ -105,13 +105,18 @@ async function writeOutputs() {
     return;
   }
 
-  const matrix = JSON.stringify([...branches.values()]);
-  const snapshot = hash('sha256', matrix);
+  const matrix = [...branches.values()];
+  const snapshot = hash('sha256', JSON.stringify(matrix));
   if (PAGES_SNAPSHOT === undefined) {
-    console.log(`branches=${ matrix }`);
+    // Sauce needs only the triggering build. Pages still checks the snapshot of all branches.
+    const others = matrix.filter(entry => entry !== trigger);
     console.log(`snapshot=${ snapshot }`);
-    if (trigger) console.log(`sauce=${ trigger.id }`);
-    if (current && trigger) console.log('current=true');
+    if (others.length) console.log(`others=${ JSON.stringify(others) }`);
+    if (trigger) {
+      console.log(`trigger=${ JSON.stringify([trigger]) }`);
+      console.log(`sauce=${ trigger.id }`);
+      if (current) console.log('current=true');
+    }
   } else if (!current || snapshot !== PAGES_SNAPSHOT) {
     console.warn('Skipping stale Pages deployment: branch heads changed');
   } else {

@@ -1,0 +1,121 @@
+name: Website
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Build the full site or a preview of the selected branch
+        type: choice
+        required: true
+        default: preview
+        options:
+          - preview
+          - full
+
+permissions:
+  contents: read
+
+# Deploy starts in parallel. The website runner waits for the commit marker in the branch cache
+# and builds and caches the bundles of tags itself.
+jobs:
+  bundles:
+    name: Build bundles
+    if: github.repository == 'zloirock/core-js' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check branch name
+        id: branch
+        # Keep the remote path safe and match isCached in website/scripts/helpers.mjs.
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^[A-Za-z0-9._/-]+$ ]]; then echo 'upload=true' >> "$GITHUB_OUTPUT"; fi
+
+      - name: Checkout repo
+        if: &upload steps.branch.outputs.upload == 'true'
+        uses: actions/checkout@v7
+
+      - name: Use Node.js
+        if: *upload
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        if: *upload
+        run: npm run prepare-monorepo
+
+      - name: Build bundle
+        if: *upload
+        run: npm run bundle-package minified-name core-js-bundle
+
+      - name: Build esmodules bundle
+        if: *upload
+        run: npm run bundle-package esmodules minified-name core-js-bundle-esmodules
+
+      - name: Set up SSH
+        if: *upload
+        uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.CI_SSH_KEY }}
+
+      - name: Upload bundles and mark the commit last
+        if: *upload
+        shell: bash
+        working-directory: packages/core-js-bundle
+        env:
+          SERVER: ci@${{ secrets.REMOTE_HOST }}
+        run: |
+          # A rerun of an old push must not replace the current branch's bundles.
+          head=$(git ls-remote origin "$GITHUB_REF" | awk -v ref="$GITHUB_REF" '$2 == ref { print $1 }')
+          if [[ "$head" != "$GITHUB_SHA" ]]; then exit 0; fi
+
+          # An interrupted transfer must leave the cached files intact. Git forbids ~ in branch names.
+          dir="/var/www/core-js/bundles/$GITHUB_REF_NAME"
+          tmp="$dir/~$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          ssh -o StrictHostKeyChecking=no "$SERVER" "mkdir -p $tmp"
+          trap 'ssh "$SERVER" "rm -rf $tmp"' EXIT
+          echo "$GITHUB_SHA" > commit
+          scp core-js-bundle.js core-js-bundle-esmodules.js commit "$SERVER:$tmp/"
+          ssh "$SERVER" "cd $tmp && mv core-js-bundle.js core-js-bundle-esmodules.js .. && mv commit .."
+
+  deploy:
+    if: github.repository == 'zloirock/core-js'
+    runs-on: ubuntu-latest
+    env:
+      # Other pushes can upload their runners while this build waits for the server lock.
+      RUN_DIR: /var/www/core-js/runners/${{ github.run_id }}-${{ github.run_attempt }}
+      SERVER: ci@${{ secrets.REMOTE_HOST }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up SSH
+        uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.CI_SSH_KEY }}
+
+      - name: Upload website runner
+        run: |
+          ssh -o StrictHostKeyChecking=no "$SERVER" "mkdir -p $RUN_DIR"
+          scp website/scripts/{runner.sh,runner.mjs,helpers.mjs} "$SERVER:$RUN_DIR/"
+
+      - name: Build and publish website
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          branch=
+          if [[ "$MODE" == preview || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != master ) ]]; then
+            # The remote shell must receive the branch name as a single literal argument.
+            printf -v branch '%q' "$GITHUB_REF_NAME"
+          fi
+          ssh "$SERVER" "cd /var/www/core-js/ && bash $RUN_DIR/runner.sh $branch"
+
+      - name: Remove website runner
+        if: always()
+        run: ssh -o StrictHostKeyChecking=no "$SERVER" "rm -rf $RUN_DIR"

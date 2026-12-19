@@ -19,14 +19,29 @@ function artifact(directory, sha) {
 }
 
 try {
-  const { jobs } = YAML.parse(await fs.readFile('.github/workflows/build-and-deploy-pages.yml', 'utf8'));
+  const { jobs } = YAML.parse(await fs.readFile('.github/workflows/pages-and-sauce.yml', 'utf8'));
   function prerequisites(job) {
     return [job, ...[jobs[job].needs || []].flat().flatMap(prerequisites)];
   }
   const needs = prerequisites('sauce-labs');
-  ok(needs.includes('build-compat-pages'), 'Sauce requires the build');
+  ok(needs.includes('build-trigger'), 'Sauce requires the triggering build');
+  ok(!needs.includes('build-others'), 'Sauce does not wait for other branches');
   ok(!needs.includes('combine-pages-and-deploy'), 'Sauce can run when publication is skipped');
   ok(!needs.includes('cancel-previous-sauce'), 'the current build can test even if cancellation fails');
+  const deploy = jobs['combine-pages-and-deploy'];
+  deepEqual(deploy.needs, ['list-branches', 'build-trigger', 'build-others']);
+  match(deploy.if, /!cancelled\(\) && needs\.list-branches\.result == 'success'/, 'a skipped group does not block publication');
+  const build = jobs['build-trigger'];
+  const otherBuild = jobs['build-others'];
+  for (const [job, output] of [[build, 'trigger'], [otherBuild, 'others']]) {
+    equal(job.if, `needs.list-branches.outputs.${ output } != ''`, 'skip empty matrices');
+    equal(job.strategy.matrix.include, `\${{ fromJson(needs.list-branches.outputs.${ output }) }}`);
+    ok(job['continue-on-error'], 'one failed build does not block the rest');
+    equal(job.strategy['fail-fast'], false);
+  }
+  deepEqual(otherBuild.steps, build.steps, 'both matrices use the same build recipe');
+  deepEqual(otherBuild.env, build.env);
+  equal(otherBuild['runs-on'], build['runs-on']);
   const sauceJob = jobs['sauce-labs'];
   const group = sauceJob.concurrency;
   const cancel = jobs['cancel-previous-sauce'];
@@ -45,7 +60,9 @@ try {
   equal(stop.concurrency['cancel-in-progress'], true);
   match(cancel.strategy.matrix.run, /needs\.list-branches\.outputs\.previous/);
   const { steps } = jobs['list-branches'];
-  match(steps.find(step => step.id === 'set-branches').run, /!github\.event\.deleted && '--pin'/, 'pin the event SHA except on deletion');
+  const setup = steps.find(step => step.id === 'set-branches');
+  match(setup.run, /yq .*'\.jobs\.build-trigger'/, 'the cache recipe covers the shared build alone');
+  match(setup.run, /!github\.event\.deleted && '--pin'/, 'pin the event SHA except on deletion');
   const lookup = steps.find(step => step.id === 'previous');
   doesNotMatch(lookup.run, /PREVIOUS_SHA|head_sha/, 'an intervening push can have no workflow run');
   match(lookup.if, /steps\.set-branches\.outputs\.current == 'true'/);
@@ -54,10 +71,12 @@ try {
   notEqual(guard, -1, 'the branch is checked inside its Sauce group');
   ok(download > guard, 'the download follows the branch check');
   ok(sauceJob.steps[guard].env?.GH_TOKEN, 'the branch check can verify newer push runs');
+  match(lookup.env.WORKFLOW, /steps\.set-branches\.outputs\.workflow/);
+  match(sauceJob.steps[guard].env.SAUCE_WORKFLOW, /needs\.list-branches\.outputs\.workflow/);
   const pushStep = sauceJob.steps[guard].env.SAUCE_PUSH_STEP;
   const workflowSteps = [...Object.values(jobs), ...Object.values(cancelWorkflow.jobs)].flatMap(job => job.steps || []);
   deepEqual(workflowSteps.filter(step => step.name === pushStep), [lookup], 'the step identifying an eligible push is unique in the workflow');
-  const upload = jobs['build-compat-pages'].steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const upload = build.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   equal(sauceJob.steps[download].with.name, upload.with.name.replace('matrix.id', 'needs.list-branches.outputs.sauce'));
   const logs = sauceJob.steps.find(step => step.name === 'Print Sauce Labs failure logs');
   equal(sauceJob.steps.at(-2), logs, 'prints failure logs right before closing remaining sessions');
@@ -107,14 +126,21 @@ try {
   }
   async function list(sha = head, branch = 'master') {
     const { stdout } = await runPages(undefined, sha, branch, '--pin');
-    const [branches, snapshot] = stdout.trimEnd().split('\n', 2);
-    return { branches: JSON.parse(branches.slice('branches='.length)), snapshot: snapshot.slice('snapshot='.length), stdout };
+    const { trigger, others, snapshot } = Object.fromEntries(stdout.trimEnd().split('\n').map(line => {
+      const index = line.indexOf('=');
+      return [line.slice(0, index), line.slice(index + 1)];
+    }));
+    return { trigger: trigger && JSON.parse(trigger), others: others && JSON.parse(others), snapshot, stdout };
   }
 
   const plan = await list();
-  deepEqual(plan.branches.map(it => it.branch), ['github-pages-1', 'master', 'topic-a', 'topic/a']);
-  const topic = plan.branches.find(it => it.branch === 'topic/a');
-  const master = plan.branches.find(it => it.branch === 'master');
+  deepEqual(plan.trigger.map(it => it.branch), ['master']);
+  deepEqual(plan.others.map(it => it.branch), ['github-pages-1', 'topic-a', 'topic/a']);
+  const topic = plan.others.find(it => it.branch === 'topic/a');
+  const [master] = plan.trigger;
+  const fromTopic = await list(first, 'topic/a');
+  deepEqual(fromTopic.trigger, [topic]);
+  equal(fromTopic.snapshot, plan.snapshot, 'the full snapshot is independent of which branch triggered the build');
   function sauce(branch = 'master', sha = head) {
     return runPages(plan.snapshot, sha, branch, '--sauce');
   }
@@ -149,11 +175,13 @@ try {
       GITHUB_REPOSITORY: 'test/repo',
       GH_TOKEN: 'fixture',
       SAUCE_PUSH_STEP: pushStep,
+      SAUCE_WORKFLOW: 'pages-and-sauce.yml',
     };
     function check(event = 'push') {
       return run({ env: { ...env, GITHUB_EVENT_NAME: event } })`${ nodePath } ${ script } --sauce`;
     }
     equal((await check()).stdout, selected, 'the current push runs when no later push owns its SHA');
+    equal(requests[0].pathname, '/repos/test/repo/actions/workflows/pages-and-sauce.yml/runs');
     equal(requests[0].searchParams.get('event'), 'push');
     equal(requests[0].searchParams.get('branch'), 'master');
     equal(requests[0].searchParams.get('head_sha'), head);
@@ -200,6 +228,10 @@ try {
   equal((await runPages(plan.snapshot)).stdout, 'publish=true\n', 'one successful branch can publish');
   equal((await sauce()).stdout, selected, 'Sauce requires the master artifact even if only another branch built');
   for (const branch of ['v1', 'v2']) {
+    const excluded = await list(first, branch);
+    equal(excluded.trigger, undefined);
+    equal(excluded.others.length, 4);
+    equal(excluded.snapshot, plan.snapshot);
     equal((await runPages(plan.snapshot, first, branch)).stdout, 'publish=true\n', `${ branch } can publish other branches`);
     equal((await sauce(branch, first)).stdout, '', `Sauce skips ${ branch }`);
   }
@@ -212,7 +244,7 @@ try {
   equal((await sauce('master', first)).stdout, '', 'a superseded commit does not start Sauce');
 
   const earlier = await list(first);
-  const pinned = earlier.branches.find(it => it.branch === 'master');
+  const [pinned] = earlier.trigger;
   equal(pinned.sha, first, 'the triggering artifact builds the event SHA even if the branch already advanced');
   doesNotMatch(earlier.stdout, /^current=/m, 'a delayed first attempt cannot cancel the current push');
   equal((await runPages(earlier.snapshot, first)).stdout, '', 'a pinned older build cannot publish over a newer head');
@@ -224,7 +256,7 @@ try {
   await artifact('master', head);
 
   const absent = await list(first, 'restored/topic');
-  equal(absent.branches.find(it => it.branch === 'restored/topic').sha, first);
+  equal(absent.trigger[0].sha, first);
   doesNotMatch((await runPages(undefined, first, 'restored/topic')).stdout, /restored/, 'a deleted branch stays out of the matrix');
   doesNotMatch(absent.stdout, /^current=/m);
   equal((await sauce('restored/topic', first)).stdout, '');
@@ -245,13 +277,21 @@ try {
   await run`git branch -M Master`;
   await fs.rename(page('master'), page('Master'));
   const renamed = await list(head, 'Master');
-  const upper = renamed.branches.find(it => it.branch === 'Master');
+  const [upper] = renamed.trigger;
   notEqual(upper.id, master.id, 'case-distinct branches have separate artifacts even at the same commit');
   equal((await sauce('Master')).stdout, 'directory=Master\n');
   equal((await sauce()).stdout, '', 'the old name cannot select the renamed branch');
 
   await run`git branch -D topic/a`;
   equal((await runPages(renamed.snapshot, head, 'Master')).stdout, '', 'a deleted branch makes the snapshot stale');
+  await run`git branch -D topic-a github-pages-1`;
+  const single = await list(head, 'Master');
+  deepEqual(single.trigger, [upper]);
+  equal(single.others, undefined, 'a single eligible branch needs no second matrix');
+  await run`git branch -M v1`;
+  const empty = await list(head, 'v1');
+  equal(empty.trigger, undefined);
+  equal(empty.others, undefined);
   await run`git remote set-url origin ${ path.join(cwd, 'missing') }`;
   await rejects(runPages(renamed.snapshot), /git ls-remote/);
   await rejects(sauce('Master'), /git ls-remote/);

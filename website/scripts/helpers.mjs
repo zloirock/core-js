@@ -192,7 +192,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   await bundlePackage(true);
   await bundlePackage(false);
 
-  // the bundles of a branch are cached only by the `Build bundles` workflow, together with their commit
+  // the bundles of a branch are cached only by the `Build bundles` job, together with their commit
   if (cacheDir !== null && !version.branch) {
     await cacheBundles(destBundleDir, targetBundlePath);
   }

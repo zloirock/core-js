@@ -1,6 +1,6 @@
 # Sauce Labs
 
-The [Pages workflow](../../.github/workflows/build-and-deploy-pages.yml) serves its commit's global and pure QUnit pages through Sauce Connect. Keep browser checks enabled for pushes to other branches. Update the [manual instructions](../../CONTRIBUTING.md#testing) with CLI changes.
+The [Pages workflow](../../.github/workflows/pages-and-sauce.yml) serves its commit's global and pure QUnit pages through Sauce Connect. Keep browser checks enabled for pushes to other branches. Update the [manual instructions](../../CONTRIBUTING.md#testing) with CLI changes.
 
 ## Tests
 

@@ -16,7 +16,7 @@ npm run build-website          # render prepared inputs (all versions unless bra
 
 `index.mjs` cleans the output, runs Vite (which loads `vite.config.mjs` without `zx`), renders pages, copies assets and checks links. A push to `master` builds the configured versions. Other branches get individual previews.
 
-The workflows upload `scripts/runner.sh`, `scripts/runner.mjs` and `scripts/helpers.mjs` independently of the checkout. The two JavaScript files must run under plain Node with only `node:` imports. Keep `docs/AGENTS.md` out of the blog and remove stale post copies on repeat builds.
+The [website workflow](../.github/workflows/website.yml) uploads `scripts/runner.sh`, `scripts/runner.mjs` and `scripts/helpers.mjs` independently of the checkout. The two JavaScript files must run under plain Node with only `node:` imports. Keep `docs/AGENTS.md` out of the blog and remove stale post copies on repeat builds.
 
 ## Layout
 
