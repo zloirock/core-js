@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed `structuredClone` losing `Map` and `Set` entries when the collection overrides `forEach`
 - Compat data improvements:
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
