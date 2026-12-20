@@ -1,6 +1,6 @@
 /* eslint-disable regexp/no-empty-group, regexp/no-empty-capturing-group -- required for testing */
 /* eslint-disable regexp/optimal-lookaround-quantifier, regexp/no-lazy-ends -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, RHINO_UNBOXES_STRING_RECEIVER, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 // In Safari 11.1-13.1, even a restored RegExp prototype can disable the native split fast path.
@@ -728,7 +728,7 @@ QUnit.test('String#split delegates to @@split', assert => {
   object[Symbol.split] = function (a, b) {
     return { a, b };
   };
-  assert.same(string.split(object, 42).a, string);
+  if (!RHINO_UNBOXES_STRING_RECEIVER) assert.same(string.split(object, 42).a, string);
   assert.same(string.split(object, 42).b, 42);
   assert.same(''.split.call(number, object, 42).a, number);
   assert.same(''.split.call(number, object, 42).b, 42);
@@ -736,7 +736,7 @@ QUnit.test('String#split delegates to @@split', assert => {
   regexp[Symbol.split] = function (a, b) {
     return { a, b };
   };
-  assert.same(string.split(regexp, 42).a, string);
+  if (!RHINO_UNBOXES_STRING_RECEIVER) assert.same(string.split(regexp, 42).a, string);
   assert.same(string.split(regexp, 42).b, 42);
   assert.same(''.split.call(number, regexp, 42).a, number);
   assert.same(''.split.call(number, regexp, 42).b, 42);

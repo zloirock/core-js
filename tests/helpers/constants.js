@@ -234,6 +234,11 @@ export const STRICT = !STRICT_THIS;
 // In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
 export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
 
+// Rhino 1.9.0-1.9.3 unboxes String receivers before calling @@replace and @@split.
+// In the unit bundles, STRICT_CALL distinguishes these releases from Rhino 1.8.x.
+// https://github.com/mozilla/rhino/issues/2681
+export const RHINO_UNBOXES_STRING_RECEIVER = RHINO && !STRICT && STRICT_CALL;
+
 export const FREEZING = !function () {
   try {
     // eslint-disable-next-line es/no-object-isextensible, es/no-object-preventextensions -- detection

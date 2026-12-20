@@ -5,6 +5,7 @@ import {
   GLOBAL,
   NATIVE,
   PROTO,
+  RHINO_UNBOXES_STRING_RECEIVER,
   STRICT,
   V8_REPLACE_UNICODE_SETS_BUG,
 } from '../helpers/constants.js';
@@ -187,7 +188,7 @@ QUnit.test('String#replace delegates to @@replace', assert => {
   object[Symbol.replace] = function (a, b) {
     return { a, b };
   };
-  assert.same(string.replace(object, 42).a, string);
+  if (!RHINO_UNBOXES_STRING_RECEIVER) assert.same(string.replace(object, 42).a, string);
   assert.same(string.replace(object, 42).b, 42);
   assert.same(''.replace.call(number, object, 42).a, number);
   assert.same(''.replace.call(number, object, 42).b, 42);
@@ -195,7 +196,7 @@ QUnit.test('String#replace delegates to @@replace', assert => {
   regexp[Symbol.replace] = function (a, b) {
     return { a, b };
   };
-  assert.same(string.replace(regexp, 42).a, string);
+  if (!RHINO_UNBOXES_STRING_RECEIVER) assert.same(string.replace(regexp, 42).a, string);
   assert.same(string.replace(regexp, 42).b, 42);
   assert.same(''.replace.call(number, regexp, 42).a, number);
   assert.same(''.replace.call(number, regexp, 42).b, 42);
