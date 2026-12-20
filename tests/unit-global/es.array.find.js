@@ -19,6 +19,9 @@ QUnit.test('Array#find', assert => {
   const calls = [];
   Array(1).find((value, index) => calls.push([index, value]));
   assert.deepEqual(calls, [[0, undefined]], 'visits holes as undefined');
+  let count = 0;
+  assert.same([1, 2, 3].find(() => ++count === 1), 1);
+  assert.same(count, 1, 'stops after the first match');
   assert.same([1, 3, NaN, 42, {}].find(it => it === 42), 42);
   assert.same([1, 3, NaN, 42, {}].find(it => it === 43), undefined);
   if (STRICT) {

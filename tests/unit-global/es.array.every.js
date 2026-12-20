@@ -17,6 +17,9 @@ QUnit.test('Array#every', assert => {
     assert.same(this, context, 'correct callback context');
   }, context);
   assert.true(Array(1).every(() => assert.avoid()), 'skips holes');
+  let count = 0;
+  assert.false([1, 2, 3].every(() => ++count !== 1));
+  assert.same(count, 1, 'stops after the first false result');
   assert.true([1, 2, 3].every(it => typeof it == 'number'));
   assert.true([1, 2, 3].every(it => it < 4));
   assert.false([1, 2, 3].every(it => it < 3));

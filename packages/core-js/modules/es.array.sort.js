@@ -34,8 +34,17 @@ var FAILS_ON_NULL = fails(function () {
 // Old WebKit
 var STRICT_METHOD = arrayMethodIsStrict('sort');
 
-var STABLE_SORT = !fails(function () {
-  // feature detection can be too slow, so check engines versions
+var USE_NATIVE_SORT = !fails(function () {
+  // V8 < 7.6, Safari < 14.1 and Hermes move undefined even if the comparator throws
+  var array = [undefined, 2, 1];
+  try {
+    nativeSort(array, function () { throw array; });
+    return true;
+  } catch (error) {
+    if (error !== array || array[0] !== undefined) return true;
+  }
+
+  // Checking stability can be slow, so check engine versions first
   if (V8) return V8 < 70;
   if (FF && FF > 3) return;
   if (IE_OR_EDGE) return true;
@@ -72,7 +81,7 @@ var STABLE_SORT = !fails(function () {
 // https://github.com/tc39/ecma262/pull/4103
 // Firefox < 52 (in 46 - 51 with a non-numeric comparator; in 15 unconditionally),
 // Ladybird < 2026.48.0, Hermes and Rhino access index 0 for length 1
-var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && DESCRIPTORS && fails(function () {
+var ACCESSES_SINGLE_ELEMENT = USE_NATIVE_SORT && DESCRIPTORS && fails(function () {
   var noop = function () { return 0; };
   // eslint-disable-next-line no-throw-literal -- needed for testing
   var descriptor = { get: function () { throw 1; } };
@@ -84,7 +93,7 @@ var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && DESCRIPTORS && fails(function () {
   nativeSort(object, noop);
 });
 
-var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
+var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !USE_NATIVE_SORT || ACCESSES_SINGLE_ELEMENT;
 
 var getSortCompare = function (comparefn) {
   return function (x, y) {
@@ -106,13 +115,13 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     var array = toObject(this);
 
     var arrayLength;
-    if (!STABLE_SORT || ACCESSES_SINGLE_ELEMENT) {
+    if (!USE_NATIVE_SORT || ACCESSES_SINGLE_ELEMENT) {
       arrayLength = lengthOfArrayLike(array);
       // https://github.com/tc39/ecma262/pull/4103
       if (arrayLength < 2) return array;
     }
 
-    if (STABLE_SORT && (!ACCESSES_SINGLE_ELEMENT || isArray(array))) {
+    if (USE_NATIVE_SORT && (!ACCESSES_SINGLE_ELEMENT || isArray(array))) {
       return comparefn === undefined ? nativeSort(array) : nativeSort(array, comparefn);
     }
 

@@ -17,6 +17,9 @@ QUnit.test('Array#some', assert => {
     assert.same(this, context, 'correct callback context');
   }, context);
   assert.false(Array(1).some(() => assert.avoid()), 'skips holes');
+  let count = 0;
+  assert.true([1, 2, 3].some(() => ++count === 1));
+  assert.same(count, 1, 'stops after the first true result');
   assert.true([1, '2', 3].some(value => typeof value == 'number'));
   assert.true([1, 2, 3].some(value => value < 3));
   assert.false([1, 2, 3].some(value => value < 0));

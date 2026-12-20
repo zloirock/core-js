@@ -17,6 +17,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.every', assert => {
       assert.same(that, array, 'correct link to array in callback');
       assert.same(this, context, 'correct callback context');
     }, context);
+    let count = 0;
+    assert.false(new TypedArray([1, 2, 3]).every(() => ++count !== 1));
+    assert.same(count, 1, `${ name }::every stops after the first false result`);
     assert.true(new TypedArray([1, 2, 3]).every(it => typeof it == 'number'));
     assert.true(new TypedArray([1, 2, 3]).every(it => it < 4));
     assert.false(new TypedArray([1, 2, 3]).every(it => it < 3));

@@ -69,7 +69,8 @@ QUnit.test('Array#values', assert => {
   assert.isFunction(values);
   assert.false(Object.prototype.hasOwnProperty.call(Array.prototype, 'name'), 'Array prototype has no own name');
   assert.deepEqual(values(Array(1)).next(), { value: undefined, done: false }, 'visits holes');
-  const iterator = values(['q', 'w', 'e']);
+  const array = ['q', 'w', 'e'];
+  const iterator = values(array);
   assert.name(iterator.next, 'next');
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -90,6 +91,8 @@ QUnit.test('Array#values', assert => {
     value: undefined,
     done: true,
   });
+  array.push('r');
+  assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'stays done after the array grows');
   assert.deepEqual(values({ 0: 'q' }).next(), { value: undefined, done: true }, 'uses ToLength, missing length');
   assert.deepEqual(values({ 0: 'q', length: NaN }).next(), { value: undefined, done: true }, 'uses ToLength, NaN length');
   assert.deepEqual(values({ 0: 'q', length: 0.5 }).next(), { value: undefined, done: true }, 'uses ToLength, fractional length');

@@ -17,6 +17,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.some', assert => {
       assert.same(that, array, 'correct link to array in callback');
       assert.same(this, context, 'correct callback context');
     }, context);
+    let count = 0;
+    assert.true(new TypedArray([1, 2, 3]).some(() => ++count === 1));
+    assert.same(count, 1, `${ name }::some stops after the first true result`);
     assert.true(new TypedArray([1, 2, 3]).some(it => typeof it == 'number'));
     assert.true(new TypedArray([1, 2, 3]).some(it => it < 3));
     assert.false(new TypedArray([1, 2, 3]).some(it => it < 0));

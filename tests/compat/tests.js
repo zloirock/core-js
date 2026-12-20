@@ -969,6 +969,15 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       } catch (error2) {
         [1, 2, 3].sort(undefined);
 
+        // V8 < 7.6, Safari < 14.1 and Hermes move undefined even if the comparator throws
+        var partial = [undefined, 2, 1];
+        try {
+          partial.sort(function () { throw partial; });
+          return false;
+        } catch (error3) {
+          if (error3 !== partial || partial[0] !== undefined) return false;
+        }
+
         // https://github.com/tc39/ecma262/pull/4103
         if (DESCRIPTORS) {
           var defineProperty = Object.defineProperty;

@@ -526,7 +526,10 @@ export const data = {
     safari: '7.1',
   },
   'es.array.sort': {
-    chrome: '70',
+    // V8 < 7.6, Safari < 14.1 and Hermes change the array when the comparator throws
+    // https://issues.chromium.org/issues/42211906
+    // https://bugs.webkit.org/show_bug.cgi?id=202582
+    chrome: '76',
     // Firefox < 52 accesses index 0 for length 1 (in 46 - 51 with a non-numeric comparator; in 15 unconditionally)
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1304638
     firefox: '52',
@@ -537,7 +540,7 @@ export const data = {
     ladybird: '2026.48.0',
     // Rhino accesses index 0 for length 1
     // rhino: '1.8.0',
-    safari: '12.0',
+    safari: '14.1',
   },
   'es.array.species': {
     chrome: '51',

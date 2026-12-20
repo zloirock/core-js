@@ -7,10 +7,13 @@
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
 - Fixed `JSON.rawJSON` ignoring the `Object.create` and `Object.freeze` polyfills loaded after it, a regression since 3.47.0
+- Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/facebook/hermes/commit/3424597ae5154d80492975cc06f75eab9fed0383), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
 - Fixed the `Array.prototype.{ copyWithin, sort, splice, unshift }`, `Reflect.deleteProperty` and `JSON.parse` polyfills failing on missing array elements in Safari <= 5.1
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result
-- Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/facebook/hermes/commit/3424597ae5154d80492975cc06f75eab9fed0383), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
+- Fixed native `Array.prototype.sort` changing the array when the comparator throws in V8 < 7.6, Safari < 14.1 and Hermes
+- Fixed unstable sorting in `Array.prototype.sort` and `Array.prototype.toSorted` in older JavaScriptCore versions without `navigator.userAgent`
 - Compat data improvements:
+  - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)

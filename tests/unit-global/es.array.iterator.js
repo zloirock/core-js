@@ -61,7 +61,8 @@ QUnit.test('Array#values', assert => {
   assert.looksNative(values);
   assert.nonEnumerable(Array.prototype, 'values');
   assert.deepEqual(Array(1).values().next(), { value: undefined, done: false }, 'visits holes');
-  const iterator = ['q', 'w', 'e'].values();
+  const array = ['q', 'w', 'e'];
+  const iterator = array.values();
   assert.name(iterator.next, 'next');
   assert.looksNative(iterator.next);
   assert.isIterator(iterator);
@@ -83,6 +84,8 @@ QUnit.test('Array#values', assert => {
     value: undefined,
     done: true,
   });
+  array.push('r');
+  assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'stays done after the array grows');
   /* still not fixed even in modern WebKit
   assert.deepEqual(values.call({
     length: -1,

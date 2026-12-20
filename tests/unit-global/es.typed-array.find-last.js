@@ -17,6 +17,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.findLast', assert => {
       assert.same(that, array, 'correct link to array in callback');
       assert.same(this, context, 'correct callback context');
     }, context);
+    let count = 0;
+    assert.same(new TypedArray([1, 2, 3]).findLast(() => ++count === 1), 3);
+    assert.same(count, 1, `${ name }::findLast stops after the first match`);
     assert.same(new TypedArray([1, 2, 3, 4, 5]).findLast(it => !(it % 2)), 4);
     assert.same(new TypedArray([1, 2, 3, 4, 5]).findLast(it => it === 6), undefined);
     let values = '';

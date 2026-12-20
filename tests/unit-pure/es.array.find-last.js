@@ -16,6 +16,9 @@ QUnit.test('Array#findLast', assert => {
   const calls = [];
   findLast(Array(1), (value, index) => calls.push([index, value]));
   assert.deepEqual(calls, [[0, undefined]], 'visits holes as undefined');
+  let count = 0;
+  assert.same(findLast([1, 2, 3], () => ++count === 1), 3);
+  assert.same(count, 1, 'stops after the first match');
   assert.same(findLast([{}, 2, NaN, 42, 1], it => !(it % 2)), 42);
   assert.same(findLast([{}, 2, NaN, 42, 1], it => it === 43), undefined);
   let values = '';

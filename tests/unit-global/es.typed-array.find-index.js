@@ -17,6 +17,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.findIndex', assert => {
       assert.same(that, array, 'correct link to array in callback');
       assert.same(this, context, 'correct callback context');
     }, context);
+    let count = 0;
+    assert.same(new TypedArray([1, 2, 3]).findIndex(() => ++count === 1), 0);
+    assert.same(count, 1, `${ name }::findIndex stops after the first match`);
     assert.same(new TypedArray([1, 2, 3]).findIndex(it => !(it % 2)), 1);
     assert.same(new TypedArray([1, 2, 3]).findIndex(it => it === 4), -1);
     let values = '';

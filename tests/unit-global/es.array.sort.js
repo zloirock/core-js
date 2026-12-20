@@ -38,6 +38,21 @@ QUnit.test('Array#sort', assert => {
   assert.deepEqual(array, [1, undefined], 'undefined #2');
   assert.true(Object.hasOwn(array, 1), 'keeps an explicit undefined');
 
+  array = [5, 4, 3, 2, 1];
+  const error = new Error();
+  let comparisons = 0;
+  assert.throws(() => array.sort((a, b) => {
+    if (++comparisons === 4) throw error;
+    return a - b;
+  }), caught => caught === error, 'propagates the comparator error');
+  assert.same(comparisons, 4, 'stops comparing after the error');
+  assert.deepEqual(array, [5, 4, 3, 2, 1], 'does not write back a partial sort');
+
+  array = [undefined, 2, 1];
+  assert.throws(() => array.sort(() => { throw error; }), caught => caught === error, 'throws on the first comparison');
+  assert.deepEqual(array, [undefined, 2, 1], 'does not move undefined before comparing');
+  assert.true(Object.hasOwn(array, 0), 'keeps the explicit undefined after the error');
+
   /* Safari TP ~ 17.6 issue
   const object = {
     valueOf: () => 1,
