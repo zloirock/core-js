@@ -90,6 +90,10 @@ try {
   }
   const tunnel = sauceJob.steps.find(step => step.uses?.startsWith('saucelabs/sauce-connect-action@'));
   equal(tunnel.with.logHttp, 'proxy:errors', 'logs failed Sauce Connect proxy HTTP requests');
+  const { run: serve } = sauceJob.steps.find(step => step.run?.includes('npm run test-saucelabs'));
+  ok(serve.includes('"$JAVA_HOME/bin/jwebserver" -b 127.0.0.1'), 'serves the build on loopback');
+  ok(serve.includes('--request-target "$origin/$DIRECTORY/commit.txt"'), 'checks an absolute request target before testing');
+  ok(serve.includes('test "$served" = "$GITHUB_SHA"'), 'checks the commit returned for the absolute URL');
   match(logs.run, /\$RUNNER_TEMP\/sauce-http\.log/, 'prints the HTTP server log on failure');
   match(logs.run, /\$SAUCE_CONNECT_DIR_IN_HOST\/sauce-connect\.log/, 'prints the Sauce Connect log on failure');
   match(logs.run, /echo "::group::\$log"\n +cat "\$log"\n +echo\n +echo '::endgroup::'/, 'opens and closes each log group on its own line');

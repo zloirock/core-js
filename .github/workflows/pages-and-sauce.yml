@@ -274,11 +274,15 @@ jobs:
         if: *current-branch
         run: |
           echo '127.0.0.1 core-js.test' | sudo tee -a /etc/hosts > /dev/null
-          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/sauce-pages" > "$RUNNER_TEMP/sauce-http.log" 2>&1 &
+          "$JAVA_HOME/bin/jwebserver" -b 127.0.0.1 -p 8000 -d "$RUNNER_TEMP/sauce-pages" > "$RUNNER_TEMP/sauce-http.log" 2>&1 &
           server=$!
-          trap 'kill "$server"' EXIT
-          curl --fail --silent --show-error --retry 5 --retry-connrefused "http://127.0.0.1:8000/$DIRECTORY/commit.txt"
-          npm run test-saucelabs -- "http://core-js.test:8000/$DIRECTORY" "$GITHUB_SHA"
+          trap 'kill "$server" || true; wait "$server" || true' EXIT
+          # Requests through Sauce Connect can contain an absolute URL instead of just the path.
+          origin=http://core-js.test:8000
+          served=$(curl --fail --silent --show-error --retry 5 --retry-connrefused \
+            --request-target "$origin/$DIRECTORY/commit.txt" http://127.0.0.1:8000)
+          test "$served" = "$GITHUB_SHA"
+          npm run test-saucelabs -- "$origin/$DIRECTORY" "$GITHUB_SHA"
         env:
           DIRECTORY: ${{ steps.branch.outputs.directory }}
           SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
