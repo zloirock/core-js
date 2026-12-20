@@ -104,6 +104,9 @@ export const DENO_SEALED_ERROR_STACK_BUG = DENO && DENO_VERSION < 134;
 export const DENO_DOM_EXCEPTION_STACK_NAME_BUG = DENO_VERSION >= 115 && (DENO_VERSION < 144 || GLOBAL.Deno.version.deno === '1.44.0');
 
 export const BUN = typeof GLOBAL.Bun?.version == 'string';
+// Bun 0.1.x exposes its version only on process.versions.
+const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
+export const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
 
 export const NODE = !BUN && Object.prototype.toString.call(GLOBAL.process) === '[object process]';
 

@@ -1,4 +1,15 @@
-import { GLOBAL, DESCRIPTORS, NODE, BUN, DENO_VERSION, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import {
+  GLOBAL,
+  DESCRIPTORS,
+  NODE,
+  BUN,
+  BUN_VERSION,
+  DENO_VERSION,
+  FIREFOX_LEGACY_PROXY,
+  FIREFOX_SPLIT_OWN_KEYS,
+  REDEFINABLE_PROTO,
+  V8_PROTO_READ_BUG,
+} from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 
 import create from 'core-js-pure/es/object/create';
@@ -62,8 +73,6 @@ const DENO_SEQUENCE_COPY = DENO_VERSION >= 208;
 const safariVersion = /Version\/(\d+)/.exec(GLOBAL.navigator?.userAgent)
   || /(?:iPad|iPhone|iPod).*OS (\d+)_/.exec(GLOBAL.navigator?.userAgent);
 const SAFARI_VERSION = +(safariVersion?.[1] || 0);
-const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
-const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
 // Native Node, Bun 1.0.31-1.4.4 and Safari 17.6-26.6.2 close iterators on conversion errors.
 // Current Web IDL does not close them; changing this is discussed in:
 // https://github.com/whatwg/webidl/issues/895

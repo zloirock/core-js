@@ -1,4 +1,16 @@
-import { GLOBAL, DESCRIPTORS, NODE, BUN, DENO, DENO_VERSION, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import {
+  GLOBAL,
+  DESCRIPTORS,
+  NODE,
+  BUN,
+  BUN_VERSION,
+  DENO,
+  DENO_VERSION,
+  FIREFOX_LEGACY_PROXY,
+  FIREFOX_SPLIT_OWN_KEYS,
+  REDEFINABLE_PROTO,
+  V8_PROTO_READ_BUG,
+} from '../helpers/constants.js';
 import { createIterable, nativeSubclass, timeLimitedPromise } from '../helpers/helpers.js';
 
 const { create, defineProperty, getPrototypeOf, getOwnPropertyDescriptor } = Object;
@@ -59,8 +71,6 @@ const safariVersion = /Version\/(\d+)(?:\.(\d+))?/.exec(GLOBAL.navigator?.userAg
 const SAFARI_VERSION = +(safariVersion?.[1] || 0);
 // The native `URLSearchParams` is used from Safari 15.4.
 const SAFARI_NATIVE = SAFARI_VERSION > 15 || SAFARI_VERSION === 15 && +(safariVersion?.[2] || 0) >= 4;
-const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
-const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
 // Bun 0.2.0-1.0.3 uses the polyfill because of the origin of blob URLs.
 const BUN_NATIVE = BUN_VERSION > 0 && (BUN_VERSION < 2000 || BUN_VERSION >= 1000004);
 // Native Node 10-27 alpha, Bun 0.1.1-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.

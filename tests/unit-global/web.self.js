@@ -1,10 +1,13 @@
 /* eslint-disable no-restricted-globals, unicorn/prefer-global-this -- safe */
-import { DESCRIPTORS, GLOBAL, NODE_CHAKRACORE_GLOBAL_WRAPPER } from '../helpers/constants.js';
+import { BUN_VERSION, DESCRIPTORS, GLOBAL, NODE_CHAKRACORE_GLOBAL_WRAPPER } from '../helpers/constants.js';
+
+// Bun 0.1.5-1.0.1 has a non-configurable, non-enumerable native `self`.
+const BUN_NON_ENUMERABLE_SELF = BUN_VERSION >= 1005 && BUN_VERSION < 1000002;
 
 QUnit.test('self', assert => {
   assert.same(self, Object(self), 'is object');
   assert.same(self.Math, Math, 'contains globals');
-  assert.true(Object.prototype.propertyIsEnumerable.call(GLOBAL, 'self'), 'enumerable');
+  if (!BUN_NON_ENUMERABLE_SELF) assert.true(Object.prototype.propertyIsEnumerable.call(GLOBAL, 'self'), 'enumerable');
   if (DESCRIPTORS) {
     const descriptor = Object.getOwnPropertyDescriptor(self, 'self');
     // Non-configurable native self cannot be replaced in old WebKit.
