@@ -1,4 +1,5 @@
 import isCallable from 'core-js-pure/full/function/is-callable';
+import { HAS_FALSY_CALLABLE } from '../helpers/constants.js';
 import { fromSource } from '../helpers/helpers.js';
 
 QUnit.test('Function.isCallable', assert => {
@@ -18,6 +19,9 @@ QUnit.test('Function.isCallable', assert => {
   assert.false(isCallable(null), 'null');
   assert.false(isCallable(), 'undefined');
   assert.true(isCallable(Function.call), 'native function');
+  if (HAS_FALSY_CALLABLE && document.implementation?.createHTMLDocument) {
+    assert.true(isCallable(document.implementation.createHTMLDocument('').all), 'document.all from another document');
+  }
   // eslint-disable-next-line prefer-arrow-callback -- required
   assert.true(isCallable(function () { /* empty */ }), 'function');
 

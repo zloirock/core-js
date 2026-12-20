@@ -1,6 +1,12 @@
 'use strict';
-// we can't use just `it == null` since of `document.all` special case
+// Minifiers can fold `it === null || it === undefined` into `it == null`,
+// which also matches `document.all`. A switch keeps the comparisons strict.
 // https://tc39.es/ecma262/#sec-islooselyequal
 module.exports = function (it) {
-  return it === null || it === undefined;
+  switch (it) {
+    case null:
+    case undefined:
+      return true;
+  }
+  return false;
 };

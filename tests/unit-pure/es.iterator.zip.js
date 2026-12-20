@@ -193,6 +193,8 @@ QUnit.test('Iterator.zip', assert => {
   assert.throws(() => zip(['hello', [1, 2, 3]]), TypeError, 'rejects string iterables');
   assert.throws(() => zip([42, [1, 2, 3]]), TypeError, 'rejects number iterables');
   if (GLOBAL.document?.all !== undefined) assert.deepEqual(from(zip([[1, 2], [3]], document.all)), [[1, 3]], 'document.all as options');
+  const all = GLOBAL.document?.implementation?.createHTMLDocument?.('').all;
+  if (all !== undefined) assert.deepEqual(from(zip([[1, 2], [3]], all)), [[1, 3]], 'document.all from another document as options');
   assert.throws(() => zip([[1]], null), TypeError, 'rejects non-object options');
   assert.throws(() => zip([[1]], { mode: 'Shortest' }), TypeError, 'rejects incorrect mode');
   assert.throws(() => zip([[1]], { mode: 'longest', padding: 'a' }), TypeError, 'rejects non-object padding');
