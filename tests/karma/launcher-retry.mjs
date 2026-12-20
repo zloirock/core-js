@@ -20,7 +20,10 @@ try {
 }
 equal(config.browserDisconnectTolerance, 0);
 equal(await shouldRetryKarma('Firefox: Executed 1 of 3 (1 FAILED) DISCONNECTED'), false);
-equal(await shouldRetryKarma('Firefox: Executed 1 of 3 DISCONNECTED'), true);
+const disconnect = 'Firefox ERROR\n  Disconnected reconnect failed before timeout\nFirefox: Executed 1 of 3 DISCONNECTED';
+equal(await shouldRetryKarma(disconnect), true);
+equal(await shouldRetryKarma(`Chromium: Executed 0 of 0 ERROR\n${ disconnect }`), false);
+equal(await shouldRetryKarma(`${ disconnect }\nChromium: Executed 0 of 0\u001B[31m ERROR\u001B[39m`), false);
 
 const commands = [];
 const shell = mock.method(globalThis, '$', () => ([command]) => {

@@ -19,8 +19,9 @@ const INFRASTRUCTURE_FAILURES = [
   /browserType\.launch:|page\.goto:/, // playwright never got it to the point karma sees it
 ];
 
-// what the reporters spell out for a real test result, which is never repeated
-const TEST_FAILURE = /\(\d+ FAILED\)|TOTAL: \d+ FAILED/;
+// Karma prints an ERROR heading for disconnects too. Only a script error puts
+// ERROR on the browser's result line, even when no tests ran.
+const TEST_FAILURE = /\(\d+ FAILED\)|TOTAL: \d+ FAILED|: Executed .* ERROR\b/;
 
 $.quote = it => `'${ it }'`;
 
