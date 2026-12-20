@@ -17,7 +17,7 @@ The matrix is a cross-product of five axes: the flavor, the ES target of the com
 - `global/`, `pure/` - the tests of the definitions themselves, one flavor each, next to the `tsconfig.*.json` variants the matrix compiles them under
 - `templates/` - one case per template of the entry registry, in both the import and the require style: that `$justImport` really exposes no default export, that a generic prototype method degrades to `any`, and so on
 - `tools/` - the same treatment for the public `.d.ts` of the tooling packages
-- `coverage.mjs` (`npm run types-coverage`) - checks for a `// @types:` or `// @no-types` marker on every `esnext.` and `web.` module. Verify the path and directive syntax separately against `scripts/build-entries-and-types/get-dependencies.mjs`
+- `coverage.mjs` (`npm run types-coverage`) - requires each `esnext.` and `web.` module to declare its own types using the generator's directive syntax or explicitly opt out with `// @no-types`. Check that the path points to the intended declaration separately
 
 ## Rules
 

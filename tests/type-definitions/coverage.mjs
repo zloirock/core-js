@@ -1,4 +1,5 @@
 import { modules as AllModules } from '../../packages/core-js-compat/src/data.mjs';
+import { TYPES_DIRECTIVE } from '../../scripts/build-entries-and-types/get-dependencies.mjs';
 
 const { readFile } = fs;
 const { red } = chalk;
@@ -9,7 +10,7 @@ let hasErrors = false;
 for (const moduleName of Modules) {
   const modulePath = path.join(MODULES_PATH, `${ moduleName }.js`);
   const content = await readFile(modulePath, 'utf8');
-  if (!/\/\/ (?:@types:|@no-types)/.test(content)) {
+  if (content.search(TYPES_DIRECTIVE) === -1 && !/^ *\/\/ @no-types(?:: \S.*)?$/m.test(content)) {
     echo(red('No types for module:'), path.resolve(modulePath));
     hasErrors = true;
   }
