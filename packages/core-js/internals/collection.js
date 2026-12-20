@@ -1,4 +1,5 @@
 'use strict';
+/* eslint-disable no-self-compare -- NaN check */
 var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
 var uncurryThis = require('../internals/function-uncurry-this');
@@ -15,6 +16,10 @@ var checkCorrectnessOfIteration = require('../internals/check-correctness-of-ite
 var setToStringTag = require('../internals/set-to-string-tag');
 var inheritIfRequired = require('../internals/inherit-if-required');
 
+// one positive NaN for all NaN keys, created at runtime: SWC turns `NaN` into `0 / 0`, which is a negative NaN on x86
+// eslint-disable-next-line math/no-static-nan-calculations -- canonical NaN
+var NAN = parseFloat('x');
+
 module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
   var IS_MAP = CONSTRUCTOR_NAME.indexOf('Map') !== -1;
   var IS_WEAK = CONSTRUCTOR_NAME.indexOf('Weak') !== -1;
@@ -23,20 +28,21 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
   var NativePrototype = NativeConstructor && NativeConstructor.prototype;
   var Constructor = NativeConstructor;
   var exported = {};
+  var BUGGY_NAN = false;
 
   var fixMethod = function (KEY) {
     var uncurriedNativeMethod = uncurryThis(NativePrototype[KEY]);
     defineBuiltIn(NativePrototype, KEY, KEY === 'add' ? function add(value) {
-      uncurriedNativeMethod(this, value === 0 ? 0 : value);
+      uncurriedNativeMethod(this, value === 0 ? 0 : BUGGY_NAN && value !== value ? NAN : value);
       return this;
     } : KEY === 'delete' ? function (key) {
-      return IS_WEAK && !isObject(key) ? false : uncurriedNativeMethod(this, key === 0 ? 0 : key);
+      return IS_WEAK && !isObject(key) ? false : uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
     } : KEY === 'get' ? function get(key) {
-      return IS_WEAK && !isObject(key) ? undefined : uncurriedNativeMethod(this, key === 0 ? 0 : key);
+      return IS_WEAK && !isObject(key) ? undefined : uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
     } : KEY === 'has' ? function has(key) {
-      return IS_WEAK && !isObject(key) ? false : uncurriedNativeMethod(this, key === 0 ? 0 : key);
+      return IS_WEAK && !isObject(key) ? false : uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
     } : function set(key, value) {
-      uncurriedNativeMethod(this, key === 0 ? 0 : key, value);
+      uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key, value);
       return this;
     });
   };
@@ -69,6 +75,17 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
       while (index--) $instance[ADDER](index, index);
       return !$instance.has(-0);
     });
+    // Hermes < 0.13 compares NaN bits, https://github.com/meta/hermes/pull/1329
+    // Safari < 13 and React Native < 0.79 hash them, and NaN from arithmetic has the sign bit on x86
+    // https://bugs.webkit.org/show_bug.cgi?id=197362
+    // https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5
+    BUGGY_NAN = !IS_WEAK && fails(function () {
+      var $instance = new NativeConstructor();
+      // a zero created at runtime: minifiers fold `0 / 0`
+      var zero = $instance.size;
+      $instance[ADDER](NAN, 1);
+      return !$instance.has(-NAN) || !$instance.has(zero / zero);
+    });
 
     if (!ACCEPT_ITERABLES) {
       Constructor = wrapper(function (dummy, iterable) {
@@ -81,13 +98,13 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
       NativePrototype.constructor = Constructor;
     }
 
-    if (THROWS_ON_PRIMITIVES || BUGGY_ZERO) {
+    if (THROWS_ON_PRIMITIVES || BUGGY_ZERO || BUGGY_NAN) {
       fixMethod('delete');
       fixMethod('has');
       IS_MAP && fixMethod('get');
     }
 
-    if (BUGGY_ZERO || HASNT_CHAINING) fixMethod(ADDER);
+    if (BUGGY_ZERO || BUGGY_NAN || HASNT_CHAINING) fixMethod(ADDER);
 
     // weak collections should not contains .clear method
     if (IS_WEAK && NativePrototype.clear) delete NativePrototype.clear;

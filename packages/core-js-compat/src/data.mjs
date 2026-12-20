@@ -1130,11 +1130,13 @@ export const data = {
     firefox: '60', // '53',
     ladybird: '2026.47.7',
     // no `Symbol.species`
-    // hermes: '0.13',
-    // 'react-native': '0.73',
+    // Hermes 0.13 and React Native < 0.79 on x86 hash NaN bits
+    // hermes: '250829098.0.0', // '0.13',
+    // 'react-native': '0.79', // '0.73',
     // no `Map[@@species]` before 1.7.15
     // rhino: '1.7.15', // no shared iterator prototype
-    safari: '11.0', // '10.0',
+    // Safari < 13 hashes NaN bits: https://bugs.webkit.org/show_bug.cgi?id=197362
+    safari: '13.0', // '10.0',
   },
   'es.map.group-by': {
     // https://bugs.webkit.org/show_bug.cgi?id=271524
@@ -2106,11 +2108,13 @@ export const data = {
     firefox: '60', // '53',
     ladybird: '2026.47.7',
     // no `Symbol.species`
-    // hermes: '0.13',
-    // 'react-native': '0.73',
+    // Hermes 0.13 and React Native < 0.79 on x86 hash NaN bits
+    // hermes: '250829098.0.0', // '0.13',
+    // 'react-native': '0.79', // '0.73',
     // no `Set[@@species]` before 1.7.15
     // rhino: '1.7.15', // no shared iterator prototype
-    safari: '11.0', // '10.0',
+    // Safari < 13 hashes NaN bits: https://bugs.webkit.org/show_bug.cgi?id=197362
+    safari: '13.0', // '10.0',
   },
   'es.set.difference.v2': {
     // Safari and Bun on x64 can treat a set-like size of 2 ** 32 as 0.

@@ -301,6 +301,32 @@ QUnit.test('Set & -0', assert => {
   assert.true(set.has(-0));
 });
 
+QUnit.test('Set & NaN', assert => {
+  // Hermes < 0.13 compares NaN bits
+  // eslint-disable-next-line math/no-static-nan-calculations -- testing
+  const nan = parseFloat('x');
+  const zero = [].length;
+  let set = new Set([1, nan, 2, -nan, zero / zero]);
+  assert.same(set.size, 3, 'constructor keeps one NaN');
+  const values = [];
+  set.forEach(value => {
+    values.push(value);
+  });
+  assert.deepEqual(values, [1, NaN, 2], 'NaN keeps the first position');
+  set = new Set();
+  assert.same(set.add(nan), set, 'add returns the set');
+  assert.true(set.has(-nan), 'has with the sign bit');
+  assert.same(set.add(-nan), set, 'add with the sign bit returns the set');
+  assert.same(set.size, 1, 'add with the sign bit keeps one value');
+  assert.true(set.delete(-nan), 'delete with the sign bit');
+  assert.same(set.size, 0, 'delete with the sign bit removes the value');
+  set.add(-nan);
+  assert.true(set.has(nan), 'has without the sign bit');
+  assert.true(set.has(zero / zero), 'has with NaN from arithmetic');
+  assert.true(set.delete(nan), 'delete without the sign bit');
+  assert.same(set.size, 0, 'delete without the sign bit removes the value');
+});
+
 QUnit.test('Set#@@toStringTag', assert => {
   assert.same(Set.prototype[Symbol.toStringTag], 'Set', 'Set::@@toStringTag is `Set`');
   assert.same(String(new Set()), '[object Set]', 'correct stringification');

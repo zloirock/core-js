@@ -19,6 +19,11 @@ var InternalStateModule = require('../internals/internal-state');
 var setInternalState = InternalStateModule.set;
 var internalStateGetterFor = InternalStateModule.getterFor;
 
+// one positive NaN for all NaN keys: Safari < 13, Hermes < 0.13 compares NaN bits and React Native < 0.79 hash them;
+// created at runtime: SWC turns `NaN` into `0 / 0`, which is a negative NaN on x86
+// eslint-disable-next-line math/no-static-nan-calculations -- canonical NaN
+var NAN = parseFloat('x');
+
 module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
   var IS_MAP = CONSTRUCTOR_NAME.indexOf('Map') !== -1;
   var IS_WEAK = CONSTRUCTOR_NAME.indexOf('Weak') !== -1;
@@ -57,7 +62,7 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
           if (!IS_ADDER && IS_WEAK && !isObject(a)) return KEY === 'get' ? undefined : false;
           var result = collection[KEY](KEY === 'forEach' ? function (value, key) {
             call(a, b, value, key, that);
-          } : a === 0 ? 0 : a, b);
+          } : a === 0 ? 0 : a !== a ? NAN : a, b); // eslint-disable-line no-self-compare -- NaN check
           return IS_ADDER ? that : result;
         });
       }

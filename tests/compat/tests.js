@@ -849,13 +849,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   }],
   'es.array.includes': function () {
+    // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+    var nan = parseFloat('x');
     return Array(1).includes()
       && Array.prototype[Symbol.unscopables].includes
       // https://bugs.webkit.org/show_bug.cgi?id=309342
       // eslint-disable-next-line no-sparse-arrays -- testing
       && ![, 1].includes(undefined, 1)
       // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly false
-      && [].includes(0, { valueOf: function () { throw 1; } }) === false;
+      && [].includes(0, { valueOf: function () { throw 1; } }) === false
+      // Hermes < 0.13 bug: https://github.com/meta/hermes/pull/1329
+      && [nan].includes(-nan);
   },
   'es.array.index-of': function () {
     try {
@@ -1376,11 +1380,21 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
 
     var map = new Map(iterable);
     var iterator = map[Symbol.iterator]();
+    // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+    var nan = parseFloat('x');
+    // a zero created at runtime: `0 / 0` is a negative NaN on x86
+    var zero = new Map().size;
     return map.forEach
       && iterator.next()
       && map.get(1) === 2
       && map.set(-0, 3) === map
       && map.has(0)
+      // Hermes < 0.13 bug: https://github.com/meta/hermes/pull/1329
+      // Safari < 13 bug: https://bugs.webkit.org/show_bug.cgi?id=197362
+      && map.set(nan, 4) === map
+      && map.has(-nan)
+      // Hermes 0.13 and React Native < 0.79 on x86 bug: https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5
+      && map.has(zero / zero)
       && map[Symbol.toStringTag]
       && hasCorrectIteratorPrototype(iterator, 'Map Iterator')
       && Map[Symbol.species] === Map;
@@ -1686,7 +1700,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var nan = parseFloat('x');
     // Rhino 1.7.13-1.9.3 bug: https://github.com/mozilla/rhino/pull/2469
     return Object.is(Object.is.length, +Object.is.length)
-      // Hermes < 0.13 bug: https://github.com/facebook/hermes/commit/3424597ae5154d80492975cc06f75eab9fed0383
+      // Hermes < 0.13 bug: https://github.com/meta/hermes/pull/1329
       && Object.is(nan, -nan);
   },
   'es.object.is-extensible': function () {
@@ -2011,11 +2025,21 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
 
     var set = new Set(iterable);
     var iterator = set[Symbol.iterator]();
+    // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+    var nan = parseFloat('x');
+    // a zero created at runtime: `0 / 0` is a negative NaN on x86
+    var zero = new Set().size;
     return set.forEach
       && iterator.next()
       && set.has(1)
       && set.add(-0) === set
       && set.has(0)
+      // Hermes < 0.13 bug: https://github.com/meta/hermes/pull/1329
+      // Safari < 13 bug: https://bugs.webkit.org/show_bug.cgi?id=197362
+      && set.add(nan) === set
+      && set.has(-nan)
+      // Hermes 0.13 and React Native < 0.79 on x86 bug: https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5
+      && set.has(zero / zero)
       && set[Symbol.toStringTag]
       && hasCorrectIteratorPrototype(iterator, 'Set Iterator')
       && Set[Symbol.species] === Set;

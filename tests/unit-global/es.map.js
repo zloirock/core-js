@@ -309,6 +309,37 @@ QUnit.test('Map & -0', assert => {
   assert.true(map.has(-0));
 });
 
+QUnit.test('Map & NaN', assert => {
+  // Hermes < 0.13 compares NaN bits
+  // eslint-disable-next-line math/no-static-nan-calculations -- testing
+  const nan = parseFloat('x');
+  const zero = [].length;
+  let map = new Map([[1, 'a'], [nan, 'b'], [2, 'c'], [-nan, 'd'], [zero / zero, 'e']]);
+  assert.same(map.size, 3, 'constructor keeps one NaN key');
+  const seenKeys = [];
+  const seenValues = [];
+  map.forEach((value, key) => {
+    seenKeys.push(key);
+    seenValues.push(value);
+  });
+  assert.deepEqual(seenKeys, [1, NaN, 2], 'NaN key keeps the first position');
+  assert.deepEqual(seenValues, ['a', 'e', 'c'], 'the last NaN entry sets the value');
+  map = new Map();
+  assert.same(map.set(nan, 'a'), map, 'set returns the map');
+  assert.true(map.has(-nan), 'has with the sign bit');
+  assert.same(map.get(-nan), 'a', 'get with the sign bit');
+  assert.same(map.set(-nan, 'b'), map, 'set with the sign bit returns the map');
+  assert.same(map.size, 1, 'set with the sign bit keeps one entry');
+  assert.same(map.get(nan), 'b', 'set with the sign bit overwrites the value');
+  assert.true(map.delete(-nan), 'delete with the sign bit');
+  assert.same(map.size, 0, 'delete with the sign bit removes the entry');
+  map.set(-nan, 1);
+  assert.true(map.has(nan), 'has without the sign bit');
+  assert.same(map.get(zero / zero), 1, 'get with NaN from arithmetic');
+  assert.true(map.delete(nan), 'delete without the sign bit');
+  assert.same(map.size, 0, 'delete without the sign bit removes the entry');
+});
+
 QUnit.test('Map#@@toStringTag', assert => {
   assert.same(Map.prototype[Symbol.toStringTag], 'Map', 'Map::@@toStringTag is `Map`');
   assert.same(String(new Map()), '[object Map]', 'correct stringification');

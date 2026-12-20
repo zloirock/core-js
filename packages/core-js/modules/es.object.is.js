@@ -13,7 +13,7 @@ var FORCED = fails(function () {
   // Rhino 1.7.13-1.9.3 treats an integer (a function length) and a double of the same value as different
   // https://github.com/mozilla/rhino/pull/2469
   return !$is($is.length, +$is.length)
-    // Hermes < 0.13 compares NaN bits, https://github.com/facebook/hermes/commit/3424597ae5154d80492975cc06f75eab9fed0383
+    // Hermes < 0.13 compares NaN bits, https://github.com/meta/hermes/pull/1329
     || !$is(nan, -nan);
 });
 

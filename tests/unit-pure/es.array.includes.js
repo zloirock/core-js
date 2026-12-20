@@ -15,6 +15,19 @@ QUnit.test('Array#includes', assert => {
   assert.false(includes(array, {}));
   assert.true(includes(Array(1), undefined));
   assert.true(includes([NaN], NaN));
+  // Hermes < 0.13 compares NaN bits
+  // eslint-disable-next-line math/no-static-nan-calculations -- testing
+  const nan = parseFloat('x');
+  const zero = [].length;
+  assert.true(includes([nan], -nan), 'NaN with the sign bit finds NaN');
+  assert.true(includes([-nan], nan), 'NaN finds NaN with the sign bit');
+  assert.true(includes([zero / zero], nan), 'NaN finds NaN from arithmetic');
+  assert.true(includes([1, -nan], nan, 1), 'NaN at fromIndex');
+  assert.false(includes([-nan, 1], nan, 1), 'NaN before fromIndex');
+  assert.false(includes([nan], zero), '0 is not NaN');
+  assert.true(includes(array, 2, undefined), 'undefined fromIndex');
+  assert.false(includes(array, 1, 1), 'value before fromIndex');
+  assert.true(includes(array, object, -1), 'negative fromIndex');
   // https://bugs.webkit.org/show_bug.cgi?id=309342
   // eslint-disable-next-line no-sparse-arrays -- testing
   assert.false(includes([, 1], undefined, 1), '`Array#includes(undefined, fromIndex)` should not find holes before fromIndex');

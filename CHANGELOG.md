@@ -7,7 +7,8 @@
 - Fixed polyfills calling user-defined `toString` and `Symbol.toPrimitive` methods when formatting `TypeError` messages for invalid arguments and receivers
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
-- Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/facebook/hermes/commit/3424597ae5154d80492975cc06f75eab9fed0383), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
+- Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
+- Fixed `Array.prototype.includes`, `Map` and `Set` treating some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), and `Map` and `Set` also in [Safari < 13](https://bugs.webkit.org/show_bug.cgi?id=197362) and on x86 in [Hermes 0.13 / React Native < 0.79](https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5)
 - Fixed the `Array.prototype.{ copyWithin, sort, splice, unshift }`, `Reflect.deleteProperty` and `JSON.parse` polyfills failing on missing array elements in Safari <= 5.1
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result
 - Fixed native `Array.prototype.sort` changing the array when the comparator throws in V8 < 7.6, Safari < 14.1 and Hermes
@@ -21,6 +22,7 @@
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
     - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)
   - `Object.is` marked as properly supported from Hermes 0.13 / React Native 0.75 and no longer marked as supported in Rhino because older Hermes and Rhino treat some equal values as different
+  - `Map` and `Set` marked as properly supported from Safari 13 because older Safari treats some `NaN` keys as different
 
 ### [3.52.0 - 2026.12.18](https://github.com/zloirock/core-js/releases/tag/v3.52.0)
 - Changes [v3.51.0...v3.52.0](https://github.com/zloirock/core-js/compare/v3.51.0...v3.52.0) (725 commits)
