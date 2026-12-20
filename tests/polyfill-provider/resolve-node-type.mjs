@@ -22,6 +22,7 @@ import {
   nodeAlwaysReaches,
 } from '../../packages/core-js-polyfill-provider/resolve-node-type/exit-analysis.js';
 import { matchSelfDefaultTernarySlot } from '../../packages/core-js-polyfill-provider/resolve-node-type/value-ops.js';
+import { escapedCtorReferencesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createKnownGlobals } from '../../packages/core-js-polyfill-provider/resolve-node-type/known-globals.js';
 import {
   isAmbientClassNode,
@@ -136,6 +137,7 @@ import {
   objectPatternPropNeedsReceiverRewrite,
   peelFallbackBranchInner,
   peelFallbackReceiver,
+  collectFileCensus,
   peelNestedSequenceExpressions,
   isCleanDestructureAliasBinding,
   isGuardedAliasingWrite,
@@ -6014,6 +6016,8 @@ for (const [source, expected] of [
   ['String.dedent(({ raw: Object.freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
   ['const t = { raw: Object.freeze(["\\n  x\\n"]) }; String.dedent(t);', { primitive: true, kind: 'string' }],
   ['const t = Object.freeze({ raw: Object.freeze(["\\n  x\\n"]) }); String.dedent(t);', { primitive: true, kind: 'string' }],
+  ['const t = Object["freeze"]({ raw: Object.freeze(["\\n  x\\n"]) }); String.dedent(t);', { primitive: true, kind: 'string' }],
+  ['const key = "freeze"; String.dedent(Object[key]({ raw: Object.freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
   ['const t = Object.freeze?.({ raw: Object.freeze(["\\n  x\\n"]) }); String.dedent(t);', { primitive: true, kind: 'string' }],
   ['const f = Object.freeze; String.dedent(f({ raw: Object.freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
   ['const { freeze } = Object; String.dedent(freeze({ raw: freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
@@ -6033,7 +6037,64 @@ for (const [source, expected] of [
   });
 }
 
-// --- the static-callee pair's method filter, read through the call-return answer ---
+// --- computed static calls and fixed-method filters ---
+
+for (const [call, expected] of [
+  ['Object["keys"](o)', 'array'],
+  ['(Object)[`keys`](o)', 'array'],
+  ['(globalThis).Object["ke" + "ys"](o)', 'array'],
+  ['Object[(side(), "freeze")]?.(o)', 'array'],
+  ['Object[key](o)', null],
+  ['Object["assign"](o, { data: "hi" })', null],
+  ['Object["defineProperty"](o, "data", { value: "hi" })', null],
+  ['const alias = Object["seal"](o); alias.data = "hi"', null],
+  ['const alias = Object["seal"]?.(o); alias.data = "hi"', null],
+]) {
+  runBoth(call, `const o = { data: [1] }; ${ call }; o.data.at(0);`, (adapter, prog, lbl) => {
+    check(lbl, toHint(atReceiver(adapter, prog)), expected);
+  });
+}
+
+runBoth('computed prototype installation changes the receiver', 'Object["setPrototypeOf"]({}, Array.prototype).at(0);', checkGenericAt);
+
+for (const callee of ['Reflect.construct', 'Reflect["construct"]']) {
+  runBoth(callee, `class C { m() { return [1]; } } ${ callee }(C, []).m().at(0);`, (adapter, prog, lbl) => {
+    const member = adapter.pickPath(prog, 'MemberExpression', path => path.node.property?.name === 'at');
+    const resolver = adapter.makeResolver({ isMutatedStatic: (owner, key) => owner === 'Reflect' && key === 'construct' });
+    check(lbl, toHint(atReceiver(adapter, prog)), 'array');
+    check(`${ lbl } replaced`, toHint(resolver.resolveNodeType(member.get('object'))), null);
+  });
+}
+
+for (const replaced of [false, true]) {
+  const label = replaced ? 'replaced' : 'native';
+  for (const owner of ['Object', 'Reflect']) {
+    const source = `const o = [1]; ${ owner }["setPrototypeOf"](o, String.prototype); o.at(0);`;
+    runBoth(`${ label } ${ owner } setter`, source, (adapter, prog, lbl) => {
+      const member = adapter.pickPath(prog, 'MemberExpression', path => path.node.property.name === 'at');
+      const resolver = adapter.makeResolver({ isMutatedStatic: (name, key) => replaced && name === owner && key === 'setPrototypeOf' });
+      check(lbl, resolver.resolveNodeType(member.get('object')), null);
+      checkHintSet(lbl, resolver.resolvePropertyUnionHints(member), replaced ? null : 'string');
+    });
+  }
+
+  runBoth(`${ label } proxy`, 'const o = { data: [1] }; self.Object["keys"](o); o.data.at(0);', (adapter, prog, lbl) => {
+    const member = adapter.pickPath(prog, 'MemberExpression', path => path.node.property.name === 'at');
+    const resolver = adapter.makeResolver({ isMutatedStatic: (name, key) => replaced && name === 'globalThis' && key === 'self' });
+    check(lbl, toHint(resolver.resolveNodeType(member.get('object'))), replaced ? null : 'array');
+  });
+
+  runBoth(`${ label } defineProperty in a static initializer`, `
+    class Base extends Error { static run(key) { return this[key]; } }
+    class Other {}
+    class Sub extends (flag ? Base : Other) { static init = Object["defineProperty"](this, "x", { value: 1 }); }
+  `, (adapter, prog, lbl) => {
+    collectFileCensus(prog.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+    const base = adapter.pickPath(prog, 'ClassDeclaration');
+    const resolver = adapter.makeResolver({ isMutatedStatic: (name, key) => replaced && name === 'Object' && key === 'defineProperty' });
+    check(lbl, resolver.inheritedFamilyEscapes(base.get('superClass'), key => key === 'isError', () => false), replaced);
+  });
+}
 
 // the filter exists so the consumers matching a FIXED pair stop paying the shape's scope-chain
 // lookups for every call that cannot be theirs. it is a contract, not a shortcut: a pair returned

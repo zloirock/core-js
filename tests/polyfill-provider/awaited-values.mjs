@@ -112,6 +112,12 @@ const cases = [
   ['non-callable then on an iterated array', 'async function f() { const x = Object.assign([1], { then: 7 }); '
     + 'for await (const v of [x].values()) v.at(0); }', 'Array'],
   ['settled assigned method', 'async function f() { const v = await Object.assign([1], { then(cb) { cb("xy"); } }); v.at(0); }', null],
+  [
+    'computed assign installs then',
+    'async function f() { const k = "assign"; const v = await Object[k]([1], { then(cb) { cb("xy"); } }); v.at(0); }',
+    null,
+  ],
+  ['computed freeze preserves then', 'async function f() { const v = await Object["freeze"]({ then(cb) { cb("xy"); } }); v.at(0); }', null],
   ['settled plain assign', 'async function f() { const v = await Object.assign([1], { label: "xy" }); v.at(0); }', 'Array'],
   ['non-callable then', 'interface Job extends Array<number> { then: number } declare const v: Awaited<Job>;', 'Array'],
 ];

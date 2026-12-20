@@ -86,6 +86,8 @@ export const POSITIONS = [
   ['call-arg-copying', 'Object.assign(target, @);', 'escapes'],
   ['new-arg', 'new Wrapper(@);', 'escapes'],
   ['call-arg-safe-slot', 'Object.keys(@);', 'local'],
+  ['call-arg-computed-safe-slot', 'Object["keys"](@);', 'local'],
+  ['call-arg-computed-copying', 'Object["assign"](target, @);', 'escapes'],
   // a TAGGED template hands the raw value to the tag; an untagged one only string-coerces it
   /* eslint-disable no-template-curly-in-string -- the substitution IS the position under test */
   ['tagged-template', 'const s = tag`${ @ }`; sink(s);', 'escapes'],

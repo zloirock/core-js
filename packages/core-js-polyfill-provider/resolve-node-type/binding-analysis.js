@@ -39,7 +39,6 @@ import { MAX_DEPTH, PRIMITIVES, directivesOf } from './base.js';
 import { mutatorInstalledValues } from '../detect-usage/mutations.js';
 import { resolveInlineCalleeFunction } from '../detect-usage/resolve.js';
 import {
-  POSSIBLE_GLOBAL_OBJECTS,
   TS_EXPR_WRAPPERS,
   calleeParameterMemberRead,
   canonAnswerTable,
@@ -50,9 +49,11 @@ import {
   writeNeverRuns,
   annexBHoistOutrunsBinding,
   bindingBoundName,
+  climbTransparentWrapperPath,
   isBindingDeclarationPath,
   isForXStatement,
   isMemberAccessNode,
+  isPristineProxyGlobal,
   getFallbackBranchSlots,
   computedKeyStaticName,
   NO_PROTOTYPE_VALUE,
@@ -312,68 +313,36 @@ export function createBindingAnalysis({
       && parent.object === refNode;
   }
 
-  // resolve a callee node to its (constructor, method) pair if it's a known-static call.
-  // covers four shapes, read under the callee's transparent wrappers - `(Object.keys)(o)` or a cast
-  // names the same function with the same receiver, and only the ESTree parser keeps the
-  // parentheses as a node:
-  //   1. bare member access `Object.assign(...)` - object is a no-local-shadow Identifier
-  //   2. proxy-global wrap `globalThis.Object.assign(...)` / `self.Object.assign(...)` -
-  //      outer is a proxy-global, peel it and treat inner property as the constructor name
-  //   3. post-rewrite polyfill alias `_Object$assign` - identifier resolves through the
-  //      injector's binding hint via `staticPairFromPolyfillEntry`
-  //   4. Reflect.construct etc - handled identically by the same shapes
-  // every other spelling goes to the canon where the hop - as it was handed, wrappers and all -
-  // stands on the callee's own path (`canonicalCalleePair`) and bails without one. returns
-  // `{ constructor, method }` or null.
-  // callers add their own table lookup (`KNOWN_STATIC_METHOD_RETURN_TYPES`)
-  // or pair match (Reflect.construct) on top of the resolved pair
-  // `method`, when given, is the only method name the caller can accept. a member-spelled callee
-  // carries that name ON THE NODE, so the mismatch is decided there instead of after the two
-  // scope-chain lookups the shape otherwise pays - and the two consumers that match against a
-  // FIXED pair (`Object.create`, `Reflect.construct`) are the hot ones. the identifier spelling
-  // (a post-rewrite alias like `_Object$create`) carries no readable name, so it still resolves
-  // in full and the caller compares as before
-  // the hop stands on the callee; its `ctx.path` recovers the positional anchor for a callee an
-  // emitter re-emitted (a clone carries no span): the injector's name-keyed lookup is
-  // span-disciplined, and a null anchor is refused outright - the nearest positioned ancestor
-  // still sits inside every hosting span (`hopAnchorStart`)
+  // Only a callee path can resolve a key binding. Fixed-method probes reject
+  // unknown keys before the scope walk on every unrelated computed call.
   function resolveStaticCalleePair(hop, { method = null } = {}) {
     const callee = unwrapRuntimeExpr(hop.node);
-    const { scope } = hop.ctx;
     if (!callee) return null;
-    if (callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression') {
-      if (callee.computed) return null;
-      if (callee.property?.type !== 'Identifier') return null;
-      if (method !== null && callee.property.name !== method) return null;
-      if (callee.object?.type === 'Identifier') {
-        // post-rewrite namespace / constructor VALUE alias first (`_Math.max(...)` after the
-        // value swap): the polyfill-import registry names the global the binding carries. it
-        // is consulted before the scope lookup - scope registration of a freshly injected
-        // import can lag behind the AST substitution (babel); user bindings are unknown to
-        // the registry and fall through to the shadow bail exactly as before
-        const aliased = namespaceFromPolyfillBinding(callee.object.name, { ...hop, node: callee.object });
-        if (aliased) return { constructor: aliased, method: callee.property.name };
-        // RAW existence check on purpose: a user binding is no global even when the funnel's
-        // twin filter would drop a namespace-local binding for a pathless lookup - only the
-        // canon can tell an alias of the global from a shadow
-        if (scope?.getBinding?.(callee.object.name)) return canonicalCalleePair(hop, method);
-        return { constructor: callee.object.name, method: callee.property.name };
+    if (isMemberAccessNode(callee)) {
+      const { computed, property } = callee;
+      const key = computed ? computedKeyStaticName(unwrapRuntimeExpr(property)) : property?.type === 'Identifier' && property.name;
+      if (key === null) return method === null ? canonicalCalleePair(hop, method) : null;
+      if (!key || method !== null && key !== method) return null;
+      const object = unwrapRuntimeExpr(callee.object);
+      if (object.type === 'Identifier') {
+        // The hop anchors clones without a span. Babel may not have registered the import yet.
+        const aliased = namespaceFromPolyfillBinding(object.name, { ...hop, node: object });
+        if (aliased) return { constructor: aliased, method: key };
+        // A raw binding could be a shadow. Only the callee path can prove an alias.
+        if (hop.ctx.scope?.getBinding?.(object.name)) return canonicalCalleePair(hop, method);
+        return { constructor: object.name, method: key };
       }
-      if ((callee.object?.type === 'MemberExpression' || callee.object?.type === 'OptionalMemberExpression')
-        && !callee.object.computed
-        && callee.object.object?.type === 'Identifier'
-        && callee.object.property?.type === 'Identifier'
-        && POSSIBLE_GLOBAL_OBJECTS.has(callee.object.object.name)
-        // RAW existence check - same shadow-bail contract as the single-hop branch above
-        && !scope?.getBinding?.(callee.object.object.name)) {
-        return { constructor: callee.object.property.name, method: callee.property.name };
+      const root = isMemberAccessNode(object) && !object.computed && unwrapRuntimeExpr(object.object);
+      if (root?.type === 'Identifier' && object.property?.type === 'Identifier' && !hop.ctx.scope?.getBinding?.(root.name)
+        && isPristineProxyGlobal(bindingAdapter, root.name, { node: root, path: hop.ctx.path })) {
+        return { constructor: object.property.name, method: key };
       }
       return canonicalCalleePair(hop, method);
     }
     // the alias spelling carries no readable method name, so the filter applies to the RESOLVED
     // pair here. it is the whole contract either way: with `method` given, a returned pair always
     // names it, and a caller matching a fixed pair only has to compare the constructor
-    const pair = callee.type === 'Identifier' && scope ? staticPairFromPolyfillEntry(callee.name, hop) : null;
+    const pair = callee.type === 'Identifier' && hop.ctx.scope ? staticPairFromPolyfillEntry(callee.name, hop) : null;
     if (pair) return method !== null && pair.method !== method ? null : pair;
     return canonicalCalleePair(hop, method);
   }
@@ -416,11 +385,10 @@ export function createBindingAnalysis({
     return typeof hint === 'string' || hint?.type !== undefined ? hint : null;
   }
 
-  // is `callee` a (non-shadowed) reference to `Reflect.construct`? same shape coverage as
-  // `resolveKnownStaticEntry` (member / proxy-global / post-rewrite alias) - the pair just
-  // gates on a fixed `(Reflect, construct)` match instead of a registry lookup
+  // A replacement can return an instance unrelated to the requested class.
   function isReflectConstructCallee(callee, scope) {
-    return resolveStaticCalleePair({ node: callee, ctx: { scope } }, { method: 'construct' })?.constructor === 'Reflect';
+    return resolveStaticCalleePair({ node: callee, ctx: { scope } }, { method: 'construct' })?.constructor === 'Reflect'
+      && !bindingAdapter.isMutatedStatic('Reflect', 'construct', { node: callee });
   }
 
   // is `refNode` at a slot of a known call through which nothing can write it? the entry names
@@ -957,7 +925,7 @@ export function createBindingAnalysis({
     const retains = ARGUMENT_HOLDING_STATIC_CALLEES.has(key)
       || (parent.arguments[0] === refNode && IDENTITY_RETURNING_STATIC_CALLEES.has(key));
     if (!retains) return false;
-    const ctx = peelTransparentExprAncestorPath(refPath?.parentPath)?.parentPath?.node;
+    const ctx = climbTransparentWrapperPath(refPath?.parentPath)?.parentPath?.node;
     if (ctx?.type === 'ExpressionStatement') return false;
     if (ctx?.type === 'UnaryExpression' && ctx.operator === 'void') return false;
     return true;
@@ -1100,6 +1068,7 @@ export function createBindingAnalysis({
   // the body supplies an unknown install, never a family from an unselected native setter
   function protoSetterCalleeArms(calleePath, seen = new Set()) {
     const setter = protoSetterOwner(calleePath);
+    if (setter && bindingAdapter.isMutatedStatic(setter, 'setPrototypeOf', { node: calleePath.node, path: calleePath })) return 'unknown';
     if (setter) return setter === 'Reflect' ? 'reflect' : 'lone';
     const callee = peelSkippableWrapperPath(calleePath);
     const { node } = callee;

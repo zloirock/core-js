@@ -1830,9 +1830,7 @@ function createResolveNodeType(babelNodeType, t, {
     }
     if (!written && (t.isCallExpression(value.node) || t.isOptionalCallExpression(value.node))) {
       const callee = value.get('callee');
-      const pair = callee.node.computed && resolveGlobalMember(callee);
-      const hint = pair ? lookupNested(KNOWN_STATIC_METHOD_RETURN_TYPES, pair.objectName, pair.memberName)
-        : bindingAnalysisCluster.resolveKnownStaticEntry(callee.node, callee);
+      const hint = bindingAnalysisCluster.resolveKnownStaticEntry(callee.node, callee);
       // Identity-returning builtins can install then on the value they hand back.
       if (hint?.type === 'argument') {
         if (hint.exposesArgument || hint.mutatesArgument && value.node.arguments.slice(1).some(literalMayProvideThen)) return null;
@@ -4776,7 +4774,8 @@ function createResolveNodeType(babelNodeType, t, {
         if (call?.node.type !== 'CallExpression') return null;
         const hop = { node: call.node.callee, ctx: { scope: call.scope, path: call } };
         const pair = resolveStaticCalleePair(hop, { method: 'defineProperty' });
-        return pair?.constructor === 'Object' ? unwrapRuntimeExpr(call.node.arguments[0]) : null;
+        return pair?.constructor === 'Object' && !isMutatedStatic('Object', 'defineProperty', { node: hop.node, path: call.get('callee') })
+          ? unwrapRuntimeExpr(call.node.arguments[0]) : null;
       }
       function fieldExposesReceiver(sub, slot, use) {
         if (memberUseIsDirectCall(use)) return true;
