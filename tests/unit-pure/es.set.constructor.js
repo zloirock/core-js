@@ -320,6 +320,7 @@ QUnit.test('Set Iterator', assert => {
 
 QUnit.test('Set#keys', assert => {
   assert.isFunction(Set.prototype.keys);
+  assert.same(Set.prototype.keys, Set.prototype.values);
   const set = new Set();
   set.add('q');
   set.add('w');
@@ -404,6 +405,7 @@ QUnit.test('Set#entries', assert => {
 });
 
 QUnit.test('Set#@@iterator', assert => {
+  assert.same(Set.prototype[Symbol.iterator], Set.prototype.values);
   const set = new Set();
   set.add('q');
   set.add('w');

@@ -389,6 +389,7 @@ QUnit.test('Map#entries', assert => {
 });
 
 QUnit.test('Map#@@iterator', assert => {
+  assert.same(Map.prototype[Symbol.iterator], Map.prototype.entries);
   const map = new Map();
   map.set('a', 'q');
   map.set('s', 'w');

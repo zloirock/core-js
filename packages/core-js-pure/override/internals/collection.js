@@ -66,6 +66,7 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common, FORCED) {
         },
       });
 
+      if (!IS_MAP) createNonEnumerableProperty(Prototype, 'keys', Prototype.values);
       createNonEnumerableProperty(Prototype, ITERATOR, Prototype[IS_MAP ? 'entries' : 'values']);
     }
   }
