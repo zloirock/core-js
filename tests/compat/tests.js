@@ -973,6 +973,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       } catch (error2) {
         [1, 2, 3].sort(undefined);
 
+        // https://github.com/mozilla/rhino/issues/2626
+        if ([2, 1].sort(function () { return -0; })[0] !== 2) return false;
+
         // V8 < 7.6, Safari < 14.1 and Hermes move undefined even if the comparator throws
         var partial = [undefined, 2, 1];
         try {
@@ -1046,7 +1049,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.
     // https://issues.chromium.org/issues/572892457
     if (V8_VERSION ? V8_VERSION >= 106 : IS_CLOUDFLARE_OR_GAS) return;
-    return [].toSorted && Array.prototype[Symbol.unscopables].toSorted;
+    // https://github.com/mozilla/rhino/issues/2626
+    return [].toSorted && Array.prototype[Symbol.unscopables].toSorted
+      && [2, 1].toSorted(function () { return -0; })[0] === 2;
   },
   'es.array.to-spliced': function () {
     // https://issues.chromium.org/issues/587994321

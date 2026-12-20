@@ -109,9 +109,15 @@ QUnit.test('Array#sort', assert => {
 
   sort(array, (a, b) => (a / 4 | 0) - (b / 4 | 0));
 
+  assert.deepEqual(sort([2, 1], () => -0), [2, 1], 'treats a comparator result of -0 as a tie');
   assert.true(1 / sort([0, -0])[0] > 0, '-0');
 
   assert.arrayEqual(array, expected, 'stable #1');
+
+  // Rhino's sort can leave 32 or more elements unsorted when ties produce NaN.
+  const alternating = [];
+  for (index = 0; index < 32; index++) alternating.push(index % 2);
+  assert.same(sort(alternating, (a, b) => a - b || undefined).join(''), '00000000000000001111111111111111', 'treats undefined as a tie');
 
   let result = '';
   array = [];

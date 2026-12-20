@@ -44,6 +44,10 @@ var USE_NATIVE_SORT = !fails(function () {
     if (error !== array || array[0] !== undefined) return true;
   }
 
+  // Rhino treats -0 and NaN returned by the comparator as nonzero.
+  // https://github.com/mozilla/rhino/issues/2626
+  if (nativeSort([2, 1], function () { return -0; })[0] !== 2) return true;
+
   // Checking stability can be slow, so check engine versions first
   if (V8) return V8 < 70;
   if (FF && FF > 3) return;

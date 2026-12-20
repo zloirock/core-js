@@ -568,7 +568,8 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
   }
 
   // Safari 5.1 ignores inherited indexed getters and cannot delete configurable indexed accessors on arrays in strict mode;
-  // Rhino 1.8+ keeps its native `toSorted` (which writes via `[[Set]]`) and exposes static `Array.findLast` in every language mode.
+  // Rhino 1.8+ exposes static Array.findLast. Its native toSorted still uses [[Set]] after the comparator fix.
+  // https://github.com/mozilla/rhino/issues/2653
   // eslint-disable-next-line es/no-nonstandard-array-properties -- Rhino 1.8+ detection
   if (DESCRIPTORS && !(RHINO && typeof Array.findLast == 'function')) {
     let indexedAccessorsWork = false;

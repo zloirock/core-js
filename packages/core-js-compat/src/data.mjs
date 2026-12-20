@@ -538,7 +538,9 @@ export const data = {
     // Ladybird < 2026.48.0 accesses index 0 for length 1
     // https://github.com/LadybirdBrowser/ladybird/issues/15271
     ladybird: '2026.48.0',
-    // Rhino accesses index 0 for length 1
+    // Rhino accesses index 0 for length 1 and treats comparator results of -0 and NaN as nonzero
+    // https://github.com/mozilla/rhino/issues/2650
+    // https://github.com/mozilla/rhino/issues/2626
     // rhino: '1.8.0',
     safari: '14.1',
   },
@@ -579,7 +581,9 @@ export const data = {
     // deno: '1.27',
     firefox: '115',
     ladybird: '2026.47.7',
-    rhino: '1.8.0',
+    // Rhino treats comparator results of -0 and NaN as nonzero
+    // https://github.com/mozilla/rhino/issues/2626
+    // rhino: '1.8.0',
     safari: '16.0',
   },
   'es.array.to-spliced': {
