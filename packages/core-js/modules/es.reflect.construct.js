@@ -30,6 +30,8 @@ var NEW_TARGET_BUG = fails(function () {
     || !(nativeConstruct(Object, [], F) instanceof F || nativeConstruct(Boolean, [], F) instanceof F);
 });
 
+// Rhino treats a missing, `undefined` or `null` argument list as empty.
+// https://github.com/mozilla/rhino/issues/2704
 var ARGS_BUG = !fails(function () {
   nativeConstruct(function () { /* empty */ });
 });

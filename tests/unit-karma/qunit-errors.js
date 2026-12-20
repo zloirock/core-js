@@ -1,5 +1,6 @@
 'use strict';
 // karma-qunit reports results only from testEnd. QUnit emits error for failures outside tests.
+// https://github.com/karma-runner/karma-qunit/issues/203
 (function (QUnit) {
   // eslint-disable-next-line no-underscore-dangle -- Karma's browser API
   var karma = window.__karma__;

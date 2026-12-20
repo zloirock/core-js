@@ -17,6 +17,7 @@ QUnit.test('Symbol', assert => {
   assert.isFunction(Symbol);
   // Native wrappers can preserve arity only when function length is configurable.
   // Rhino 1.7.15+ reports configurable `length`, but `Object.defineProperty(fn, 'length', { value })` silently leaves it unchanged.
+  // https://github.com/mozilla/rhino/issues/2702
   if (DESCRIPTORS && !RHINO && getOwnPropertyDescriptor(() => { /* empty */ }, 'length').configurable) assert.arity(Symbol, 0);
   assert.nonWritable(Symbol, 'prototype');
   const symbol1 = Symbol('symbol');

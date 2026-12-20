@@ -44,6 +44,7 @@ if (GLOBAL.JSON?.stringify) {
     ]), stringify(obj1), 'replacer-array-number');
 
     // Native String() ignores the toString override in Firefox 4-6 and Rhino through 1.9.3.
+    // https://github.com/mozilla/rhino/issues/2703
     const str1 = new String('str');
     str1.toString = () => 'toString';
     str1.valueOf = () => { throw new EvalError('should not be called'); };

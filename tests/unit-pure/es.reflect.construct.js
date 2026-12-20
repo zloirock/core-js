@@ -40,6 +40,7 @@ QUnit.test('Reflect.construct', assert => {
         },
       });
       const result = construct(Target, args, NewTarget);
+      // https://github.com/meta/hermes/issues/2425
       assert.same(getPrototypeOf(result), prototype, 'arguments are read before the new target prototype');
       assert.same(result.value, 42, 'the collected argument reaches the constructor');
       assert.same(result.argumentCount, 5, 'the first argument length is used');

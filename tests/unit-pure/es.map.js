@@ -154,6 +154,7 @@ QUnit.test('Map#forEach', assert => {
       map.set('4', 9);
     }
   });
+  // https://github.com/mozilla/rhino/issues/2705
   assert.same(result, '0124');
   map = new Map([['0', 1]]);
   result = '';

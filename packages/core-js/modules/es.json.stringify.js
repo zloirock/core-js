@@ -102,6 +102,7 @@ var getPropertyList = function (replacer) {
     if (typeof element == 'string') key = element;
     else if (typeof element == 'number' || classof(element) === 'Number') key = toString(element);
     // String() ignores custom toString methods on boxed strings in Rhino and Firefox 4-6.
+    // https://github.com/mozilla/rhino/issues/2703
     else if (classof(element) === 'String') key = toString(toPrimitive(element, 'string'));
     else continue;
     var addedKey = '$' + key;

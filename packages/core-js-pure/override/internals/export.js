@@ -28,7 +28,9 @@ var wrapConstructor = function (NativeConstructor, arity, namespace) {
     } return apply(NativeConstructor, this, arguments);
   };
   Wrapper.prototype = NativeConstructor.prototype;
-  // function length is not configurable in some old engines
+  // Function length is not configurable in some old engines.
+  // Rhino 1.7.15+ reports it as configurable but silently ignores the new value.
+  // https://github.com/mozilla/rhino/issues/2702
   try {
     defineBuiltIn(Wrapper, 'length', arity === undefined ? NativeConstructor.length : arity, { nonWritable: true });
   } catch (error) { /* empty */ }

@@ -1846,6 +1846,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.reflect.construct': function () {
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1055472
+    // https://github.com/mozilla/rhino/issues/2704
     try {
       return !Reflect.construct(function () { /* empty */ });
     } catch (error) { /* empty */ }

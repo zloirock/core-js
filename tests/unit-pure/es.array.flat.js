@@ -102,6 +102,7 @@ QUnit.test('Array#flat, cyclic arrays', assert => {
     // Let a broken implementation finish so it cannot hang the test runner.
     stopAt = 100000;
     // Rhino's interpreter can reach stopAt, while native flat throws an uncatchable Java StackOverflowError.
+    // https://github.com/mozilla/rhino/issues/570#issuecomment-7895000549
     if (!RHINO) {
       assert.throws(() => flat(cycle, Infinity), 'an unbounded cycle exhausts the stack');
     }

@@ -255,6 +255,8 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
   }
 
   if (GLOBAL.BigInt64Array) {
+    // Hermes skips the content type check for empty sources.
+    // https://github.com/meta/hermes/issues/2428
     const big = new GLOBAL.BigInt64Array(0);
     assert.throws(() => big.set(new Uint8Array(0)), TypeError, 'empty Number source for a BigInt target');
     assert.throws(() => new Uint8Array(0).set(big), TypeError, 'empty BigInt source for a Number target');

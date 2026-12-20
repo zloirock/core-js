@@ -27,6 +27,8 @@ QUnit.test('Array#sort', assert => {
   expected[1] = 2;
   expected[2] = 3;
   assert.deepEqual(sort(array), expected, 'holes');
+  // QUnit `deepEqual` treats a hole and an explicit `undefined` as equal.
+  // https://github.com/qunitjs/qunit/issues/1846
   assert.false(Object.prototype.hasOwnProperty.call(array, 3), 'leaves a hole at index 3');
   assert.false(Object.prototype.hasOwnProperty.call(array, 4), 'deletes the element at index 4');
 

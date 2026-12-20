@@ -79,6 +79,8 @@ QUnit.test('Function.isConstructor', assert => {
     assert.false(isConstructor(new Proxy(Function.prototype.call, { get: fail, construct: fail })), 'construct trap does not make a non-constructor constructible');
     assert.false(pureIsConstructor(new Proxy(Function.prototype.call, { get: fail, construct: fail })), 'pure after global: non-constructor with a construct trap');
 
+    // Hermes rejects a revoked constructor proxy as `newTarget`.
+    // https://github.com/meta/hermes/issues/2427
     if (typeof Proxy.revocable == 'function') {
       for (const [target, expected] of [[constructor, true], [Function.prototype.call, false], [{}, false]]) {
         const { proxy, revoke } = Proxy.revocable(target, {});

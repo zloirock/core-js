@@ -221,6 +221,7 @@ QUnit.test('Set#forEach', assert => {
       set.add('4');
     }
   });
+  // https://github.com/mozilla/rhino/issues/2705
   assert.same(result, '0124');
   set = new Set();
   set.add('0');
@@ -285,6 +286,8 @@ QUnit.test('Set & -0', assert => {
   });
   set.delete(-0);
   assert.same(set.size, 0);
+  // Hermes can preserve `-0` when constructing a Set from an array.
+  // https://github.com/meta/hermes/issues/2429
   set = new Set([-0]);
   set.forEach(key => {
     assert.false(is(key, -0));

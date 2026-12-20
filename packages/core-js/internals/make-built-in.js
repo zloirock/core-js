@@ -17,6 +17,8 @@ var stringSlice = uncurryThis(''.slice);
 var replace = uncurryThis(''.replace);
 var join = uncurryThis([].join);
 
+// Rhino 1.7.15+ reports a configurable `length` but silently ignores the new value.
+// https://github.com/mozilla/rhino/issues/2702
 var CONFIGURABLE_LENGTH = DESCRIPTORS && !fails(function () {
   return defineProperty(function () { /* empty */ }, 'length', { value: 8 }).length !== 8;
 });

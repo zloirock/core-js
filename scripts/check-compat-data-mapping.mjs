@@ -11,7 +11,8 @@ async function get(path, type = 'json') {
 }
 
 async function getDenoChromeVersion() {
-  // Deno can update V8 in a patch release, which MDN doesn't track.
+  // MDN can miss V8 upgrades in Deno patch releases.
+  // https://github.com/mdn/browser-compat-data/issues/31529
   const tag = (await get('https://dl.deno.land/release-latest.txt', 'text')).trim();
   const lock = await get(`https://raw.githubusercontent.com/denoland/deno/${ tag }/Cargo.lock`, 'text');
   // The v8 crate uses the Chromium major version.

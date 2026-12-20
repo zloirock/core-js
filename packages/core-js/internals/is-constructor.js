@@ -47,7 +47,8 @@ isConstructorLegacy.sham = true;
 module.exports = !construct || fails(function () {
   var called;
   var Proxy = getBuiltIn('Proxy');
-  // a construct trap avoids reading the new target's .prototype
+  // A `construct` trap normally avoids reading `newTarget.prototype`, but Hermes still reads it.
+  // https://github.com/meta/hermes/issues/2426
   if (Proxy) constructTarget = new Proxy(noop, { construct: function () { return {}; } });
   return isConstructorModern(isConstructorModern.call)
     || !isConstructorModern(Object)
