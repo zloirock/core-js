@@ -902,6 +902,32 @@ export function planCaptureSiblings(capture, { hostPath, adapter, resolvePure, p
         return { prop, pure, bindExclusion };
       });
       if (reads.some(read => read.narrow || read.pure)) (siblings ??= new Map()).set(outer, reads);
+      // Splitting the assignment moves the whole constructor pattern off the realm.
+      // Choose its namespace here, before the original receiver is replaced by a memo.
+      else if (hostPath.node.type === 'AssignmentExpression' && !direct
+        && !computedKeyHasSideEffects(outer, { scope: outerPath.scope, path: outerPath, adapter })
+        && foldedPropertyKeyName(outer) !== null
+        && !NATIVE_STATIC_OWNERS.has(foldedPropertyKeyName(outer))) {
+        const { meta } = destructurePropLeafMeta({
+          prop: outer,
+          objectPattern: levelPath,
+          path: outerPath.get('key'),
+          scope: outerPath.scope,
+          adapter,
+          resolvePure,
+        });
+        if (meta?.guardedAliasHint !== 'globalThis') continue;
+        const narrow = planGuardedNarrow?.({
+          meta,
+          path: outerPath,
+          adapter,
+          resolvePure,
+          parent: null,
+          pattern: inner,
+          memberNode: memberExpression(identifier(''), identifier(meta.key)),
+        });
+        if (narrow && !narrow.bail) (siblings ??= new Map()).set(outer, [{ prop: outer, narrow }]);
+      }
     }
   }
   return siblings ? { ...capture, siblings } : capture;
@@ -954,6 +980,12 @@ export function renderNestedKeyedPatternCapture(plan, {
       ? level.pattern.properties.map(item => item === level.prop ? hop : item) : [hop] };
   }
   const elements = (inlineLeaf ? [] : narrow ? plan.leafPattern.properties : [plan.leaf]).map((leaf, index) => {
+    if (split?.[index].retained) return {
+      guarded: true,
+      pattern: plan.leafPattern,
+      ref,
+      declarator: variableDeclarator(objectPattern([embed(leaf)]), identifier(ref)),
+    };
     const value = narrow ? renderCtorIdentityNarrow(
       split?.[index].plan ?? narrow,
       memberExpression(identifier(ref), identifier(leaf.key.name ?? leaf.key.value)),
@@ -966,9 +998,15 @@ export function renderNestedKeyedPatternCapture(plan, {
       pattern: plan.leafPattern,
       ref,
       guarded: !!narrow,
-      declarator: variableDeclarator(embed(narrow ? leaf.value : plan.leafPattern), value),
+      declarator: plan.innerRead ? variableDeclarator(
+        embed(plan.innerRead.target),
+        callExpression(identifier(injectImport(plan.innerRead.entry, plan.innerRead.hintName)), [value]),
+      ) : variableDeclarator(embed(narrow ? leaf.value : plan.leafPattern), value),
     };
   });
+  if (assignment && narrow && isMemberAccessNode(patternSlotTarget(plan.leaf?.value))) {
+    elements.unshift({ guarded: true, declarator: variableDeclarator(objectPattern([]), identifier(ref)) });
+  }
   const { splitCapture } = plan;
   if (splitCapture) {
     let receiver = ref ? capturedPatternRef(ref, plan.leafPattern) : objectPattern([]);

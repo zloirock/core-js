@@ -27,6 +27,43 @@ QUnit.test('destructuring: a realm assigned in try supplies its static to a comp
   assert.same(read(false), 42);
 });
 
+QUnit.test('destructuring: siblings share the selected realm', assert => {
+  function read(useRealm) {
+    let source = { Object: { values: () => [42] }, Map: { groupBy: () => ({ get: () => [19] }) } };
+    try {
+      if (useRealm) source = globalThis;
+    } catch { /* keep the original receiver */ }
+    let values, group;
+    ({ Object: { values }, Map: { groupBy: group } } = source);
+    return [values({ x: 7 })[0], group([3], String).get('3')[0]];
+  }
+  assert.deepEqual(read(false), [42, 19]);
+  assert.deepEqual(read(true), [7, 3]);
+});
+
+QUnit.test('destructuring: the property of a selected static can also come from an array', assert => {
+  function read(useRealm) {
+    let source = { Object: { values: [10, 20] } };
+    try {
+      if (useRealm) source = globalThis;
+    } catch { /* keep the original receiver */ }
+    const { Object: { values: { at } } } = source;
+    return useRealm ? typeof at : at.call([10, 20], -1);
+  }
+  assert.same(read(false), 20);
+  assert.same(read(true), 'undefined');
+});
+
+QUnit.test('destructuring: a write through a row reaches the next iteration', assert => {
+  const rows = [['abc'], ['def']];
+  const result = [];
+  for (const [value] of rows) {
+    result.push(value.at(0));
+    for (const row of rows) row[0] = [7];
+  }
+  assert.deepEqual(result, ['a', 7]);
+});
+
 QUnit.test('destructuring: a completed try assigns the selected constructor', assert => {
   let M;
   try {
@@ -91,9 +128,10 @@ QUnit.test('destructuring: a sibling default keeps the selected instance method'
       if (flag) g = globalThis;
     } catch { /* keep the original receiver */ }
     const { Object: { values, extra = 1 } } = g;
-    return [values.call([10, 20]).next().value, extra];
+    return flag ? [typeof values, extra] : [values.call([10, 20]).next().value, extra];
   }
   assert.deepEqual(read(false), [10, 1]);
+  assert.deepEqual(read(true), ['function', 1]);
 });
 
 QUnit.test('destructuring: an assignment in finally replaces the earlier value', assert => {

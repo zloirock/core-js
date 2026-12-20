@@ -1,6 +1,5 @@
 // Writing target.other always runs, but Object.assign only patches Array
-// when the flag is true. The direct read keeps the polyfill for false
-// and currently misses the replacement for true.
+// when the flag is true. Keep the polyfill on the untouched branch.
 export function read(flag) {
   (function (target) {
     target.other = 1;

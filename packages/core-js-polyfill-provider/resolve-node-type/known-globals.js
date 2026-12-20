@@ -78,6 +78,7 @@ export function createKnownGlobals({
   settleValue,
   instanceSlotWritten,
   arrayElementsMayBeRetyped,
+  memberHopWritten,
   isMutatedStatic = () => false,
   isNullableOrNever,
   resolveMemberPropertyName,
@@ -252,6 +253,8 @@ export function createKnownGlobals({
     const hint = lookupNested(table, key, name);
     // An emitted dispatcher borrows its return type from the original method.
     // A stored array may have received different elements before that invocation.
+    if (callPath && key === 'Array' && (hint === 'inherit' || hint?.type === 'inherit')
+      && memberHopWritten(object, typeof callPath.node.start === 'number' ? callPath : object, [null])) return null;
     if (pairing && key === 'Array' && (hint === 'inherit' || hint?.type === 'inherit')
       && arrayElementsMayBeRetyped(object, callPath, { followed: pairing.thisArg })) return null;
     if (!hint || instanceSlotWritten?.(object, name) || isMutatedStatic(`${ key }.prototype`, name, { node: path.node, path })) return null;
@@ -401,7 +404,11 @@ export function createKnownGlobals({
   function resolveGlobalStaticReference(path) {
     const info = resolveGlobalMember(path);
     if (!info) return null;
-    const { objectName, memberName } = info;
+    return knownStaticMemberType(info.objectName, info.memberName, path);
+  }
+
+  // A destructured method and a reference to its injected import carry the same type.
+  function knownStaticMemberType(objectName, memberName, path) {
     // a monkey-patched static holds whatever the patch assigned - drop the known narrow to generic,
     // mirroring resolveKnownStaticReturnType's gate
     if (isMutatedStatic(objectName, memberName, { node: path.node, path })) return null;
@@ -423,6 +430,7 @@ export function createKnownGlobals({
   // `resolveArgumentDirective` stays cluster-private (used only inside `typeFromDirective`);
   // `resolveGlobalMember` also names the static a callee calls (`resolveStaticCalleePair`)
   return {
+    peelToRuntimeObject,
     resolveGlobalMember,
     typeFromHint,
     resolveInnerType,
@@ -433,6 +441,7 @@ export function createKnownGlobals({
     resolveKnownInstanceMember,
     resolveKnownStaticReturnType,
     resolveKnownPropertyReturnType,
+    knownStaticMemberType,
     resolveGlobalStaticReference,
     resolveKnownGlobalReference,
   };

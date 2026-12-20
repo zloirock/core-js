@@ -20,6 +20,7 @@ import {
   aliasDeclScope,
   aliasSlotWritten,
   arrayLiteralSlotValue,
+  hasIndexedFieldPath,
   arrayWrapSlotValueCandidates,
   asProxyGlobalName,
   assignmentAliasHintSoundAtRead,
@@ -139,6 +140,7 @@ import {
   propBindingIdentifier,
   pureImportEntryOf,
   pureImportSourceEntry,
+  assignedPatternSource,
   reachingContainerValueNode,
   reachingReassignmentValueNode,
   reassignmentBlocksGlobalResolve,
@@ -320,6 +322,10 @@ import {
 } from './globals.js';
 
 export { observablePrefixElements };
+
+// Only a static selection asks the slot query to distinguish a possible original constructor.
+const STATIC_SLOT_READ = { selection: true };
+const PRIVATE_SLOT_READ = { privateKey: true };
 
 // the init shapes a clean declarator may carry a ctor through (`aliasWriteCtorNames` below)
 const CTOR_ALIAS_SOURCE_TYPES = new Set([
@@ -770,6 +776,11 @@ function buildDestructuringInitMetaCore({
     }
     if (!objectName && adapter.method === 'usage-pure' && path && hasStaticDefinitionKey(key)
       && (member || unwrapped.type === 'Identifier')) {
+      if (!guards.length && member && !unwrapped.optional) {
+        const name = staticMemberKeyName(unwrapped);
+        if (name && hasOwnStaticDefinition(name, key) && !adapter.isMutatedStatic?.(name, key)
+          && conditionalRealmMemberOwner(unwrapped.object, name, { scope, adapter, path })) guards.push(name);
+      }
       const owners = CENSUS_STATIC_RECEIVERS.get(rootProgramOf(path))?.(unwrapped) ?? [];
       for (const name of guardableSelectionArms([...owners], adapter)) {
         if (hasOwnStaticDefinition(name, key) && !adapter.isMutatedStatic?.(name, key) && !guards.includes(name)) guards.push(name);
@@ -5750,6 +5761,8 @@ export function destructureResidualFirst(reads, {
 } = {}) {
   return keyFirst || reads.some(read => read.captureInResidual || read.defaultAfterResidual || read.sentinel && read.seKey)
     || (!captured && (initRuns ?? residualInitRunsEffects({ init, scope, adapter, path })))
+    // An empty residual evaluates the surviving initializer before any leaf defaults.
+    || (anchored && !captured && pattern?.properties?.length === 0)
     || (anchored && residualPrecedesExtractions(
       pattern,
       reads.map(read => read.source ?? read.chain?.at(-1)?.hopProp ?? read.prop),
@@ -6117,7 +6130,7 @@ function foldNavIntoWalk({ hop, walk }, node) {
       walk.slotReadNode,
       null,
       false,
-      !containerPath.length && walk.privateKey,
+      !containerPath.length && walk.privateKey ? PRIVATE_SLOT_READ : STATIC_SLOT_READ,
     )) return null;
   return walkStaticReceiverStep({ ...hop, node: fold.root, seen: new Set() }, {
     ...rerooted,
@@ -6230,6 +6243,7 @@ function walkStaticReceiverStep(hop, {
   let containerName = enteredName;
   let containerNode = enteredNode;
   let guardWrittenSlot = false;
+  let indexedField = false;
   // dereferencing a bound name puts the walk INSIDE that container: the keys consumed above
   // belonged to whatever the name aliased, so the slot path restarts here
   // ... with the DECLARING node beside the name: the written-slot record is keyed by declaration,
@@ -6380,6 +6394,15 @@ function walkStaticReceiverStep(hop, {
     const blocked = blockedContainerHop({ ...standing(), binding, name: current.name });
     if (blocked !== CLEAR_HOP) {
       if (!blocked) return null;
+      if (!ignoreWrittenSlots && adapter.method === 'usage-pure' && blocked.node.type === 'ArrayExpression' && walkPath.length) {
+        const assigned = assignedPatternSource(binding, current.name, path, blocked.node);
+        if (assigned && aliasSlotWritten(assigned.source, [...assigned.keys, ...walkPath], adapter, { scope: blocked.scope, path })) {
+          if (!unionSink) return null;
+          walkAlternativesIntoSink({ ...standing(), values: [blocked.node], written: true });
+          indexedField = true;
+          return finishSelection(null);
+        }
+      }
       enterContainer(current.name, binding.path?.node ?? binding.node);
       current = unwrapTransparentSeq(blocked.node);
       currentScope = blocked.scope;
@@ -6407,9 +6430,22 @@ function walkStaticReceiverStep(hop, {
     }
     // A dominating write to an own data slot names the receiver. Pure can substitute a native
     // owner's static directly; a substituted namespace already carries its own statics.
-    if (!ignoreWrittenSlots && walkPath.length
-      && adapter.isWrittenContainerSlot?.(current.name, walkPath, binding.path?.node ?? binding.node, path, slotReadNode)) {
+    const slotWritten = !ignoreWrittenSlots && walkPath.length
+      && adapter.isWrittenContainerSlot?.(
+        current.name,
+        walkPath,
+        binding.path?.node ?? binding.node,
+        path,
+        slotReadNode,
+        null,
+        false,
+        STATIC_SLOT_READ,
+      );
+    if (slotWritten) {
       const pure = adapter.method === 'usage-pure';
+      if (pure && unionSink && (slotWritten === 'conditional' || hasIndexedFieldPath(walkPath))) {
+        indexedField = true;
+      }
       const replacementName = adapter.containerSlotWriteDominatesUsage?.(
         walkPath,
         binding.path?.node ?? binding.node,
@@ -6476,12 +6512,16 @@ function walkStaticReceiverStep(hop, {
       : aliasDeclScope(binding, currentScope);
     readNode = (binding.path?.node ?? binding.node) ?? readNode;
   }
-  const result = walkStaticReceiverTerminal(standing());
-  // A closure can observe the initial value and a later call's write at the same read.
-  if (guardWrittenSlot && selectionSink) for (const name of guardableSelectionArms(unionSink, adapter)) {
-    if (!selectionSink.includes(name)) selectionSink.push(name);
+  return finishSelection(walkStaticReceiverTerminal(standing()));
+  function finishSelection(result) {
+    // A closure can observe the initial value and a later call's write at the same read.
+    // A captured field can be an alias by the time the static is called.
+    if (indexedField && !result && unionSink?.length && conditionalSink) conditionalSink.push(hop.node);
+    if ((guardWrittenSlot || indexedField) && selectionSink) for (const name of guardableSelectionArms(unionSink, adapter)) {
+      if (!selectionSink.includes(name)) selectionSink.push(name);
+    }
+    return result;
   }
-  return result;
 }
 
 // the usage-GLOBAL half of the branch-arm dispatch: every arm of a branching value is reachable, so
@@ -6764,7 +6804,7 @@ function walkStaticContainerSlot({ hop, walk }) {
       walk.slotReadNode,
       null,
       false,
-      !containerPath.length && walk.privateKey,
+      !containerPath.length && walk.privateKey ? PRIVATE_SLOT_READ : STATIC_SLOT_READ,
     );
   // usage-global union of the slot's OTHER reaching values, collected beside the primary descent:
   // the values recorded as written to this slot (including unknown-slot writes, which may land
@@ -6845,8 +6885,10 @@ function walkStaticContainerSlot({ hop, walk }) {
   // may replace the named value, and only the runtime receiver decides which branch applies. A
   // recorded slot write likewise vetoes the primary answer, while keeping guarded candidates.
   if (!value && unionSink && (adapter.method === 'usage-pure' || slotWritten)) {
-    // Array-literal candidates belong to global imports; pure keeps their native reads.
-    const named = current?.type === 'ArrayExpression' ? adapter.method === 'usage-global' && arraySlot
+    // The row may still hold its original field after a conditional write.
+    const named = current?.type === 'ArrayExpression'
+      ? (adapter.method === 'usage-global'
+        || slotWritten && (slotWritten === 'conditional' || walkPath.length > 1 || CLASS_NODE_TYPES.has(containerNode?.type))) && arraySlot
       : findNamespaceMemberValue(current, walkPath[0], currentScope, adapter, sharedResolveKey, {
         spreadVetoes: false,
         candidateSink: candidates,
@@ -7110,8 +7152,8 @@ export function destructureSourceIsLiteralWrapper(node, ctx, pattern = null, dep
   return !!captured && destructureSourceIsLiteralWrapper(captured.node, captured.ctx ?? ctx, null, depth + 1);
 }
 
-// A split opened by a written slot can also serve its siblings. Only the exact properties
-// and initializer of the accepted plan participate in that split.
+// A written slot or a pattern reading a static method can open a split.
+// Each accepted property keeps its initializer and any dispatch on the supplied method.
 export const writtenLiteralExtractions = createInstanceNodeCache();
 
 // Common captures may expose a supported flat read, and an existing fallback claim may
@@ -7131,7 +7173,7 @@ export function destructureRetainsLiteralWrapper({ propPath, kind, adapter, meta
   const defaultNode = hops?.findLast(hop => hop.defaultNode)?.defaultNode;
   const liveDefault = defaultNode && !nearestInnerDefaultDead(propPath.parentPath, adapter);
   const init = liveDefault ? defaultNode : root;
-  if (init && writtenLiteralExtractions.get(adapter, propPath.node) === init) return false;
+  if (root && writtenLiteralExtractions.get(adapter, propPath.node)?.init === root) return false;
   const ctx = { scope: propPath.scope, adapter, path: propPath };
   if (!destructureSourceIsLiteralWrapper(init, ctx, liveDefault ? null : walked.hostPatternPath.node)) return false;
   if (liveDefault || !meta?.object) return true;
@@ -12352,6 +12394,31 @@ function destructuringHostInitMeta({ descriptor, key, adapter, resolvePure, unio
   });
 }
 
+// The same constructor can be reached through a nested pattern or its flat member spelling.
+function conditionalRealmMemberOwner(aliasNode, slot, { scope, adapter, path }) {
+  if (aliasNode?.type !== 'Identifier' || !NATIVE_STATIC_OWNERS.has(slot) || isMutatedGlobalSlot(adapter, slot)
+    || adapter.isMutatedStaticSlot?.('globalThis', MUTATED_MEMBERS_UNKNOWN, { path, node: path.node })
+      && !adapter.hasDynamicRealmWrite?.(path)) return false;
+  const sources = reachableAliasValues({
+    aliasNode,
+    scope,
+    adapter,
+    path,
+    includeDeclaredCandidates: true,
+    // Do not reclaim an imported fallback from a previous pass.
+    resolve: ({ node, ctx, readNode }) => !explicitImportSource(node, ctx)
+      && resolveObjectName({ objectNode: node, ...ctx, usageNode: readNode }),
+  });
+  return sources.some(name => isPristineProxyGlobal(adapter, name));
+}
+
+// Only claim a nested pattern when the guarded capture can serve its leaf.
+export function guardedInstanceLeaf(pattern) {
+  if (pattern?.type !== 'ObjectPattern' || pattern.properties.length !== 1) return null;
+  const [prop] = pattern.properties;
+  return prop.value?.type === 'Identifier' && !prop.computed && prop.key.type === 'Identifier' ? prop : null;
+}
+
 // A nested binding can read a constructor from a conditional realm alias or
 // from one captured before its replacement. Only the latter proves a receiver.
 function capturedNestedStaticMeta({ outerProp, objectPattern }, key, adapter, resolveStaticKey, resolvePure) {
@@ -12364,26 +12431,13 @@ function capturedNestedStaticMeta({ outerProp, objectPattern }, key, adapter, re
   // A relocated loop head reads the captured element, not a later value of its source name.
   const init = host?.host === 'init' && (host.path.node.init ?? host.path.node.right);
   const aliasNode = guard && init === source && unwrapRuntimeExpr(source);
-  if (aliasNode?.type === 'Identifier' && NATIVE_STATIC_OWNERS.has(slot) && !isMutatedGlobalSlot(adapter, slot)
-    && (!adapter.isMutatedStaticSlot?.('globalThis', MUTATED_MEMBERS_UNKNOWN, host) || adapter.hasDynamicRealmWrite?.(host.path))
-    // A split assignment would leave the other receivers unprocessed. Inside
-    // the selected level the guard can split only plain sibling bindings.
-    && (host.path.node.type !== 'AssignmentExpression' || outerProp.parentPath.node.properties.length === 1)
-    && objectPattern.node.properties.every(prop => isPropertyNode(prop)
-      && (objectPattern.node.properties.length === 1 ? !isDestructurePattern(patternSlotTarget(prop.value))
-        : !prop.computed && prop.value.type === 'Identifier'))
+  if (aliasNode?.type === 'Identifier' && objectPattern.node.properties.every(prop => isPropertyNode(prop)
+    && (objectPattern.node.properties.length === 1 ? patternSlotTarget(prop.value)?.type !== 'ArrayPattern'
+      && (patternSlotTarget(prop.value)?.type !== 'ObjectPattern' || guardedInstanceLeaf(prop.value))
+      : !prop.computed && patternSlotTarget(prop.value)?.type === 'Identifier'))
+    && conditionalRealmMemberOwner(aliasNode, slot, { scope: host.scope, adapter, path: host.path })
     && resolvePure({ kind: 'property', object: slot, key, placement: 'static' }, objectPattern)?.kind === 'static') {
-    const sources = reachableAliasValues({
-      aliasNode,
-      scope: host.scope,
-      adapter,
-      path: host.path,
-      includeDeclaredCandidates: true,
-      // Do not reclaim an imported fallback from a previous pass.
-      resolve: ({ node, ctx, readNode }) => !explicitImportSource(node, ctx)
-        && resolveObjectName({ objectNode: node, ...ctx, usageNode: readNode }),
-    });
-    if (sources.some(name => isPristineProxyGlobal(adapter, name))) return {
+    return {
       kind: 'property',
       object: null,
       key,

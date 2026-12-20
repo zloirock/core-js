@@ -1,8 +1,9 @@
+import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _globalThis from "@core-js/pure/actual/global-this";
-import _at from "@core-js/pure/actual/instance/at";
 import _values from "@core-js/pure/actual/instance/values";
-// Keep at on the array branch. On IE 11 the global branch currently
-// throws while extracting at because it misses the Object.values polyfill.
+import _Object$values from "@core-js/pure/actual/object/values";
+// Keep at on the array branch. On the global branch the nested receiver
+// is the Object.values function, whose at property is absent.
 export function read(flag) {
   let g = {
     Object: {
@@ -12,6 +13,7 @@ export function read(flag) {
   try {
     if (flag) g = _globalThis;
   } catch {}
-  const at = _at(_values(g.Object));
+  const _ref = g.Object,
+    at = _atMaybeArray(_ref === Object ? _Object$values : _values(_ref));
   return flag ? typeof at : at.call([10, 20], -1);
 }

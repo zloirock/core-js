@@ -1,6 +1,6 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _Symbol$asyncIterator from "@core-js/pure/actual/symbol/async-iterator";
-var _ref, _ref2, _ref3;
+var _ref, _ref2;
 // The synchronous pattern still selects an array from the first position.
 const row = [[7], 0];
 row[_Symbol$asyncIterator] = async function* () {
@@ -8,9 +8,10 @@ row[_Symbol$asyncIterator] = async function* () {
 };
 let method, tail;
 ({
-  w: _ref
+  w: [_ref, _ref2]
 } = {
   w: row
 });
-[_ref2, _ref3] = _ref, method = _atMaybeArray(_ref2), tail = _ref3;
+method = _atMaybeArray(_ref);
+tail = _ref2;
 use(method, tail);

@@ -27,6 +27,7 @@ import {
   isPrototypeDefinition,
   propertyInstallsPrototype,
   containerSlotWritten,
+  namedContainerOwner,
   findNearestVarScopeOwner,
   findTSRuntimeBindingInPath,
   findVarOwnerDeclaring,
@@ -39,6 +40,8 @@ import {
   hopAnchorStart,
   isAmbientBinding,
   isDestructurePattern,
+  isPropertyNode,
+  patternSlotTarget,
   isInUpdateOperand,
   isMemberMutationContext,
   isMemberWriteOnlyContext,
@@ -60,6 +63,8 @@ import {
   isThisRebinding,
   varInitDominatesUsage,
   memberChainKeys,
+  flattenBranchingValueNodes,
+  getFallbackBranchSlots,
   nodePositionKey,
   walkPatternIdentifiers,
   positionalElementPath,
@@ -1046,6 +1051,7 @@ function createResolveNodeType(babelNodeType, t, {
   // `resolveGlobalName` / `resolveMemberPropertyName` / `isMemberLike` / `isNullableOrNever`)
   // via closure - all calls happen at AST-walk time, after factory init
   const {
+    peelToRuntimeObject,
     resolveGlobalMember,
     typeFromHint,
     resolveInnerType,
@@ -1056,6 +1062,7 @@ function createResolveNodeType(babelNodeType, t, {
     resolveKnownInstanceMember,
     resolveKnownStaticReturnType,
     resolveKnownPropertyReturnType,
+    knownStaticMemberType,
     resolveGlobalStaticReference,
     resolveKnownGlobalReference,
   } = createKnownGlobals({
@@ -1073,6 +1080,7 @@ function createResolveNodeType(babelNodeType, t, {
     isMemberLike,
     isMutatedStatic,
     instanceSlotWritten,
+    memberHopWritten: (...args) => memberResolveCluster.memberHopWritten(...args),
     arrayElementsMayBeRetyped: (...args) => arrayElementsMayBeRetyped(...args),
     isNullableOrNever: (...args) => isNullableOrNever(...args),
     resolveMemberPropertyName: (...args) => resolveMemberPropertyName(...args),
@@ -1684,6 +1692,45 @@ function createResolveNodeType(babelNodeType, t, {
     if (prefix) keys.push(...prefix);
     return containerSlotWritten(root, [...keys, key], { scope: path?.scope, adapter: observedSlotAdapter, path: read ?? path }, read?.node);
   }
+  const rowSlotAdapter = {
+    ...slotCensusAdapter,
+    isWrittenContainerSlot(name, slots, owner, usage, read) {
+      return getDecisionAdapter()?.hasObservedSlotWrite?.(name, slots, owner, usage, read, {
+        iteration: true,
+        exposed() {
+          const source = usage.get('right');
+          if (read !== source.node || !t.isIdentifier(source.node)) return true;
+          const refs = scopedBindingReferences(source, source.node.name, { closed: true });
+          return !refs || writesPastCeiling(refs) || refs.some(ref => {
+            if (ref.node === source.node) return false;
+            const cell = ref.parentPath;
+            const parent = cell?.parentPath;
+            return !isMemberLike(cell) || cell.node.object !== ref.node
+                || !isMemberLike(parent) || parent.node.object !== cell.node
+                || resolveMemberPropertyName(parent) !== 'length'
+                || isMemberMutationContext(parent.node, parent.parentPath?.node, parent.parentPath?.parentPath?.node);
+          });
+        },
+      });
+    },
+  };
+  // The loop can visit a different row after a write in its body. Query both
+  // names at the loop, not at the earlier point where the array stored the row.
+  function rowSlotWritten(loop, at, keys, element) {
+    const source = loop.get('right');
+    const { root, keys: prefix } = memberChainKeys(source.node);
+    const path = keys.map(String);
+    if (containerSlotWritten(root, [...prefix, String(at), ...path], {
+      scope: source.scope,
+      path: loop,
+      adapter: rowSlotAdapter,
+    })) return true;
+    const context = { scope: element?.scope, path: loop, adapter: rowSlotAdapter };
+    return getFallbackBranchSlots(unwrapRuntimeExpr(element?.node))
+      ? flattenBranchingValueNodes([element.node]).some(item => containerSlotWritten(item, path, context))
+      : containerSlotWritten(element?.node, path, context);
+  }
+
   // The write may name the row through the iterable (rows[i].row) or its
   // element (item.row in [item]). Iterating rows is itself only a read.
   function rowIteratorWritten(source, at, keys, element) {
@@ -1694,17 +1741,29 @@ function createResolveNodeType(babelNodeType, t, {
         || pathSlotWritten(element, [...prefix, Symbol.iterator]);
     });
   }
-  function pathSlotWritten(holderPath, keys) {
+  // The extra check for a class field asks about writes to that class.
+  // An unrelated numeric store cannot date a call to one of its methods.
+  const namedOnly = { namedOnly: true };
+  function pathSlotWritten(holderPath, keys, namedRead, iteration) {
     if (!keys.length) return false;
-    const keyPath = keys.map(key => typeof key === 'symbol' ? key : String(key));
+    const keyPath = keys.map(key => key === null && namedRead || typeof key === 'symbol' ? key : String(key));
     // A reassigned holder may have only a scoped record of its row's iterator.
     if (keyPath.at(-1) === Symbol.iterator
       && instanceSlotWritten(holderPath, Symbol.iterator, undefined, keyPath.length > 1 ? keyPath.slice(0, -1) : null)) return true;
-    return containerSlotWritten(unwrapRuntimeExpr(holderPath?.node), keyPath, {
-      scope: holderPath?.scope,
-      adapter: slotCensusAdapter,
-      path: holderPath,
-    });
+    const holder = unwrapRuntimeExpr(holderPath?.node);
+    const ctx = { scope: holderPath?.scope, adapter: slotCensusAdapter, path: namedRead ?? holderPath };
+    if (!namedRead) return containerSlotWritten(holder, keyPath, ctx);
+    const owner = namedContainerOwner(holder, ctx);
+    return !!owner && isWrittenContainerSlot(
+      owner.ownerName,
+      keyPath,
+      owner.ownerNode,
+      namedRead,
+      holder,
+      null,
+      false,
+      iteration ? { namedOnly: true, iteration } : namedOnly,
+    );
   }
 
   function hasAsyncGeneratorMethod(value) {
@@ -1816,8 +1875,7 @@ function createResolveNodeType(babelNodeType, t, {
     if (!isMemberLike(callee)) return null;
     const object = peelSkippableWrapperPath(callee.get('object'));
     const dispatch = pairedInstanceDispatcher(callee, object);
-    const selected = dispatch && peelSkippableWrapperPath(object.get('arguments')[0]);
-    const receiver = dispatch?.capture ? selected.get('right') : selected ?? object;
+    const receiver = dispatch?.receiver ?? object;
     const name = dispatch?.method ?? resolveMemberPropertyName(callee);
     const family = receiver && resolveNodeType(receiver)?.constructor;
     const elements = family && lookupNested(KNOWN_INSTANCE_METHOD_RETURN_TYPES, family, name)?.element;
@@ -2098,7 +2156,9 @@ function createResolveNodeType(babelNodeType, t, {
     if (!keys?.every(key => typeof key === 'number' && key >= 0) || bindingValuesBeingRead.has(bindingPath.node)) return null;
     bindingValuesBeingRead.add(bindingPath.node);
     try {
-      const captured = followKeyPathInRhs(bindingPath.get('init'), keys);
+      const source = peelSkippableWrapperPath(bindingPath.get('init'));
+      if (t.isIdentifier(source.node) && memberResolveCluster.memberHopWritten(source, source, keys.slice())) return null;
+      const captured = followKeyPathInRhs(source, keys);
       return captured?.node ? captured : null;
     } finally {
       bindingValuesBeingRead.delete(bindingPath.node);
@@ -2657,11 +2717,15 @@ function createResolveNodeType(babelNodeType, t, {
   // Both selecting and invoking the same receiver are reads when a pure dispatcher
   // supplies a non-mutating method. An unrelated or borrowed invocation may write.
   function pairedInstanceDispatcher(callee, dispatchPath) {
-    if (unwrapExpressionChain(callee?.node?.object)?.type !== 'CallExpression') return null;
+    const object = unwrapExpressionChain(callee?.node?.object);
+    if (object?.type !== 'CallExpression' && object?.type !== 'LogicalExpression') return null;
     const key = resolveMemberPropertyName(callee);
     if (key !== 'call' && key !== 'apply') return null;
     const pairing = callPairing(callee.parentPath.node, null, { staticIsMutated: isMutatedStatic });
-    const dispatch = pairing?.callee;
+    // A guarded dispatcher uses a falsy sentinel before invoking the selected method.
+    const guarded = pairing?.callee;
+    const dispatch = guarded?.type === 'LogicalExpression' && guarded.operator === '||' && guarded.right.value === 0
+      ? unwrapExpressionChain(guarded.left) : guarded;
     if (dispatch?.type !== 'CallExpression' || dispatch.callee.type !== 'Identifier' || !pairing.thisArg) return null;
     const selected = unwrapExpressionChain(dispatch.arguments[0]);
     const invoked = unwrapExpressionChain(pairing.thisArg);
@@ -2669,10 +2733,15 @@ function createResolveNodeType(babelNodeType, t, {
     const target = capture ? capture.left : selected;
     if (dispatch.arguments.length !== 1 || target?.type !== 'Identifier' || invoked?.type !== 'Identifier'
       || target.name !== invoked.name) return null;
-    const methodPath = dispatchPath?.node === dispatch ? dispatchPath.get('callee') : pathOfNode(callee, dispatch.callee);
+    let call = dispatchPath ?? peelSkippableWrapperPath(callee.get('object'));
+    if (guarded !== dispatch) call = peelSkippableWrapperPath(call.get('left'));
+    if (call.node !== dispatch) return null;
+    const methodPath = call.get('callee');
     const method = instanceDispatcherKey(methodPath);
     if (!method) return null;
-    return { pairing, selected, invoked, capture, method };
+    const selectedPath = peelSkippableWrapperPath(call.get('arguments')[0]);
+    const receiver = capture ? selectedPath.get('right') : selectedPath;
+    return { pairing, selected, invoked, capture, method, receiver };
   }
 
   // the hop-shaped ask: `hop` stands on the identifier spelling `name`, its anchor
@@ -2820,11 +2889,13 @@ function createResolveNodeType(babelNodeType, t, {
     resolveGlobalSurfaceKeyPath: (value, keys) => resolveGlobalSurfaceKeyPath(value, keys, false),
     // forward-decl thunk: the member-resolve cluster is built after this one
     resolveMemberOfObjectPath: (...args) => memberResolveCluster.resolveMemberOfObjectPath(...args),
+    memberHopWritten: (...args) => memberResolveCluster.memberHopWritten(...args),
     typedIndexElement: (...args) => memberResolveCluster.typedIndexElement(...args),
     arrayElementOfType: (...args) => memberResolveCluster.arrayElementOfType(...args),
     walkObjectLiteralPropertyPath,
     isGetterFreshLiteral,
     rowIteratorWritten,
+    rowSlotWritten,
     pathSlotWritten,
     asyncIterationMethodWritten,
     awaitKeepsElement,
@@ -3159,6 +3230,10 @@ function createResolveNodeType(babelNodeType, t, {
   // `findExpressionAnnotation` / `functionTypeReturnAnnotation` (both from the call-resolution
   // cluster above) and the hoisted `resolveNodeType` function declaration
   const memberResolveCluster = createMemberResolve({
+    findForLoopParent,
+    defaultParamNeverOverridden: patternBindingsCluster.defaultParamNeverOverridden,
+    peelToRuntimeObject,
+    instanceSlotWritten,
     findProgramPath,
     isBindingExportedByName: bindingAnalysisCluster.isBindingExportedByName,
     resolveStaticCalleePair,
@@ -3197,6 +3272,8 @@ function createResolveNodeType(babelNodeType, t, {
     resolveTypeQueryBinding,
     resolveObjectMember,
     resolveClassContext,
+    findClassMember: (...args) => findClassMember(...args),
+    findPatternKeyPath,
     resolveClassMember,
     resolveAnnotatedMember,
     substituteTypeParams: (...args) => substituteTypeParams(...args),
@@ -3438,7 +3515,10 @@ function createResolveNodeType(babelNodeType, t, {
     resolveKnownPropertyReturnType,
     resolveGlobalStaticReference,
     resolvePrototypeAsInstance,
-    resolveKnownGlobalReference,
+    resolveKnownGlobalReference(path) {
+      const pair = staticPairForEntry(polyfillCallEntry(path));
+      return pair ? knownStaticMemberType(pair.constructor, pair.method, path) : resolveKnownGlobalReference(path);
+    },
     resolveBinaryOperatorType,
     resolveUnionType,
     resolveDesugarDefaultTernary,
@@ -3630,12 +3710,28 @@ function createResolveNodeType(babelNodeType, t, {
     return { receiver, keys };
   }
 
+  // A wider assignment keeps the literal in the ordered capture. Its
+  // static may still take the source default, so keep the leaf's own claim.
+  function singleAssignmentPattern(pattern) {
+    for (let depth = 0; depth < MAX_DEPTH && pattern?.type === 'ObjectPattern'; depth++) {
+      const [prop] = pattern.properties;
+      if (pattern.properties.length !== 1 || !isPropertyNode(prop)) return false;
+      pattern = patternSlotTarget(prop.value);
+    }
+    return pattern?.type !== 'ObjectPattern';
+  }
+
   function resolveGlobalSurfaceKeyPath(initPath, keyPath, projectValues = true, verdict = null, { unionHints = false, depth = 0 } = {}) {
     if (depth > MAX_DEPTH) return null;
-    if (keyPath.length && keyPath.at(-1) !== 'prototype') return null;
+    if (keyPath.length && keyPath.at(-1) !== 'prototype' && !hasStaticDefinitionKey(keyPath.at(-1))) return null;
     const init = polyfillHintGlobalName(initPath) ? peelSkippableWrapperPath(initPath) : resolveRuntimeExpression(initPath);
+    const assignment = init.node?.type === 'ObjectExpression' && climbTransparentWrapperPath(initPath).parentPath?.node;
+    if (keyPath.length > 1 && keyPath.at(-1) !== 'prototype'
+      && assignment?.type === 'AssignmentExpression' && !singleAssignmentPattern(assignment.left)) return null;
     const descended = descendLiteralKeyPrefix(realmSelectingBranch(init) ?? init, keyPath);
-    if (!descended || descended.keys.at(-1) !== 'prototype') return null;
+    if (!descended) return null;
+    const member = descended.keys.at(-1);
+    if (member !== 'prototype' && !hasStaticDefinitionKey(member)) return null;
     const { receiver: inner, keys } = descended;
     const resolved = realmSelectingBranch(inner) ?? inner;
     // Project each constructor arm at its own read. The source selection and its effects stay intact.
@@ -3664,7 +3760,8 @@ function createResolveNodeType(babelNodeType, t, {
       ?? (isGlobalProxy(resolved) ? 'globalThis' : null);
     // The same projection serves member and pattern spellings of a mutable container.
     // Its own leaf fallback asks only for a pristine surface, so cycles stay in that walk.
-    if (!rootName) return projectValues ? resolveObjectMemberPath(resolved, keys, resolved, unionHints, { projectValues: true }) : null;
+    if (!rootName) return projectValues && member === 'prototype'
+      ? resolveObjectMemberPath(resolved, keys, resolved, unionHints, { projectValues: true }) : null;
     const aliased = resolved?.node?.type === 'Identifier' && !POSSIBLE_GLOBAL_OBJECTS.has(rootName)
       && !resolveKnownConstructor(rootName)
       ? babelBindingAdapter.getBindingPolyfillHint?.(resolved.scope, resolved.node.name, resolved) : null;
@@ -3694,8 +3791,8 @@ function createResolveNodeType(babelNodeType, t, {
     if (hops.length && (!POSSIBLE_GLOBAL_OBJECTS.has(root) || !hops.slice(0, -1).every(proxyStep))) return null;
     if (typeof ctorName !== 'string'
       || babelBindingAdapter.isMutatedStatic('globalThis', ctorName, hops.length ? keyRead : rootRead)) return null;
-    const instance = resolvePrototypeInstance(ctorName);
-    return unionHints ? mergeArmHints([resolved], 0, () => instance, () => null) : instance;
+    const type = member === 'prototype' ? resolvePrototypeInstance(ctorName) : knownStaticMemberType(ctorName, member, initPath);
+    return unionHints ? mergeArmHints([resolved], 0, () => type, () => null) : type;
   }
 
   // resolve the type of the object from which a property is accessed:
@@ -3822,9 +3919,9 @@ function createResolveNodeType(babelNodeType, t, {
       || pathSlotWritten(source, [Symbol.iterator]))) return null;
     const elements = iterated?.node?.type === 'ArrayExpression'
       ? cachedContainerPaths(iterated, 'elements') : [];
-    if ((forOfPath.node.await || readsIterator)
-      && elements.some((element, at) => forOfPath.node.await && !awaitKeepsElement(element)
-        || readsIterator && rowIteratorWritten(source, at, keyPath, element))) return null;
+    if (elements.some((element, at) => forOfPath.node.await && !awaitKeepsElement(element)
+      || rowSlotWritten(forOfPath, at, keyPath, element)
+      || readsIterator && rowIteratorWritten(source, at, keyPath, element))) return null;
     // A write through a field rules out narrowing. Its initializer alone
     // cannot establish which array the field holds at the loop.
     if (field !== null) return NO_SLOT_ANSWER;
@@ -4340,6 +4437,10 @@ function createResolveNodeType(babelNodeType, t, {
     }
     const index = key === null || key === undefined ? null : canonicalArrayIndex(key);
     if (key !== null && key !== undefined) {
+      const holder = peelSkippableWrapperPath(path.get('object'));
+      if (index !== null && t.isIdentifier(holder.node)
+        && getScopeBinding({ scope: holder.scope, name: holder.node.name, path: holder })?.constantViolations?.length
+        && memberResolveCluster.memberHopWritten(holder, path, [index])) return null;
       const fields = memberResolveCluster.resolveMemberOfObjectPath(path.get('object'), key, null, true);
       if (fields || index === null) return fields;
     }

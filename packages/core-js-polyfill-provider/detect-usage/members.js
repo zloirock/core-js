@@ -91,6 +91,7 @@ import {
   decidingFallbackLeft,
   flattenFallbackBranches,
   forOfHeadLeftAlwaysYields,
+  guardedInstanceLeaf,
   guardableSelectionArms,
   repeatedSelectionOwners,
   importedStaticReadMeta,
@@ -156,6 +157,7 @@ import {
   resolveKey,
   globalProxyMemberName,
   capturedRealmConstructor,
+  memberTargetTakesExtraction,
   guardedNavPassthroughPlan,
   resolveObjectName,
   storedUserAssignmentOf,
@@ -747,6 +749,38 @@ export function planMemoReadTarget(memoReceiver, { aliasCtx, resolvePure }) {
   } };
 }
 
+// Plan the inner dispatch while the original pattern still carries its type.
+function guardedPatternCapture({
+  binding,
+  nested,
+  meta,
+  path,
+  memberTarget,
+  adapter,
+  resolvePure,
+}) {
+  if (!nested) return null;
+  const host = nested.host.node;
+  const innerProp = meta.guardOnly && guardedInstanceLeaf(binding);
+  const child = innerProp && !adapter?.isOptedOut?.(innerProp)
+    && resolvePure({ kind: 'property', object: null, key: innerProp.key.name, placement: null }, path.get('value').get('properties')[0]);
+  const projected = child?.kind === 'instance';
+  const retained = projected || memberTarget || path.parentPath.node.properties.some(item => item.value?.type === 'AssignmentPattern');
+  const capture = binding.type === 'Identifier' || memberTarget || projected
+    ? planNestedKeyedPatternCapture({
+      pattern: host.id ?? host.left,
+      init: host.init ?? host.right,
+      force: !retained,
+      plansLeaf: !!retained,
+      holdsReceiver: !!retained,
+      prop: retained ? path.node : null,
+      ancestors: nested.ancestors,
+      ctx: { scope: path.scope, adapter, path },
+    }) : null;
+  if (capture && projected) capture.innerRead = { ...child, target: innerProp.value };
+  return capture;
+}
+
 // The destructured guarded-alias narrow (`const { groupBy: g } = M`): admit a named binding
 // and a proven effect-free key, and return the existing identity guard. Direct scalar hosts also
 // retain user defaults; their raw branch reads once before testing undefined. Direct hosts can replace their
@@ -768,7 +802,10 @@ export function planGuardedDestructureNarrow({
   if (patternNode?.type !== 'ObjectPattern' || !patternNode.properties.length) return null;
   const defaultValue = propNode?.value?.type === 'AssignmentPattern' ? propNode.value.right : null;
   const binding = defaultValue ? propNode.value.left : propNode?.value;
-  if (binding?.type !== 'Identifier' && binding?.type !== 'ObjectPattern') return null;
+  const memberTarget = isMemberAccessNode(binding) && meta.guardOnly && !defaultValue
+    && (hostNode?.type === 'Property' || hostNode?.type === 'ObjectProperty')
+    && memberTargetTakesExtraction(binding, { hostPattern: patternNode, prop: propNode });
+  if (binding?.type !== 'Identifier' && binding?.type !== 'ObjectPattern' && !memberTarget) return null;
   const ctx = { scope: path?.scope, adapter, path };
   if (propNode.computed && (!adapter || resolveKey({
     node: propNode.key,
@@ -812,14 +849,15 @@ export function planGuardedDestructureNarrow({
   const isDeclarator = hostNode?.type === 'VariableDeclarator' && !!hostNode.init;
   if (!isDeclarator && !(hostNode?.type === 'AssignmentExpression' && hostNode.operator === '='
     && (nested || hostNode.left === patternNode))) return null;
-  const captureCandidate = nested && binding.type === 'Identifier'
-    ? planNestedKeyedPatternCapture({
-      pattern: isDeclarator ? hostNode.id : hostNode.left,
-      init: isDeclarator ? hostNode.init : hostNode.right,
-      force: true,
-      ancestors: nested.ancestors,
-      ctx: { scope: path.scope, adapter, path },
-    }) : null;
+  const captureCandidate = guardedPatternCapture({
+    binding,
+    nested,
+    meta,
+    path,
+    memberTarget,
+    adapter,
+    resolvePure,
+  });
   // a DIRECT multi-prop pattern becomes one read per prop, in source order - but only where THIS plan
   // answers for every one of them. a prop it cannot answer would have to reach the claim funnel on
   // its own, and only one leg re-visits what it splices, so the two would disagree about it; with
@@ -849,6 +887,9 @@ export function planGuardedDestructureNarrow({
   const split = (nested && !captureCandidate) || (splitProps.length === 1 && !restResidual) ? null : splitProps.map(item => {
     const fallback = item.value?.type === 'AssignmentPattern' ? item.value.right : null;
     const target = fallback ? item.value.left : item.value;
+    if (nested && fallback && isQuietLiteralOperand(fallback) && item !== propNode && !item.computed && target.type === 'Identifier'
+      && item.key.type === 'Identifier' && !hasStaticDefinitionKey(item.key.name)
+      && !resolvePure({ kind: 'property', key: item.key.name, placement: 'prototype' })) return { prop: item, retained: true };
     if (target?.type !== 'Identifier' || (nested || restResidual) && (fallback || item.computed)) return null;
     const key = item.computed ? adapter && resolveKey({
       node: item.key,
@@ -885,7 +926,7 @@ export function planGuardedDestructureNarrow({
     path,
     resolvePure,
     adapter,
-    pattern: binding.type === 'ObjectPattern' ? binding : null,
+    pattern: binding.type === 'ObjectPattern' && !captureCandidate?.innerRead ? binding : null,
   });
   if (!plan || plan.bail) return null;
   // ... and never beside an effect: the prefix runs ONCE, ahead of the whole init, where a split
@@ -913,14 +954,14 @@ export function planGuardedDestructureNarrow({
     detach,
     hasConsumedProps: remainingProps.length !== patternNode.properties.length,
     nested,
-    capture: captureCandidate?.leaf === propNode ? planCaptureSiblings(captureCandidate, {
+    capture: captureCandidate?.leafPattern.properties.includes(propNode) ? planCaptureSiblings(captureCandidate, {
       hostPath: nested.host,
       adapter,
       resolvePure,
       planGuardedNarrow: planGuardedStaticNarrow,
       isClaimedProp: isConsumedProp,
     }) : null,
-    captureFirst: captureCandidate?.leaf === propNode && plan.instanceFallback?.kind === 'instance',
+    captureFirst: captureCandidate?.leafPattern.properties.includes(propNode) && plan.instanceFallback?.kind === 'instance',
     keepPatternLive: binding.type === 'ObjectPattern',
     split: detach ? null : split,
     restResidual,

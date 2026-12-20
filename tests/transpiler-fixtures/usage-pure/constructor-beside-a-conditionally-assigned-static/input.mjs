@@ -1,5 +1,5 @@
-// Keep Map.groupBy available beside Object.values. Unlike a declaration,
-// this assignment still misses the static Object.values polyfill.
+// Preserve both static methods when splitting the assignment.
+// The second constructor comes from the same captured realm.
 let g;
 try { g = globalThis; } catch {}
 let values, groupBy;

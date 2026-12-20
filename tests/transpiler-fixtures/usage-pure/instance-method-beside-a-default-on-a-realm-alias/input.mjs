@@ -1,5 +1,5 @@
-// Keep the array iterator method and the adjacent default. On the global
-// branch the missing Object.values polyfill leaves values undefined on IE 11.
+// Keep the array iterator and the adjacent default. The global branch
+// selects Object.values before reading the defaulted property.
 export function read(flag) {
   let g = { Object: [10, 20] };
   try { if (flag) g = globalThis; } catch {}

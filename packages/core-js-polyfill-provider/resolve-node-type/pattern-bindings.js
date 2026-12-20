@@ -48,6 +48,7 @@ import {
   argumentOverridesSlot,
   effectiveArgsLength,
   patternSlotTarget,
+  cachedContainerPaths,
   patternHasAnyDefault,
   patternSlotHasDefault,
   positionalElementPath,
@@ -80,7 +81,9 @@ import {
   privateNameSpelling,
   privateStaticSlotMember,
   unwrapRuntimeExpr,
+  peelSkippableWrapperPath,
   rootProgramOf,
+  readRunsDeferredWithin,
   walkAstNodes,
   writesPastCeiling,
   pathOfNode,
@@ -235,11 +238,13 @@ export function createPatternBindings({
   findRuntimeTypeMember,
   resolveObjectMember,
   resolveMemberOfObjectPath,
+  memberHopWritten,
   typedIndexElement,
   arrayElementOfType,
   walkObjectLiteralPropertyPath,
   isGetterFreshLiteral,
   rowIteratorWritten,
+  rowSlotWritten,
   pathSlotWritten,
   asyncIterationMethodWritten,
   awaitKeepsElement,
@@ -693,7 +698,8 @@ export function createPatternBindings({
   // just the first: `for (const { x } of [{ x: "a" }, { x: [1] }])` must surface `x` as the common
   // type, else narrowing to the leading string would unsoundly drop the array element's polyfill.
   // holes / spreads / an unresolvable element / mixed types -> null (caller bails to speculative)
-  function resolveArrayLiteralMemberCommonType(arrayPath, keyPath, awaitElements, source) {
+  function resolveArrayLiteralMemberCommonType(arrayPath, keyPath, forOfPath, source) {
+    if (memberHopWritten(peelSkippableWrapperPath(source), forOfPath, [null, ...keyPath], forOfPath.node)) return null;
     const length = effectiveArgsLength(arrayPath.node.elements, isMutatedStatic);
     if (!length) return null;
     const readsIterator = keyPath.some(step => typeof step === 'number' && step >= 0);
@@ -705,8 +711,8 @@ export function createPatternBindings({
       // inside an array literal, so asking it there declines every narrow, held container or not -
       // but an element that NAMES a binding holds that binding's container, whose written slots
       // the detection census knows (`pathSlotWritten`)
-      if (readsIterator && rowIteratorWritten(source, i, keyPath, element)
-        || pathSlotWritten(element, keyPath) || awaitElements && !awaitKeepsElement(element)) return null;
+      if (rowSlotWritten(forOfPath, i, keyPath, element) || readsIterator && rowIteratorWritten(source, i, keyPath, element)
+        || pathSlotWritten(element, keyPath) || forOfPath.node.await && !awaitKeepsElement(element)) return null;
       const member = resolveObjectMemberPath(resolveRuntimeExpression(element), keyPath);
       if (!member) return null;
       common = commonType(common, member);
@@ -717,10 +723,18 @@ export function createPatternBindings({
 
   // resolve element type from a runtime iterable (follows variables via resolvePath)
   // handles: string literals (chars) and homogeneous array literals (common element type)
-  function resolveRuntimeIterableElement(path, awaitElements = false) {
+  function resolveRuntimeIterableElement(path, awaitElements = false, loop = null) {
     const type = resolveNodeType(resolveRuntimeExpression(path));
-    if (type?.constructor === 'Array' && (isMutatedStatic('Array.prototype', 'Symbol.iterator')
-      || pathSlotWritten(path, [Symbol.iterator]))) return null;
+    if (type?.constructor === 'Array' && (isMutatedStatic('Array.prototype', '__proto__', { node: path.node, path, inheritedGetter: true })
+      || isMutatedStatic('Array.prototype', 'Symbol.iterator') || pathSlotWritten(path, [Symbol.iterator]))) return null;
+    if (type?.constructor === 'Array' || type?.constructor === 'Iterator') {
+      const source = peelSkippableWrapperPath(path);
+      if (memberHopWritten(source, loop ?? path, [null], loop?.node)) {
+        // A shared cell may have changed without replacing the containing array.
+        return resolveInnerType(type)?.constructor === 'Array' && !memberHopWritten(source, loop ?? path, [null])
+          ? new $Object('Array') : null;
+      }
+    }
     const raw = resolveInnerType(type);
     if (!awaitElements) return raw;
     const kind = type?.constructor;
@@ -815,7 +829,8 @@ export function createPatternBindings({
       if (index >= 0) {
         // direct element: const [a] = typedArr -> resolve inner type or literal element - unless the
         // init names a binding whose element the file wrote (`pathSlotWritten`)
-        if (pathSlotWritten(initSource, [index]) || pathSlotWritten(initSource, [Symbol.iterator])) return null;
+        if (memberHopWritten(initSource, initSource, [index]) || pathSlotWritten(initSource, [index])
+          || pathSlotWritten(initSource, [Symbol.iterator])) return null;
         const initType = resolveNodeType(initPath);
         if (initType?.constructor === 'Array') return resolveObjectMemberPath(initPath, [index], initSource);
         const inner = resolveInnerType(initType);
@@ -829,6 +844,7 @@ export function createPatternBindings({
         // UNRESOLVED too, so a binding standing before the literal is asked about its writes
         const arrPath = findArrayPatternKeyPath(arrayPattern, varName, bindingPath.scope);
         if (arrPath) {
+          if (memberHopWritten(initSource, initSource, arrPath.slice())) return null;
           const result = resolveObjectMemberPath(initPath, arrPath, initSource);
           if (result) return result;
         }
@@ -854,12 +870,13 @@ export function createPatternBindings({
     if (t.isForOfStatement(forOfPath?.node) && index >= 0) {
       // A write to the row's slot or its iterator invalidates the literal's positional type.
       const source = forOfPath.get('right');
+      if (memberHopWritten(peelSkippableWrapperPath(source), forOfPath, [null, index], forOfPath.node)) return null;
       const resolved = resolveRuntimeExpression(source);
       const field = isMemberAccessNode(resolved.node) ? staticMemberKeyName(resolved.node) : null;
       const iterable = field === null ? resolved : walkObjectLiteralPropertyPath(resolved.get('object'), field);
       if (t.isArrayExpression(iterable?.node)
-        && iterable.get('elements').some((element, at) => pathSlotWritten(element, [index])
-          || rowIteratorWritten(source, at, [index], element))) return null;
+        && cachedContainerPaths(iterable, 'elements').some((element, at) => pathSlotWritten(element, [index])
+          || rowSlotWritten(forOfPath, at, [index], element) || rowIteratorWritten(source, at, [index], element))) return null;
       // resolve for-of element, then unwrap one more level for array destructuring
       const inner = resolveInnerType(resolveForOfResolvedElement(forOfPath));
       if (inner) return inner;
@@ -1041,7 +1058,7 @@ export function createPatternBindings({
     const source = findExpressionAnnotation(right);
     if (source) {
       const raw = withLookupPath(source.path, () => resolveElementType(source.annotation, source.scope, 0));
-      if (!loop.node.await) return raw ?? resolveRuntimeIterableElement(right);
+      if (!loop.node.await) return raw ?? resolveRuntimeIterableElement(right, false, loop);
       return withLookupPath(source.path, () => {
         const protocol = iterationProtocol(source.annotation, source.scope);
         if (protocol === 'sync' || protocol === 'async' && raw?.constructor === 'Promise') {
@@ -1060,7 +1077,7 @@ export function createPatternBindings({
         return raw?.constructor === 'Promise' || !protocol && !raw?.primitive ? null : raw;
       });
     }
-    return resolveRuntimeIterableElement(right, loop.node.await);
+    return resolveRuntimeIterableElement(right, loop.node.await, loop);
   }
 
   // Project every enumerable value of a reassigned container through the same remaining path.
@@ -1082,7 +1099,19 @@ export function createPatternBindings({
       ctx: adapter ? { scope: path.scope, adapter, path } : null,
     });
     if (!values.complete || binding.path?.node?.id?.type !== 'Identifier' || !binding.path.node.init) return null;
-    const paths = [binding.path.get('init'), ...values.nodes.map(node => pathOfNode(path, node))];
+    const paths = [
+      binding.path.get('init'),
+      ...values.nodes.map(node => {
+        // A replacement import has no source span. Its original assignment still owns the live RHS.
+        if (node.type !== 'Identifier' || typeof node.start === 'number'
+          || writesPastCeiling(binding.constantViolations)) return pathOfNode(path, node);
+        for (const write of binding.constantViolations) {
+          const assignment = violationToAssignment(write);
+          if (assignment?.node.right === node) return assignment.get('right');
+        }
+        return null;
+      }),
+    ];
     const options = { projectValues: true, depth: depth + 1, answers };
     const types = paths.map(value => value?.node
       ? resolveObjectMemberPath(resolveRuntimeExpression(value), keyPath, value, false, options)
@@ -1248,6 +1277,8 @@ export function createPatternBindings({
   // Family queries use those same runtime slots; the scalar annotation fallback belongs
   // to the Type projection.
   function resolveDestructuredMember(exprPath, keyPath, unionHints = false) {
+    const source = peelSkippableWrapperPath(exprPath);
+    if (keyPath.some(step => typeof step === 'number') && pathSlotWritten(source, keyPath, source)) return null;
     const runtimeResult = resolveObjectMemberPath(resolveRuntimeExpression(exprPath), keyPath, exprPath, unionHints);
     if (runtimeResult) return runtimeResult;
     if (unionHints) return null;
@@ -1321,7 +1352,7 @@ export function createPatternBindings({
       const source = forOfPath.get('right');
       const iterPath = resolveRuntimeExpression(source);
       if (t.isArrayExpression(iterPath.node)) {
-        const folded = resolveArrayLiteralMemberCommonType(iterPath, keyPath, forOfPath.node.await, source);
+        const folded = resolveArrayLiteralMemberCommonType(iterPath, keyPath, forOfPath, source);
         if (folded) return folded;
       }
     }
@@ -1816,7 +1847,17 @@ export function createPatternBindings({
       // for-in: iteration variable is always a string per ECMAScript spec
       if (t.isForInStatement(forLoopParent.node)) return new $Primitive('string');
       // for-of / for-await-of: infer element type from the iterable
-      if (t.isForOfStatement(forLoopParent.node)) return resolveForOfResolvedElement(forLoopParent);
+      if (t.isForOfStatement(forLoopParent.node)) {
+        const value = resolveForOfResolvedElement(forLoopParent);
+        if (value?.constructor === 'Array' && readRunsDeferredWithin(path, forLoopParent.node)) {
+          const right = peelSkippableWrapperPath(forLoopParent.get('right'));
+          return memberHopWritten(right, path, [null], forLoopParent.node)
+            || t.isArrayExpression(right.node)
+              && cachedContainerPaths(right, 'elements').some(p => pathSlotWritten(p, [null], path, forLoopParent.node))
+            ? null : value;
+        }
+        return value;
+      }
     }
     // mutable binding: resolve from the last straight-line assignment before usage
     const lastAssign = findLastStraightLineAssignment(binding, path);
@@ -1851,7 +1892,7 @@ export function createPatternBindings({
         const hint = toHint(type);
         return hint ? new Set(TYPE_HINTS.has(hint) ? [hint] : []) : null;
       }
-      return resolveObjectMemberPath(resolveRuntimeExpression(right), keyPath, right, true);
+      return resolveDestructuredMember(right, keyPath, true);
     }
     // an undecomposable pattern slot is an unknown value, not the whole RHS
     if (isDestructurePattern(left)) return null;

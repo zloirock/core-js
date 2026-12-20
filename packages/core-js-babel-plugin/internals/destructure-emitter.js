@@ -126,6 +126,7 @@ import {
   fallbackDestructureHasPolyfillableBranch,
   destructureDefaultAfterResidual,
   prepareDestructureLiteralWrapper,
+  writtenLiteralExtractions,
   noteRelocation,
   initRunsCode,
   isBuiltInSurfaceNav,
@@ -185,7 +186,6 @@ import {
   planDestructureKeySegments,
   forgetDestructurePlan,
   isSymbolIteratorPatternClaim,
-  isSymbolIteratorPatternProp,
   descendArrayWrapperToSE,
   hopPatternLeafClaims,
   hopNamesMissingAbleCtor,
@@ -1471,6 +1471,8 @@ export default function createDestructureEmitter({
     renderArrayFlatten: renderArrayFlattenPlan,
   };
   function tryPatternMirror({ prop, meta }) {
+    if (patternSlotTarget(prop.node.value)?.type === 'ObjectPattern'
+      && flattenPlanConsumesProp(prop) && writtenLiteralExtractions.get(adapter, prop.node)) return false;
     return applyPatternClaimMirror(prop, meta, patternMirrorBinding);
   }
 
@@ -2304,7 +2306,7 @@ export default function createDestructureEmitter({
       ), path.scope);
     }
     // a MEMBER target binds no local name, so there is no alias for a later read to resolve through
-    if (e.kind !== 'global' && e.localName) {
+    if (e.kind !== 'global' && e.localName && !e.instanceEntry) {
       injector.registerBodyExtractAlias(e.localName, e.entry, path.scope.getBinding(e.localName));
     }
     const id = injectPureImport(e.entry, e.hint);
@@ -2316,7 +2318,7 @@ export default function createDestructureEmitter({
     // A static import is always defined: the dropped default's writes must leave the
     // source analysis too, even though no clone now visits that discarded subtree.
     if (e.defaultNode) noteRenderRetiredWrites(e.defaultNode);
-    return id;
+    return instanceLeafCall(e, id, path.scope);
   }
 
   function inheritAnchoredRebuildComments({ oldPattern, newPattern, oldInit, newInit, anchorNode = newInit, replayed = [] }) {
@@ -2414,10 +2416,9 @@ export default function createDestructureEmitter({
   // For an assignment, cascade only when its result is discarded, including an unused sequence element.
   function tryFlattenNestedProxyDestructure(prop) {
     const valueNode = propBindingIdentifier(prop.node.value);
-    // a pattern-valued symbol prop has no binding identifier but the shared plan consumes it
-    // (destructuring the helper result), so it may trigger the flatten like any binding leaf
-    // ... and neither has a MEMBER target the extraction canon admits, which the plan consumes the same way
-    if (!valueNode && !isSymbolIteratorPatternProp(prop.node, aliasCtxFromPath(prop))
+    // The shared plan can consume an object pattern or a member target
+    // directly, even though neither has a binding identifier of its own.
+    if (!valueNode && patternSlotTarget(prop.node.value)?.type !== 'ObjectPattern'
       && !memberTargetTakesExtraction(prop.node.value)) return false;
     // collect the chain of (property, pattern) pairs leading up to the host (declarator
     // or ExpressionStatement-wrapped AssignmentExpression). hosts handled here ALWAYS
@@ -2672,6 +2673,7 @@ export default function createDestructureEmitter({
     const declarator = destructurePatternHostPath(prop);
     if (!declarator?.isVariableDeclarator()) return false;
     const plan = buildFlattenPlan({ declaratorNode: declarator.node, scope: prop.scope, path: prop });
+    if (plan && writtenLiteralExtractions.get(adapter, prop.node)?.init === declarator.node.init) return true;
     const idx = plan ? plan.pattern.properties.indexOf(prop.node) : -1;
     return idx !== -1 && plan.outerProps[idx].kind !== 'verbatim';
   }
@@ -5211,6 +5213,8 @@ export default function createDestructureEmitter({
       && renderNestedParamSynth({ prop, meta, deps: synthPlanDeps, fallbackOnBail: true })) return;
     if (sekeySymbolKeepsKeySwap(prop, meta, entry)) return;
     if (renderArrayFlattenPlan(prop)) return;
+    if (kind === 'static' && patternSlotTarget(prop.node.value)?.type === 'ObjectPattern'
+      && flattenPlanConsumesProp(prop) && tryFlattenNestedProxyDestructure(prop)) return;
     if (retainsLiteralWrapper) {
       if (kind === 'static' && prop.node.value.type === 'Identifier') {
         injector.registerBodyExtractAlias(prop.node.value.name, entry, prop.scope.getBinding(prop.node.value.name));

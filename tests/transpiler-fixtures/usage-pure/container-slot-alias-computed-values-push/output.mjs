@@ -1,5 +1,5 @@
 import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
-import _values from "@core-js/pure/actual/instance/values";
+import _Object$values from "@core-js/pure/actual/object/values";
 function f() {}
 const out = [];
 {
@@ -8,7 +8,7 @@ const out = [];
   };
   const handedWrapper = [source];
   f(handedWrapper);
-  const viaHandedWrapper = _values(handedWrapper[0].w);
+  const viaHandedWrapper = _Object$values;
   _pushMaybeArray(out).call(out, viaHandedWrapper);
 }
 export { out };

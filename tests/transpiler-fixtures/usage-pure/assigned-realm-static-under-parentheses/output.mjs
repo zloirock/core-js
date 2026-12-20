@@ -10,5 +10,4 @@ try {
 } catch {}
 ({
   Object: _ref
-} = g);
-({} = _ref), o[k] = _ref === Object ? _Object$values : _values(_ref);
+} = g), {} = _ref, o[k] = _ref === Object ? _Object$values : _values(_ref);

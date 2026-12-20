@@ -4,7 +4,6 @@ import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.array.values";
 import "core-js/modules/es.global-this";
-import "core-js/modules/es.string.at";
 import "core-js/modules/web.dom-collections.values";
 // The global branch needs Object.values to exist before reading at.
 // The other branch extracts at from an array.

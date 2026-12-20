@@ -24,8 +24,7 @@ export function read(key, pick) {
   const target = {};
   ({
     Object: _ref
-  } = g);
-  ({} = _ref), target.fn = _ref != null && _ref === _nativeglobalThis$Object ? _Object$values : _values(_ref);
+  } = g), {} = _ref, target.fn = _ref != null && _ref === _nativeglobalThis$Object ? _Object$values : _values(_ref);
   return target.fn({
     x: 7
   });

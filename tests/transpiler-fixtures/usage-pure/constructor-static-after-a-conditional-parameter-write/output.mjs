@@ -1,9 +1,15 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// The false branch needs the Array.from polyfill. The direct read
-// currently uses it even when the true branch replaces Array.from.
+var _Array$fromWritten;
+// Use the replacement only when the selected target was Array.
+// The other branch still needs the Array.from polyfill.
 export function read(flag) {
   (function (target) {
-    (flag ? target : {}).from = () => 99;
+    {
+      var _staticReceiver = flag ? target : {};
+      _staticReceiver.from = () => 99, _staticReceiver === Array && (_Array$fromWritten = true);
+    }
   })(Array);
-  return _Array$from([7]);
+  return (!_Array$fromWritten ? {
+    from: _Array$from.bind(Array)
+  } : Array).from([7]);
 }

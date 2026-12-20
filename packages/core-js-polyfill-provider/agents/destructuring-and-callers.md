@@ -14,7 +14,7 @@ Rules of `@core-js/polyfill-provider` for destructuring, callers and the censuse
 
 ## Destructuring boundaries
 
-- Pure keeps literal wrappers and their iteration native instead of synthesizing static or global claims through them. Preserve ordinary global substitution and independent instance claims. Check retained reads with `destructureRetainsLiteralWrapper` and their constructor requirements with `stampLeavesReadBack`. Direct realm patterns and indirect call fallbacks remain supported.
+- Pure keeps literal wrappers and their iteration native by default. When a nested pattern selects one known static method and reads a single supported instance property, supply the method if only other types need that property polyfilled. In declarations, apply a function property polyfill to the supplied method when the leaf needs one. Preserve ordinary global substitution and independent instance claims. Check retained reads with `destructureRetainsLiteralWrapper` and their constructor requirements with `stampLeavesReadBack`. Direct realm patterns and indirect call fallbacks remain supported.
 - A visible replacement of `Array.prototype[Symbol.iterator]` keeps array destructuring native in pure.
 - A computed exclusion before a nested binding keeps its rest pattern native in pure.
 - Positional extraction reads the claim after iteration.

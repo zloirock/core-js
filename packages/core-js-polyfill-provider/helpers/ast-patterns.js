@@ -1027,7 +1027,7 @@ export function isMemberWriteHost(memberPath) {
     // inside an ObjectExpression value (`{ x: m }`) the member is a READ
     case 'ObjectProperty':
     case 'Property':
-      return host.value === member && target.parentPath?.parent?.type === 'ObjectPattern';
+      return host.value === member && target.parentPath.parentPath?.node.type === 'ObjectPattern';
     case 'ForOfStatement':
     case 'ForInStatement': return host.left === member;
     default: return false;
@@ -1112,7 +1112,8 @@ export function memberChainKeys(node, keyName = memberKeyName) {
     keys.push(keyName(root));
     root = unwrapRuntimeExpr(root.object);
   }
-  return { root, keys: keys.toReversed() };
+  keys.reverse();
+  return { root, keys };
 }
 
 // The root alone needs neither key resolution nor a path array. A read-only census can
@@ -1425,7 +1426,7 @@ export function suspensionPointBefore(fnNode, beforePos) {
   if (!positions) {
     positions = [];
     walkAstNodes({
-      root: fnNode.body,
+      root: fnNode.type === 'Program' ? fnNode : fnNode.body,
       visit(node, parent) {
         if (parent && FUNCTION_LIKE_NODE_TYPES.has(parent.type) && !definitionTimeSlotOf(parent, node)) return false;
         if ((node.type === 'AwaitExpression' || node.type === 'YieldExpression'
@@ -1737,6 +1738,7 @@ export function patternOrderReducer() {
   const patterns = [];
   const values = [];
   return {
+    types: ['Program', ...PATTERN_HOST_TYPES],
     visit(node) {
       root ??= node;
       if (!PATTERN_HOST_TYPES.has(node.type)) return;
@@ -2450,7 +2452,7 @@ function identifierReferencedIn(node, matches, declared) {
   // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
   for (const key in node) {
     const child = node[key];
-    if (TYPE_SPACE_CHILD_KEYS.has(key)) continue;
+    if (child === null || typeof child !== 'object' && typeof child !== 'function' || TYPE_SPACE_CHILD_KEYS.has(key)) continue;
     if (Array.isArray(child)) {
       if (isNonReferencePosition(node, child)) continue;
       // Existence is independent of statement order. Search ordinary statements before
@@ -6693,6 +6695,28 @@ export function patternRootKeyPathsFor(pattern, name, ctx) {
   return unnameable ? null : paths;
 }
 
+// An assignment can capture an array under a different name. Its later
+// element reads still observe writes through the original property.
+export function assignedPatternSource(binding, name, path, reaching = null) {
+  if (binding.constantViolations?.length !== 1 || !reaching && bindingDeclaratorNode(binding)?.init) return null;
+  const owner = findNearestVarScopeOwner(bindingDeclarationPath(binding) ?? path);
+  const node = violationNode(binding.constantViolations[0]);
+  if (!owner) return null;
+  const assignment = node.type === 'Identifier' ? enclosingValueFlowAssignment(node, owner.node) : node;
+  const write = assignment?.type === 'AssignmentExpression' && plainWriteOf(assignment, owner.node);
+  if (!(reaching ? write?.target?.type === 'ObjectPattern' : isDestructurePattern(write?.target))
+    || patternSlotHasDefault(write.target, name)) return null;
+  const source = unwrapRuntimeExpr(write.value);
+  const routes = source.type === 'Identifier' && patternRootKeyPathsFor(write.target, name);
+  if (routes?.length !== 1 || routes[0].includes(null)) return null;
+  return reaching || bindingDeclaratorNode(binding) && !noReassignmentReachesUsage({
+    reassignmentNodes: [assignment],
+    usagePath: path,
+    bindingScopeNode: owner.node,
+  })
+    ? { source, keys: routes[0] } : null;
+}
+
 // The named container and the declaration that owns its slot records. A const alias
 // refers to the original container, which holds the records for both pattern reads and writes.
 export function namedContainerOwner(init, ctx) {
@@ -7851,10 +7875,12 @@ export function literalIsFreshAtRead(input, literal, { scope, adapter, path }) {
   }));
 }
 
+const ITERATOR_READ = { iteratorRead: true };
+
 // Check a dereferenced alias's member path for writes. Binding-flow analysis
 // alone does not track its contents. Use the declaration owner when known, otherwise the
 // name-wide union; anchor slot timing at the final read, even if the alias was captured earlier.
-export function aliasSlotWritten(aliasNode, key, adapter, { scope = null, path = null, ownerNode = null } = {}) {
+export function aliasSlotWritten(aliasNode, key, adapter, { scope = null, path = null, ownerNode = null, iteratorRead = false } = {}) {
   if (aliasNode?.type !== 'Identifier' || key === null || key === undefined) return false;
   const binding = scope ? adapter?.getBinding?.({ scope, name: aliasNode.name, path, read: aliasNode }) : null;
   // Normalize numeric positions without conflating protocol symbols with ordinary property names.
@@ -7864,6 +7890,9 @@ export function aliasSlotWritten(aliasNode, key, adapter, { scope = null, path =
     ownerNode ?? binding?.path?.node ?? binding?.node ?? null,
     path,
     path?.node,
+    null,
+    false,
+    iteratorRead ? ITERATOR_READ : undefined,
   );
 }
 
@@ -7981,6 +8010,12 @@ function followedConstLiteral(node, ctx) {
     const { node: value } = followConstIdentifierInit({ node, readNode: node, seen, ctx });
     return value?.type === 'ArrayExpression' || value?.type === 'ObjectExpression' ? value : node;
   });
+}
+
+// A write to an element's field can leave the original constructor in
+// that field. Reading the element itself follows the array's own rules.
+export function hasIndexedFieldPath(keys) {
+  return keys.some((key, index) => index < keys.length - 1 && canonicalArrayIndex(key) !== null);
 }
 
 // the canonical ARRAY-slot read: `container[key]` for a literal container, with the same guards
@@ -8500,6 +8535,32 @@ export function calleeParameterMemberRead(callee) {
   const receiver = unwrapRuntimeExpr(member.object);
   const paramIndex = receiver?.type === 'Identifier' ? params.findLastIndex(param => param.name === receiver.name) : -1;
   return paramIndex < 0 ? null : { member, paramIndex };
+}
+
+// Position in the source of a shallow copy. An in-place permutation
+// also loses the position, but it never freezes the array at the call.
+export function shallowCopyCallStep(method, args, iterates = false) {
+  if (method === 'slice') {
+    const start = args.length ? unwrapRuntimeExpr(args[0])?.value : 0;
+    return { shift: Number.isSafeInteger(start) && start >= 0 ? start : null };
+  }
+  if (method === 'map') {
+    const fn = unwrapRuntimeExpr(args[0]);
+    if (!fn || fn.async || fn.generator || fn.params?.length !== 1 || fn.params[0].type !== 'Identifier'
+      || unwrapRuntimeExpr(singleReturnBodyExpression(fn.body))?.name !== fn.params[0].name) return null;
+    return { shift: 0 };
+  }
+  if (method === 'filter' || method === 'toReversed' || method === 'toSorted') return { shift: null };
+  if (method === 'reverse' || method === 'sort') return { shift: null, inPlace: true };
+  return iterates && method === 'values' ? { shift: 0 } : null;
+}
+
+// A method or getter returning this.field exposes the very same array.
+export function returnedReceiverPath(member) {
+  const fn = member?.value ?? member;
+  if (!fn?.body || fn.type === 'ArrowFunctionExpression' || fn.async || fn.generator) return null;
+  const { root, keys } = memberChainKeys(singleReturnBodyExpression(fn.body), memberReadKeyName);
+  return root?.type === 'ThisExpression' && keys.length && !keys.includes(null) ? keys : null;
 }
 
 // A parameter-filled slot needs a synchronous, non-generator function with identifier parameters.
@@ -9290,7 +9351,7 @@ export function constructionExposesInvocation(node, call) {
 }
 
 // References to a callable whose declaration or variable stays bound to the same function.
-export function closedCallableReferences(callable, adapter) {
+function collectClosedReferences(callable, adapter, single) {
   const outer = peelTransparentExprAncestorPath(callable);
   const holder = outer.parentPath;
   const declaration = callable.node.type === 'FunctionDeclaration' || callable.node.type === 'ClassDeclaration' ? callable
@@ -9300,8 +9361,21 @@ export function closedCallableReferences(callable, adapter) {
   if (!name) return null;
   const binding = adapter.getBinding?.({ scope: declaration.parentPath?.scope ?? declaration.scope, name, path: declaration });
   if (bindingDeclarationPath(binding)?.node !== declaration.node || isReassignedBeyondDeclarator(binding)) return null;
+  // A large call set can reject a single-use proof without enumerating every reference at each read.
+  if (single && binding.references > 1) return null;
   // The callable's own scope may bind the same name as a parameter or local.
   return adapter.collectBindingReferences?.(declaration.parentPath, name, { closed: true });
+}
+
+// All uses of a stable callable, including its non-call references.
+export function closedCallableReferences(callable, adapter) {
+  return collectClosedReferences(callable, adapter, false);
+}
+
+// A reference count alone cannot prove that the callable is closed.
+export function singleClosedCallableReference(callable, adapter) {
+  const refs = collectClosedReferences(callable, adapter, true);
+  return refs?.length === 1 ? refs[0] : null;
 }
 
 // A discarded result exposes nothing. Reading through one data property exposes at most
@@ -9375,7 +9449,7 @@ function closedBodyRunsInFrame(bodyPath, frame, ctx, seen, callCanReenter) {
 }
 
 // Native schedulers cannot invoke their callback during a synchronous property lookup.
-const ASYNC_CALLBACK_GLOBALS = new Set([
+export const ASYNC_CALLBACK_GLOBALS = new Set([
   'queueMicrotask',
   'setTimeout',
   'setInterval',
@@ -9383,6 +9457,29 @@ const ASYNC_CALLBACK_GLOBALS = new Set([
   'requestAnimationFrame',
   'requestIdleCallback',
 ]);
+
+// Native forEach on a fresh array does not retain an anonymous callback.
+// A source-written prototype method and an unknown receiver keep the escape boundary.
+export function callbackRunsDuring(up, ctx, consumer, argument, callee) {
+  return ctx && isIifeCallNode(consumer?.node) && consumer.node.type !== 'NewExpression'
+    && consumer.node.arguments[0] === argument.node && !namedFunctionSelfReferences(up)
+    && isMemberAccessNode(callee) && memberReadKeyName(callee) === 'forEach'
+    && unwrapRuntimeExpr(callee.object)?.type === 'ArrayExpression'
+    && !prototypeChainMayLend('forEach', ctx, ['Array']);
+}
+
+// A native scheduler defers the callback until the current turn can suspend.
+export function scheduledCallback(up, ctx, consumer, argument, callee) {
+  return ctx && isIifeCallNode(consumer?.node) && consumer.node.type !== 'NewExpression'
+    && consumer.node.arguments[0] === argument.node && callee?.type === 'Identifier'
+    && ASYNC_CALLBACK_GLOBALS.has(callee.name) && !namedFunctionSelfReferences(up)
+    && !ctx.adapter.getBinding?.({ scope: consumer.scope, name: callee.name, path: consumer })
+    && !ctx.adapter.isMutatedStaticSlot?.('globalThis', callee.name)
+    && !(rootPathOf(consumer)?.node?.type === 'Program'
+      && collectScopeReassignmentNodes(rootPathOf(consumer), callee.name).some(
+        write => !writeNeverRuns({ write, usagePath: consumer, adapter: ctx.adapter }),
+      ));
+}
 
 // ... and is one of those writes deferred below the binding's own frame - a closure, a
 // method, an accessor or an instance-field value? such a write may run in the middle of any
@@ -9422,24 +9519,10 @@ export function bindingWrittenBeyondItsFrame(binding, ctx = null, { closedCalls 
       const argument = peelTransparentExprAncestorPath(up);
       const consumer = argument.parentPath;
       const callee = unwrapRuntimeExpr(consumer?.node?.callee);
-      // Native forEach on a fresh array does not retain an anonymous callback.
-      // A source-written prototype method and an unknown receiver keep the escape boundary.
-      if (ctx && isIifeCallNode(consumer?.node) && consumer.node.type !== 'NewExpression'
-        && consumer.node.arguments[0] === argument.node && !namedFunctionSelfReferences(up)
-        && isMemberAccessNode(callee) && memberReadKeyName(callee) === 'forEach'
-        && unwrapRuntimeExpr(callee.object)?.type === 'ArrayExpression'
-        && !prototypeChainMayLend('forEach', ctx, ['Array'])) continue;
+      if (callbackRunsDuring(up, ctx, consumer, argument, callee)) continue;
       // Only unshadowed, unwritten scheduler globals supply this timing guarantee.
       // Unknown consumers and locally replaced schedulers retain the escape boundary.
-      if (ctx && isIifeCallNode(consumer?.node) && consumer.node.type !== 'NewExpression'
-        && consumer.node.arguments[0] === argument.node && callee?.type === 'Identifier'
-        && ASYNC_CALLBACK_GLOBALS.has(callee.name) && !namedFunctionSelfReferences(up)
-        && !ctx.adapter.getBinding?.({ scope: consumer.scope, name: callee.name, path: consumer })
-        && !ctx.adapter.isMutatedStaticSlot?.('globalThis', callee.name)
-        && !(rootPathOf(consumer)?.node?.type === 'Program'
-          && collectScopeReassignmentNodes(rootPathOf(consumer), callee.name).some(
-            write => !writeNeverRuns({ write, usagePath: consumer, adapter: ctx.adapter }),
-          ))) continue;
+      if (scheduledCallback(up, ctx, consumer, argument, callee)) continue;
       let call = runsAtImmediateInvocation(up)
           ?? (up.node.async && !up.node.generator && !suspensionPointBefore(up.node, Infinity)
             && !namedFunctionSelfReferences(up) ? immediateInvocationOf(up) : null);
@@ -15144,6 +15227,15 @@ export function paramReturnsTheValue(callee, paramIndex, referencesArguments = u
   return !(referencesArguments ?? referencesArgumentsObject(callee));
 }
 
+// A plain identity call preserves the binding of its first argument.
+// Tags, construction and unknown spreads use different argument layouts.
+export function forwardedParamArgument(call, fn, pair = callPairing) {
+  if (!isCallShape(call) || fn?.params?.length !== 1 || call.arguments[0]?.type !== 'Identifier') return null;
+  const pairing = pair(call);
+  return !pairing?.argsUnknown && pairing?.args?.[0] === call.arguments[0] && paramReturnsTheValue(fn, 0)
+    ? call.arguments[0] : null;
+}
+
 // Does parameter binding carry work a call discard must preserve? Destructuring may read or
 // throw; defaults count when their target destructures or their initializer has effects.
 // Plain identifiers and rest allocation are inert here. Return-value proofs are separate.
@@ -18083,7 +18175,11 @@ export function syntheticNodeAncestry(rootNode, targetNode, paths = null) {
     const self = { node, parentPath, key, listKey };
     if (paths) paths.set(node, self);
     else if (node === targetNode) return self;
-    for (const [prop, value] of Object.entries(node)) {
+    // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
+    for (const prop in node) {
+      if (!Object.hasOwn(node, prop)) continue;
+      const value = node[prop];
+      if (value === null || typeof value !== 'object' && typeof value !== 'function') continue;
       if (Array.isArray(value)) {
         for (let i = 0; i < value.length; i++) {
           const found = descend(value[i], self, i, prop);
@@ -18106,7 +18202,19 @@ export function syntheticNodeAncestry(rootNode, targetNode, paths = null) {
     const statement = index === -1 ? null : body[index];
     if (statement && !paths.has(statement)) {
       const listKey = rootNode.type === 'SwitchCase' ? 'consequent' : 'body';
-      descend(statement, { node: rootNode, parentPath: null, key: null, listKey: null }, index, listKey);
+      const parent = { node: rootNode, parentPath: null, key: null, listKey: null };
+      // Index only complete subtrees. A miss in the member falls back to the statement, then the root.
+      const cls = unwrapExportedDeclaration(statement);
+      if (cls?.type === 'ClassDeclaration') {
+        const members = cls.body.body;
+        const at = childSpanOwnerIndex(members, targetNode);
+        if (at >= 0 && !paths.has(members[at])) {
+          const top = { node: statement, parentPath: parent, key: index, listKey };
+          const owner = cls === statement ? top : { node: cls, parentPath: top, key: 'declaration', listKey: null };
+          descend(members[at], { node: cls.body, parentPath: owner, key: 'body', listKey: null }, at, 'body');
+        }
+      }
+      if (!paths.has(targetNode)) descend(statement, parent, index, listKey);
     }
     if (!paths.has(targetNode)) descend(rootNode, null);
   }

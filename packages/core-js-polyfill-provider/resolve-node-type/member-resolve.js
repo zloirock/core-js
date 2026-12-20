@@ -46,6 +46,7 @@ import {
   memberTypeQuery,
 } from './ast-shapes.js';
 import { isCallShape, servedRead } from '../detect-usage/resolve.js';
+import { calleeReturnValues } from '../detect-usage/mutations.js';
 import { isAmbientFunctionNode } from './name-resolution.js';
 import {
   arrayLiteralSlotValue,
@@ -65,8 +66,18 @@ import {
   isMemberWriteHost,
   isTypeAnnotationNodeType,
   isTypeOnlyImportEquals,
+  isQuietLiteralOperand,
   isReassignedBeyondDeclarator,
   isMemberAccessNode,
+  forwardedParamArgument,
+  assignedPatternSource,
+  reachingReassignmentValueNode,
+  patternSlotCertainDefault,
+  patternSlotHasDefault,
+  returnedReceiverPath,
+  shallowCopyCallStep,
+  objectLiteralSlotMember,
+  singleReturnBodyExpression,
   memberKeyName,
   referencesArgumentsObject,
   nodeHoldsChild,
@@ -84,6 +95,7 @@ import {
   writeNeverRuns,
   writesPastCeiling,
   valueIsDroppedAt,
+  VALUE_FLOW_ASSIGN_OPS,
   ESCAPED_CONTAINER_NAMES,
   CENSUS_ENUM_RECEIVERS,
   CENSUS_KEY_NAMES,
@@ -143,7 +155,32 @@ function enumWriteReceiver(write) {
   return receiver && collectMemberSegments(receiver)?.at(-1);
 }
 
+// A generated dispatcher may have no source span. In that case the
+// original return statement still leads to the current expression.
+function returnedCallPath(fn, call) {
+  if (call && forwardedParamArgument(call.node, fn?.node)) {
+    const [receiver] = call.get('arguments');
+    return receiver;
+  }
+  if (!fn?.node?.body || fn.node.async || fn.node.generator || fn.node.params?.length) return null;
+  const body = fn.get('body');
+  if (body.node.type !== 'BlockStatement') return body;
+  const value = singleReturnBodyExpression(body.node, { preservesBody: true });
+  if (value) {
+    const path = pathOfNode(body, value);
+    if (path) return path;
+  }
+  const last = cachedContainerPaths(body, 'body').at(-1);
+  return last?.node.type === 'ReturnStatement' && last.node.argument
+    && (last.node.argument.start === undefined || value === last.node.argument)
+    ? last.get('argument') : null;
+}
+
 export function createMemberResolve({
+  findForLoopParent,
+  defaultParamNeverOverridden,
+  peelToRuntimeObject,
+  instanceSlotWritten,
   findRuntimeTypeMember,
   withTypeReferenceScope,
   t,
@@ -174,6 +211,8 @@ export function createMemberResolve({
   resolveTypeQueryBinding,
   resolveObjectMember,
   resolveClassContext,
+  findClassMember,
+  findPatternKeyPath,
   resolveClassMember,
   resolveAnnotatedMember,
   substituteTypeParams,
@@ -874,18 +913,295 @@ export function createMemberResolve({
     return value;
   }
 
-  // does a write the file recorded reach the slot a member chain names, off the binding it is rooted
-  // at (`pathSlotWritten`)? a chain the key canon cannot read names no slot to ask about
-  function memberHopWritten(memberPath) {
-    const keys = [];
-    let cur = memberPath;
-    while (isMemberLike(cur)) {
-      const key = resolveMemberPropertyName(cur);
-      if (key === null || key === undefined) return false;
-      keys.unshift(key);
-      cur = cur.get('object');
+  // Follow an unmodified field capture in its declaration scope. A default
+  // or rest binding need not contain the value held by the original field.
+  function memberAliasSource(path, keys, iteration) {
+    // Match a copy before or after injection. The receiver of a generated
+    // dispatcher is its selected argument, before a possible memo assignment.
+    function copyCallStep(call) {
+      if (!isCallShape(call?.node)) return null;
+      const callee = peelSkippableWrapperPath(call.get('callee'));
+      if (!isMemberLike(callee)) return null;
+      const receiver = peelSkippableWrapperPath(callee.get('object'));
+      const pair = pairedInstanceDispatcher(callee, receiver);
+      const method = pair?.method ?? resolveMemberPropertyName(callee);
+      const step = shallowCopyCallStep(method, pair?.pairing.args ?? call.node.arguments);
+      if (!step || isMutatedStatic('Array.prototype', method)) return null;
+      return { ...step, receiver: pair?.receiver ?? receiver };
     }
-    return pathSlotWritten(cur, keys);
+
+    function iteratorViewSource(callee) {
+      const pair = pairedInstanceDispatcher(callee);
+      const receiver = pair?.receiver ?? callee.get('object');
+      const name = pair?.method ?? resolveMemberPropertyName(callee);
+      const methods = knownBuiltInReturnTypes.instanceMethods;
+      if (methods.Array[name]?.type !== 'Iterator' && methods.Iterator[name]?.type !== 'Iterator') return null;
+      const family = resolveNodeType(receiver)?.constructor;
+      if (family !== 'Array' && family !== 'Iterator') return null;
+      const hint = methods[family][name];
+      return hint?.type === 'Iterator' && hint.element === 'inherit' && !instanceSlotWritten(receiver, name)
+        && !isMutatedStatic(`${ family }.prototype`, name) ? { receiver, view: true } : null;
+    }
+
+    function returnedMemberSource(callee, getter = false) {
+      const receiver = getter ? callee : peelSkippableWrapperPath(callee.get('object'));
+      const name = getter ? keys[0] : resolveMemberPropertyName(callee);
+      if (name === null) return null;
+      let target = receiver;
+      const segments = [];
+      while (isMemberLike(target) && segments.length < MAX_DEPTH) {
+        segments.unshift(resolveMemberPropertyName(target));
+        target = peelSkippableWrapperPath(target.get('object'));
+      }
+      for (const step of segments) {
+        target = walkObjectLiteralPropertyPath(target, step);
+        if (!target?.node) return null;
+      }
+      const value = resolveRuntimeExpression(target);
+      const cls = resolveClassContext(value);
+      const method = cls ? findClassMember({ ...cls, name, read: receiver })?.member?.node
+        : t.isObjectExpression(value?.node) && objectLiteralSlotMember(value.node, name);
+      const accessor = method?.kind === 'get';
+      if (!method || accessor !== getter) return null;
+      let route = returnedReceiverPath(method);
+      if (getter) {
+        if (!route) return null;
+        keys.splice(0, 1, ...route);
+        return { receiver };
+      }
+      if (!route && cls) {
+        const returned = unwrapRuntimeExpr(singleReturnBodyExpression((method.value ?? method).body));
+        const next = isCallShape(returned) && unwrapRuntimeExpr(returned.callee);
+        if (isMemberAccessNode(next) && unwrapRuntimeExpr(next.object)?.type === 'ThisExpression') {
+          route = returnedReceiverPath(findClassMember({ ...cls, name: memberKeyName(next), read: receiver })?.member?.node);
+        }
+      }
+      if (route) {
+        keys.unshift(...route);
+        return { receiver: t.isIdentifier(target.node) ? target : receiver };
+      }
+      const step = copyCallStep(returnedCallPath(pathOfNode(value, method.value ?? method)));
+      if (!step || !isMemberLike(step.receiver) || !t.isThisExpression(unwrapRuntimeExpr(step.receiver.node.object))) return null;
+      const field = resolveMemberPropertyName(step.receiver);
+      return field === null ? null : { receiver, step, field };
+    }
+
+    function returnedCallSource() {
+      const callee = peelSkippableWrapperPath(path.get('callee'));
+      const copy = copyCallStep(path);
+      if (copy) return { receiver: copy.receiver, step: copy };
+      if (isMemberLike(callee)) return returnedMemberSource(callee) ?? iteratorViewSource(callee);
+      const fn = resolveRuntimeExpression(callee);
+      if (fn?.node?.params && !fn.node.async && !fn.node.generator) {
+        const returned = unwrapRuntimeExpr(singleReturnBodyExpression(fn.node.body));
+        if (returned?.type === 'Identifier') for (const [at, pattern] of fn.node.params.entries()) {
+          if (pattern.type !== 'ArrayPattern' && pattern.type !== 'ObjectPattern') continue;
+          const coords = resolveCallArgumentCoords(path.node.arguments, at, isMutatedStatic);
+          const arg = coords && callArgumentPathAt(cachedContainerPaths(path, 'arguments'), coords);
+          const value = arg && patternSlotCertainDefault(pattern, arg.node, returned.name, { adapter: getDecisionAdapter() });
+          const receiver = value && pathOfNode(fn, value);
+          if (receiver) return { receiver, call: path };
+        }
+        const paths = fn.node.body?.type === 'BlockStatement' && fn.node.body.body.length > 1 && calleeReturnValues(fn.node);
+        if (paths?.length > 1) return { paths, fn };
+        if (paths?.length === 1 && t.isIdentifier(paths[0])) return { receiver: pathOfNode(fn, paths[0]), call: path };
+      }
+      const receiver = returnedCallPath(fn, path);
+      return receiver && { receiver, call: path };
+    }
+    if (isCallShape(path.node)) return returnedCallSource();
+    const { name } = path.node;
+    const binding = getScopeBinding({ scope: path.scope, name, path });
+    const decl = binding?.path;
+    if (!decl?.node) return null;
+    if (isReassignedBeyondDeclarator(binding)) return reassignedSource();
+    function reassignedSource() {
+      const assigned = assignedPatternSource(binding, name, path);
+      const node = assigned?.source ?? reachingReassignmentValueNode({ binding, usagePath: path });
+      if (assigned) keys.unshift(...assigned.keys);
+      const receiver = node && pathOfNode(path, node);
+      return receiver ? { receiver } : null;
+    }
+    if (decl.node.type === 'AssignmentPattern' && defaultParamNeverOverridden(decl)) return { receiver: decl.get('right') };
+    if ((keys.length > 1 || keys.includes(null)) && (decl.node.type === 'ClassDeclaration'
+      || ['ObjectExpression', 'NewExpression', 'ClassExpression'].includes(decl.node.init?.type))) {
+      const field = returnedMemberSource(path, true);
+      if (field) return field;
+    }
+    if (!t.isVariableDeclarator(decl.node)) return null;
+    if (!decl.node.init) {
+      const loop = findForLoopParent(decl);
+      if (loop?.node?.type !== 'ForOfStatement' || patternSlotHasDefault(decl.node.id, name)) return null;
+      const route = decl.node.id.type === 'Identifier' ? [] : findPatternKeyPath(decl.node.id, name, decl.scope);
+      if (!route || route.includes(null)) return null;
+      keys.unshift(null, ...route);
+      return { receiver: loop.get('right'), loop: loop.node };
+    }
+    const init = peelSkippableWrapperPath(decl.get('init'));
+    const { id } = decl.node;
+    if ((id.type === 'ArrayPattern' || id.type === 'ObjectPattern') && !patternSlotHasDefault(id, name)) {
+      const route = findPatternKeyPath(id, name, decl.scope);
+      if (!route?.length || route.includes(null)) return null;
+      keys.unshift(...route);
+      return { receiver: init };
+    }
+    if (!t.isIdentifier(id)) return null;
+    if (iteration && keys[1] === null && t.isObjectExpression(init.node)) {
+      const field = walkObjectLiteralPropertyPath(init, keys[0]);
+      if (t.isIdentifier(field?.node)) {
+        keys.shift();
+        return { receiver: field };
+      }
+      const callee = isCallShape(field?.node) && field.get('callee');
+      const view = isMemberLike(callee) && iteratorViewSource(callee);
+      if (view) {
+        keys.shift();
+        return view;
+      }
+    }
+    if (t.isIdentifier(init.node)) return { receiver: init, alias: binding.kind === 'const' };
+    if (t.isNewExpression(init.node) && keys.length > 1) return { receiver: init };
+    if (isMemberLike(init) || t.isConditionalExpression(init.node)
+      || init.node.type === 'SequenceExpression' || init.node.type === 'AssignmentExpression') return { receiver: init };
+    if (!isCallShape(init.node)) return null;
+    // The census already linked a named copy to its source. An intermediate
+    // call result has no binding of its own.
+    const { callee } = init.node;
+    if (isMemberAccessNode(callee) && !isCallShape(unwrapRuntimeExpr(callee.object))) {
+      const step = shallowCopyCallStep(memberKeyName(callee), init.node.arguments);
+      if (step && !step.inPlace && keys.length !== 1) return null;
+    }
+    return { receiver: init };
+  }
+
+  // Ask about the field holding the array at the actual read, including
+  // an inherited static field and an instance method invoked through this.
+  function memberHopWritten(memberPath, read, keys = [], iteration = null, budget = null) {
+    function assignedFactoryFieldWritten(holder) {
+      const fn = resolveRuntimeExpression(peelSkippableWrapperPath(holder.get('object')).get('callee'));
+      const value = unwrapRuntimeExpr(singleReturnBodyExpression(fn?.node?.body));
+      const item = t.isObjectExpression(value) && objectLiteralSlotMember(value, resolveMemberPropertyName(holder));
+      const source = item && unwrapRuntimeExpr(item.kind === 'get' ? singleReturnBodyExpression((item.value ?? item).body) : item.value);
+      const assignments = t.isAssignmentExpression(source) ? [source] : source?.elements;
+      if (writesPastCeiling(assignments)) return true;
+      return assignments?.some(entry => {
+        const store = unwrapRuntimeExpr(entry);
+        if (!t.isAssignmentExpression(store) || !t.isIdentifier(store.left)) return false;
+        return isWrittenContainerSlot(
+          store.left.name,
+          [null],
+          unwrapRuntimeExpr(store.right),
+          pathOfNode(read, iteration) ?? read,
+          store.left,
+          null,
+          false,
+          { namedOnly: true, iteration },
+        );
+      });
+    }
+
+    // A fresh instance has no binding of its own. Check the captured value at the read.
+    function fieldSourceChanged(cls, cur) {
+      if (keys.length < 2 || keys[0] === null) return false;
+      const field = findClassMember({ ...cls, name: keys[0], read: cur })?.member;
+      if (!field?.node.value) return false;
+      let value = peelSkippableWrapperPath(field.get('value'));
+      let at = 1;
+      while (t.isArrayExpression(value?.node) && at < keys.length - 1) {
+        if (keys[at] === null) {
+          return writesPastCeiling(value.node.elements) || cachedContainerPaths(value, 'elements')
+            .some(item => item?.node && alternativeWritten(item, keys.slice(at + 1)));
+        }
+        const item = unwrapRuntimeExpr(arrayLiteralSlotValue(value.node, keys[at++]));
+        value = item && pathOfNode(value, item);
+      }
+      if (!value?.node || t.isArrayExpression(value.node) || t.isObjectExpression(value.node)) return false;
+      return alternativeWritten(value, keys.slice(at));
+    }
+    function receiverPathWritten(cur) {
+      const cls = resolveClassContext(cur);
+      if (!cls) {
+        const object = climbTransparentWrapperPath(resolveThisObject(cur))?.parentPath;
+        if (t.isAssignmentExpression(object?.node) && VALUE_FLOW_ASSIGN_OPS.has(object.node.operator)
+          && t.isIdentifier(object.node.left)) {
+          const { left, right } = object.node;
+          return isWrittenContainerSlot(left.name, keys, unwrapRuntimeExpr(right), read, left, null, false, { namedOnly: true, iteration });
+        }
+        return !!(t.isVariableDeclarator(object?.node) && pathSlotWritten(object.get('id'), keys, read, iteration));
+      }
+      if (!cls.isStatic && fieldSourceChanged(cls, cur)) return true;
+      const home = cls.isStatic && findClassMember({ ...cls, name: keys[0], read: cur })?.member?.parentPath?.parentPath;
+      const owner = home || cls.classPath;
+      const parent = climbTransparentWrapperPath(owner).parentPath;
+      const id = owner.node.id ? owner.get('id') : t.isVariableDeclarator(parent?.node) && parent.get('id');
+      return !!id?.node && pathSlotWritten(id, keys, read, iteration);
+    }
+
+    function alternativeWritten(value, route = keys.slice()) {
+      budget ??= { left: MAX_DEPTH };
+      return !value || --budget.left <= 0 || memberHopWritten(value, read, route, iteration, budget);
+    }
+
+    let cur = memberPath;
+    let caller;
+    let copied = false;
+    let checked = false;
+    for (let depth = 0; depth < MAX_DEPTH; depth++) {
+      if (iteration && t.isAssignmentExpression(cur?.node) && t.isIdentifier(cur.node.left)
+        && pathSlotWritten(cur.get('left'), keys, read, iteration)) return true;
+      cur = peelToRuntimeObject(cur);
+      if (t.isConditionalExpression(cur?.node)) {
+        return ['consequent', 'alternate'].some(arm => alternativeWritten(peelSkippableWrapperPath(cur.get(arm))));
+      }
+      if (isMemberLike(cur) && isCallShape(unwrapRuntimeExpr(cur.node.object)) && assignedFactoryFieldWritten(cur)) return true;
+      if (isMemberLike(cur)) {
+        const key = resolveMemberPropertyName(cur);
+        if (key === null || key === undefined) return false;
+        keys.unshift(key);
+        cur = peelSkippableWrapperPath(cur.get('object'));
+        continue;
+      }
+      if (!read) return pathSlotWritten(cur, keys);
+      if (t.isThisExpression(cur?.node)) return receiverPathWritten(cur);
+      if (budget && keys.length > 1 && t.isArrayExpression(cur?.node) && keys[0] !== null) {
+        const item = unwrapRuntimeExpr(arrayLiteralSlotValue(cur.node, keys[0]));
+        return !!item && alternativeWritten(pathOfNode(cur, item), keys.slice(1));
+      }
+      if ((iteration || budget) && keys[0] === null && t.isArrayExpression(cur?.node)) {
+        return budget && writesPastCeiling(cur.node.elements) || cachedContainerPaths(cur, 'elements')
+          .some(p => p?.node && (budget ? alternativeWritten(p, keys.slice(1)) : pathSlotWritten(p, keys.slice(1), read, iteration)));
+      }
+      if (t.isNewExpression(cur?.node)) {
+        const owner = resolveClassContext(cur);
+        if (owner && fieldSourceChanged(owner, cur)) return true;
+        return !!(owner && findClassMember({ ...owner, name: 'constructor', read: cur })
+          && instanceSlotWritten(memberPath, String(keys.at(-1))));
+      }
+      if (!t.isIdentifier(cur?.node) && !isCallShape(cur?.node)) return false;
+      if (!checked && t.isIdentifier(cur.node) && (budget || caller || copied || keys.length > 1 || keys.includes(null))
+        && pathSlotWritten(cur, keys, read, iteration)) return true;
+      const source = memberAliasSource(cur, keys, iteration);
+      // The named slot query already followed this direct alias to the same owner.
+      checked = !iteration && source?.alias && keys.length > 1;
+      if (source) {
+        if (source.paths) return writesPastCeiling(source.paths) || source.paths.some(entry => isMemberAccessNode(entry)
+          && alternativeWritten(pathOfNode(source.fn, entry)));
+        const { step, field, call, receiver } = source;
+        copied ||= source.view;
+        if (step && keys.length) {
+          copied = true;
+          if (!step.inPlace && keys.length === 1) read = caller ?? (cur.node.start === undefined ? receiver : cur);
+          if (keys[0] !== null) keys[0] = step.shift === null ? null : Number(keys[0]) + step.shift;
+          if (field !== undefined) keys.unshift(field);
+        }
+        iteration = source.loop ?? iteration;
+        caller ??= call;
+        cur = receiver;
+        continue;
+      }
+      return false;
+    }
+    return false;
   }
 
   // the literals CALLS yield: fresh per call like a getter's, so a member reads off the literal
@@ -1187,6 +1503,18 @@ export function createMemberResolve({
     literalPath = null,
     dispatchOnly = false,
   } = {}) {
+    // A data property on a held array does not replace one of its elements.
+    // An inherited setter, including __proto__, can do so.
+    function plainArrayPropertyWrite(member) {
+      const target = climbTransparentWrapperPath(member);
+      const write = target.parentPath?.node;
+      const key = memberKeyName(member.node);
+      return typeof key === 'string' && key !== 'length' && !Object.hasOwn(Object.prototype, key)
+        && canonicalArrayIndex(key) === null && write?.type === 'AssignmentExpression' && write.operator === '='
+        && write.left === target.node && t.isObjectExpression(resolveRuntimeExpression(objectPath)?.node)
+        && !arrayMethodIsOverridden(key, member);
+    }
+
     // Follow the holder's references only along the path to this array.
     let heldKeys;
     objectPath = peelSkippableWrapperPath(objectPath);
@@ -1320,7 +1648,20 @@ export function createMemberResolve({
       }
       if (isMemberWriteHost(member)) {
         readOnly = false;
+        if (heldKeys && literalPath && !dispatchOnly && !heldKeys.includes(null) && plainArrayPropertyWrite(member)) continue;
         const write = member.parentPath;
+        // A field with its own literal is fresh each time the class is evaluated.
+        // A field initialized from an outer binding can survive such a call.
+        if (heldKeys?.length === 1 && anchorPath && !binding.constantViolations?.length) {
+          const cls = resolveClassContext(resolveRuntimeExpression(objectPath));
+          const field = cls?.isStatic && findClassMember({ ...cls, name: heldKeys[0], read: objectPath })?.member?.node;
+          if (t.isArrayExpression(field?.value) && field.value.elements.every(item => item && isQuietLiteralOperand(item))
+            && noReassignmentReachesUsage({
+              reassignmentNodes: [write.node],
+              usagePath: anchorPath,
+              bindingScopeNode: binding.scope?.block ?? binding.scope?.path?.node,
+            })) continue;
+        }
         // An exact direct assignment can supply this element's type. Other writers and
         // escapes still veto it; the caller proves that the collected write reaches the read.
         if (receiver !== ref || !elementWrites || binding.constantViolations?.length
@@ -1392,6 +1733,8 @@ export function createMemberResolve({
     const index = resolvedProp.node.value;
     if (!Number.isInteger(index) || index < 0) return null;
     const rawObject = path.get('object');
+    const holder = peelSkippableWrapperPath(rawObject);
+    if (memberHopWritten(holder, path, [index])) return null;
     const hops = [];
     const objectPath = resolveRuntimeExpression(rawObject, hops);
     const elementWrites = t.isIdentifier(rawObject.node) && t.isArrayExpression(objectPath.node) ? [] : null;
@@ -1432,7 +1775,8 @@ export function createMemberResolve({
   // it is rooted at: the two questions `resolveArrayIndexAccess` asks past its literal route, asked
   // for the positional pattern step (`[{ at }] = f()`) that reads the very slot `f()[0]` reads
   function typedIndexElement(objectPath, anchorPath, index) {
-    if (arrayElementsMayBeRetyped(objectPath, anchorPath)) return null;
+    if (isMemberLike(objectPath) && memberHopWritten(objectPath, anchorPath, [index])
+      || arrayElementsMayBeRetyped(objectPath, anchorPath)) return null;
     return arrayElementOfType(resolveNodeType(resolveRuntimeExpression(objectPath)), index);
   }
 
@@ -1728,6 +2072,7 @@ export function createMemberResolve({
     enumKeyAfterWrites,
     resolveMemberOfObjectPath,
     resolveArrayIndexAccess,
+    memberHopWritten,
     typedIndexElement,
     arrayElementOfType,
     arrayElementsMayBeRetyped,

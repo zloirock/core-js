@@ -14,3 +14,19 @@ QUnit.test('mutated-statics: ternary-receiver mutation wins over substitution', 
     restoreProperty(Promise, 'any', originalDescriptor);
   }
 });
+
+QUnit.test('mutated-statics: writing a static on a selected parameter', assert => {
+  function read(flag) {
+    (function (target) {
+      (flag ? target : {}).from = () => 99;
+    })(Array);
+    return Array.from([7]);
+  }
+  const original = Object.getOwnPropertyDescriptor(Array, 'from');
+  try {
+    assert.deepEqual(read(false), [7]);
+    assert.same(read(true), 99);
+  } finally {
+    restoreProperty(Array, 'from', original);
+  }
+});

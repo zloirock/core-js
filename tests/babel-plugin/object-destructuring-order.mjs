@@ -61,7 +61,1436 @@ for (const conditional of [false, true]) {
   }
 }
 
+for (const [host, code] of await outputs(
+  'function read(flag) { const rows = [Array]; const a = flag ? rows : [Array]; '
+  + 'const b = a.filter(Boolean); return [b.length, rows[0].from("ab")]; }',
+  'usage-pure',
+)) {
+  if (host !== 'native') check(`Boolean keeps the original constructor/${ host }`, /===\s*Array\b/.test(code), false);
+}
+
 const cases = [
+  ...[
+    ['parenthesized alias', 'const c = { row: ["abc"] }; let row; ({ row } = c); c.row[0] = [7]; return (row)[0].at(0);'],
+    ['selection between names', 'const a = ["abc"], b = ["def"]; a[0] = [7]; const row = user ? (b) : (a); return row[0].at(0);'],
+    [
+      'a returned literal in an arrow',
+      'let a, result; const make = () => ({ rows: (a = ["abc", "def"]) }); '
+      + 'for (const x of make().rows) { result = x.at(0); a[1] = [7]; } return result;',
+    ],
+    ...[
+      'const [row] = this.rows; row[0] = [7];',
+      'for (const row of this.rows) row[0] = [7];',
+      'this.rows.forEach(row => { row[0] = [7]; });',
+      'function patch(row) { row[0] = [7]; } patch(this.rows[0]);',
+      'this.rows.at(0)[0] = [7];',
+      'const copy = this.rows.slice(); copy[0][0] = [7];',
+      'this.rows.slice()[0][0] = [7];',
+      'this.rows.slice().at(0)[0] = [7];',
+      'this.rows.filter(row => row.length > 0)[0][0] = [7];',
+      'Object.values(this.rows)[0][0] = [7];',
+      'const row = this.rows[0], list = [row]; for (const x of list) x[0] = [7];',
+      'const row = this.rows[0], list = [row]; for (const x of list) x.unshift([7]);',
+      'const row = this.rows[0], list = [[row]]; for (const x of list) x[0][0] = [7];',
+      'const row = this.rows[0], list = [{ row }]; for (const { row: x } of list) x[0] = [7];',
+      'const row = this.rows[0], list = [[row]]; list.forEach(([x]) => { x[0] = [7]; });',
+      'const row = this.rows[0], list = [{ row }]; let x; for (x of list) x.row[0] = [7];',
+      'const row = this.rows[0], box = { row }, list = [box]; for (const x of list) { const a = [x.row]; a[0][0] = [7]; }',
+      'const row = this.rows[0], box = { row }, list = [box]; for (const b of list) b.row[0] = [7];',
+      'const row = this.rows[0], box = { row }, list = [box]; list.forEach(b => { b.row[0] = [7]; });',
+      'const row = this.rows[0], box = { row }, list = [box]; function set(b) { b.row[0] = [7]; } for (const b of list) set(b);',
+      'const row = this.rows[0]; const b = { row }, outer = { b }; function set(o) { o.b.row[0] = [7]; } set(outer);',
+      'const row = this.rows[0]; const inner = { row }; const outer = { inner }; outer.inner.row[0] = [7];',
+      'const row = this.rows[0]; const box = {}; box.row = row; box.row[0] = [7];',
+      'const list = this.rows; const copy = [...list]; copy[0][0] = [7];',
+      'for (const row of this.rows) { const box = { row }; const outer = [box]; outer[0].row[0] = [7]; }',
+      'for (const [, row] of Object.entries(this.rows)) row[0] = [7];',
+      'Array.of(this.rows)[0][0][0] = [7];',
+      'for (const row of Iterator.from(this.rows)) row[0] = [7];',
+      'const step = this.rows.values().next(); function set(s) { s.value[0] = [7]; } set(step);',
+      'const { value } = this.rows.entries().next(); value.reverse(); value[0][0] = [7];',
+      'const row = this.rows[0]; const box = { row }; box.row[0] = [7];',
+      'for (const row of this.rows.values()) row[0] = [7];',
+      'const row = this.rows[0] || []; row[0] = [7];',
+      'const copy = [...this.rows]; copy[0][0] = [7];',
+      'this.rows[0].splice(0, 1, [7]);',
+      'this.rows.at(0).unshift([7]);',
+      'this.rows.map(row => { row[0] = [7]; });',
+      'this.rows.forEach((v, i, list) => { list[i] = [[7]]; });',
+      'const row = this.rows[0]; row.unshift([7]);',
+      'for (var row of this.rows) row[0] = [7];',
+      'let row; for (row of this.rows) row[0] = [7];',
+      'const [row = []] = this.rows; row[0] = [7];',
+      'const [...copy] = this.rows; copy[0][0] = [7];',
+      'const { value } = this.rows.values().next(); value[0] = [7];',
+      'const { value: [, row] } = this.rows.entries().next(); row[0] = [7];',
+      'const n = this.rows.entries().next(); n.value[1][0] = [7];',
+    ].map(write => [
+      `reading a cell in the writing method after ${ write }`,
+      `class G { rows = [["abc"]]; run() { ${ write } return this.rows[0][0].at(0); } } return new G().run();`,
+    ]),
+    [
+      'a callback hands a row from an object method to a writer',
+      'const g = { rows: [["abc"]], run(f) { this.rows.forEach(row => f(row)); return this.rows[0][0].at(0); } }; '
+      + 'return g.run(row => { row[0] = [7]; });',
+    ],
+    [
+      'a different instance calls the nested reader after many calls',
+      'class G { rows = [["abc"]]; first() { return this.rows[0][0].at(0); } get() { return this.first(); } } '
+      + `const x = new G(), y = new G(); ${ 'x.get();'.repeat(65) } y.rows[0][0] = [7]; return y.get();`,
+    ],
+    [
+      'a discarded method result still runs the override',
+      'class G { rows = [["abc"]]; peek() { return this.rows; } run() { this.peek(); return this.rows[0][0].at(0); } } '
+      + 'class H extends G { peek() { this.rows[0][0] = [7]; } } return new H().run();',
+    ],
+    ...[
+      'g.copy()[0][0] = [7];',
+      'const copy = g.copy(); copy[0][0] = [7];',
+      'function patch(copy) { copy[0][0] = [7]; } patch(g.copy());',
+    ].map(write => [
+      `a copy returned by a method shares the row after ${ write }`,
+      'class G { rows = [["abc"]]; copy() { return this.rows.slice(); } read() { return this.rows[0][0].at(0); } } '
+      + `const g = new G(); ${ write } return g.read();`,
+    ]),
+    [
+      'a deferred copy handed out by a nested arrow',
+      'let saved; class G { rows = [["abc"]]; take() { saved = () => { return this.rows.slice(); }; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.take(); saved()[0][0] = [7]; return g.read();',
+    ],
+    [
+      'an inherited conversion hook can change array elements',
+      'Array.prototype.toJSON = function () { this[0][0] = [7]; return ""; }; '
+      + 'class G { rows = [["abc"]]; run() { JSON.stringify(this.rows); return this.rows[0][0].at(0); } } '
+      + 'try { return new G().run(); } finally { delete Array.prototype.toJSON; }',
+    ],
+    ...[
+      'this.peek()[0][0] = [7];',
+      'this.copy()[0] = [[7]]; this.copy()[0][0] = [7];',
+      'this.peek()[0] = [[7]];',
+      'this.copy()[0][0] = [7];',
+      'const c = this.copy(); c[0][0] = [7];',
+      'this.wrap()[0][0] = [7];',
+    ].map(write => [
+      `another method observes a shared row after ${ write }`,
+      'class G { rows = [["abc"]]; peek() { return this.rows; } copy() { return this.rows.slice(); } '
+      + `wrap() { return this.copy(); } run() { ${ write } } read() { return this.rows[0][0].at(0); } } `
+      + 'const g = new G(); g.run(); return g.read();',
+    ]),
+    [
+      'a returned copy can leave through another method',
+      'class G { rows = [["abc"]]; copy() { return this.rows.slice(); } wrap() { return this.copy(); } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.wrap()[0][0] = [7]; return g.read();',
+    ],
+    ...[
+      ['field arrow', 'class G { rows = [["abc"]]; set = (() => { this.rows[0][0] = [7]; });', 'const g = new G(); g.set();'],
+      ['returned copy', 'class G { rows = [["abc"]]; copy = () => this.rows.slice();', 'const g = new G(); g.copy()[0][0] = [7];'],
+      ['static field arrow', 'class G { static rows = [["abc"]]; static set = () => { this.rows[0][0] = [7]; }; static', 'const g = G; g.set();'],
+      [
+        'detached static arrow',
+        'class G { static rows = [["abc"]]; static set = () => { this.rows[0][0] = [7]; }; static',
+        'const g = G; const { set } = g; set();',
+      ],
+    ].map(([label, head, write]) => [
+      label,
+      `${ head } read() { return this.rows[0][0].at(0); } } ${ write } return g.read();`,
+    ]),
+    [
+      'a write after many stores on a different row',
+      `class G {
+        rows = [["abc"]];
+        run() {
+          const row = this.rows[0], other = ["x"], inner = { other, row }, outer = { inner };
+          ${ 'outer.inner.other[0] = "b"; '.repeat(65) }
+          outer.inner.row[0] = [7];
+          return this.rows[0][0].at(0);
+        }
+      } return new G().run();`,
+    ],
+    [
+      'a returned element can be changed through the calling method',
+      'class G { rows = [["abc"]]; row() { return this.rows.at(0); } run() { this.row()[0] = [7]; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'a method delegates a write to an arrow field',
+      'class G { rows = [["abc"]]; set = () => { this.rows[0][0] = [7]; }; run() { this.set(); } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'inherited arrows see the fields of the actual instance',
+      'class B { rows = [["abc"]]; set = () => { this.rows[0][0] = "7x"; }; } '
+      + 'class A extends B {} class C extends B { rows = [[[7]]]; read() { return this.rows[0][0].at(0); } } '
+      + 'new A().set(); const c = new C(); c.set(); return +c.read();',
+    ],
+    [
+      'a getter alias keeps both indices',
+      'class G { rows = [["abc", "def"]]; get peek() { return this.rows; } run() { const p = this.peek; p[0][1] = [7]; } '
+      + 'read() { return this.rows[0][1].at(0); } } const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'an inherited method reads an arrow field on the derived instance',
+      'class B { peek = () => this.rows; run() { this.peek()[0][0] = [7]; } } '
+      + 'class G extends B { rows = [["abc"]]; read() { return this.rows[0][0].at(0); } } '
+      + 'const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'a dynamic receiver key can name the field',
+      'class G { rows = [["abc"]]; run(k) { this[k][0][0] = [7]; } read() { return this.rows[0][0].at(0); } } '
+      + 'const g = new G(); g.run("rows"); return g.read();',
+    ],
+    [
+      'a detached arrow calls a method which writes through a row alias',
+      'class G { rows = [["abc"]]; h() { const row = this.rows[0]; row[0] = [7]; } run = () => this.h(); '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); const { run } = g; run(); return g.read();',
+    ],
+    [
+      'a copy observes a write in another method of the same instance',
+      'class G { rows = [["abc"]]; h() { this.rows[0][0] = [7]; } run() { this.h(); } '
+      + 'read() { const a = this.rows.slice(); return a[0][0].at(0); } } const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'a returned reference can change a second column',
+      'class G { rows = [["abc", "def"]]; run() { this.rows[0][1] = [9]; return this.rows; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.run()[0][0] = [7]; return g.read();',
+    ],
+    [
+      'a getter forwards the result of a copying method',
+      'class G { rows = [["abc"]]; copy() { return this.rows.slice(); } get wrap() { return this.copy(); } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.wrap[0][0] = [7]; return g.read();',
+    ],
+    [
+      'an inherited caller runs the overridden writer',
+      'class B { h() {} run() { this.h(); } } class G extends B { rows = [["abc"]]; h() { this.rows[0][0] = [7]; } '
+      + 'read() { return this.rows[0][0].at(0); } } new B().run(); const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'a helper returns a local alias of a field',
+      'class G { rows = [["abc"]]; peek() { const r = this.rows; return r; } run() { this.peek()[0][0] = [7]; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.run(); return g.read();',
+    ],
+    ...[
+      ['shared row', 'const r = ["abc"];', '[r, r]', ''],
+      ['later alias', '', '[["abc"], ["def"]]', 'g.rows[1] = g.rows[0];'],
+    ].map(([label, setup, rows, alias]) => [
+      `another index can hold the same row: ${ label }`,
+      `${ setup } class G { rows = ${ rows }; h() { this.rows[1][0] = [7]; } run() { this.h(); } `
+      + `read() { return this.rows[0][0].at(0); } } const g = new G(); ${ alias } g.run(); return g.read();`,
+    ]),
+    [
+      'a replacement on one instance reaches the nested call',
+      'class G { rows = [["abc"]]; h() {} run() { this.h(); } read() { return this.rows[0][0].at(0); } } '
+      + 'new G().run(); const g = new G(); g.h = function () { this.rows[0][0] = [7]; }; g.run(); return g.read();',
+    ],
+    [
+      'a detached inherited arrow calls the derived writer',
+      'class B { h() {} run = () => this.h(); } class G extends B { rows = [["abc"]]; h() { this.rows[0][0] = [7]; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); const { run } = g; run(); return g.read();',
+    ],
+    ...['super.h()', '(super.h)()', 'this.callWriter()'].map(call => [
+      `a base method writes a row through ${ call }`,
+      'class B { h() { this.rows[0][0] = [7]; } } class G extends B { rows = [["abc"]]; callWriter() { this.h(); } '
+      + `run() { ${ call }; } read() { return this.rows[0][0].at(0); } } const g = new G(); g.run(); return g.read();`,
+    ]),
+    [
+      'an assigned object literal owns the field read by its method',
+      'let o; o = ({ rows: [["abc"]], read() { return this.rows[0][0].at(0); } }); o.rows[0][0] = [7]; return o.read();',
+    ],
+    ...[
+      'for (let i = 0; i < 2; i++) { if (i) x[0] = [7]; for (x of list) {} }',
+      'function step(write) { if (write) x[0] = [7]; for (x of list) {} } step(false); step(true);',
+      'let i = 0; while (i++ < 2) if (i > 1) x[0] = [7]; else for (x of list) {}',
+      'let i = 0; do if (i) x[0] = [7]; else for (x of list) {} while (++i < 2);',
+    ].map(body => [
+      `an outer binding retains the last selected row: ${ body }`,
+      `class G { rows = [["abc"]]; run() { const row = this.rows[0], list = [row]; let x; ${ body } `
+      + 'return this.rows[0][0].at(0); } } return new G().run();',
+    ]),
+    ...[
+      'const copy = this.rows[0].slice(); return copy[1].at(0);',
+      'const [, b] = this.rows[0]; return b.at(0);',
+    ].map(read => [
+      `a shorter row path still observes the write: ${ read }`,
+      'class G { rows = [["abc", "def"]]; h() { this.rows[0][1] = [7]; } run() { this.h(); } '
+      + `read() { ${ read } } } const g = new G(); g.run(); return g.read();`,
+    ]),
+    [
+      'a write after the loop binding exceeds its list budget',
+      `class G {
+        rows = [["abc"]];
+        run() {
+          const row = this.rows[0];
+          let x;
+          ${ Array.from({ length: 65 }, (_, i) => `const l${ i } = [row];`).join(' ') }
+          ${ Array.from({ length: 63 }, (_, i) => `for (x of l${ i + 1 }) {}`).join(' ') }
+          if (flag) { for (x of l0) x[0] = "safe"; } else {
+            for (x of l64) x[0] = [7];
+            return this.rows[0][0].at(0);
+          }
+        }
+      } return new G().run();`,
+    ],
+    ...[
+      ['earlier call', 'ext(box);', 'x[1] = "z";', ''],
+      ['computed store', 'box.row[i] = [7];', 'x[1] = "z";', ''],
+      ['loop store', '', 'x[0] = [7];', ''],
+      ['later call', '', 'x[0] = [7];', 'ext(box);'],
+    ].map(([label, before, store, after]) => [
+      `a row read in a loop after the list budget is exceeded: ${ label }`,
+      `function ext(b) { b.row[0] = [7]; }
+      class G {
+        rows = [["abc"]];
+        run(i) {
+          const row = this.rows[0], box = { row };
+          ${ before }
+          let x;
+          ${ Array.from({ length: 65 }, (_, i) => `const l${ i } = [row];`).join(' ') }
+          ${ Array.from({ length: 64 }, (_, i) => `for (x of l${ i }) {}`).join(' ') }
+          for (x of l64) ${ store }
+          for (const [v] of [row]) return v.at(0);
+          ${ after }
+        }
+      } return new G().run(0);`,
+    ]),
+    ...['row[k] = "after"', 'w[0][k] = "after"', 'row.reverse()'].map(after => [
+      `a later write cannot date the earlier loop store: ${ after }`,
+      `class G {
+        rows = [["abc"]];
+        run(k) {
+          const row = this.rows[0], w = [row];
+          let x;
+          ${ Array.from({ length: 65 }, (_, i) => `const l${ i } = [row];`).join(' ') }
+          ${ Array.from({ length: 64 }, (_, i) => `for (x of l${ i + 1 }) {}`).join(' ') }
+          for (x of l0) x[0] = [7];
+          const result = this.rows[0][0].at(0);
+          if (flag) ${ after };
+          return result;
+        }
+      } return new G().run(0);`,
+    ]),
+    ...['', 'static '].map(prefix => [
+      `a nested super call bypasses the override: ${ prefix || 'instance' }`,
+      `class B { ${ prefix }k() { this.rows[0][0] = [7]; } }
+      class G extends B {
+        ${ prefix }rows = [["abc"]];
+        ${ prefix }k() {}
+        ${ prefix }h() { super.k(); }
+        ${ prefix }run() { this.h(); }
+        ${ prefix }read() { return this.rows[0][0].at(0); }
+      } const g = ${ prefix ? 'G' : 'new G()' }; g.run(); return g.read();`,
+    ]),
+    [
+      'a detached arrow calls a method using super',
+      'class B { k() { this.rows[0][0] = [7]; } } class G extends B { rows = [["abc"]]; k() {} h = () => super.k(); '
+      + 'run = () => this.h(); read() { return this.rows[0][0].at(0); } } const s = new G(); const { run } = s; run(); return s.read();',
+    ],
+    [
+      'a nested super call in an object literal',
+      'const o = { __proto__: { k() { this.rows[0][0] = [7]; } }, rows: [["abc"]], k() {}, h() { super.k(); }, '
+      + 'run() { this.h(); }, read() { return this.rows[0][0].at(0); } }; o.run(); return o.read();',
+    ],
+    ...['??=', '||=', '&&='].map(op => [
+      `the method sees a write after logical assignment: ${ op }`,
+      `let o${ op === '&&=' ? ' = true' : '' }; o ${ op } { rows: [["abc"]], read() { return this.rows[0][0].at(0); } };
+      o.rows[0][0] = [7]; return o.read();`,
+    ]),
+    ...[
+      ['different slots', Array.from({ length: 64 }, (_, i) => `box[${ i + 1 }] = "x";`).join(' ')],
+      ['one slot', 'if (flag) box[0] = [7]; '.repeat(65)],
+    ].map(([label, writes]) => [
+      `a wrapper holds a copy after many writes to ${ label }`,
+      `const box = ["abc"]; box[0] = [7]; ${ writes } const c = box.slice(); const wrap = [c]; return wrap[0][0].at(0);`,
+    ]),
+    [
+      'super uses the fields of the receiver even when run is inherited',
+      'class B { static other = 1; static k() { this.rows[0][0] = [7]; } static run() { this.h(); } } '
+      + 'class G extends B { static rows = [["abc"]]; static k() {} static h() { super.k(); } '
+      + 'static read() { return this.rows[0][0].at(0); } } G.run(); return G.read();',
+    ],
+    ...[
+      ['row = a', 'row[0]'],
+      ['rows = [a]', 'rows[0][0]'],
+      ['#row = a', '#row[0]'],
+      ['row = holder.a', 'row[0]'],
+    ].flatMap(([field, cell]) => [
+      [
+        `two instances share a captured array: ${ field }`,
+        `const a = ["abc"], holder = { a }; class G { ${ field }; mutate() { this.${ cell } = [7]; }
+          read() { return this.${ cell }.at(0); } }
+        const g = new G(), other = new G(); g.mutate(); return other.read();`,
+      ],
+      [
+        `an unnamed instance reads a changed array: ${ field }`,
+        `const a = ["abc"], holder = { a }; a[0] = [7];
+        class G { ${ field }; read() { return this.${ cell }.at(0); } } return new G().read();`,
+      ],
+    ]),
+    [
+      'a fresh instance takes a snapshot after the change',
+      'const a = ["abc"]; a[0] = [7]; class G { row = a.slice(); } return new G().row[0].at(0);',
+    ],
+    [
+      'a nested method writes a row held by another instance',
+      'const a = ["abc"]; class G { rows = [a]; run() { this.patch(); } patch() { this.rows[0][0] = [7]; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(), other = new G(); g.run(); return other.read();',
+    ],
+    [
+      'two objects share a captured array',
+      'const a = ["abc"]; const x = { a, mutate() { this.a[0] = [7]; } }, y = { a, read() { return this.a[0].at(0); } }; '
+      + 'x.mutate(); return y.read();',
+    ],
+    ...[
+      ['set #x(v) { this.rows[0][0] = [7]; }', 'this.#x = 1;'],
+      ['get #x() { this.rows[0][0] = [7]; return 1; }', 'void this.#x;'],
+      ['#x = this.rows[0];', 'this.#x[0] = [7];'],
+    ].map(([field, use]) => [
+      `a private member can change another field: ${ use }`,
+      `class G { rows = [["abc"]]; ${ field } run() { ${ use } } read() { return this.rows[0][0].at(0); } }
+      const g = new G(); g.run(); return g.read();`,
+    ]),
+    [
+      'a static holder is independent of the reading instance',
+      'const a = ["abc"]; class Holder { static a = a; } class G { row = Holder.a; read() { return this.row[0].at(0); } } '
+      + 'a[0] = [7]; return new G().read();',
+    ],
+    ...['g.row[0] = [7]', 'g.patch()', 'g.run()', 'g.row.unshift([7])'].map(write => [
+      `a captured field belongs to the base class: ${ write }`,
+      `const a = ["abc"]; class B { row = a; read() { return this.row[0].at(0); } }
+      class G extends B { patch() { this.row[0] = [7]; } run() { this.patch(); } }
+      const g = new G(), other = new G(); ${ write }; return other.read();`,
+    ]),
+    [
+      'the called base method writes a captured private field',
+      'const a = ["abc"]; class B { #row = a; patch() { this.#row[0] = [7]; } read() { return this.#row[0].at(0); } } '
+      + 'class G extends B { run() { this.patch(); } } const g = new G(), other = new G(); g.run(); return other.read();',
+    ],
+    [
+      'a nested array in parentheses holds the original row',
+      'const a = ["abc"]; a[0] = [7]; class G { rows = [([a])]; read() { return this.rows[0][0][0].at(0); } } return new G().read();',
+    ],
+    ...['this.rows[i][0] = [7];', 'for (const row of this.rows) row[0] = [7];'].map(write => [
+      `the shared row is selected at run time: ${ write }`,
+      `const a = ["abc"]; class G { rows = [["x"], a]; patch(i) { ${ write } } read() { return this.rows[1][0].at(0); } }
+      const g = new G(), other = new G(); g.patch(1); return other.read();`,
+    ]),
+    [
+      'a dynamic write reaches the last captured row beyond the budget',
+      `const a = ["abc"]; class G { rows = [${ '["x"],'.repeat(64) } a]; read() { return this.rows[64][0].at(0); } }
+      function run(i) { const g = new G(), other = new G(); g.rows[i][0] = [7]; return other.read(); } return run(64);`,
+    ],
+    [
+      'an iteration reads a changed row through a fresh receiver',
+      'const a = ["abc"]; a[0] = [7]; class G { rows = [a]; read() { for (const row of this.rows) return row[0].at(0); } } '
+      + 'return new G().read();',
+    ],
+    [
+      'a loop in a static method reads the shifted source of its field',
+      'const a = ["abc"]; class H { static a = a; static read() { for (const v of this.a) return v.at(0); } } '
+      + 'a.unshift([7]); return H.read();',
+    ],
+    [
+      'a private field in a subclass cannot hide the getter invoked by its parent',
+      'class B { rows = [["abc"]]; get #x() { this.rows[0][0] = [7]; return 1; } sub() { void this.#x; } '
+      + 'read() { return this.rows[0][0].at(0); } } class G extends B { #x = ["x"]; run() { this.sub(); } } '
+      + 'const g = new G(); g.run(); return g.read();',
+    ],
+    [
+      'a nested private getter changes the row before a sibling call',
+      'class G { rows = [["abc"]]; get #x() { this.rows[0][0] = [7]; return 1; } bump() { void this.#x; } '
+      + 'read() { return this.rows[0][0].at(0); } run() { this.bump(); return this.read(); } } return new G().run();',
+    ],
+    ...[
+      ['[a]', 'a.unshift([7]);', '[0]'],
+      ['holder.a', 'a.unshift([7]);', ''],
+      ['a', 'w[0].unshift([7]);', ''],
+      ['a', 'w[0][k] = [7];', ''],
+    ].map(([init, change, step]) => [
+      `the shared row in ${ init } changes through an alias: ${ change }`,
+      `function run(k) { const a = ["abc"], w = [a], holder = { a };
+        class H { static rows = ${ init }; static read() { return this.rows${ step }[0].at(0); } }
+        ${ change } return H.read(); } return run(0);`,
+    ]),
+    [
+      'a hoisted writer changes the row before the static reader runs',
+      'const a = ["abc"]; class H { static a = a; static read() { return this.a[0].at(0); } } '
+      + 'change(); return H.read(); function change() { a.unshift([7]); }',
+    ],
+    [
+      'a dynamic call inside another static method can read a changed row',
+      'class H { static a = ["abc"]; static mutate() { this.a[0] = [7]; } } '
+      + 'class G { static read() { return H.a[0].at(0); } static run(k) { return this[k](); } } '
+      + 'G.read(); H.mutate(); return G.run("read");',
+    ],
+    [
+      'the outer loop assigns its row to an existing binding',
+      'const a = ["abc"]; class G { rows = [[a]]; mutate() { let m; for (m of this.rows) for (const r of m) r[0] = [7]; } '
+      + 'read() { return this.rows[0][0][0].at(0); } } const g = new G(); g.mutate(); return new G().read();',
+    ],
+    [
+      'an unnamed instance shifts a row held by a second instance',
+      'const a = ["abc"]; class G { row = a; read() { return this.row[0].at(0); } } new G().row.unshift([7]); return new G().read();',
+    ],
+    ...[
+      ['#x = [this.rows[0]];', 'this.#x[0][0] = [7];'],
+      ['#x = { r: this.rows[0] };', 'this.#x.r[0] = [7];'],
+      ['#x = this.rows.slice();', 'this.#x[0][0] = [7];'],
+      ['#x = this.rows.at(0);', 'this.#x[0] = [7];'],
+      ['#x = this.pick(); pick() { return this.rows[0]; }', 'this.#x[0] = [7];'],
+      ['#x = choose ? this.rows[0] : ["x"];', 'this.#x[0] = [7];'],
+      ['#x = this.rows[0];', 'this.#x[0] = [7];'],
+      ['set #x(v) { this.rows[0][0] = [7]; }', 'this.#x = 1;'],
+      ['get #x() { this.rows[0][0] = [7]; return 1; }', 'void this.#x;'],
+    ].map(([field, change]) => [
+      `a nested method can change the public row through a private member: ${ field }`,
+      `const choose = true; class G { rows = [["abc"]]; ${ field } inner() { ${ change } }
+        run() { this.inner(); } read() { return this.rows[0][0].at(0); } }
+      const g = new G(); g.run(); return g.read();`,
+    ]),
+    [
+      'a private field can acquire a reference to a public row',
+      'class G { rows = [["abc"]]; #x = ["x"]; setX(x) { this.#x = x; } run() { this.#x[0] = [7]; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.setX(g.rows[0]); g.run(); return g.read();',
+    ],
+    ...[
+      'class H { static a = a; static read() { return this.a[0].at(0); } }',
+      'const H = { a, read() { return this.a[0].at(0); } };',
+    ].flatMap(holder => [
+      ['a[k] = [7];', 'return H.read();'],
+      ['a.unshift([7]);', 'return H.read();'],
+      ['g.rows[k][0] = [7];', 'return H.read();'],
+      ['g.mutate(64);', 'const result = H.read(); a[k] = [8]; return result;'],
+      ['g.mutate(64);', 'return H.read();'],
+    ].map(([action, result]) => [
+      `a shared row exposes writes to another holder: ${ holder } ${ action } ${ result }`,
+      `function run(k) { const a = ["abc"]; ${ holder }
+        class G { rows = [a, ${ '["x"], '.repeat(63) }a]; mutate(i) { this.rows[i][0] = [7]; } }
+        const g = new G(); ${ action } ${ result } } return run(0);`,
+    ])),
+    ...['const f = G.read; return f();', 'return G[k]();', 'return G.read.call(G);', 'return [0].map(G.read)[0];'].map(call => [
+      `an indirect call can read a changed static field of another class: ${ call }`,
+      `function run(k) { class H { static a = ["abc"]; static mutate() { this.a[0] = [7]; } }
+        class G { static read() { return H.a[0].at(0); } } G.read(); H.mutate(); ${ call } } return run("read");`,
+    ]),
+    ...[
+      'this.rows[i][0][0] = [7];',
+      'this.rows[i][i][0] = [7];',
+      'for (const r of this.rows) r[0][0] = [7];',
+      'for (const m of this.rows) for (const r of m) r[0] = [7];',
+    ].map(change => [
+      `a nested array holds the row changed in another instance: ${ change }`,
+      `const a = ["abc"]; class G { rows = [[a]]; mutate(i) { ${ change } } read() { return this.rows[0][0][0].at(0); } }
+      const g = new G(), other = new G(); g.mutate(0); return other.read();`,
+    ]),
+    [
+      'an iteration reads a changed row below a literal array',
+      'const a = ["abc"]; a[0] = [7]; class G { rows = [[a]]; read() { for (const m of this.rows) return m[0][0].at(0); } } '
+      + 'return new G().read();',
+    ],
+    [
+      'the selected initializer can hold a shared array',
+      'const choose = true, a = ["abc"], b = ["x"]; class G { row = choose ? a : b; mutate() { this.row[0] = [7]; } '
+      + 'read() { return this.row[0].at(0); } } const g = new G(), other = new G(); g.mutate(); return other.read();',
+    ],
+    [
+      'an unnamed instance writes through its captured row',
+      'const a = ["abc"]; class G { row = a; read() { return this.row[0].at(0); } } new G().row[0] = [7]; return new G().read();',
+    ],
+    ...['v.unshift([7]);', 'v[k] = [7];', 'v[0] = [7];'].map(change => [
+      `a loop through a named list changes the row shared with a static field: ${ change }`,
+      `function run(k) { const a = ["abc"], list = [a]; class H { static row = a; static read() { return this.row[0].at(0); } }
+        for (const v of list) ${ change } return H.read(); } return run(0);`,
+    ]),
+    [
+      'a loop assigning to an existing binding changes the row shared with an object',
+      'const a = ["abc"], list = [a], o = { row: a, read() { return this.row[0].at(0); } }; '
+      + 'let v; for (v of list) v.unshift([7]); return o.read();',
+    ],
+    ...[
+      'function (k) { return this[k](); }',
+      '(0, function (k) { return this[k](); })',
+      'pick ? function (k) { return this[k](); } : () => "x"',
+      'make()',
+    ].map(init => [
+      `a static field can call the reader again: ${ init }`,
+      `const pick = true; function make() { return function (k) { return this[k](); }; }
+      class H { static a = ["x"]; static patch() { this.a[0] = [7]; } }
+      class G { static run = ${ init }; static read() { return H.a[0].at(0); } }
+      G.read(); H.patch(); return G.run("read");`,
+    ]),
+    ...[64, 65].flatMap(size => [
+      'class H { static rows = [a]; static read() { for (const r of this.rows) return r[0].at(0); } } return H.read();',
+      'const h = { rows: [a], read() { for (const r of this.rows) return r[0].at(0); } }; return h.read();',
+      'class H { static rows = [a]; } for (const r of H.rows) return r[0].at(0);',
+    ].map(access => [
+      `iteration after a write to one of ${ size } rows: ${ access }`,
+      `const a = ["abc"]; class G { rows = [${ '["y"], '.repeat(size - 1) }a]; patch(i) { this.rows[i][0] = [7]; } }
+      new G().patch(${ size - 1 }); ${ access }`,
+    ])),
+    ...[
+      'const box = { rows: [a] }; for (const r of box.rows) r[0] = [7];',
+      'const box = { rows: [a] }; for (const r of box.rows) r.unshift([7]);',
+      'const list = [[a]]; for (const group of list) for (const r of group) r[0] = [7];',
+      'const list = [[a]]; for (const group of list) for (const r of group) r.unshift([7]);',
+      'const list = [{ row: a }]; for (const item of list) item.row[0] = [7];',
+      'const list = [{ row: a }]; for (const item of list) item.row.unshift([7]);',
+    ].map(store => [
+      `a loop can reach the row inside a wrapper: ${ store }`,
+      `const a = ["abc"]; class H { static row = a; static read() { return this.row[0].at(0); } }
+      ${ store } return H.read();`,
+    ]),
+    ...['new G()', 'g'].map(receiver => [
+      `nested loops read a changed cell through ${ receiver }`,
+      `const a = ["abc"]; a[0] = [7]; class G { rows = [[a]];
+        read() { for (const group of this.rows) for (const r of group) return r[0].at(0); } }
+      const g = new G(); return ${ receiver }.read();`,
+    ]),
+    ...['this.row[0] = [7];', 'this.row.unshift([7]);', 'this.change();'].map(store => [
+      `a super call writes the row shared with another instance: ${ store }`,
+      `const a = ["abc"]; class B { row = a; patch() { ${ store } } change() { this.row[0] = [7]; }
+        read() { return this.row[0].at(0); } }
+      class G extends B { patch() {} run() { super.patch(); } }
+      const g = new G(), other = new B(); g.run(); return other.read();`,
+    ]),
+    ...[64, 65].map(size => [
+      `a nested loop writes ${ size } columns of the shared row`,
+      `const a = ["abc"], list = [[a]];
+      class H { static row = a; static read() { return this.row[0].at(0); } }
+      for (const group of list) for (const row of group) {
+        row[0] = [7]; ${ Array.from({ length: size - 1 }, (_, i) => `row[${ i + 1 }] = "x";`).join(' ') }
+      }
+      return H.read();`,
+    ]),
+    [
+      'an own method does not replace the target of a super call',
+      `const a = ["abc"]; class B { row = a; patch() { this.row[0] = [7]; } read() { return this.row[0].at(0); } }
+      class G extends B { patch() {} run() { super.patch(); } }
+      const g = new G(), other = new B(); g.patch = () => {}; g.run(); return other.read();`,
+    ],
+    [
+      'a static method reaches a callable field through this',
+      `function make() { return function (key) { return this[key](); }; }
+      class H { static a = ["x"]; static patch() { this.a[0] = [7]; } }
+      class G { static run = make(); static read() { return H.a[0].at(0); } static call() { return this.run("read"); } }
+      G.read(); H.patch(); return G.call();`,
+    ],
+    [
+      'a wide static list shares the row written by a loop',
+      `const a = ["abc"], list = [${ '["x"],'.repeat(64) }a]; class H { static rows = list; }
+      class X { static a = a; static read() { return this.a[0].at(0); } }
+      for (const row of H.rows) { row[1] = "z"; row[0] = [7]; } return X.read();`,
+    ],
+    ...['G.dispatch("read")', 'G.use()'].map(call => [
+      `an inherited method can call a static reader again: ${ call }`,
+      `class H { static a = ["x"]; static patch() { this.a[0] = [7]; } }
+      class B { static dispatch(key) { return this[key](); } }
+      class G extends B { static read() { return H.a[0].at(0); } static use() { return this.dispatch("read"); } }
+      G.read(); H.patch(); return ${ call };`,
+    ]),
+    ...[
+      'const list = [a], rows = list;',
+      'const box = { rows: [a] }, rows = box.rows;',
+      'class S { static rows = [a]; } const rows = S.rows;',
+      'const box = { rows: [a] }, { rows } = box;',
+    ].map(init => [
+      `a loop can write a row through an alias of its list: ${ init }`,
+      `const a = ["abc"]; ${ init }
+      class H { static row = a; static read() { return this.row[0].at(0); } }
+      for (const row of rows) row[0] = [7]; return H.read();`,
+    ]),
+    ...[
+      ['static set x(v) { out = this.read(); } static use() { this.x = 1; return out; }', '', 'G.use()'],
+      ['static get x() { return this.read(); } static set x(v) {} static use() { return this.x; }', '', 'G.use()'],
+      ['static x = 1; static use() { this.x = make(); }', 'G.use();', 'G.x("read")'],
+      ['static take() { return () => this.read(); }', 'const f = G.take();', 'f()'],
+      ['static take = () => () => this.read();', 'const f = G.take();', 'f()'],
+      ['static run = () => this.read(); static take() { return this.run; }', 'const f = G.take();', 'f()'],
+    ].map(([members, before, after]) => [
+      `a second static read can run after the write: ${ members }`,
+      `let out; function make() { return function (key) { return this[key](); }; }
+      class H { static a = ["abc"]; static patch() { this.a[0] = [7]; } }
+      class G { static X = Array; static read() { return H.a[0].at(0); } ${ members } }
+      G.read(); ${ before } H.patch(); return ${ after };`,
+    ]),
+    ...['object', 'instance', 'static'].flatMap(kind => [
+      ['set x(v) { this.rows[0][0] = [7]; }', 'run() { this.x = 1; }'],
+      ['get x() { return 1; }', 'set x(v) { this.rows[0][0] = [7]; }', 'run() { this.x++; }'],
+      ['set x(v) { this.patch(); }', 'get x() { return 1; }', 'run() { this.x = 1; }'],
+      ['get x() { return this.rows[0][0].at(0); }', 'set x(v) {}', 'run() { return this.x; }'],
+    ].map(parts => {
+      const read = parts.at(-1).includes('return');
+      const members = [...parts, 'patch() { this.rows[0][0] = [7]; }', 'read() { return this.rows[0][0].at(0); }'];
+      const prefix = kind === 'static' ? 'static ' : '';
+      const setup = kind === 'object' ? `const g = { rows: [["abc"]], ${ members.join(', ') } };`
+        : `class G { ${ prefix }rows = [["abc"]]; ${ prefix }${ members.join(` ${ prefix }`) } } const g = ${ prefix ? 'G' : 'new G()' };`;
+      return [
+        `a nested ${ kind } accessor sees the changed cell: ${ parts.join(' ') }`,
+        `${ setup } g.run(); ${ read ? 'g.patch(); return g.run();' : 'return g.read();' }`,
+      ];
+    })),
+    [
+      'a static method writes a row held under another name on its parent',
+      'const a = ["abc"]; class B { static list = a; } '
+      + 'class G extends B { static rows = a; static info() { super.list[0] = [7]; } static read() { return this.rows[0].at(0); } } '
+      + 'G.info(); return G.read();',
+    ],
+    ...[
+      ['B.defaults = a;', 'const d = super.defaults; d[0] = [7];'],
+      ['B.size = a;', 'const s = super.size; s[0] = [7];'],
+      ['B.defaults.a = a;', 'const d = super.defaults; d.a[0] = [7];'],
+      ['const x = B.defaults; x.b = a;', 'const d = super.defaults; d.b[0] = [7];'],
+      ['Object.defineProperty(B, "size", { get() { this.rows[0] = [7]; return 2; } });', 'return super.size;'],
+    ].flatMap(([install, action]) => ['G.read()', 'G.rows[0].at(0)'].map(read => [
+      `a parent field can change before a subclass uses it: ${ install } ${ read }`,
+      `const a = ["abc"]; class B { static defaults = { a: 2 }; static size = 1; } ${ install }
+      class G extends B { static rows = a; static info() { ${ action } } static read() { return this.rows[0].at(0); } }
+      G.info(); return ${ read };`,
+    ])),
+    [
+      'a static method on the middle class changes a row held on the subclass',
+      'const a = ["abc"]; class B { static list = a; } class G extends B { static other = 1; static info() { super.list[0] = [7]; } } '
+      + 'class C extends G { static rows = a; static read() { return this.rows[0].at(0); } } C.info(); return C.read();',
+    ],
+    [
+      'updating a static parent accessor calls the setter even if it follows the getter',
+      'class B { static get x() { return 1; } static set x(v) { this.patch(); } } '
+      + 'class G extends B { static rows = [["abc"]]; static patch() { this.rows[0][0] = [7]; } '
+      + 'static run() { super.x++; } static read() { return this.rows[0][0].at(0); } } G.read(); G.run(); return G.read();',
+    ],
+    ...['m = 1;', 'm = () => 1;'].flatMap(field => [
+      `class B { ${ field } m() { return this.read(); } }`,
+      `class A { m() { return this.read(); } } class B extends A { ${ field } }`,
+    ].map(base => [
+      `super calls the prototype method past an instance field: ${ base }`,
+      `${ base }
+      class G extends B {
+        rows = [["abc"]];
+        patch() { this.rows[0][0] = [7]; }
+        read() { return this.rows[0][0].at(0); }
+        run() { return super.m(); }
+      }
+      const g = new G(); g.read(); g.patch(); return g.run();`,
+    ])),
+    ...[
+      'const d = super.defaults; d.a = a; d.a[0] = [7];',
+      'const d = super.defaults; Object.assign(d, { a }); d.a[0] = [7];',
+      'init(super.defaults);',
+      'return super.defaults;',
+    ].map(action => [
+      `a parent object can expose the row through a subclass method: ${ action }`,
+      `const a = ["abc"]; function init(d) { d.a = a; d.a[0] = [7]; }
+      class B { static defaults = { a: 2 }; }
+      class G extends B { static rows = a; static info() { ${ action } } static read() { return this.rows[0].at(0); } }
+      ${ action.startsWith('return') ? 'const d = G.info(); d.a = a; d.a[0] = [7];' : 'G.info();' } return G.read();`,
+    ]),
+    [
+      'a property target in an object pattern calls the setter',
+      'class G { rows = [["abc"]]; get x() { return 1; } set x(v) { this.rows[0][0] = [7]; } '
+      + 'run() { ({ x: this.x } = { x: 1 }); } read() { return this.rows[0][0].at(0); } } '
+      + 'const g = new G(); g.read(); g.run(); return g.read();',
+    ],
+    [
+      'a getter assigns a cell through an object pattern',
+      'class G { rows = [["abc"]]; get x() { ({ v: this.rows[0][0] } = { v: [7] }); return 1; } '
+      + 'read() { return this.rows[0][0].at(0); } } const g = new G(); g.x; return g.read();',
+    ],
+    [
+      'a static method installed through an object pattern can call the reader again',
+      'function make() { return function (key) { return this[key](); }; } '
+      + 'class H { static a = ["abc"]; static patch() { this.a[0] = [7]; } } '
+      + 'class G { static x = 1; static read() { return H.a[0].at(0); } static use() { ({ x: this.x } = { x: make() }); } } '
+      + 'G.read(); G.use(); H.patch(); return G.x("read");',
+    ],
+    ...[
+      ['const box = { rows: [a] }, { rows } = box, list = rows;', 'list'],
+      ['const box = { row: a }, { row } = box, list = [row];', 'list'],
+      ['const box = { list: [a] }, { list } = box; class H { static rows = list; }', 'H.rows'],
+      ['const pair = [[a]], [list] = pair; class H { static rows = list; }', 'H.rows'],
+      ['const box = { list: [a] }, { list } = box; const H = { rows: list };', 'H.rows'],
+    ].map(([init, list]) => [
+      `a destructured row or list can reach a loop through another binding: ${ init }`,
+      `const a = ["abc"]; ${ init }
+      class C { static row = a; static read() { return this.row[0].at(0); } }
+      for (const row of ${ list }) row[0] = [7]; return C.read();`,
+    ]),
+    ...['super.list', 'super.list.slice()', 'super.list.concat()', 'super.list.at(0)'].map(result => [
+      `a value returned from a parent array still holds the shared row: ${ result }`,
+      `const a = ["abc"]; class B { static list = [a]; }
+      class G extends B { static rows = a; static info() { return ${ result }; } static read() { return this.rows[0].at(0); } }
+      G.info()${ result.endsWith('.at(0)') ? '' : '[0]' }[0] = [7]; return G.read();`,
+    ]),
+    ...[
+      ['class S { static rows = [a]; } const { rows } = S;', 'r'],
+      ['const outer = { box: { rows: [a] } }, { rows } = outer.box;', 'r'],
+      ['const box = { rows: [(a)] }, { rows } = (box);', 'r'],
+      ['const box = { rows: [a] }, other = box, { rows } = other;', 'r'],
+      ['const box = { rows: [[a]] }, { rows } = box;', 'r[0]'],
+    ].map(([init, row]) => [
+      `a loop through a destructured field can write the shared row: ${ init }`,
+      `const a = ["abc"]; ${ init }
+      class H { static row = a; static read() { return this.row[0].at(0); } }
+      for (const r of rows) ${ row }[0] = [7]; return H.read();`,
+    ]),
+    ...[
+      ['const box = { rows: [{ row: a }] }, { rows } = box;', 'for (const item of rows) item.row'],
+      ['const outer = { box: { rows: [a] } }, b = outer.box, { rows } = b;', 'for (const r of rows) r'],
+      ['const box = { rows: [a] }, b = box, c = b, { rows } = c;', 'for (const r of rows) r'],
+      ['const box = { rows: [[[a]]] }, { rows } = box;', 'for (const grid of rows) for (const list of grid) for (const r of list) r'],
+      ['const box = { rows: [[(a)]] }, { rows } = box;', 'for (const pair of rows) pair[0]'],
+      ['const b = { rows: [a] }, c = { rows: [] }, { rows } = a.length ? b : c;', 'for (const r of rows) r'],
+      ['const outer = { b: { rows: [a] } }, { b } = outer, { rows } = b; class H { static list = rows; }', 'for (const r of H.list) r'],
+    ].map(([init, target]) => [
+      `a loop can change a shared row reached through a pattern: ${ init }`,
+      `const a = ["abc"]; ${ init }
+      class C { static row = a; static read() { return this.row[0].at(0); } }
+      ${ target }[0] = [7]; return C.read();`,
+    ]),
+    [
+      'a loop over a destructured static list changes its inline row',
+      'class C { static rows = [["abc"]]; static read() { return this.rows[0][0].at(0); } } '
+      + 'const { rows } = C; for (const row of rows) row[0] = [7]; return C.read();',
+    ],
+    ...[
+      ['this.size = a;', 'return super.size;', 'B.set(); G.info()[0] = [7];'],
+      ['this.size = a;', 'return super.size;', 'G.info(); B.set(); G.info()[0] = [7];'],
+      ['this.defaults.a = a;', 'const d = super.defaults; return d.a;', 'G.info(); B.set(); G.info()[0] = [7];'],
+      ['this.defaults = { a };', 'return super.defaults.a;', 'function run() { G.info()[0] = [7]; } B.set(); run();'],
+      ['this.size = a;', 'super.size.splice(0, 1, [7]);', 'function run() { G.info(); } B.set(); run();'],
+    ].map(([store, read, calls]) => [
+      `a parent method can replace the data read through super: ${ store } ${ calls }`,
+      `const a = ["abc"]; class B { static size = 1; static defaults = { a: 2 }; static set() { ${ store } } }
+      class G extends B { static rows = a; static info() { ${ read } } static read() { return this.rows[0].at(0); } }
+      ${ calls } return G.read();`,
+    ]),
+    ...[
+      ['r of rows.slice()', 'r[0] = [7]'],
+      ['r of rows.values()', 'r[0] = [7]'],
+      ['[, r] of rows.entries()', 'Reflect.set(r, k, [7])'],
+    ].map(([head, store]) => [
+      `a destructured list shares its rows with the loop: ${ head }`,
+      `const a = ["abc"], box = { rows: [a] }, { rows } = box, k = Number("0");
+      class H { static row = a; static read() { return this.row[0].at(0); } }
+      for (const ${ head }) ${ store }; return H.read();`,
+    ]),
+    [
+      'a loop replaces a named field on a shared item',
+      'const item = { row: ["abc"] }, box = { items: [item] }, { items } = box; '
+      + 'class H { static item = item; static read() { return this.item.row[0].at(0); } } '
+      + 'for (const it of items) it.row = [[7]]; return H.read();',
+    ],
+    [
+      'a parent setter replaces the data read through super',
+      'const a = ["abc"]; class B { static size = 1; static set x(v) { this.size = v; } } '
+      + 'class G extends B { static rows = a; static info() { return super.size; } static read() { return this.rows[0].at(0); } } '
+      + 'B.x = a; G.info()[0] = [7]; return G.read();',
+    ],
+    ...[
+      ['r', 'values'],
+      ['[, r]', 'entries'],
+      ['[, r = []]', 'entries'],
+      ['r', 'slice'],
+    ].map(([head, method]) => [
+      `a parenthesized branch keeps the row in a loop: ${ head } from ${ method }`,
+      `const a = ["abc"], box = { rows: [a] }, { rows } = box;
+      class H { static row = a; static read() { return this.row[0].at(0); } }
+      for (const ${ head } of a.length ? (rows.${ method }()) : []) r[0] = [7]; return H.read();`,
+    ]),
+    ...[
+      ['return super.list;', 'G.run()[0][0] = [7];'],
+      ['const d = super.defaults; d.a = a; d.a[0] = [7];', 'G.run();'],
+      ['return super.size;', 'B.set(); G.run()[0] = [7];'],
+      ['return super.size;', 'G.run(); B.set(); G.run()[0] = [7];'],
+    ].map(([body, calls]) => [
+      `a delegated method exposes the parent field: ${ body } ${ calls }`,
+      `const a = ["abc"]; class B { static list = [a]; static defaults = { a: 2 }; static size = 1; static set() { this.size = a; } }
+      class G extends B { static rows = a; static info() { ${ body } } static run() { return this.info(); }
+        static read() { return this.rows[0].at(0); } }
+      ${ calls } return G.read();`,
+    ]),
+    ['selection after a write', 'const rows = ["abc"]; rows[0] = [7]; return rows.at(0).at(0);'],
+    ['selection in a field', 'const box = { rows: [["abc"]] }; box.rows.at(0)[0] = [7]; return box.rows[0][0].at(0);'],
+    ['assigned array', 'const c = [["abc"]]; let row; ([row] = c); c[0][0] = [7]; return row[0].at(0);'],
+    [
+      'assigned field in a closure',
+      'const c = { row: ["abc"] }; let row; ({ row } = c); c.row[0] = [7]; return (() => row[0].at(0))();',
+    ],
+    [
+      'assignment to a nested pattern',
+      'let v; const row = [["wrong"], 0]; const c = { row }; row[0] = "7"; ({ row: [v] } = c); return +v.at(0);',
+    ],
+    [
+      'iterator result default',
+      'const rows = [["abc"]]; const { value = [] } = rows.values().next(); value[0] = [7]; return rows[0][0].at(0);',
+    ],
+    [
+      'getter in the index',
+      'class G { a = ["abc"]; get i() { this.a[0] = [7]; return 0; } read() { return this.a.at(this.i).at(0); } } '
+      + 'return new G().read();',
+    ],
+    ...['var row = this.rows[0];', 'let row; { row = this.rows[0]; }', 'let row = []; if (this.rows) row = this.rows[0];'].map(bind => [
+      `row binding in a method ${ bind }`,
+      `class G { rows = [["abc"]]; read() { ${ bind } row[0] = [7]; return this.rows[0][0].at(0); } } return new G().read();`,
+    ]),
+    ['write through at', 'const rows = [["abc"]]; rows.at(0)[0] = [7]; return rows[0][0].at(0);'],
+    ['copy after replacement', 'const rows = ["abc"]; rows[0] = [7]; const [v] = rows.slice(); return v.at(0);'],
+    ['filtered copy', 'const rows = ["abc"]; rows[0] = [7]; const [v] = rows.filter(Boolean); return v.at(0);'],
+    ['saved iterator', 'const rows = ["abc"]; const it = rows.values(); rows[0] = [7]; for (const v of it) return v.at(0);'],
+    ['iterator result', 'const rows = [["abc"]]; const { value } = rows.values().next(); value[0] = [7]; return rows[0][0].at(0);'],
+    [
+      'parenthesized iterator',
+      'const rows = [["abc"]]; const box = { it: (rows.values()) }; '
+      + '[...box.it][0][0] = [7]; for (const [v] of rows) return v.at(0);',
+    ],
+    [
+      'external field write',
+      'class Grid { rows = [["abc"]]; first() { for (const [v] of this.rows) return v.at(0); } } '
+      + 'const grid = new Grid(); grid.rows[0][0] = [7]; return grid.first();',
+    ],
+    [
+      'assigned list',
+      'const box = { items: ["abc"] }; let items; ({ items } = box); const get = () => box.items; '
+      + 'get()[0] = [7]; const [v] = items; return v.at(0);',
+    ],
+  ].flatMap(([name, body]) => ['usage-pure', 'usage-global'].map(method => [
+    `row capture: ${ name } in ${ method }`,
+    body,
+    'read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+    method,
+  ])),
+  [
+    'a promise can deliver shared rows to the caller',
+    'class G { rows = [["abc"]]; async run() { const copy = await Promise.resolve(this.rows); '
+    + 'copy[0][0] = [7]; return this.rows[0][0].at(0); } } return new G().run();',
+    'await read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+  ],
+  [
+    'a nested assignment keeps both static methods',
+    'let hits = 0, v, from; ({ a: { of: { ["at"]: v = 17 } = (hits++, {}), from } } = { a: Array }); '
+    + 'return [hits, v, from("x")];',
+    'read()',
+    [0, 17, ['x']],
+    '',
+    [],
+    'delete Array.of; delete Array.from;',
+  ],
+  [
+    'two leaves of a static method keep its outer default dead',
+    'let hits = 0, v, w; ({ a: { of: { ["at"]: v = 17, ["includes"]: w = 18 } = (hits++, {}) } } = { a: Array }); '
+    + 'return [hits, v, w];',
+    'read()',
+    [0, 17, 18],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  ...[
+    'const row = [a, b].find(Boolean); row[0] = fake;',
+    'const row = [a, b].find(Boolean); row.unshift(fake);',
+    '([a, b].find(Boolean).unshift)(fake);',
+    '[a, b].find(Boolean).unshift(fake);',
+    '[a, b].at(0)[0] = fake;',
+  ].map(write => [
+    `a selected list keeps its other constructor after ${ write }`,
+    `const a = [Array], b = [Array], fake = { from: () => 42 }; ${ write } return [a[0].from([8]), b[0].from([8])];`,
+    'read()',
+    [42, [8]],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'writing the selected column keeps the other array intact',
+    'const a = [Array], b = [Array]; const row = [a, b].find((_, i) => i === flag); '
+    + 'row[user] = { from: () => 42 }; return [a[0].from([8]), b[0].from([8])];',
+    '[read(0, 0), read(1, 0)]',
+    [[42, [8]], [[8], 42]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a shared row may keep the original constructor',
+    'const items = [[Array]]; if (flag) items.slice()[0].unshift({ from: () => 42 }); return items[0][0].from([8]);',
+    '[read(true), read(false)]',
+    [42, [8]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'the length property of a copied object can expose the original constructor slot',
+    'class C { static rows = [["abc"], [{ length: { Type: Array } }]]; '
+    + 'static change(set) { const copy = [...this.rows[1]]; set(copy[0].length); } } '
+    + 'C.change(x => { x.Type = { from: () => 42 }; }); return C.rows[1][0].length.Type.from("ab");',
+    'read()',
+    42,
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a shared constructor remains possible after many writes to the same row',
+    `const row = [Array], box = [${ 'row,'.repeat(65) }];
+    ${ Array.from({ length: 65 }, (_, i) => `box[${ i }][0] = Array;`).join(' ') }
+    if (flag) row[0] = { from: () => 42 };
+    return box[0][0].from("ab");`,
+    '[read(true), read(false)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a callback sees the array held by a reassigned wrapper',
+    'const rows = [Array]; let box = { list: [Array] }; if (flag) box = { list: rows }; '
+    + 'box.list.forEach((v, i, arr) => { arr[i] = { from: () => 42 }; }); return rows[0].from("ab");',
+    '[read(true), read(false)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a callback can write through the array held by a selected slot',
+    'const rows = [Array]; const box = { a: flag ? rows : [Array] }; '
+    + 'box.a.forEach((v, i, arr) => { arr[i] = { from: () => 42 }; }); return rows[0].from("ab");',
+    '[read(true), read(false)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a callback can replace a constructor through its array parameter',
+    'const rows = [Array]; const a = flag ? rows : [Array]; a.forEach((v, i, arr) => { arr[i] = { from: () => 42 }; }); '
+    + 'return rows[0].from("ab");',
+    '[read(true), read(false)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    'a.forEach(r => set(r));',
+    'const wrap = [a]; wrap[0].forEach(r => set(r));',
+    'const box = { list: a }; const ref = box; ref.list.forEach(r => set(r));',
+    'const inner = { a: flag ? rows : [[Array]] }; const outer = { inner }; outer.inner.a.forEach(r => set(r));',
+    'function Boolean(r) { r[0] = fake; } a.filter(Boolean);',
+    'const box = { list: a }; box.list.forEach(r => set(r));',
+    'const box = { list: a }; const c = box.list; c.forEach(r => set(r));',
+    'const box = { list: flag ? rows : [[Array]] }; box.list.forEach(r => set(r));',
+    'const c = a; c.forEach(r => set(r));',
+    'a.forEach(async r => { r[0] = fake; });',
+    'a.at(0)[0] = fake;',
+    'const r = a.find(Boolean); r[0] = fake;',
+    'const r = a.values().next().value; r[0] = fake;',
+  ].map(write => [
+    `a row may come from a fresh array before ${ write }`,
+    'const rows = [[Array]], fake = { from: () => 42 }; const a = flag ? rows : [[Array]]; '
+    + `function set(r) { r[0] = fake; } ${ write } return rows[0][0].from("ab");`,
+    '[read(true), read(false)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'a mutator may run on a fresh alternative',
+    'const rows = [Array]; const target = flag ? rows : [Array]; target.unshift({ from: () => 42 }); return rows[0].from("ab");',
+    '[read(true), read(false)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a write through a parameter cannot reach the local matrix',
+    'const matrix = [[Array]]; user()[0] = 1; return matrix[0][0].from("ab");',
+    'read(true, () => ({}))',
+    ['a', 'b'],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a group selected through a computed literal keeps its static',
+    'let g = { Object: {}, Map: {} }; try { if (flag) g = globalThis; } catch {} let values, group; '
+    + '({ Object: { values }, ["Map"]: { groupBy: group } } = g); return [typeof values, typeof group];',
+    'read(true)',
+    ['function', 'function'],
+    '',
+    [],
+    'delete Object.values; delete Map.groupBy;',
+  ],
+  [
+    'an unresolved alternative cannot establish a definite store',
+    'const a = { C: Array }; [a, globalThis].find(item => item === a)[flag] = { from: () => 42 }; return a.C.from([8]);',
+    '[read("C"), read("other")]',
+    [42, [8]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a selected receiver retains the other constructor',
+    'const a = { C: Array, id: 1 }, b = { C: Array, id: 2 }; '
+    + 'function change(key) { [a, b].find(x => x.id === flag)[key] = { from: () => 42 }; } '
+    + 'change("C"); return [a.C.from([8]), b.C.from([8])];',
+    '[read(1), read(2)]',
+    [[42, [8]], [[8], 42]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a sibling assignment retains the static and the order of both defaults',
+    'let v, b; ({ a: { of: { ["at"]: v = (effects.push("leaf"), 17) } = (effects.push("hop"), {}) }, '
+    + 'b = (effects.push("other"), 4) } = { a: Array }); return [v, b];',
+    'read()',
+    [17, 4],
+    '',
+    ['leaf', 'other'],
+    'delete Array.of;',
+  ],
+  [
+    'the surviving initializer runs before the extracted leaf default',
+    'const { a: { of: { ["at"]: v = (effects.push("leaf"), 17) } = (effects.push("hop"), {}) } } '
+    + '= { a: Array, b: effects.push("right") }; return v;',
+    'read()',
+    17,
+    '',
+    ['right', 'leaf'],
+    'delete Array.of;',
+  ],
+  [
+    'an assigned static method does not trigger the outer default',
+    'let hits = 0, v; ({ a: { of: { ["at"]: v = 17 } = (hits++, {}) } } = { a: Array }); return [v, hits];',
+    'read()',
+    [17, 0],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'the name of a static method in a for initializer under an outer default',
+    'for (const { a: { b: { of: { name } } } = { b: { of: {} } } } = { a: { b: Array } }; ;) return name;',
+    'read()',
+    'of',
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'the static method keeps a nonempty outer default inactive',
+    'let hits = 0; const { a: { of: { name } } = (hits++, { of: { name: "other" } }) } = { a: Array }; '
+    + 'return [name, hits];',
+    'read()',
+    ['of', 0],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'a for initializer keeps the sibling and skips the default on the static method',
+    'let hits = 0; for (const { a: { of: { ["at"]: v = 17 } = (hits++, {}) }, b } = { a: Array, b: 2 }; ;) '
+    + 'return [v, hits, b];',
+    'read()',
+    [17, 0, 2],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'a computed method in a for initializer keeps the sequence effect',
+    'let s = 0, hits = 0; for (const { a: { ["of"]: { name } } = (hits++, {}) } = (s++, { a: Array }); ;) '
+    + 'return [name, hits, s];',
+    'read()',
+    ['of', 0, 1],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'the function name comes from the supplied static method',
+    'const { a: { of: { name } } } = { a: Array }; return name;',
+    'read()',
+    'of',
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'the method name keeps both defaults inactive beside a sibling',
+    'let hits = 0; const { a: { of: { ["name"]: v = (hits++, 17) } = (hits++, {}) }, b } = { a: Array, b: 2 }; '
+    + 'return [v, hits, b];',
+    'read()',
+    ['of', 0, 2],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'the computed name is read from the static method before taking its default',
+    'const { a: { of: { ["name"]: v = 17 } = {} } } = { a: Array }; return v;',
+    'read()',
+    'of',
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'a missing static method does not trigger the outer default',
+    'let hits = 0; const { a: { of: { ["at"]: method = 17 } = (hits++, {}) } } = { a: Array }; return [method, hits];',
+    'read()',
+    [17, 0],
+    '',
+    [],
+    'delete Array.of;',
+  ],
+  [
+    'a default before the conditional static preserves the receiver',
+    'let g = { Object: { values: [] } }; try { if (flag) g = globalThis; } catch {} '
+    + 'const { Object: { extra = 1, values } } = g; return [extra, typeof values];',
+    '[read(false), read(true)]',
+    [[1, 'object'], [1, 'function']],
+    '',
+    [],
+    'delete Object.values;',
+  ],
+  [
+    'a local function can change an element of a wrapper it receives',
+    'const store = [{ Type: Array }]; function change(list) { if (flag) list[0].Type = { from: () => 42 }; } '
+    + 'change(store); return store[0].Type.from("ab");',
+    '[read(false), read(true)]',
+    [['a', 'b'], 42],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'an assigned list observes a replacement through its source',
+    'const config = { tools: [Array] }; let tools; ({ tools } = config); const get = () => config.tools; '
+    + 'if (flag) get()[0] = { from: () => 42 }; const { from } = tools[0]; return [tools[0].from("ab"), from("ab")];',
+    '[read(false), read(true)]',
+    [[['a', 'b'], ['a', 'b']], [42, 42]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    ['declaration', 'const { rows: [{ at: method }, tail] } = box;'],
+    ['assignment', 'let method, tail; ({ rows: [{ at: method }, tail] } = box);'],
+  ].map(([label, capture]) => [
+    `appending before or after a nested ${ label } keeps the iterator`,
+    'const box = { rows: [[7], 0] }; if (flag) box.rows.push(1); '
+    + `${ capture } if (!flag) box.rows.push(1); return [method.call([7], 0), tail];`,
+    '[read(true), read(false)]',
+    [[7, 0], [7, 0]],
+    '',
+    [],
+    'delete Array.prototype.at;',
+  ]),
+  ...[
+    ['write through a pattern', 'if (flag) plugins[0].Type = Fake;'],
+    ['write through a helper', 'function patch(list) { if (flag) list[0].Type = Fake; } patch(plugins);'],
+    ['write through a callback', 'plugins.forEach(item => { if (flag) item.Type = Fake; });'],
+    ['write through a named callback', 'function patch(item) { item.Type = Fake; } if (flag) plugins.forEach(patch);'],
+    ['write through a returned list', 'function pick() { return config.plugins; } if (flag) pick()[0] = { Type: Fake };'],
+    ['write through a shared list', 'const second = { plugins }; const get = () => second.plugins; if (flag) get()[0] = { Type: Fake };'],
+  ].map(([label, change]) => [
+    label,
+    'const config = { plugins: [{ Type: Array }] }; const { plugins } = config; const Fake = { from: () => 42 }; '
+    + `${ change } const T = config.plugins[0].Type; const { from } = plugins[0].Type; return [T.from("ab"), from("ab")];`,
+    '[read(false), read(true)]',
+    [[['a', 'b'], ['a', 'b']], [42, 42]],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'a returned array in another container cannot replace this constructor',
+    'const config = { plugins: [{ Type: Array }] }; const second = { plugins: [] }; const get = () => second.plugins; '
+    + 'get()[0] = { Type: {} }; const T = config.plugins[0].Type; return T.from("ab");',
+    'read()',
+    ['a', 'b'],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    ['class', 'patch(this)', 'Type'],
+    ['object field', 'patch(this.inner)', 'inner.Type'],
+    ['loop', 'for (const row of this.rows) row.Type = Fake', 'rows[0].Type'],
+    ['pattern', 'const { inner } = this; inner.Type = Fake', 'inner.Type'],
+    ['inherited loop', 'for (const row of this.rows) row.Type = Fake', 'rows[0].Type', 'class Child extends C {}', 'Child'],
+    ['class alias', 'patch(this.inner)', 'inner.Type', 'const Alias = C;', 'Alias'],
+  ].map(([label, body, path, setup = '', target = 'C']) => [
+    `static method changes the ${ label }`,
+    'const Fake = { from: () => 42 }; function patch(value) { value.Type = Fake; } '
+    + 'class C { static Type = Array; static inner = { Type: Array }; static rows = [{ Type: Array }]; '
+    + `static change() { ${ body } } } ${ setup } if (flag) ${ target }.change(); return C.${ path }.from("ab");`,
+    '[read(false), read(true)]',
+    [['a', 'b'], 42],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'two constructors from a conditional realm',
+    'let root, values, group; try { root = flag ? globalThis : user; } catch {} '
+    + '({ Object: { values }, Map: { groupBy: group } } = root); return [values({ x: 7 }), group([1], String).get("1")];',
+    '[read(true), read(false, { Object: { values: () => 99 }, Map: { groupBy: () => ({ get: () => 8 }) } })]',
+    [[[7], [1]], [99, 8]],
+    '',
+    [],
+    'delete Object.values; delete Map.groupBy;',
+  ],
+  [
+    'guarded method with a nested receiver',
+    'let root = { Object: { values: [10, 20] } }; try { if (flag) root = globalThis; } catch {} '
+    + 'const { Object: { values: { at } } } = root; return flag ? typeof at : at.call([10, 20], -1);',
+    '[read(true), read(false)]',
+    ['undefined', 20],
+    '',
+    [],
+    'delete Object.values; delete Array.prototype.at;',
+  ],
+  [
+    'guarded method beside a default',
+    'let root = { Object: [10, 20] }; try { if (flag) root = globalThis; } catch {} '
+    + 'const { Object: { values, extra = 1 } } = root; return [flag ? typeof values : values.call([10]).next().value, extra];',
+    '[read(true), read(false)]',
+    [['function', 1], [10, 1]],
+    '',
+    [],
+    'delete Object.values; delete Array.prototype.values;',
+  ],
+  [
+    'guard before a computed assignment target',
+    'let root; try { root = flag ? globalThis : user; } catch {} const out = {}; '
+    + 'try { ({ Array: { from: out[(effects.push(1), "v")] } } = root); return out.v([7]); } catch (e) { return e.name; }',
+    '[read(true), read(false, null)]',
+    [[7], 'TypeError'],
+    '',
+    [1],
+    'delete Array.from;',
+  ],
+  [
+    'flat conditional constructor',
+    'let root; try { root = flag ? globalThis : user; } catch {} const out = {}, key = "read"; '
+    + '({ values: out[key] } = root.Object); return out.read({ x: 7 });',
+    '[read(true), read(false, { Object: { values: () => 99 } })]',
+    [[7], 99],
+    '',
+    [],
+    'delete Object.values;',
+  ],
+  ...['return super.x;', 'super.x = 1;', 'patch(this); return super.list;', 'this.helper();'].map(action => [
+    `a parent call can replace the subclass constructor: ${ action }`,
+    `function patch(t) { t.C = { from: () => 99 }; }
+    class B { static get x() { patch(this); return 1; } static set x(v) { patch(this); } static list = ["x"]; static patch() { patch(this); } }
+    class G extends B { static C = Array; static helper() { super.patch(); } static info() { ${ action } } }
+    G.info(); const { from } = G.C; return [G.C.from([7]), from([7])];`,
+    'read()',
+    [99, 99],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  ...[
+    ['const x = it; x.C = { from: () => 99 };', 99],
+    ['it.C = null;', 'undefined'],
+    ['it.C = false;', 'undefined'],
+    ['const x = it; x.C = 0;', 'undefined'],
+  ].map(([store, expected]) => [
+    `a loop can replace the constructor on a shared item: ${ store }`,
+    `const item = { C: Array }, box = { items: [item] }, { items } = box;
+    for (const it of items) { ${ store } } return item.C?.from?.([7]) ?? "undefined";`,
+    'read()',
+    expected,
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'a primitive store replaces the constructor on an inline item',
+    'const box = { items: [{ C: Array }] }, { items } = box; '
+    + 'for (const it of items) it.C = null; return box.items[0].C?.from?.([7]) ?? "undefined";',
+    'read()',
+    'undefined',
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a helper in the loop can reset a constructor',
+    'const item = { C: Array }, box = { items: [item] }, { items } = box; function reset(x) { x.C = null; } '
+    + 'for (const it of items) reset(it); return item.C?.from?.([7]) ?? "undefined";',
+    'read()',
+    'undefined',
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...['(flag ? owner : {}).from = fn;', 'Object.assign(flag ? owner : {}, { from: fn });'].map(write => [
+    `possible parameter store ${ write }`,
+    `function put(owner, fn) { ${ write } } put(Array, () => 99); return Array.from([7]);`,
+    '[read(false), read(true)]',
+    [[7], 99],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  ...['usage-pure', 'usage-global'].flatMap(mode => [
+    [
+      `changed cell before loop in ${ mode }`,
+      'const rows = [["abc"]]; rows[0][0] = [7]; for (const [v] of rows) return v.at(0);',
+      'read()',
+      7,
+      '',
+      [],
+      'delete Array.prototype.at; delete String.prototype.at;',
+      mode,
+    ],
+    [
+      `write in a nested loop in ${ mode }`,
+      'const rows = [["abc"], ["def"]], out = []; for (const [v] of rows) { out.push(v.at(0)); '
+      + 'for (const row of rows) row[0] = [7]; } return out;',
+      'read()',
+      ['a', 7],
+      '',
+      [],
+      'delete Array.prototype.at; delete String.prototype.at;',
+      mode,
+    ],
+    [
+      `object property changed before iteration in ${ mode }`,
+      'const rows = [{ item: "abc" }]; rows[0].item = [7]; for (const { item } of rows) return item.at(0);',
+      'read()',
+      7,
+      '',
+      [],
+      'delete Array.prototype.at; delete String.prototype.at;',
+      mode,
+    ],
+  ]),
+  [
+    'an ignored identity result does not change iteration',
+    'const keep = value => value, box = { rows: [[7], 0] }; keep(box.rows); '
+    + 'const { rows: [{ at }, tail] } = box; return [at.call([7], 0), tail];',
+    'read()',
+    [7, 0],
+    '',
+    [],
+    'delete Array.prototype.at;',
+  ],
   [
     'bodyless computed global',
     'const order = []; if (true) var { [(order.push(typeof P), "Promise")]: P } = globalThis; return [order, typeof P];',
@@ -225,6 +1654,52 @@ const cases = [
     ['deep', 'x', 'later'],
     'delete Array.from;',
   ],
+  ...['', Array.from({ length: 65 }, (_, i) => `c[${ i + 1 }] = ${ i };`).join(' ')].map((later, index) => [
+    `a wrapper sees a constructor through an overflowing copy${ index ? ' with its own writes' : '' }`,
+    `const box = [String]; box[0] = Map;
+    ${ Array.from({ length: 64 }, (_, i) => `box[${ i + 1 }] = ${ i };`).join(' ') }
+    const c = box.slice(); ${ later } const wrap = { c }; const { c: [x] } = wrap; return x.groupBy([7], String).get("7");`,
+    'read()',
+    [7],
+    '',
+    [],
+    'delete Map.groupBy;',
+    'usage-global',
+  ]),
+  ...['array', 'object'].map(kind => [
+    `a later store on the first ${ kind } copy cannot hide a constructor in the next copy`,
+    `const src = ${ kind === 'array' ? '[String]' : '{ 0: String }' };
+    function run(k) {
+      const box = ${ kind === 'array' ? 'src.slice()' : '{ ...src }' };
+      ${ Array.from({ length: 65 }, (_, i) => `box[${ i + 1 }] = ${ i };`).join(' ') }
+      const c1 = ${ kind === 'array' ? 'box.slice()' : '{ ...box }' };
+      const c2 = ${ kind === 'array' ? 'c1.slice()' : '{ ...c1 }' };
+      ${ kind === 'array' ? 'const [x] = c2;' : 'const x = c2[0];' }
+      if (flag) c1[k] = false;
+      return x.groupBy([7], String).get("7");
+    } const w = [src]; w[0][0] = Map; return run(0);`,
+    'read(false)',
+    [7],
+    '',
+    [],
+    'delete Map.groupBy;',
+    'usage-global',
+  ]),
+  ...[
+    Array.from({ length: 65 }, (_, i) => `box[${ i + 1 }] = ${ i };`).join(' '),
+    'if (flag) box[0] = 1; '.repeat(65),
+  ].map((writes, i) => [
+    `a late constructor reaches a copy after many writes to ${ i ? 'one slot' : 'different slots' }`,
+    `const src = [String]; function run() { const box = src.slice(); ${ writes }
+      const copy = box.slice(); const [x] = copy; return x.groupBy([7], String).get("7");
+    } const w = [src]; w[0][0] = Map; return run();`,
+    'read(false)',
+    [7],
+    '',
+    [],
+    'delete Map.groupBy;',
+    'usage-global',
+  ]),
   [
     'inherited class field',
     'class Base { static Collection = Map; } class Derived extends Base {} return Derived.Collection.groupBy([7], String).get("7");',
@@ -509,6 +1984,37 @@ const cases = [
     'delete String.prototype.at;',
   ],
   ...[
+    [
+      'a helper receives the row selected by at',
+      'const rows = [["abc"]]; function change(row) { row[0] = [7]; } const picked = rows.at(-1); change(picked); '
+      + 'for (const [value] of rows) return value.at(0);',
+    ],
+    [
+      'the second row is first in the copy returned by a method',
+      'const rows = [["abc"], ["def"]]; const box = { rows, take() { return this.rows.slice(1); } }; '
+      + 'rows[1] = [[7]]; const [row] = box.take(); return row[0].at(0);',
+    ],
+    [
+      'a nested method updates the field before the reader runs',
+      'class Table { rows = ["abc"]; write() { this.rows[0] = [7]; } update() { this.write(); } '
+      + 'read() { return this.rows[0].at(0); } run() { this.update(); return this.read(); } } return new Table().run();',
+    ],
+    [
+      'a new invocation can see the write after the first read',
+      'const table = { rows: ["abc"], take() { const value = this.rows[0].at(0); this.rows[0] = [7]; return value; }, '
+      + 'run() { this.take(); return this.take(); } }; return table.run();',
+    ],
+  ].flatMap(([name, body]) => ['usage-pure', 'usage-global'].map(method => [
+    `${ name }/${ method }`,
+    body,
+    'read()',
+    7,
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+    method,
+  ])),
+  ...[
     'row[Symbol.iterator] = custom;',
     'const key = Symbol.iterator; row[key] = custom;',
     'Object.defineProperty(row, Symbol.iterator, { value: custom });',
@@ -731,6 +2237,21 @@ try {
     }
     export const r = [typeof N.first, typeof N.Value, N.tail, N.end, Object.keys(N)];`);
   const lower = requireBabel('@babel/plugin-transform-typescript').default;
+  for (const init of ['({ a: Array } as any)', '({ a: Array } satisfies any)', '({ a: Array }!)']) {
+    const input = scenarioSource(`let hits = 0;
+      const { a: { of: { name: v } } = (hits++, { of: { name: 'fallback' } }) } = ${ init };
+      export const r = [v, hits]; export const effects = [];`);
+    for (const [host, code] of await outputs(input, 'usage-pure', false, true)) {
+      if (repeatsDefaultPass(host)) continue;
+      const result = await transformAsync(code, { filename: 'receiver.ts', configFile: false, babelrc: false, plugins: [lower] });
+      const file = path.join(directory, `typed-receiver-${ index++ }.mjs`);
+      await fs.writeFile(file, result.code);
+      const driver = path.join(directory, `typed-driver-${ index++ }.mjs`);
+      await fs.writeFile(driver, `${ host === 'native' ? '' : 'delete Array.of;' }
+        const { r, effects } = await import(${ JSON.stringify(pathToFileURL(file).href) }); export { r, effects };`);
+      check(`typed initializer/${ init }/${ host }`, await runInWorker(driver, { strip: false }), 'OK|["of",0]|[]');
+    }
+  }
   for (const name of ['Array', 'key', 'Other']) {
     const slot = name === 'key' ? '[key]' : 'from';
     const input = scenarioSource(`const key = 'from';

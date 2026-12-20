@@ -729,6 +729,18 @@ const CASES = [
     'usage-global': { babel: 1, unplugin: 1 },
     'usage-pure': { babel: 1, unplugin: 1 },
   } },
+  // Each row can send a write back to the list. Rescanning all those records for each row is quadratic.
+  {
+    name: 'synthetic shared row writes, 2600 rows',
+    source() {
+      const rows = Array.from({ length: 2600 }, (_, i) => `row${ i }`);
+      return `const ${ rows.map(name => `${ name } = ["abc"]`).join(', ') };
+        const list = [${ rows.join(', ') }];
+        for (const row of list) row[0] = "z";
+        list[0][0].at(0);`;
+    },
+    bounds: { 'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 } },
+  },
   { name: 'synthetic factory patterns, 1900 calls', source: () => syntheticFactoryPatterns(1900), bounds: {
     'usage-global': { babel: 2, unplugin: 1 },
     'usage-pure': { babel: 1, unplugin: 1 },

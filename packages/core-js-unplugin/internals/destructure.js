@@ -14,6 +14,7 @@ import {
   destructurePatternHostPath,
   canExtractDestructureExport,
   liftedPrefixSplit,
+  writtenLiteralExtractions,
   prepareDestructureLiteralWrapper,
   isInstanceSurfaceNav,
   isReReferenceableAcrossReads,
@@ -490,12 +491,32 @@ export default function createAstDestructureEmitter({
     primeReceiverTypes: primeDestructureReceiverTypes,
     renderArrayFlatten: renderArrayFlattenPlan,
   };
+  function nestedHostPlan(host, metaPath, declarator = host.node) {
+    return buildNestedDestructurePlan({
+      declarator,
+      scope: host.scope,
+      path: host,
+      adapter,
+      injectorState,
+      resolvePure: (value, at) => resolvePure(value, at ?? metaPath),
+      resolveGlobalPolyfill,
+      isDisabledProp: isDisabled,
+    });
+  }
+  // A default at any enclosing level can claim the receiver before the leaf.
+  function hasPlannedExtraction(metaPath, host = destructurePatternHostPath(metaPath)) {
+    if (host?.node.type !== 'VariableDeclarator' || patternSlotTarget(metaPath.node.value)?.type !== 'ObjectPattern'
+      || peelReceiverSequenceTail(host.node.init)?.type !== 'ObjectExpression') return false;
+    nestedHostPlan(host, metaPath);
+    return writtenLiteralExtractions.get(adapter, metaPath.node)?.init === host.node.init;
+  }
   function tryPatternMirror({ metaPath, meta }) {
     // A queued extraction still reads this receiver at drain time. Leave its host to
     // the ordinary flatten so a later mirror cannot change that earlier read.
     const host = destructurePatternHostPath(metaPath);
     if (queuedJobsFor(host)?.jobs.some(job => host.node.type !== 'VariableDeclarator'
       || job.declarator === host.node)) return false;
+    if (hasPlannedExtraction(metaPath, host)) return false;
     return applyPatternClaimMirror(metaPath, meta, patternMirrorBinding);
   }
 
@@ -895,16 +916,7 @@ export default function createAstDestructureEmitter({
       && (metaPath.parentPath.node !== (assignment ? restHost.node.left : restHost.node.id)
         || patternSlotTarget(metaPath.node.value)?.type === 'ObjectPattern')) {
       const declarator = assignment ? { id: restHost.node.left, init: restHost.node.right, loc: restHost.node.loc } : restHost.node;
-      const plan = buildNestedDestructurePlan({
-        declarator,
-        scope: restHost.scope,
-        path: restHost,
-        adapter,
-        injectorState,
-        resolvePure: (value, at) => resolvePure(value, at ?? metaPath),
-        resolveGlobalPolyfill,
-        isDisabledProp: isDisabled,
-      });
+      const plan = nestedHostPlan(restHost, metaPath, declarator);
       // Leave both constructor hops in the pattern until the ordered extraction drains.
       if (assignment && kind === 'global' && plan?.outerProps?.some(row => row.anchorPure?.writer)) return true;
       if ((plan?.guarded || plan?.discardSe?.length && POSSIBLE_GLOBAL_OBJECTS.has(plan.anchor))
@@ -1308,7 +1320,7 @@ export default function createAstDestructureEmitter({
     const sourceDefault = metaPath.node.value;
     if (sourceDefault?.type === 'AssignmentPattern') sourceDefault.defaultCommentsAt ??= unwrapParens(sourceDefault.right).start;
     const keyCtx = { scope: metaPath.scope, adapter, path: metaPath };
-    if (applyParameterClaimMirror(metaPath, meta, kind, patternMirrorBinding)) return;
+    if (!hasPlannedExtraction(metaPath) && applyParameterClaimMirror(metaPath, meta, kind, patternMirrorBinding)) return;
     // every leaf of this pattern answers its receiver type before the routes below rewrite it
     primeDestructureReceiverTypes?.(metaPath);
     const retainsLiteralWrapper = prepareDestructureLiteralWrapper({ propPath: metaPath, kind, adapter, meta });
@@ -1513,7 +1525,8 @@ export default function createAstDestructureEmitter({
         { hostPattern: memberHost?.node?.left, gone: item => propLeftByQueuedJob(memberHost, item), ctx: keyCtx },
       )
         || kind === 'instance' && !!overwriteMemberTarget(metaPath, keyCtx);
-    if (!isPlainConsumableProp(prop, { symbolProp, ctorPattern, patternLeft, memberSlot })) return;
+    if (!isPlainConsumableProp(prop, { symbolProp, ctorPattern, patternLeft, memberSlot })
+      && !writtenLiteralExtractions.get(adapter, prop)) return;
     const keyReadPlan = kind === 'instance' || (kind === 'static' && computedKeyHasSideEffects(prop, keyCtx))
       ? destructureKeyReadPlan(metaPath, keyCtx) : null;
     // an SE-keyed static asks the shared plan before any route here, on every host, as the other leg
@@ -1946,14 +1959,16 @@ export default function createAstDestructureEmitter({
     // it. a RECEIVERLESS claim consuming the pattern whole needs no memo at all: the discarded
     // init rides its own extraction as a sequence prefix, where the source evaluated it
     // (`for (var g = (kw = _globalThis, _Map$groupBy), i = 0;` - babel's shape)
+    const extraction = writtenLiteralExtractions.get(adapter, prop);
+    const nested = extraction?.leaf;
     if (forInit) {
       // ... and a DEFAULTED leaf comes with it: a static / global claim binds a ponyfill that is
       // always defined, so the source's default is dead and the extraction spells the pure alone
       // (the instance twin keeps its `=== void 0` guard and stays out of this route)
       const flatLeaf = prop.value.type === 'Identifier'
         || (prop.value.type === 'AssignmentPattern' && prop.value.left?.type === 'Identifier');
-      if (kind !== 'instance' && flatLeaf && !prop.computed) {
-        const forInitValue = buildValue({
+      if (kind !== 'instance' && (flatLeaf && !prop.computed || extraction?.init === declarator.init)) {
+        let forInitValue = buildValue({
           guardCtx: navGuardCtx(metaPath),
           kind,
           entry,
@@ -1965,6 +1980,10 @@ export default function createAstDestructureEmitter({
           metaPath,
         });
         if (forInitValue) {
+          if (nested) {
+            skippedNodes.add(patternSlotTarget(prop.value).properties[0]);
+            forInitValue = instanceLeafReader(nested, forInitValue, metaPath);
+          }
           registerExtractAliases({ metaPath, kind, entry, hintName, prop, declaration: declarationPath.node, declarationPath });
           recordJob({
             hostPath: exported ? declarationPath.parentPath : declarationPath,
@@ -1977,6 +1996,7 @@ export default function createAstDestructureEmitter({
               metaPath,
               local: propLocalName(prop),
               host: 'for-init',
+              collapseLeafName: nested?.localName,
               readsReceiver: false,
               seKey: false,
               // the discarded init rides the extraction's own sequence, so the drain owes it no
@@ -1995,6 +2015,7 @@ export default function createAstDestructureEmitter({
       }
       return 'handled';
     }
+    if (nested) skippedNodes.add(patternSlotTarget(prop.value).properties[0]);
     // Source admission has already chosen a shared receiver for the surviving readers.
     if (initializerNavigation && !initializerNavigation.carried) {
       recordJob({
@@ -2050,7 +2071,8 @@ export default function createAstDestructureEmitter({
         return 'handled';
       }
     }
-    if (prop.value.type === 'AssignmentPattern' && !defaultedIdent) return 'handled';
+    if (prop.value.type === 'AssignmentPattern' && !defaultedIdent && extraction?.init !== declarator.init) return 'handled';
+
     if (chain.length > 0 && kind === 'instance') return 'handled';
     if (selection?.kind === 'native') {
       routeSelectionMirror(metaPath, handlePerBranch, meta);
@@ -2078,6 +2100,8 @@ export default function createAstDestructureEmitter({
         // the plain route's does (`{ [S]: { name } } = arr` -> `_nameMaybeFunction(_gim(_ref))`)
         collapseLeaf: isSymbolIteratorPatternClaim(prop, entry)
           ? iteratorResultLeaf(prop.value, metaPath) : null,
+        collapseLeafName: nested?.localName,
+        value: nested && instanceLeafReader(nested, () => identifier(injectPureImport(entry, hintName)), metaPath),
         // A KEY effect buried in the source spine rides the extraction's
         // own sequence, where the source ran it - inside the read, not ahead of it
         buriedKeyEffect: navSpineHasComputedKeyEffect(declarator.init),

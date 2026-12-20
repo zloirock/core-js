@@ -1,3 +1,4 @@
+import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import { pureImportSubpath } from '../helpers/path-normalize.js';
 // Nested-destructure flatten decisions, shared by both emitters: classify a declaration's
 // property occurrences and array positions into a parser-agnostic plan. Array branches
@@ -70,6 +71,7 @@ import {
   patternRootKeyPathsFor,
   patternSlotTarget,
   soleChainToProp,
+  pathOfNode,
   stmtRebindNames,
   peelNestedSequenceExpressions,
   peelChainAssignmentDeep,
@@ -461,7 +463,9 @@ export function planNestedDefaultHop({ chain, kind, entry, path, receiverPath },
   return {
     pure,
     defaultHost: defaultHost || null,
-    consumesPattern: !!pure && patternPath.node.properties.length === 1 && path.node.value.type === 'Identifier'
+    consumesPattern: kind === 'static' && !!receiverPath?.node
+      && writtenLiteralExtractions.get(ctx.adapter, path.node)?.init === receiverPath.node
+      || !!pure && patternPath.node.properties.length === 1 && path.node.value.type === 'Identifier'
       && !hasRestSiblingExcept(patternPath.node.properties, null)
       && !patternLevelKeepsEffectfulHop(patternPath.node, { scope: path.scope, path, adapter: ctx.adapter }),
   };
@@ -1266,6 +1270,8 @@ function destructureHostLiteralSurvives(leafPath, adapter = null) {
 export function destructureReadKeepsKey(path, kind, ctx) {
   if (hasRestSiblingExcept(path.parentPath.node.properties, null)
     || patternLevelKeepsEffectfulHop(path.parentPath.node, ctx) || computedKeyHasSideEffects(path.node, ctx)) return true;
+  if (kind === 'static' && patternSlotTarget(path.node.value)?.type === 'ObjectPattern'
+    && writtenLiteralExtractions.get(ctx.adapter, path.node)) return false;
   return destructureHostLiteralSurvives(path, ctx.adapter)
     && !(kind === 'instance' && carriedInitReceiverNode({ path, initNode: destructureHostInitNode(path), adapter: ctx.adapter }));
 }
@@ -1569,10 +1575,18 @@ export function leafCarriesOwnClaim({ leaf, receiver, resolvePure, keyCtx, folds
 // (`const { name } = _at(arr)`)? neither leg extracts such a hop: the other leg would bind that leaf
 // raw off the result, and the funnel keeps the leaf native under an instance hop anyway
 export function hopPatternLeafClaims({ pattern, resolvePure, keyCtx }) {
-  return pattern?.type === 'ObjectPattern' && pattern.properties.some(leaf => !isRestProperty(leaf) && leafCarriesOwnClaim({
-    leaf,
+  if (pattern?.type !== 'ObjectPattern') return false;
+  // A static default keeps its computed key on the extracted pattern.
+  // Ask about the actual leaf before reserving an instance dispatch for it.
+  const [leaf] = pattern.properties;
+  const typed = pattern.properties.length === 1 && keyCtx?.path?.node.value?.left === pattern
+    && leaf.computed && !computedKeyHasSideEffects(leaf, keyCtx)
+    && keyCtx.path.get('value').get('left').get('properties')[0];
+  return pattern.properties.some(prop => !isRestProperty(prop) && leafCarriesOwnClaim({
+    leaf: prop,
     receiver: { object: undefined, placement: 'prototype' },
-    resolvePure,
+    resolvePure: typed ? meta => resolvePure(meta, typed) : resolvePure,
+    foldsComputedKey: !!typed,
     keyCtx,
   }));
 }
@@ -2377,16 +2391,21 @@ function pairedArrayDestructurePlan({ path, adapter, resolvePure, isDisabledProp
     const at = inner?.type === 'ArrayPattern' ? inner.elements.findIndex(item => item?.type === 'ObjectPattern') : -1;
     const element = inner?.elements?.[at];
     const sourceRoot = unwrapRuntimeExpr(sourceInit);
-    const source = followConstLiteralAlias(sourceRoot, { scope: path.scope, adapter, path });
+    const ctx = { scope: path.scope, adapter, path };
+    let source = followConstLiteralAlias(sourceRoot, ctx);
     const [outerPath] = path.get(assignment ? 'left' : 'id').get('properties');
     const key = consumableHopSlotName(outer, { scope: outerPath.scope, adapter, path: outerPath });
-    // A replacement iterator can observe an earlier assignment at its next step.
-    if (source !== sourceRoot && aliasSlotWritten(sourceRoot, [key, Symbol.iterator], adapter, { scope: path.scope, path })) return null;
-    if (source !== sourceRoot && (aliasSlotWritten(sourceRoot, [key, at], adapter, { scope: path.scope, path })
-      || aliasEscaped(sourceRoot, adapter, path))) return null;
+    // The iterator determines when the next binding can observe the current one.
+    // A changed element only rules out using its initial type.
+    if (source !== sourceRoot) {
+      if (aliasSlotWritten(sourceRoot, [key, Symbol.iterator], adapter, { ...ctx, iteratorRead: true })) return null;
+      if (aliasSlotWritten(sourceRoot, [key, at], adapter, ctx) || aliasEscaped(sourceRoot, adapter, path)) source = sourceRoot;
+    }
     const paired = key === null ? null : objectLevelPairedProperty(source, key);
-    // the slot's value, through a value the build decides to the operand of it that runs (`decidedRunningOperand`)
-    const array = paired ? unwrapRuntimeExpr(decidedRunningOperand(paired.read, { scope: path.scope, adapter, path })) : undefined;
+    const list = paired && unwrapRuntimeExpr(decidedRunningOperand(paired.read, ctx));
+    const named = assignment && list?.type === 'Identifier';
+    const array = named && !aliasSlotWritten(list, Symbol.iterator, adapter, { ...ctx, iteratorRead: true })
+      ? followConstLiteralAlias(list, ctx) : list;
     const declaration = path.parentPath;
     const host = declaration?.parentPath?.node?.type === 'ExportNamedDeclaration' ? declaration.parentPath : declaration;
     const statement = assignment && peelToExpressionStatement(path)?.exprStmt;
@@ -2401,8 +2420,9 @@ function pairedArrayDestructurePlan({ path, adapter, resolvePure, isDisabledProp
         && source.properties.length === 1 && paired && paired.match.value === paired.read
         && array?.type === 'ArrayExpression')) {
       const elementPath = outerPath.get('value').get('elements')[at];
-      const receiver = array ? pairedArrayWrapInitElement(array.elements, at)
-        : outerDestructureReceiver(elementPath, path.scope, adapter);
+      const receiver = array && !(named && (aliasSlotWritten(list, at, adapter, ctx) || aliasEscaped(list, adapter, path)))
+        ? pairedArrayWrapInitElement(array.elements, at)
+        : named ? memberFromKeyName(list, String(at)) : outerDestructureReceiver(elementPath, path.scope, adapter);
       const objectCapture = planNestedKeyedPatternCapture({
         pattern,
         init: sourceInit,
@@ -3210,13 +3230,14 @@ export function buildNestedDestructurePlan({
       // the residual would read the static raw off the realm - undefined where the ponyfill is the
       // point, and the pattern then throws - so the pattern destructures the ponyfill instead, the
       // way a symbol-iterator pattern leaf does. a default, a rest or a disabled leaf keeps the source
-      const patternStatic = patternValuedStaticProp(prop, receiverName, keyName);
+      const patternStatic = patternValuedStaticProp(prop, receiverName, keyName, source?.methodPattern);
       if (!patternStatic) return { kind: 'verbatim', prop };
       return consumedLeaf({
         prop,
         entry: patternStatic.pure.entry,
         hint: patternStatic.pure.hintName,
-        pattern: patternStatic.pattern,
+        defaultNode: leafDefaultNode(prop),
+        ...source?.methodLeaf ?? { pattern: patternStatic.pattern },
       }, keyName);
     }
     return consumedLeaf({
@@ -3270,14 +3291,18 @@ export function buildNestedDestructurePlan({
   // channel), where a declaration's flatten keeps it for the hop split. that host is also the one
   // the lift takes WHOLE, so it is asked for a sole chain - every wider shape belongs to the
   // mirror, whose slot serves the static with the statement standing and nothing moved
-  function patternValuedStaticProp(prop, receiverName, keyName) {
+  function patternValuedStaticProp(prop, receiverName, keyName, methodPattern) {
     if (keyName === null || !isPropertyNode(prop) || leafDisabled(prop)) return null;
-    const pattern = prop.value;
+    const pattern = patternSlotTarget(prop.value);
     const claimsRide = declarator.type !== 'VariableDeclarator';
+    // The leaf of a known static method reads a function. Its instance
+    // dispatch can disappear without retiring the method that supplied it.
+    const methodLeaf = methodPattern && pattern?.type === 'ObjectPattern';
+    if (prop.value !== pattern && !methodLeaf) return null;
     if (claimsRide && !soleChainToProp(declarator.id, prop)) return null;
     if (pattern?.type !== 'ObjectPattern' || !pattern.properties.length
-      || pattern.properties.some(item => isRestProperty(item) || patternHasAnyDefault(item.value) || leafDisabled(item)
-        || (!claimsRide && leafMayClaim(item)))) return null;
+      || pattern.properties.some(item => isRestProperty(item) || leafDisabled(item)
+        || !methodLeaf && (patternHasAnyDefault(item.value) || !claimsRide && leafMayClaim(item)))) return null;
     if (adapter?.isMutatedStatic?.(receiverName, keyName)) return null;
     const meta = { kind: 'property', object: receiverName, key: keyName, placement: 'static' };
     if (resolveBuiltIn(meta)?.kind === 'instance') return null;
@@ -3529,6 +3554,15 @@ export function buildNestedDestructurePlan({
     const name = propKeyNameScoped(outerProp, true);
     if (name === null) return { kind: 'verbatim', prop: outerProp };
     const newPath = [...walkPath, name];
+    const slot = literal && value.properties.length === 1 && value.properties[0];
+    const target = slot && patternSlotTarget(slot.value);
+    const leaf = target?.type === 'ObjectPattern' && target.properties.length === 1 && target.properties[0];
+    const meta = leaf && isPropertyNode(leaf)
+      && { kind: 'property', object: undefined, key: propKeyNameScoped(leaf), placement: 'prototype' };
+    const instance = meta && resolveBuiltIn(meta)?.kind === 'instance';
+    const claim = instance && resolvePure(meta, pathOfNode(path, leaf));
+    const bound = claim?.kind === 'instance' && declarator.type === 'VariableDeclarator' && propBindingIdentifier(leaf.value);
+    const methodPattern = instance && (!claim || !!bound);
     // `path` (the declaration / assignment site) lets the usage-pure reassignment gate inside
     // walkStaticReceiverStep prove a reassigned RECEIVER (`w = {}` after `{Arr:{from}} = w`) is
     // written AFTER the read - so the flatten resolves and collapses to `const from = _Array$from`
@@ -3539,15 +3573,29 @@ export function buildNestedDestructurePlan({
       scope,
       adapter,
       path,
-      writtenOnly: literal,
+      writtenOnly: literal && !methodPattern,
       // a DECLARATION and an ASSIGNMENT host both replay a discarded receiver read on both legs -
       // the emptied-init rescue and the emptied-pattern one - so a value only an object-literal
       // GETTER could name is answerable under either. the cascade's assignment host plans through a
       // SYNTHETIC declarator carrying no type of its own, so the host is read off the path there
       rescuesReceiverRead,
     });
+    if (literal && methodPattern && (!constructor || POSSIBLE_GLOBAL_OBJECTS.has(constructor)
+      || !Object.hasOwn(knownBuiltInReturnTypes.staticMethods[constructor] ?? {}, propKeyNameScoped(slot)))) {
+      return { kind: 'verbatim', prop: outerProp };
+    }
     if (constructor && !POSSIBLE_GLOBAL_OBJECTS.has(constructor)) {
-      return foldNestedPattern(outerProp, value, innerProp => planInnerProp(innerProp, constructor, { node: hostInit, walkPath: newPath }));
+      return foldNestedPattern(outerProp, value, innerProp => planInnerProp(innerProp, constructor, {
+        node: hostInit,
+        walkPath: newPath,
+        methodPattern,
+        methodLeaf: bound ? {
+          localName: bound.name,
+          instanceEntry: claim.entry,
+          instanceHint: claim.hintName,
+          defaultPattern: leaf.value.type === 'AssignmentPattern' ? leaf.value : null,
+        } : null,
+      }));
     }
     // a slot holding the REALM itself (`{ w: globalThis }`) is a proxy level: its ctor leaves consume
     // like the ones read off a proxy-global init (`{ w: { Map } } = { w: globalThis }` -> `const Map
@@ -3568,6 +3616,7 @@ export function buildNestedDestructurePlan({
     || path?.node?.type === 'AssignmentExpression';
   let plan = null;
   let writtenLiteral = false;
+
   const pattern = declarator.id;
   if (pattern?.type === 'ObjectPattern' && pattern.properties.length) {
     // peel parens / chain / TS wrappers AND SE tail to a fixpoint so `(se(), R) as any`
@@ -3920,7 +3969,10 @@ export function buildNestedDestructurePlan({
     if (writtenLiteral) for (const outer of plan.outerProps) {
       const { extractions } = outer;
       if (extractions) for (const extraction of extractions) {
-        writtenLiteralExtractions.set(adapter, extraction.prop, declarator.init);
+        writtenLiteralExtractions.set(adapter, extraction.prop, {
+          init: declarator.init,
+          leaf: extraction.instanceEntry ? extraction : null,
+        });
       }
     }
   }

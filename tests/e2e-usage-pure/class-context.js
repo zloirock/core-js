@@ -720,3 +720,27 @@ QUnit.test('class: a function from a static getter uses its call receiver', asse
   assert.same(read.call(other), 83);
   assert.same(reads, 1);
 });
+
+QUnit.test('a method installed through an alias can change the result type of a captured field', assert => {
+  class Table { rows = [2]; }
+  const table = new Table();
+  const rows = table.rows;
+  const other = rows;
+  other.map = () => 'xy';
+  assert.same(rows.map(x => x).at(1), 'y');
+  assert.same(table.rows.map(x => x).at(0), 'x');
+});
+
+QUnit.test('a captured field keeps its method until the write on that instance', assert => {
+  class Table { rows = [2]; }
+  const table = new Table();
+  function change() {
+    const table = new Table();
+    table.rows.map = () => 'xy';
+  }
+  change();
+  const rows = table.rows;
+  assert.same(rows.map(x => x).at(0), 2);
+  rows.map = () => 'z';
+  assert.same(rows.map().at(0), 'z');
+});
