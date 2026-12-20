@@ -1151,6 +1151,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return true;
     }
   }, function () {
+    // V8 3.20-3.31 stores `-0` in both `byteOffset` and `byteLength`, V8 4.1-4.9 only in `byteLength`
+    var view = new DataView(new ArrayBuffer(1), -0.5, -0.5);
+    return 1 / view.byteOffset > 0 && 1 / view.byteLength > 0;
+  }, function () {
     return DataView.prototype[Symbol.toStringTag] === 'DataView';
   }],
   'es.data-view.get-float16': [ARRAY_BUFFER_SUPPORT, function () {

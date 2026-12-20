@@ -9,6 +9,7 @@ QUnit.test('Math.trunc', assert => {
   assert.nonEnumerable(Math, 'trunc');
   assert.same(trunc(NaN), NaN, 'NaN -> NaN');
   assert.same(trunc(-0), -0, '-0 -> -0');
+  assert.same(trunc(-0.5), -0, '-0.5 -> -0');
   assert.same(trunc(0), 0, '0 -> 0');
   assert.same(trunc(Infinity), Infinity, 'Infinity -> Infinity');
   assert.same(trunc(-Infinity), -Infinity, '-Infinity -> -Infinity');

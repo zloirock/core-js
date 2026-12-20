@@ -204,7 +204,7 @@ if (DESCRIPTORS) {
         return inheritIfRequired(dropOwnInstanceMethods(function () {
           if (!isObject(data)) return new NativeTypedArrayConstructor(toIndex(data));
           if (isArrayBuffer(data)) return $length !== undefined
-            ? new NativeTypedArrayConstructor(data, toOffset(typedArrayOffset, BYTES), $length)
+            ? new NativeTypedArrayConstructor(data, toOffset(typedArrayOffset, BYTES), toIndex($length))
             : typedArrayOffset !== undefined
               ? new NativeTypedArrayConstructor(data, toOffset(typedArrayOffset, BYTES))
               : new NativeTypedArrayConstructor(data);

@@ -1,6 +1,7 @@
 'use strict';
 var globalThis = require('../internals/global-this');
 var uncurryThis = require('../internals/function-uncurry-this');
+var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var DESCRIPTORS = require('../internals/descriptors');
 var NATIVE_ARRAY_BUFFER = require('../internals/array-buffer-basic-detection');
 var FunctionName = require('../internals/function-name');
@@ -304,10 +305,15 @@ if (!NATIVE_ARRAY_BUFFER) {
   // V8 ~ Chrome 50-53 follows ES2015: accepts a negative `byteLength` and rejects a non-integer `byteOffset`
   var INCORRECT_VIEW_ARGUMENTS = !fails(function () {
     // eslint-disable-next-line no-new -- required for testing
-    new $DataView(new NativeArrayBuffer(1), 0, -1);
+    new $DataView(testView.buffer, 0, -1);
+  }) || fails(function () {
+    // V8 3.20-3.31 stores `-0` in both `byteOffset` and `byteLength`, V8 4.1-4.9 only in `byteLength`
+    var view = new $DataView(testView.buffer, -0.5, -0.5);
+    return 1 / view.byteOffset < 0 || 1 / view.byteLength < 0;
   });
   if (OWN_INSTANCE_METHODS || INCORRECT_VIEW_ARGUMENTS || $DataView.length !== 1) {
     var NativeDataView = $DataView;
+    var getByteLength = INCORRECT_VIEW_ARGUMENTS && uncurryThisAccessor(DataViewPrototype, 'byteLength', 'get');
 
     $DataView = function DataView(buffer /* , byteOffset, byteLength */) {
       anInstance(this, DataViewPrototype);
@@ -316,9 +322,9 @@ if (!NATIVE_ARRAY_BUFFER) {
       var byteLength = argumentsLength > 2 ? arguments[2] : undefined;
       if (INCORRECT_VIEW_ARGUMENTS) {
         // the buffer is validated before the conversion of arguments
-        // eslint-disable-next-line no-new -- thrower
-        new NativeDataView(buffer);
+        var checkView = new NativeDataView(buffer);
         byteOffset = toIndex(byteOffset);
+        if (byteOffset > (getByteLength ? getByteLength(checkView) : checkView.byteLength)) throw new RangeError('Wrong offset');
         if (byteLength !== undefined) byteLength = toIndex(byteLength);
       }
       var view = byteLength === undefined

@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed `DataView` and typed array constructors returning `-0` for `byteOffset` or `byteLength` and converting the length before rejecting invalid offsets
 - Fixed polyfills calling user-defined `toString` and `Symbol.toPrimitive` methods when formatting `TypeError` messages for invalid arguments and receivers
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`

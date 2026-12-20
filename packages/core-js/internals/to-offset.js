@@ -1,10 +1,10 @@
 'use strict';
-var toPositiveInteger = require('../internals/to-positive-integer');
+var toIndex = require('../internals/to-index');
 
 var $RangeError = RangeError;
 
 module.exports = function (it, BYTES) {
-  var offset = toPositiveInteger(it);
+  var offset = toIndex(it);
   if (offset % BYTES) throw new $RangeError('Wrong offset');
   return offset;
 };

@@ -1,4 +1,5 @@
-import { DESCRIPTORS, NATIVE } from '../helpers/constants.js';
+import V8_VERSION from 'core-js-pure/internals/environment-v8-version';
+import { DESCRIPTORS, NATIVE, NODE } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 QUnit.test('DataView', assert => {
@@ -52,6 +53,19 @@ QUnit.test('DataView', assert => {
   dataview = new DataView(new ArrayBuffer(8), NaN, 2.5);
   assert.same(dataview.byteOffset, 0, '#byteOffset, NaN byteOffset');
   assert.same(dataview.byteLength, 2, '#byteLength, fractional byteLength');
+  for (const value of [-0, -0.5]) {
+    dataview = new DataView(new ArrayBuffer(8), value);
+    assert.same(dataview.byteOffset, 0, '#byteOffset, negative zero or fraction without length');
+    assert.same(dataview.byteLength, 8, '#byteLength, negative zero or fraction without length');
+    dataview = new DataView(new ArrayBuffer(8), value, value);
+    assert.same(dataview.byteOffset, 0, '#byteOffset, negative zero or fraction');
+    assert.same(dataview.byteLength, 0, '#byteLength, negative zero or fraction');
+  }
+  // Old WebKit and SpiderMonkey convert the length before checking the offset.
+  if (NODE || V8_VERSION) {
+    const length = { valueOf() { assert.avoid(); } };
+    assert.throws(() => new DataView(new ArrayBuffer(8), 9, length), RangeError, 'offset is checked before length');
+  }
   let converted = false;
   assert.throws(() => new DataView({}, { valueOf() { return converted = true; } }), 'non-ArrayBuffer argument with byteOffset');
   assert.false(converted, 'the buffer is checked before the conversion of arguments');

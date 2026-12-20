@@ -1,3 +1,4 @@
+import V8_VERSION from 'core-js-pure/internals/environment-v8-version';
 import { DESCRIPTORS, NATIVE, RHINO, TYPED_ARRAYS } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable } from '../helpers/helpers.js';
 
@@ -124,6 +125,26 @@ if (DESCRIPTORS) {
       assert.same(array.byteOffset, 0, '#byteOffset, passed buffer');
       assert.same(array.byteLength, 8, '#byteLength, passed buffer');
       assert.same(array.length, 8 / bytes, 'correct length, passed buffer');
+      for (const value of [-0, -0.5]) {
+        array = new TypedArray(new ArrayBuffer(8), value);
+        assert.same(array.byteOffset, 0, '#byteOffset, negative zero or fraction without length');
+        assert.same(array.byteLength, 8, '#byteLength, negative zero or fraction without length');
+        assert.same(array.length, 8 / bytes, '#length, negative zero or fraction without length');
+        array = new TypedArray(new ArrayBuffer(8), value, value);
+        assert.same(array.byteOffset, 0, '#byteOffset, negative zero or fraction');
+        assert.same(array.byteLength, 0, '#byteLength, negative zero or fraction');
+        assert.same(array.length, 0, '#length, negative zero or fraction');
+      }
+      // V8 7.4-7.9 converts length first and accepts both offsets as zero on 32-bit x86.
+      if (!(V8_VERSION >= 74 && V8_VERSION < 80)) for (const offset of [Infinity, 9007199254740992]) {
+        let converted = false;
+        const length = { valueOf() { return converted = true; } };
+        assert.throws(() => new TypedArray(new ArrayBuffer(8), offset, length), RangeError, 'invalid byteOffset');
+        // V8 6.5-7.3 converts length first for 2 ** 53.
+        if (offset === Infinity || !(V8_VERSION >= 65 && V8_VERSION < 74)) {
+          assert.false(converted, 'invalid offset is rejected before length');
+        }
+      }
       array = new TypedArray(new ArrayBuffer(16), 8);
       assert.same(array.byteOffset, 8, '#byteOffset, passed buffer and byteOffset');
       assert.same(array.byteLength, 8, '#byteLength, passed buffer and byteOffset');
