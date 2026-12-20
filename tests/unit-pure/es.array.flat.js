@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
 import Symbol from 'core-js-pure/es/symbol';
 import flat from 'core-js-pure/es/array/flat';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -28,12 +28,26 @@ QUnit.test('Array#flat', assert => {
       },
     })).length, 0, 'uses ToLength');
   }
+  const source = { 0: 1, length: 1 };
+  const depth = { valueOf() {
+    source.length = 0;
+    return 1;
+  } };
+  assert.deepEqual(flat(source, depth), [1], 'reads length before converting depth');
+  array = [1];
+  array.constructor = null;
+  assert.returns(() => flat([array])[0], 1, 'ignores the constructor of a nested array');
+  const error = new Error();
+  const badDepth = { valueOf() { throw error; } };
+  assert.throws(() => flat(array, badDepth), caught => caught === error, 'converts depth before creating the species result');
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
     return { foo: 1 };
   } };
   assert.same(flat(array).foo, 1, '@@species');
+  array[0] = 1;
+  assert.false('length' in flat(array), 'does not set length on the species result');
 });
 
 QUnit.test('Array#flat, nested arrays', assert => {
@@ -87,7 +101,10 @@ QUnit.test('Array#flat, cyclic arrays', assert => {
     reads = 0;
     // Let a broken implementation finish so it cannot hang the test runner.
     stopAt = 100000;
-    assert.throws(() => flat(cycle, Infinity), 'an unbounded cycle exhausts the stack');
+    // Rhino's interpreter can reach stopAt, while native flat throws an uncatchable Java StackOverflowError.
+    if (!RHINO) {
+      assert.throws(() => flat(cycle, Infinity), 'an unbounded cycle exhausts the stack');
+    }
     reads = 0;
     const depth = 3 * stopAt;
     if (HAS_FLAT) stopAt = 32;

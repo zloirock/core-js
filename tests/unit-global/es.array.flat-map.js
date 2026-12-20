@@ -44,6 +44,8 @@ QUnit.test('Array#flatMap', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.flatMap(it => it).foo, 1, '@@species');
+  array[0] = 1;
+  assert.false('length' in array.flatMap(it => it), 'does not set length on the species result');
   if (DESCRIPTORS && PROTO) {
     assert.same(createSpeciesShrinkingArray().flatMap(it => it)[1], 'inherited', 'copies inherited elements after species lookup');
   }

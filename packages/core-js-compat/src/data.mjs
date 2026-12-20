@@ -332,7 +332,6 @@ export const data = {
     chrome: '69',
     firefox: '62',
     ladybird: '2026.47.7',
-    rhino: '1.9.0',
     safari: '12.0',
   },
   'es.array.flat-map': {

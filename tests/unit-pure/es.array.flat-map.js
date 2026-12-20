@@ -39,6 +39,8 @@ QUnit.test('Array#flatMap', assert => {
     return { foo: 1 };
   } };
   assert.same(flatMap(array, it => it).foo, 1, '@@species');
+  array[0] = 1;
+  assert.false('length' in flatMap(array, it => it), 'does not set length on the species result');
   if (DESCRIPTORS && PROTO) {
     assert.same(flatMap(createSpeciesShrinkingArray(), it => it)[1], 'inherited', 'copies inherited elements after species lookup');
   }

@@ -457,7 +457,9 @@ function createArrayMethodSpeciesTest(METHOD_NAME, args) {
       // Rhino 1.9.0 - 1.9.2 passes 0 to the species constructor of slice and splice.
       return { foo: METHOD_NAME === 'slice' || METHOD_NAME === 'splice' ? length : 1 };
     };
-    return array[METHOD_NAME].apply(array, args || []).foo === 1;
+    var result = array[METHOD_NAME].apply(array, args || []);
+    // https://github.com/mozilla/rhino/pull/2601
+    return result.foo === 1 && (METHOD_NAME !== 'flat' || !('length' in result));
   };
 }
 

@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
 
 QUnit.test('Array#flat', assert => {
   const { flat } = Array.prototype;
@@ -31,6 +31,18 @@ QUnit.test('Array#flat', assert => {
     })).length, 0, 'uses ToLength');
   }
   assert.true(Array.prototype[Symbol.unscopables].flat, 'In Array#@@unscopables');
+  const source = { 0: 1, length: 1 };
+  const depth = { valueOf() {
+    source.length = 0;
+    return 1;
+  } };
+  assert.deepEqual(flat.call(source, depth), [1], 'reads length before converting depth');
+  array = [1];
+  array.constructor = null;
+  assert.returns(() => [array].flat()[0], 1, 'ignores the constructor of a nested array');
+  const error = new Error();
+  const badDepth = { valueOf() { throw error; } };
+  assert.throws(() => array.flat(badDepth), caught => caught === error, 'converts depth before creating the species result');
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -38,6 +50,8 @@ QUnit.test('Array#flat', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.flat().foo, 1, '@@species');
+  array[0] = 1;
+  assert.false('length' in array.flat(), 'does not set length on the species result');
 });
 
 QUnit.test('Array#flat, nested arrays', assert => {
@@ -91,7 +105,10 @@ QUnit.test('Array#flat, cyclic arrays', assert => {
     reads = 0;
     // Let a broken implementation finish so it cannot hang the test runner.
     stopAt = 100000;
-    assert.throws(() => cycle.flat(Infinity), 'an unbounded cycle exhausts the stack');
+    // Rhino's interpreter can reach stopAt, while native flat throws an uncatchable Java StackOverflowError.
+    if (!RHINO) {
+      assert.throws(() => cycle.flat(Infinity), 'an unbounded cycle exhausts the stack');
+    }
     reads = 0;
     const depth = 3 * stopAt;
     stopAt = 32;
