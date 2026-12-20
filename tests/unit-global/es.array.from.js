@@ -1,10 +1,10 @@
 /* eslint-disable prefer-rest-params -- required for testing */
 import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
-import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator, fromSource } from '../helpers/helpers.js';
 
 QUnit.test('Array.from', assert => {
   const Symbol = GLOBAL.Symbol || {};
-  const { from } = Array;
+  const { from, isArray } = Array;
   const { defineProperty } = Object;
   assert.isFunction(from);
   assert.arity(from, 1);
@@ -60,24 +60,20 @@ QUnit.test('Array.from', assert => {
   assert.throws(() => from(null), TypeError, 'Throws on null');
   assert.throws(() => from(undefined), TypeError, 'Throws on undefined');
   assert.arrayEqual(from('𠮷𠮷𠮷'), ['𠮷', '𠮷', '𠮷'], 'Uses correct string iterator');
-  let done = true;
-  from(createIterable([1, 2, 3], {
+  let returnCalls = 0;
+  const iterable = createIterable([1, 2, 3], {
     return() {
-      return done = false;
+      returnCalls++;
+      return true;
     },
-  }), () => false);
-  assert.true(done, '.return #default');
-  done = false;
-  try {
-    from(createIterable([1, 2, 3], {
-      return() {
-        return done = true;
-      },
-    }), () => {
-      throw new Error();
-    });
-  } catch { /* empty */ }
-  assert.true(done, '.return #throw');
+  });
+  from(iterable, () => false);
+  assert.same(returnCalls, 0, 'does not close the iterator on normal completion');
+  const error = new Error();
+  assert.throws(() => from(iterable, () => {
+    throw error;
+  }), it => it === error, 'preserves the mapper error');
+  assert.same(returnCalls, 1, 'closes the iterator once when the mapper throws');
   let constructorArguments;
   function C(...args) {
     constructorArguments = args;
@@ -86,19 +82,28 @@ QUnit.test('Array.from', assert => {
   assert.true(instance instanceof C, 'generic, iterable case, instanceof');
   assert.arrayEqual(instance, [1, 2], 'generic, iterable case, elements');
   assert.arrayEqual(constructorArguments, [], 'generic, iterable case, constructor arguments');
-  instance = from.call(C, {
-    0: 1,
-    1: 2,
-    length: 2,
-  });
+  const arrayLike = { 0: 1, 1: 2, length: 2 };
+  instance = from.call(C, arrayLike);
   assert.true(instance instanceof C, 'generic, array-like case, instanceof');
   assert.arrayEqual(instance, [1, 2], 'generic, array-like case, elements');
   assert.arrayEqual(constructorArguments, [2], 'generic, array-like case, constructor arguments');
+  const arrow = fromSource('it => it');
+  if (arrow) {
+    for (const items of [createIterable([1, 2]), arrayLike]) {
+      assert.notThrows(() => {
+        const result = from.call(arrow, items);
+        assert.true(isArray(result), 'creates an array for a non-constructor receiver');
+        assert.deepEqual(result, [1, 2], 'copies the elements for a non-constructor receiver');
+      }, items === arrayLike ? 'non-constructor, array-like' : 'non-constructor, iterable');
+    }
+  }
+  assert.arrayEqual(from({ [Symbol.iterator]: null, 0: 1, length: 1 }), [1], 'treats a null iterator method as absent');
+  assert.throws(() => from({ [Symbol.iterator]: 42, 0: 1, length: 1 }), TypeError, 'rejects a non-callable iterator method');
   const copy = from({ 0: 1, 2: 3, length: 3 });
   assert.deepEqual(copy, [1, undefined, 3], 'reads a missing array-like index as undefined');
   assert.true(Object.hasOwn(copy, 1), 'creates an own property for the missing index');
   let array = [1, 2, 3];
-  done = false;
+  let done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
   array['@@iterator'] = undefined;
   array[Symbol.iterator] = function () {
@@ -140,24 +145,34 @@ QUnit.test('Array.from', assert => {
       },
     });
     from.call(C, [1, 2, 3]);
-    assert.false(called, 'Should not call prototype accessors');
-  }
-  // iterator should be closed when createProperty fails
-  if (DESCRIPTORS) {
-    let returnCalled = false;
-    const iterable = {
-      [Symbol.iterator]() {
-        return {
-          next() { return { value: 1, done: false }; },
-          return() { returnCalled = true; return { done: true }; },
-        };
-      },
-    };
-    function Frozen() {
-      return Object.freeze([]);
+    assert.false(called, 'iterable, skips the prototype setter');
+    called = false;
+    instance = from.call(C, arrayLike);
+    assert.false(called, 'array-like, skips the prototype setter');
+    assert.arrayEqual(instance, [1, 2], 'array-like, creates the elements despite the prototype setter');
+
+    function ReadOnly() {
+      defineProperty(this, 0, { value: 0 });
     }
-    assert.throws(() => from.call(Frozen, iterable), TypeError, 'throws when createProperty fails');
-    assert.true(returnCalled, 'iterator is closed when createProperty throws');
+    let closeCalls = 0;
+    const source = createIterable([1], {
+      return() {
+        closeCalls++;
+        return {};
+      },
+    });
+    assert.throws(() => from.call(ReadOnly, source), TypeError, 'throws when createProperty fails');
+    assert.same(closeCalls, 1, 'closes the iterator once when createProperty throws');
+
+    let iteratorReads = 0;
+    const items = defineProperty({}, Symbol.iterator, {
+      get() {
+        iteratorReads++;
+        return undefined;
+      },
+    });
+    assert.throws(() => from(items, 42), TypeError, 'rejects a non-callable mapper');
+    assert.same(iteratorReads, 0, 'checks the mapper before reading the iterator method');
   }
   if (STRICT) {
     let receiver;
@@ -173,8 +188,7 @@ QUnit.test('Array.from', assert => {
     }
     assert.same(receiver, 'number', 'Does not wrap primitives for @@iterator');
   }
-  // mapfn callable check should happen before ToObject(items)
-  assert.throws(() => from(null, 42), TypeError, 'non-callable mapfn with null items throws for mapfn');
+  assert.throws(() => from(null, 42), TypeError, 'throws with null items and a non-callable mapper');
 });
 
 QUnit.test('Array.from rejects non-object iterator results', assert => {
