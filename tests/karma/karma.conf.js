@@ -21,9 +21,8 @@ const browsers = [
 
 // on CI IE is not optional: if the image ever drops it, the run has to fail on a missing binary
 // instead of quietly skipping the only engine that covers the bottom of the supported baseline
-if (process.env.CI || findInternetExplorer()) {
-  browsers.push('IE_NFM');
-}
+const { ci, binary: ie } = findInternetExplorer(process.env);
+if (ci || ie) browsers.push('IE_NFM');
 
 const LADYBIRD_BIN = process.env.LADYBIRD_BIN || [
   ...(process.env.PATH ?? '').split(delimiter).filter(Boolean).map(directory => join(directory, 'ladybird')),
@@ -46,7 +45,7 @@ function LadybirdBrowser(baseBrowserDecorator) {
     // eslint-disable-next-line no-underscore-dangle -- Karma ProcessLauncher temp dir
     `--profile-path=${ this._tempDir }`,
     ...process.platform === 'linux' ? ['--force-cpu-painting'] : [],
-    ...process.platform === 'linux' && process.env.CI ? ['--disable-sandbox'] : [],
+    ...process.platform === 'linux' && ci ? ['--disable-sandbox'] : [],
     url,
   ];
 }
@@ -89,16 +88,16 @@ module.exports = config => {
     captureTimeout: 12e4,
     browserNoActivityTimeout: 12e4,
     browserDisconnectTimeout: 1e4,
-    browserDisconnectTolerance: 2,
+    // Restarting a disconnected browser resets its QUnit failures. Only the runner
+    // can decide whether to retry after checking the results already reported.
+    browserDisconnectTolerance: 0,
     browserSocketTimeout: 6e4,
     pingTimeout: 6e4,
     processKillTimeout: 1e4,
     retryLimit: 3,
     // A synchronous write per passing test can stall the echo server on Windows CI.
-    reporters: [process.env.CI ? 'summary' : 'dots'],
-    // restarting a browser is cheaper than losing the run, but on CI it has to be visible - it is
-    // the difference between a suite that passed and one that only passed on the third attempt
-    logLevel: process.env.CI ? config.LOG_INFO : config.LOG_ERROR,
+    reporters: [ci ? 'summary' : 'dots'],
+    logLevel: ci ? config.LOG_INFO : config.LOG_ERROR,
     singleRun: true,
   });
 };

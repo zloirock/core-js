@@ -71,18 +71,22 @@ async function waitForKarma(command, timeout) {
 // it reads from the environment
 export async function start(files, { config, env, hasTestFailure, timeout } = {}) {
   const target = files.map(file => `../../${ file }.js`).join(',');
+  const karmaEnv = { ...process.env, ...env };
+  const { ci, binary } = findInternetExplorer(karmaEnv);
+  // Karma strips matching quotes before spawning. A missing command cannot recover on retry.
+  const executable = karmaEnv.IE_BIN?.replace(/^(?<quote>["'`])(?<file>.+)\k<quote>$/, '$<file>');
+  if (executable && !await which(executable, { nothrow: true })) {
+    throw new Error(`Invalid IE_BIN: ${ binary }`);
+  }
 
   for (let attempt = 1; ; attempt++) {
-    // IE spawns a second process that its launcher only reaps through `wmic`, deprecated and
-    // already gone from newer Windows images, and a leftover one takes over the next launch,
-    // which then exits at once as `Cannot start IE`. the sweep is blind - it takes every IE on
-    // the machine - so it is limited to a CI runner, where nothing else runs one and the karma
-    // starts below are sequential, and never touches a developer's own browser
-    if (process.env.CI && findInternetExplorer()) {
+    // Without wmic a leftover IE process can take over the next launch.
+    // The sweep kills every IE on the machine, so keep it on CI runners.
+    if (ci && binary) {
       await $({ nothrow: true, quiet: true })`taskkill /F /IM iexplore.exe`;
     }
 
-    const command = $({ nothrow: true, env: { ...process.env, ...env } })`karma start ${ config ?? [] } -f=${ target }`;
+    const command = $({ nothrow: true, env: karmaEnv })`karma start ${ config ?? [] } -f=${ target }`;
     const { exitCode, signal, stdout, stderr, timedOut } = await waitForKarma(command, timeout);
 
     if (exitCode === 0 && !timedOut) return;
