@@ -156,21 +156,24 @@ QUnit.test('RegExp#@@search restores negative zero after custom exec', assert =>
   // https://github.com/chakra-core/ChakraCore/issues/5388 (consolidated into #6390)
   // https://github.com/chakra-core/ChakraCore/issues/6612
   if (DESCRIPTORS) {
-    let reads = 0;
-    let writes = 0;
-    const receiver = { exec() { return null; } };
-    Object.defineProperty(receiver, 'lastIndex', {
-      get() {
-        reads++;
-        return 0;
-      },
-      set() {
-        writes++;
-      },
-    });
-    re[Symbol.search].call(receiver, 'a');
-    assert.same(reads, 2, 'read lastIndex before and after exec');
-    assert.same(writes, 0, 'skip both writes when lastIndex stays at +0');
+    // Rhino 1.7.13-1.9.3 keeps some numbers as integers and others as doubles, Hermes < 0.13 compares NaN bits
+    // eslint-disable-next-line math/no-static-nan-calculations -- testing
+    for (const [first, second, expected] of [[0, 0, 0], [Number('0'), ''.length, 0], [''.length, Number('0'), 0], [1, 1, 1], [NaN, -NaN, 1]]) {
+      let reads = 0;
+      let writes = 0;
+      const receiver = { exec() { return null; } };
+      Object.defineProperty(receiver, 'lastIndex', {
+        get() {
+          return ++reads === 1 ? first : second;
+        },
+        set() {
+          writes++;
+        },
+      });
+      re[Symbol.search].call(receiver, 'a');
+      assert.same(reads, 2, 'read lastIndex before and after exec');
+      assert.same(writes, expected, expected ? 'reset lastIndex that is not +0, then keep it' : 'skip both writes when lastIndex stays at +0');
+    }
   }
 });
 
@@ -196,6 +199,11 @@ if (DESCRIPTORS) QUnit.test('RegExp#@@search with a non-writable lastIndex', ass
   else assert.throws(() => 'ac'.search(frozen), TypeError, 'propagate exec error on miss');
   frozen.exec = () => null;
   assert.same(frozen[Symbol.search]('abc'), -1, 'no write when lastIndex stays at +0');
+  for (const zero of [Number('0'), ''.length]) {
+    const receiver = { exec() { return null; } };
+    Object.defineProperty(receiver, 'lastIndex', { value: zero, writable: false });
+    assert.same(frozen[Symbol.search].call(receiver, 'a'), -1, 'no write to a non-writable +0 on a generic receiver');
+  }
   // IE9 lacks strict mode and Rhino can silently ignore writes even in strict mode.
   if (STRICT && !RHINO) {
     const receiver = { exec() { return null; } };

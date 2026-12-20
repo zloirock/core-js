@@ -1632,9 +1632,11 @@ export const data = {
     chrome: '19',
     edge: '12',
     firefox: '22',
-    hermes: '0.1',
+    // Hermes < 0.13 compares NaN bits
+    hermes: '0.13', // '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    'react-native': '0.75',
+    // rhino: '1.7.13', // treats equal numbers as different
     safari: '9.0',
   },
   'es.object.is-extensible': {

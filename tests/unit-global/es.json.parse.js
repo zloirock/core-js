@@ -516,7 +516,8 @@ QUnit.test('JSON.parse source access', assert => {
   const order = ['a', 'p/q'];
   assert.deepEqual(visits, [['a', 20, '2e1', order], ['p/q', 'x', '"\\u0078"', order]], 'duplicate names, key order and original value sources');
 
-  for (const [text, number] of [['0', 0], ['-0', -0], ['1.5', 1.5]]) {
+  // Rhino 1.7.13-1.9.3 keeps a string length as an integer and a parsed number as a double
+  for (const [text, number] of [['0', 0], ['-0', -0], ['1', 'a'.length], ['1.5', 1.5]]) {
     for (const array of [false, true]) {
       for (const changed of [false, true]) {
         const first = array ? '0' : 'a';

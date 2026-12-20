@@ -1673,7 +1673,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Object.hasOwn('a', 0);
   },
   'es.object.is': function () {
-    return Object.is;
+    // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+    var nan = parseFloat('x');
+    // Rhino 1.7.13-1.9.3 bug: https://github.com/mozilla/rhino/pull/2469
+    return Object.is(Object.is.length, +Object.is.length)
+      // Hermes < 0.13 bug: https://github.com/facebook/hermes/commit/3424597ae5154d80492975cc06f75eab9fed0383
+      && Object.is(nan, -nan);
   },
   'es.object.is-extensible': function () {
     return !Object.isExtensible('qwe');
