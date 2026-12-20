@@ -1,5 +1,6 @@
 import { createUnplugin } from 'unplugin';
 import createPlugin from './internals/plugin.js';
+import { splitOption } from './internals/plugin-helpers.js';
 import { moduleIdLanguage, stripQueryHash } from '@core-js/polyfill-provider/helpers/path-normalize';
 import { brand } from '@core-js/polyfill-provider/helpers/error-tag';
 import { esbuildSetup, webpackModuleType } from './internals/host-loading.js';
@@ -44,7 +45,7 @@ const PRE_POST_UNSAFE_BUNDLERS = new Set(['bun', 'esbuild']);
 // `phase` controls when the plugin runs. See index.d.ts for the full trade-off matrix.
 // `entry-global` is pinned to pre so `import 'core-js'` is seen before siblings transform it.
 const unplugin = createUnplugin((options, meta) => {
-  const { phase, ...rest } = options ?? {};
+  const [phase, rest] = splitOption(options ?? {}, 'phase');
   const isEntryGlobal = rest.method === 'entry-global';
 
   // treat explicit `null` like `undefined` so `{ phase: cond ? 'post' : null }` falls back.

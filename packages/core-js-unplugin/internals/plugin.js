@@ -135,6 +135,7 @@ import {
   isChunkLoaderBundler,
   KNOWN_BUNDLERS,
   sourceDialectOf,
+  splitOption,
   stripLeadingBOMs,
   optionalCallInstantiationCallee,
 } from './plugin-helpers.js';
@@ -480,7 +481,7 @@ export default function createPlugin(options) {
   let currentInjector = null;
   // The active file owns both directive coverage and the native reads its guards observe.
   let currentReadPolicy = null;
-  const { bundler, ...providerOptions } = options;
+  const [bundler, providerOptions] = splitOption(options, 'bundler');
   const estreeAdapter = createEstreeAdapter({
     getInjector: () => currentInjector,
     nestedTSRuntimeDeclarations: () => currentNestedTSRuntimeDeclarations ?? true,

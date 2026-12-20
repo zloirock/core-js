@@ -145,6 +145,17 @@ export function hasCoreJSImport(ast, packages) {
   return ast.body.some(node => importsCoreJS(node, packages));
 }
 
+// Object rest can invoke the excluded getter twice on Node 22.
+// Read the host option first, then copy only the remaining own enumerable properties.
+export function splitOption(options, key) {
+  const value = options[key];
+  const rest = Object.create(null);
+  for (const name of Reflect.ownKeys(Object(options))) {
+    if (name !== key && Object.getOwnPropertyDescriptor(options, name)?.enumerable) rest[name] = options[name];
+  }
+  return [value, rest];
+}
+
 // the bundlers this package supports: exactly the public entries (`<bundler>.js` / `.d.ts`, the
 // `./<bundler>` export). a value outside the set degrades to generic handling with a warning.
 // upstream unplugin's `framework` union is wider (it carries `unloader`), and that is not support:

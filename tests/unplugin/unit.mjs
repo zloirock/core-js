@@ -3540,6 +3540,52 @@ function checkPrePostPostAddsSiblingInjectedUsage() {
 }
 checkPrePostPostAddsSiblingInjectedUsage();
 
+// --- host options: object rest on Node 22 can read the excluded getter twice ---
+for (const key of ['phase', 'bundler']) {
+  const isPhase = key === 'phase';
+  const create = isPhase ? options => unplugin.raw(options, { framework: 'vite' }) : createPlugin;
+  for (const shape of ['enumerable', 'hidden', 'inherited']) {
+    const label = `options/${ shape } ${ key }`;
+    const reads = [];
+    const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
+    const owner = shape === 'inherited' ? {} : options;
+    Object.defineProperty(owner, key, {
+      enumerable: shape !== 'hidden',
+      get() {
+        reads.push(key);
+        return isPhase ? 'post' : 'webpack';
+      },
+    });
+    const input = shape === 'inherited' ? Object.assign(Object.create(owner), options) : options;
+    const plugin = create(input);
+    checkDeep(`${ label } read once`, reads, [key]);
+    if (isPhase) checkDeep(`${ label } selects post`, plugin.map(stage => stage.enforce), ['post']);
+    else {
+      const code = plugin.transform('import("foo");', '/host.mjs')?.code;
+      check(`${ label } selects the webpack chunk loader`, code?.includes('es.promise.all'), true);
+    }
+  }
+
+  const reads = [];
+  const options = Object.defineProperty({
+    get method() { reads.push('method'); return 'usage-global'; },
+    get [key]() { reads.push(key); return isPhase ? 'pre' : 'vite'; },
+    get [Symbol('metadata')]() { reads.push('metadata'); return true; },
+    ['__proto__']: true,
+  }, 'hidden', { get: () => reads.push('hidden') });
+  for (const [label, input, expected] of [
+    ['preserves unknown keys', options, '[core-js] Unknown plugin option: __proto__'],
+    ['rejects string options', 'ab', '[core-js] Unknown plugin options: 0, 1'],
+  ]) {
+    let error;
+    try {
+      create(input);
+    } catch (error_) { error = error_; }
+    check(`options/${ key } ${ label }`, error?.message, expected);
+  }
+  checkDeep(`options/${ key } read before the remaining enumerable options`, reads, [key, 'method', 'metadata']);
+}
+
 // --- entry-global phase gate ---
 // `entry-global` always runs at pre, but the d.ts contract advertises `phase?: 'pre'`
 // as a legal explicit value. runtime must accept `'pre'` (no-op redundant with default)
