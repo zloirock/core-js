@@ -16,6 +16,9 @@ QUnit.test('Array#findIndex', assert => {
     assert.same(that, array, 'correct link to array in callback');
     assert.same(this, context, 'correct callback context');
   }, context);
+  const calls = [];
+  Array(1).findIndex((value, index) => calls.push([index, value]));
+  assert.deepEqual(calls, [[0, undefined]], 'visits holes as undefined');
   // eslint-disable-next-line unicorn/prefer-array-index-of -- ignore
   assert.same([1, 3, NaN, 42, {}].findIndex(it => it === 42), 3);
   // eslint-disable-next-line unicorn/prefer-array-index-of -- ignore

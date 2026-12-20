@@ -16,6 +16,7 @@ QUnit.test('Array#filterReject', assert => {
     assert.same(that, array, 'correct link to array in callback');
     assert.same(this, context, 'correct callback context');
   }, context);
+  assert.deepEqual(Array(1).filterReject(() => assert.avoid()), [], 'skips holes');
   assert.deepEqual([1, 2, 3, 'q', {}, 4, true, 5].filterReject(it => typeof it != 'number'), [1, 2, 3, 4, 5]);
   if (STRICT) {
     assert.throws(() => filterReject.call(null, () => { /* empty */ }), TypeError);

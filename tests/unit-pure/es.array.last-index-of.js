@@ -12,6 +12,8 @@ QUnit.test('Array#lastIndexOf', assert => {
   assert.same(lastIndexOf([1, 2, 3], 1, -4), -1);
   assert.same(lastIndexOf([1, 2, 3], 2, -2), 1);
   assert.same(lastIndexOf([NaN], NaN), -1);
+  assert.same(lastIndexOf(Array(1), undefined), -1, 'skips holes');
+  assert.same(lastIndexOf([undefined], undefined), 0, 'finds an explicit undefined');
   assert.same(lastIndexOf([1, 2, 3].concat(Array(2)), 2), 1);
   assert.same(lastIndexOf([1], 1, -0), 0, "shouldn't return negative zero");
   assert.same(lastIndexOf([], 1, { valueOf() { throw new Error(); } }), -1, 'does not convert fromIndex of an empty array');

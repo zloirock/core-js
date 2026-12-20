@@ -13,6 +13,9 @@ QUnit.test('Array#findLast', assert => {
     assert.same(that, array, 'correct link to array in callback');
     assert.same(this, context, 'correct callback context');
   }, context);
+  const calls = [];
+  findLast(Array(1), (value, index) => calls.push([index, value]));
+  assert.deepEqual(calls, [[0, undefined]], 'visits holes as undefined');
   assert.same(findLast([{}, 2, NaN, 42, 1], it => !(it % 2)), 42);
   assert.same(findLast([{}, 2, NaN, 42, 1], it => it === 43), undefined);
   let values = '';

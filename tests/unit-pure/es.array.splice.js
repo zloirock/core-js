@@ -41,6 +41,13 @@ QUnit.test('Array#splice', assert => {
   assert.same(array[1], 1, 'holes moved right, inserted element');
   assert.false(2 in array, 'holes moved right, #1');
   assert.false(3 in array, 'holes moved right, #2');
+  const sparse = { 0: 1, 3: 4, length: 4 };
+  const removed = splice(sparse, 0, 2);
+  assert.same(removed.length, 2, 'counts the hole among the removed elements');
+  assert.same(removed[0], 1, 'copies the element before the hole');
+  assert.false(Object.prototype.hasOwnProperty.call(removed, 1), 'preserves the hole in the removed elements');
+  assert.false(0 in sparse, 'moving a hole deletes the destination');
+  assert.same(sparse[1], 4, 'moves the element after the hole');
   if (STRICT) {
     if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
       assert.throws(() => splice(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');

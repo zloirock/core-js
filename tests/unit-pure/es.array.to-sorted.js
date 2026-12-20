@@ -34,6 +34,7 @@ QUnit.test('Array#toSorted', assert => {
   array = [undefined, 1];
   assert.notThrows(() => array = toSorted(array, () => { throw 1; }), 'undefined #1');
   assert.deepEqual(array, [1, undefined], 'undefined #2');
+  assert.true(Object.prototype.hasOwnProperty.call(array, 1), 'keeps an explicit undefined');
 
   /* Safari TP ~ 17.6 issue
   const object = {

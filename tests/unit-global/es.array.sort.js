@@ -22,6 +22,8 @@ QUnit.test('Array#sort', assert => {
   expected[1] = 2;
   expected[2] = 3;
   assert.deepEqual(array.sort(), expected, 'holes');
+  assert.false(Object.hasOwn(array, 3), 'leaves a hole at index 3');
+  assert.false(Object.hasOwn(array, 4), 'deletes the element at index 4');
 
   array = 'zyxwvutsrqponMLKJIHGFEDCBA'.split('');
   expected = 'ABCDEFGHIJKLMnopqrstuvwxyz'.split('');
@@ -34,6 +36,7 @@ QUnit.test('Array#sort', assert => {
   array = [undefined, 1];
   assert.notThrows(() => array.sort(() => { throw 1; }), 'undefined #1');
   assert.deepEqual(array, [1, undefined], 'undefined #2');
+  assert.true(Object.hasOwn(array, 1), 'keeps an explicit undefined');
 
   /* Safari TP ~ 17.6 issue
   const object = {

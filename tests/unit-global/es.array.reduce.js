@@ -31,6 +31,9 @@ QUnit.test('Array#reduce', assert => {
   }, 0);
   assert.same(values, '123', 'correct order #1');
   assert.same(keys, '012', 'correct order #2');
+  // eslint-disable-next-line no-sparse-arrays -- testing
+  const sparse = [1, , 3];
+  assert.same(sparse.reduce((memo, value, index) => memo + index, ''), '02', 'skips holes');
   assert.same(reduce.call({
     0: 1,
     1: 2,

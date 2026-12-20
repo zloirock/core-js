@@ -7,6 +7,7 @@ import { keys, values, entries } from 'core-js-pure/es/array';
 
 QUnit.test('Array#@@iterator', assert => {
   assert.isFunction(values);
+  assert.deepEqual(getIterator(Array(1)).next(), { value: undefined, done: false }, 'visits holes');
   const iterator = getIterator(['q', 'w', 'e']);
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -32,6 +33,7 @@ QUnit.test('Array#@@iterator', assert => {
 
 QUnit.test('Array#keys', assert => {
   assert.isFunction(keys);
+  assert.deepEqual(keys(Array(1)).next(), { value: 0, done: false }, 'visits holes');
   const iterator = keys(['q', 'w', 'e']);
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -66,6 +68,7 @@ QUnit.test('Array#keys', assert => {
 QUnit.test('Array#values', assert => {
   assert.isFunction(values);
   assert.false(Object.prototype.hasOwnProperty.call(Array.prototype, 'name'), 'Array prototype has no own name');
+  assert.deepEqual(values(Array(1)).next(), { value: undefined, done: false }, 'visits holes');
   const iterator = values(['q', 'w', 'e']);
   assert.name(iterator.next, 'next');
   assert.isIterator(iterator);
@@ -109,6 +112,9 @@ QUnit.test('Array#values', assert => {
 
 QUnit.test('Array#entries', assert => {
   assert.isFunction(entries);
+  const entry = entries(Array(1)).next();
+  assert.deepEqual(entry, { value: [0, undefined], done: false }, 'visits holes');
+  assert.true(Object.prototype.hasOwnProperty.call(entry.value, 1), 'stores undefined at index 1 of the pair');
   const iterator = entries(['q', 'w', 'e']);
   assert.isIterator(iterator);
   assert.isIterable(iterator);

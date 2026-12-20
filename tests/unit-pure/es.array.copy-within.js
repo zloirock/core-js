@@ -24,6 +24,8 @@ QUnit.test('Array#copyWithin', assert => {
   copyWithin(sparse, 0, 1);
   assert.false(0 in sparse, 'sparse array, hole copied over a missing element');
   assert.same(sparse[1], 3, 'sparse array, copied element');
+  copyWithin(sparse, 1, 0, 1);
+  assert.false(1 in sparse, 'copying a hole deletes an existing element');
   // Rhino's native copyWithin ignores a failed delete in callbacks called from the non-strict QUnit code
   if (DESCRIPTORS && !RHINO) {
     assert.throws(() => copyWithin(defineProperty(Array(2), 0, { value: 1 }), 0, 1), TypeError, 'non-configurable element');

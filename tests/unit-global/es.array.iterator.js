@@ -10,6 +10,7 @@ QUnit.test('Array#keys', assert => {
   assert.name(keys, 'keys');
   assert.looksNative(keys);
   assert.nonEnumerable(Array.prototype, 'keys');
+  assert.deepEqual(Array(1).keys().next(), { value: 0, done: false }, 'visits holes');
   const iterator = ['q', 'w', 'e'].keys();
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -59,6 +60,7 @@ QUnit.test('Array#values', assert => {
   assert.false(Object.hasOwn(Array.prototype, 'name'), 'Array prototype has no own name');
   assert.looksNative(values);
   assert.nonEnumerable(Array.prototype, 'values');
+  assert.deepEqual(Array(1).values().next(), { value: undefined, done: false }, 'visits holes');
   const iterator = ['q', 'w', 'e'].values();
   assert.name(iterator.next, 'next');
   assert.looksNative(iterator.next);
@@ -117,6 +119,9 @@ QUnit.test('Array#entries', assert => {
   assert.name(entries, 'entries');
   assert.looksNative(entries);
   assert.nonEnumerable(Array.prototype, 'entries');
+  const entry = Array(1).entries().next();
+  assert.deepEqual(entry, { value: [0, undefined], done: false }, 'visits holes');
+  assert.true(Object.hasOwn(entry.value, 1), 'stores undefined at index 1 of the pair');
   const iterator = ['q', 'w', 'e'].entries();
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -165,6 +170,7 @@ QUnit.test('Array#@@iterator', assert => {
   assert.looksNative(Array.prototype[Symbol.iterator]);
   assert.nonEnumerable(Array.prototype, Symbol.iterator);
   assert.same(Array.prototype[Symbol.iterator], Array.prototype.values);
+  assert.deepEqual(Array(1)[Symbol.iterator]().next(), { value: undefined, done: false }, 'visits holes');
   const iterator = ['q', 'w', 'e'][Symbol.iterator]();
   assert.isIterator(iterator);
   assert.isIterable(iterator);

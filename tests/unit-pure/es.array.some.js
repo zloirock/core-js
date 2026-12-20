@@ -13,6 +13,7 @@ QUnit.test('Array#some', assert => {
     assert.same(that, array, 'correct link to array in callback');
     assert.same(this, context, 'correct callback context');
   }, context);
+  assert.false(some(Array(1), () => assert.avoid()), 'skips holes');
   assert.true(some([1, '2', 3], it => typeof it == 'number'));
   assert.true(some([1, 2, 3], it => it < 3));
   assert.false(some([1, 2, 3], it => it < 0));

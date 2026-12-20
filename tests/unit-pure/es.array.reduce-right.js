@@ -28,6 +28,9 @@ QUnit.test('Array#reduceRight', assert => {
   }, 0);
   assert.same(values, '321', 'correct order #1');
   assert.same(keys, '210', 'correct order #2');
+  // eslint-disable-next-line no-sparse-arrays -- testing
+  const sparse = [1, , 3];
+  assert.same(reduceRight(sparse, (memo, value, index) => memo + index, ''), '20', 'skips holes');
   assert.same(reduceRight({
     0: 1,
     1: 2,

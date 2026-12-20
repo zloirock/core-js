@@ -17,6 +17,17 @@ QUnit.test('Array#map', assert => {
     assert.same(that, array, 'correct link to array in callback');
     assert.same(this, context, 'correct callback context');
   }, context);
+  // eslint-disable-next-line no-sparse-arrays -- testing
+  const sparse = [1, , 3];
+  const indices = [];
+  const mapped = sparse.map((value, index) => {
+    indices.push(index);
+    return value * 2;
+  });
+  assert.deepEqual(indices, [0, 2], 'skips holes');
+  assert.same(mapped.length, 3, 'preserves the length');
+  assert.same(mapped[2], 6, 'maps the element after the hole at its original index');
+  assert.false(Object.hasOwn(mapped, 1), 'preserves the hole');
   assert.deepEqual([1, 2, 3].map(value => value + 1), [2, 3, 4]);
   assert.deepEqual([1, 2, 3].map((value, key) => value + key), [1, 3, 5]);
   assert.deepEqual([1, 2, 3].map(function () {

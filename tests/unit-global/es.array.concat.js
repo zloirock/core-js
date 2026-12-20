@@ -13,20 +13,26 @@ QUnit.test('Array#concat', assert => {
   const arrayLike = { 0: 1, 1: 2, length: 2 };
   const spreadableArrayLike = { 0: 1, 1: 2, length: 2, [Symbol.isConcatSpreadable]: true };
   assert.deepEqual(array.concat(), [1, 2], '#1');
-  assert.deepEqual(sparseArray.concat(), [1, , 2], '#2');
+  let result = sparseArray.concat();
+  assert.deepEqual(result, [1, , 2], '#2');
+  assert.false(Object.hasOwn(result, 1), 'preserves a hole from the receiver');
   assert.deepEqual(nonSpreadableArray.concat(), [[1, 2]], '#3');
   assert.deepEqual(concat.call(arrayLike), [{ 0: 1, 1: 2, length: 2 }], '#4');
   assert.deepEqual(concat.call(spreadableArrayLike), [1, 2], '#5');
   assert.deepEqual([].concat(array), [1, 2], '#6');
-  assert.deepEqual([].concat(sparseArray), [1, , 2], '#7');
+  result = [].concat(sparseArray);
+  assert.deepEqual(result, [1, , 2], '#7');
+  assert.false(Object.hasOwn(result, 1), 'preserves a hole from the argument');
   assert.deepEqual([].concat(nonSpreadableArray), [[1, 2]], '#8');
   assert.deepEqual([].concat(arrayLike), [{ 0: 1, 1: 2, length: 2 }], '#9');
   assert.deepEqual([].concat(spreadableArrayLike), [1, 2], '#10');
+  result = array.concat(sparseArray, nonSpreadableArray, arrayLike, spreadableArrayLike);
   assert.deepEqual(
-    array.concat(sparseArray, nonSpreadableArray, arrayLike, spreadableArrayLike),
+    result,
     [1, 2, 1, , 2, [1, 2], { 0: 1, 1: 2, length: 2 }, 1, 2],
     '#11',
   );
+  assert.false(Object.hasOwn(result, 3), 'preserves a hole after earlier elements');
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -46,5 +52,7 @@ QUnit.test('Array#concat', assert => {
   array.constructor = { [Symbol.species]: function () {
     return [];
   } };
-  assert.same(array.concat().length, 2, 'species result keeps trailing holes');
+  result = array.concat();
+  assert.same(result.length, 2, 'species result keeps trailing holes');
+  assert.false(Object.hasOwn(result, 1), 'species result preserves the trailing hole');
 });

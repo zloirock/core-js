@@ -40,7 +40,10 @@ QUnit.test('Array#toReversed', assert => {
     undefined,
   ];
 
-  assert.deepEqual(toReversed(array), expected, 'non-array target');
+  const reversed = toReversed(array);
+  assert.deepEqual(reversed, expected, 'non-array target');
+  assert.true(Object.prototype.hasOwnProperty.call(reversed, 1), 'creates an own property for the hole');
+  assert.true(Object.prototype.hasOwnProperty.call(reversed, 10), 'copies an explicit undefined');
 
   array = [1];
   // eslint-disable-next-line object-shorthand -- constructor

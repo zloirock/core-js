@@ -42,7 +42,9 @@ QUnit.test('Array#toSpliced, maximum safe length', assert => {
   const object = { length: MAX_SAFE_INTEGER, [MAX_SAFE_INTEGER - 2]: 'next', [MAX_SAFE_INTEGER - 1]: 'last' };
   assert.deepEqual(toSpliced(object, 0, MAX_SAFE_INTEGER, 1, 2, 3, 4), [1, 2, 3, 4], 'exact result length');
   assert.deepEqual(toSpliced(object, 0, MAX_SAFE_INTEGER - 1, 1, 2), [1, 2, 'last'], 'keeps the last source element');
-  assert.deepEqual(toSpliced(object, 0, MAX_SAFE_INTEGER - 3, 1, 2, 3), [1, 2, 3, undefined, 'next', 'last'], 'exact source indices');
+  const copy = toSpliced(object, 0, MAX_SAFE_INTEGER - 3, 1, 2, 3);
+  assert.deepEqual(copy, [1, 2, 3, undefined, 'next', 'last'], 'exact source indices');
+  assert.true(Object.prototype.hasOwnProperty.call(copy, 3), 'creates an own property for a missing array-like index');
   assert.throws(() => toSpliced(object), RangeError, 'safe length too large for an array');
   assert.throws(() => toSpliced(object, -1, 1, 1, 2), TypeError, 'length exceeds the safe integer limit');
 });

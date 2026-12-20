@@ -11,6 +11,9 @@ QUnit.test('Array#with', assert => {
   assert.deepEqual(withAt([1, 2, 3, 4, 5], 2, 6), [1, 2, 6, 4, 5]);
   assert.deepEqual(withAt([1, 2, 3, 4, 5], -2, 6), [1, 2, 3, 6, 5]);
   assert.deepEqual(withAt([1, 2, 3, 4, 5], '1', 6), [1, 6, 3, 4, 5]);
+  const copy = withAt(Array(2), 1, 42);
+  assert.deepEqual(copy, [undefined, 42], 'copies a hole as undefined');
+  assert.true(Object.prototype.hasOwnProperty.call(copy, 0), 'creates an own property for the hole');
 
   assert.throws(() => withAt([1, 2, 3, 4, 5], 5, 6), RangeError);
   assert.throws(() => withAt([1, 2, 3, 4, 5], -6, 6), RangeError);

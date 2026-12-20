@@ -94,6 +94,9 @@ QUnit.test('Array.from', assert => {
   assert.true(instance instanceof C, 'generic, array-like case, instanceof');
   assert.arrayEqual(instance, [1, 2], 'generic, array-like case, elements');
   assert.arrayEqual(constructorArguments, [2], 'generic, array-like case, constructor arguments');
+  const copy = from({ 0: 1, 2: 3, length: 3 });
+  assert.deepEqual(copy, [1, undefined, 3], 'reads a missing array-like index as undefined');
+  assert.true(Object.hasOwn(copy, 1), 'creates an own property for the missing index');
   let array = [1, 2, 3];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
