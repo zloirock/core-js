@@ -454,10 +454,12 @@ function createArrayMethodSpeciesTest(METHOD_NAME, args) {
     var array = [1];
     var constructor = array.constructor = {};
     constructor[Symbol.species] = function (length) {
-      // Rhino 1.9.0 - 1.9.2 passes 0 to the species constructor of slice and splice.
+      // Rhino 1.9.0+ passes 0 to the species constructor of slice and splice.
       return { foo: METHOD_NAME === 'slice' || METHOD_NAME === 'splice' ? length : 1 };
     };
     var result = array[METHOD_NAME].apply(array, args || []);
+    // In Rhino 1.9.0 - 1.9.3, flat sets length on the species result, converts depth before reading length
+    // and consults the constructors of nested arrays. Checking the first bug catches all affected versions.
     // https://github.com/mozilla/rhino/pull/2601
     return result.foo === 1 && (METHOD_NAME !== 'flat' || !('length' in result));
   };
@@ -1011,7 +1013,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.array.species': [SYMBOLS_SUPPORT, function () {
     return Array[Symbol.species];
   }],
-  // Test a nonzero deletion count. With no arguments, Rhino 1.9.0 - 1.9.2 also discards the species result.
+  // Test a nonzero deletion count. With no arguments, Rhino 1.9.0 - 1.9.3 also discards the species result.
   // https://github.com/mozilla/rhino/issues/2589
   'es.array.splice': [createArrayMethodSpeciesTest('splice', [Boolean]), createArrayMethodNegativeZeroTest('splice'), function () {
     // https://issues.chromium.org/issues/42210878#comment18
