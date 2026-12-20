@@ -1,7 +1,10 @@
+import { RHINO } from '../helpers/constants.js';
+
 QUnit.test('String#fontsize', assert => {
   const { fontsize } = String.prototype;
   assert.isFunction(fontsize);
-  assert.arity(fontsize, 1);
+  // Rhino through 1.9.3 reports 0 for this native method.
+  if (!RHINO) assert.arity(fontsize, 1);
   assert.name(fontsize, 'fontsize');
   assert.looksNative(fontsize);
   assert.nonEnumerable(String.prototype, 'fontsize');

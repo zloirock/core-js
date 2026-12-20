@@ -1,7 +1,10 @@
+import { RHINO } from '../helpers/constants.js';
+
 QUnit.test('String#fontcolor', assert => {
   const { fontcolor } = String.prototype;
   assert.isFunction(fontcolor);
-  assert.arity(fontcolor, 1);
+  // Rhino through 1.9.3 reports 0 for this native method.
+  if (!RHINO) assert.arity(fontcolor, 1);
   assert.name(fontcolor, 'fontcolor');
   assert.looksNative(fontcolor);
   assert.nonEnumerable(String.prototype, 'fontcolor');

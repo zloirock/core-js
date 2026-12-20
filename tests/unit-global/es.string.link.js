@@ -1,7 +1,10 @@
+import { RHINO } from '../helpers/constants.js';
+
 QUnit.test('String#link', assert => {
   const { link } = String.prototype;
   assert.isFunction(link);
-  assert.arity(link, 1);
+  // Rhino through 1.9.3 reports 0 for this native method.
+  if (!RHINO) assert.arity(link, 1);
   assert.name(link, 'link');
   assert.looksNative(link);
   assert.nonEnumerable(String.prototype, 'link');
