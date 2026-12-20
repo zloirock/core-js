@@ -4,9 +4,8 @@
 // core-js version counts as much as the native one: an error message built with `String(argument)` runs
 // the argument's own conversion, and `Symbol.keyFor` is not `inert` for exactly that reason
 import { deepEqual, ok } from 'node:assert/strict';
-import { createContext, loadCoreJS, runInContext } from './core-js-realm.mjs';
+import { runInContext, staticRealm } from './core-js-realm.mjs';
 
-const { globals, statics } = await fs.readJson('packages/core-js-compat/built-in-definitions.json');
 const { staticMethods } = await fs.readJson('packages/core-js-compat/known-built-in-return-types.json');
 
 const TRAP = `(function () {
@@ -26,52 +25,31 @@ const TRAP = `(function () {
   return { value: value, ran: ran };
 })`;
 
-// the `full` entry a definition loads first
-function entryFile(definition) {
-  const dependency = definition?.global.dependencies[0];
-  return dependency && `${ path.resolve('packages/core-js/full', dependency) }.js`;
-}
-
-// the argument code the static runs with the trap at each of the first three slots, or null where this
-// implementation does not exist: an engine without the static, one core-js has no definition for, and
-// one core-js cannot even load without - an ES5 native its own internals call, which every engine it
-// supports has, so that static only ever runs as the engine's
-const enginesOnly = [];
 function argumentCodeRuns(owner, method, mode) {
-  const context = createContext();
-  if (mode === 'core-js') {
-    const entry = entryFile(statics[owner]?.[method]);
-    if (!entry) return null;
-    const cache = new Map();
-    try {
-      // an owner the engine lacks (`SuppressedError` before Node 24) is core-js's as well, or the static
-      // has nothing to be read off
-      if (runInContext(`typeof globalThis.${ owner }`, context) === 'undefined') loadCoreJS(context, entryFile(globals[owner]), cache);
-      // deleted along the constructor chain an inherited static is found on (`AggregateError.isError`)
-      // the prototype walk is captured first: the static under check may be this very one
-      runInContext(`var up = Object.getPrototypeOf;
-        for (var o = ${ owner }; o && o !== Function.prototype; o = up(o)) delete o.${ method };`, context);
-      loadCoreJS(context, entry, cache);
-    } catch {
-      enginesOnly.push(`${ owner }.${ method }`);
-      return null;
-    }
-  }
-  if (runInContext(`typeof globalThis.${ owner }?.${ method }`, context) !== 'function') return null;
+  const context = staticRealm(owner, method, mode);
+  if (!context) return null;
   const trap = runInContext(TRAP, context);
   const call = runInContext(`(function (args) { try { ${ owner }.${ method }.apply(${ owner }, args); } catch (error) { /* a refusal runs nothing more */ } })`, context);
   return [0, 1, 2].map(slot => {
-    const { value, ran } = trap();
-    const args = [undefined, undefined, undefined];
-    args[slot] = value;
-    call(args);
-    return ran.count;
+    // Optional callbacks must be absent, while Reflect methods need an object target.
+    let count = 0;
+    for (const args of [[undefined, undefined, undefined], [{}, {}, {}]]) {
+      const { value, ran } = trap();
+      args[slot] = value;
+      call(args);
+      count += ran.count;
+    }
+    return count;
   });
 }
 
 // the trap has to fire where a call does coerce, in both implementations, or every zero below reads as nothing
 for (const mode of ['native', 'core-js']) {
-  ok(argumentCodeRuns('Math', 'hypot', mode)?.some(Boolean), `control: Math.hypot (${ mode }) coerces its arguments`);
+  ok(argumentCodeRuns('Array', 'from', mode)[0], `control: Array.from (${ mode }) iterates the source without a mapper`);
+  ok(argumentCodeRuns('Math', 'hypot', mode)?.every(Boolean), `control: Math.hypot (${ mode }) coerces each argument`);
+  const runs = argumentCodeRuns('Reflect', 'defineProperty', mode);
+  ok(runs[1], `control: Reflect.defineProperty (${ mode }) converts the key after checking the target`);
+  ok(runs[2], `control: Reflect.defineProperty (${ mode }) reads the descriptor after converting the key`);
 }
 
 for (const [owner, methods] of Object.entries(staticMethods)) for (const [method, hint] of Object.entries(methods)) {
@@ -86,4 +64,4 @@ for (const [owner, methods] of Object.entries(staticMethods)) for (const [method
   ok(implementations, `${ owner }.${ method }: at least one implementation is checked`);
 }
 
-echo(chalk.green(`inert statics tested, the engine's implementation only: ${ chalk.cyan(enginesOnly.join(', ')) }`));
+echo(chalk.green('inert statics tested'));

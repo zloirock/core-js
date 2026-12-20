@@ -93,6 +93,21 @@ function isArgumentIndexList(list) {
   return Array.isArray(list) && list.length > 0 && list.every(i => Number.isInteger(i) && i >= 0);
 }
 
+// Only the outer hint describes the call or guard. Nested hints describe values.
+const INNER_HINT_KEYS = new Set(['type', 'element', 'resolved', 'nullable']);
+const HINT_KEYS = new Set([
+  ...INNER_HINT_KEYS,
+  'mutatesArgument',
+  'exposesArgument',
+  'inert',
+  'usesReceiver',
+  'mutatesElements',
+  'observesKeys',
+  'definesKey',
+  'callbackReceiverArgument',
+  'partial',
+]);
+
 function isValidHint(hint, kind) {
   if (isDirectiveName(hint)) return true;
   if (typeof hint !== 'object' || hint === null) return false;
@@ -114,21 +129,7 @@ function isValidHint(hint, kind) {
   } else if (hint.type === null) {
     if (kind !== 'staticMethods' || hint.element !== undefined || hint.resolved !== undefined) return false;
   } else if (!isDirective && !VALID_TYPES.has(hint.type)) return false;
-  const validKeys = new Set([
-    'type',
-    'element',
-    'resolved',
-    'mutatesArgument',
-    'exposesArgument',
-    'inert',
-    'usesReceiver',
-    'mutatesElements',
-    'observesKeys',
-    'definesKey',
-    'callbackReceiverArgument',
-    'nullable',
-    'partial',
-  ]);
+  const validKeys = kind ? HINT_KEYS : INNER_HINT_KEYS;
   for (const key of Object.keys(hint)) if (!validKeys.has(key)) return false;
   // nullable: the spec return admits undefined / null; only the `true` form is emitted
   if ('nullable' in hint && hint.nullable !== true) return false;
@@ -145,14 +146,15 @@ function isValidHint(hint, kind) {
   }
   // partial: a type guard true for only part of its type; only the `true` form is emitted
   if ('partial' in hint && hint.partial !== true) return false;
-  const innerHint = hint.element ?? hint.resolved ?? null;
-  if (innerHint === null) return true;
-  // an inner hint may be a union - a list of two or more member hints, each valid on its own
-  // (`Reflect.ownKeys` -> string | symbol). unions are inner-only and do not nest: an entry's
-  // own type is a single hint, and a member that is itself a list fails the member check
-  const union = Array.isArray(innerHint);
-  if (union && innerHint.length < 2) return false;
-  return (union ? innerHint : [innerHint]).every(member => isValidHint(member));
+  // An inner union needs at least two valid members, each a single hint.
+  for (const key of ['element', 'resolved']) {
+    if (!(key in hint)) continue;
+    const inner = hint[key];
+    if (Array.isArray(inner)) {
+      if (inner.length < 2 || inner.some(member => !isValidHint(member))) return false;
+    } else if (!isValidHint(inner)) return false;
+  }
+  return true;
 }
 
 // structural validation — every entry in every table has a valid shape
@@ -350,8 +352,8 @@ ok(!isValidHint({ type: 'argument-key' }), 'nor is it accepted as a wrapped hint
 ok(isValidHint('argument'), 'control - a directive the vocabulary carries is a hint');
 // `returnsArgument` said the identity statics a second way and is gone from the grammar: the
 // normalizer refuses the key outright, so the schema must not keep accepting it either
-ok(!isValidHint({ type: 'Object', returnsArgument: 0 }), 'the retired returnsArgument key is refused');
-ok(isValidHint({ type: 'Object', mutatesArgument: [0] }), 'control - the live qualifier is accepted');
+ok(!isValidHint({ type: 'Object', returnsArgument: 0 }, 'staticMethods'), 'the retired returnsArgument key is refused');
+ok(isValidHint({ type: 'Object', mutatesArgument: [0] }, 'staticMethods'), 'control - the live qualifier is accepted');
 ok(isValidHint({ callbackReceiverArgument: 0 }, 'instanceMethods'), 'a callback may receive the receiver first');
 throws(() => checkHint('probe', 'staticMethods', { type: 'number', callbackReceiverArgument: 0 }), /invalid staticMethods hint/);
 
@@ -387,6 +389,8 @@ for (const [label, hint] of [
   ['a one-member union', { type: 'Array', element: [{ type: 'string' }] }],
   ['a union member that is itself a union', { type: 'Array', element: [[{ type: 'string' }], { type: 'symbol' }] }],
   ['an invalid inner', { type: 'Array', element: { type: 'NotAType' } }],
+  ['an invalid resolved beside an element', { type: 'Promise', element: { type: 'number' }, resolved: { type: 'NotAType' } }],
+  ['an invalid element beside a resolved', { type: 'Promise', element: { type: 'NotAType' }, resolved: { type: 'number' } }],
   // the artifact is NORMALIZED: every type name is wrapped, so a bare string in it can only be a
   // directive. this is the rule that says so
   ['a bare type name, which the normalizer never emits', 'Array'],
@@ -401,9 +405,18 @@ for (const [label, hint] of [
   ['usesReceiver spelled true', { type: 'boolean', usesReceiver: true }],
   ['partial spelled true', { type: 'number', partial: true }],
   ['a two-member union', { type: 'Array', element: [{ type: 'string' }, { type: 'symbol' }] }],
+  ['a nullable union member', { type: 'Promise', resolved: [{ type: 'string', nullable: true }, { type: 'number' }] }],
   ['a directive with a qualifier but no inner', { type: 'inherit', nullable: true }],
 ]) {
   ok(isValidHint(hint, 'instanceMethods'), `control - ${ label } is accepted`);
+}
+
+for (const effect of [{ mutatesArgument: [0] }, { exposesArgument: [1] }, { inert: true }, { usesReceiver: true }, { partial: true }]) {
+  const member = { type: 'Object', ...effect };
+  const [key] = Object.keys(effect);
+  ok(!isValidHint({ type: 'Array', element: member }, 'staticMethods'), `${ key } on an element`);
+  ok(!isValidHint({ type: 'Promise', resolved: [{ type: 'string' }, member] }, 'staticMethods'), `${ key } on a resolved union member`);
+  ok(!isValidConstructorHint({ type: 'Array', element: member }), `${ key } on a constructor element`);
 }
 
 // the constructor shape has a validator of its own, and its three rules were never shown to reject

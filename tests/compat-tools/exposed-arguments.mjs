@@ -4,20 +4,18 @@
 // recording callback, an iterable, a key, the holder's own method key - and a holder that becomes
 // reachable from another argument, through the callback or through a result its type does not show must
 // be a hand-out the model accounts for. Both the engine's implementations and core-js's are checked
-import { deepEqual } from 'node:assert/strict';
-import { createContext, polyfilledRealm, runInContext } from './core-js-realm.mjs';
+import { deepEqual, ok } from 'node:assert/strict';
+import { runInContext, staticRealm } from './core-js-realm.mjs';
 import { directivesOf } from '../../packages/core-js-polyfill-provider/resolve-node-type/base.js';
 
 const { staticMethods } = await fs.readJson('packages/core-js-compat/known-built-in-return-types.json');
 
-// the rest of the model, restated from the analysis: a container result carries what it holds, a writing
-// call puts its other arguments' members on the one it writes, a call running its argument-0 callback
-// passes it the other arguments, and a value reaching a callback only through the call's own work is an
-// accepted boundary. of those callbacks only a `JSON.stringify` replacer reaches the holder itself, as
-// `this`: a map or `groupBy` callback receives its elements, and a rejection reason rides in the result
+// A container result carries what it holds. A call running its argument-0 callback passes it the other arguments.
 const HOLDING_RESULTS = new Set(['Array', 'AsyncIterator', 'Iterator', 'Map', 'Promise', 'Set', 'WeakMap', 'WeakSet']);
 const PRIMITIVE_TYPES = new Set(['bigint', 'boolean', 'null', 'number', 'string', 'symbol', 'undefined']);
-const IMPLICIT_CALLBACK_SLOTS = new Set(['JSON.stringify[0]']);
+// Among callbacks reached indirectly, only the JSON replacer sees the holder itself as `this`.
+// A map or groupBy callback receives its elements, and a rejection reason rides in the result.
+const IMPLICIT_CALLBACK_SLOTS = { 'JSON.stringify': [0] };
 // flagged hand-outs the probe cannot run: they need the holder to be iterable, and a holder made iterable
 // runs its own iterator body on the spread, which the analysis already counts
 const NEEDS_ITERABLE_HOLDER = new Set(['Object.fromEntries[0]', 'Object.groupBy[0]']);
@@ -29,11 +27,15 @@ function resultHoldsArgument(hint) {
   return inner === null || (Array.isArray(inner) ? inner : [inner]).some(member => !PRIMITIVE_TYPES.has(member?.type ?? member));
 }
 
-// is a hand-out at this slot one the model accounts for?
-function modelled(slotName, hint, slot) {
-  return (hint.exposesArgument ?? []).includes(slot) || !!hint.mutatesArgument
-    || (slot > 0 && directivesOf(hint).includes('argument-return')) || IMPLICIT_CALLBACK_SLOTS.has(slotName);
+// The probe sees a copied method just like a stored holder. Only Object.assign copies
+// source members onto its target, so other writes must still account for each slot.
+function modelled(name, hint, slot) {
+  return hint.exposesArgument?.includes(slot) || hint.mutatesArgument?.includes(slot)
+    || (name === 'Object.assign' && slot > 0 && hint.mutatesArgument?.includes(0))
+    || (slot > 0 && directivesOf(hint).includes('argument-return')) || IMPLICIT_CALLBACK_SLOTS[name]?.includes(slot);
 }
+
+ok(!modelled('Reflect.set', { mutatesArgument: [0, 3] }, 2), 'writing the target or receiver does not account for the value');
 
 // is the holder, or its method, reachable from this value - itself, its prototype, a property value or an
 // accessor of it, two levels deep?
@@ -89,34 +91,27 @@ async function staticHandOuts({ probe, RealmPromise, owner, method, hint }) {
   return slots;
 }
 
-// the slots, by name, at which the statics this realm has were seen handing the holder on
-async function observedHandOuts(realm) {
-  const probe = runInContext(PROBE, realm);
-  const RealmPromise = runInContext('Promise', realm);
-  const observed = new Set();
-  const present = new Set();
+for (const mode of ['native', 'core-js']) {
+  const unmodelled = [];
+  const missing = [];
   for (const [owner, methods] of Object.entries(staticMethods)) for (const [method, hint] of Object.entries(methods)) {
     // A callability-only entry makes no claim about which arguments may escape.
     if (!Object.keys(hint).length) continue;
-    if (runInContext(`typeof globalThis.${ owner }?.${ method }`, realm) !== 'function') continue;
-    present.add(`${ owner }.${ method }`);
-    for (const slot of await staticHandOuts({ probe, RealmPromise, owner, method, hint })) observed.add(`${ owner }.${ method }[${ slot }]`);
+    const realm = staticRealm(owner, method, mode);
+    if (!realm) continue;
+    const probe = runInContext(PROBE, realm);
+    const RealmPromise = runInContext('Promise', realm);
+    const name = `${ owner }.${ method }`;
+    const observed = await staticHandOuts({ probe, RealmPromise, owner, method, hint });
+    for (const slot of observed) if (!modelled(name, hint, slot)) unmodelled.push(`${ name }[${ slot }]`);
+    // Check the reverse direction too: an empty observation must not pass for a flagged slot.
+    for (const slot of [...hint.exposesArgument ?? [], ...IMPLICIT_CALLBACK_SLOTS[name] ?? []]) {
+      const slotName = `${ name }[${ slot }]`;
+      if (!observed.has(slot) && !NEEDS_ITERABLE_HOLDER.has(slotName)) missing.push(slotName);
+    }
   }
-  return { observed, present };
-}
-
-for (const [label, realm] of [['native', createContext()], ['core-js', polyfilledRealm()]]) {
-  const { observed, present } = await observedHandOuts(realm);
-  const unmodelled = [...observed].filter(slotName => {
-    const { owner, method, slot } = slotName.match(/^(?<owner>\w+)\.(?<method>\w+)\[(?<slot>\d)\]$/).groups;
-    return !modelled(slotName, staticMethods[owner][method], Number(slot));
-  });
-  deepEqual(unmodelled, [], `${ label }: every hand-out the statics perform is one the model accounts for`);
-  // the control: the probe has to see the hand-outs the data flags itself, or an empty list above reads as nothing
-  const flagged = Object.entries(staticMethods).flatMap(([owner, methods]) => Object.entries(methods)
-    .flatMap(([method, hint]) => (hint.exposesArgument ?? []).map(slot => `${ owner }.${ method }[${ slot }]`)))
-    .filter(slotName => present.has(slotName.replace(/\[\d\]$/, '')) && !NEEDS_ITERABLE_HOLDER.has(slotName));
-  deepEqual(flagged.filter(slotName => !observed.has(slotName)), [], `${ label }: every flagged hand-out is observed`);
+  deepEqual(unmodelled, [], `${ mode }: every hand-out the statics perform is one the model accounts for`);
+  deepEqual(missing, [], `${ mode }: every flagged hand-out is observed`);
 }
 
 echo(chalk.green('exposed arguments tested'));
