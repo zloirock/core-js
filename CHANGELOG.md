@@ -7,6 +7,7 @@
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
 - Fixed `JSON.rawJSON` ignoring the `Object.create` and `Object.freeze` polyfills loaded after it, a regression since 3.47.0
+- Fixed the `Array.prototype.{ copyWithin, sort, splice, unshift }`, `Reflect.deleteProperty` and `JSON.parse` polyfills failing on missing array elements in Safari <= 5.1
 - Compat data improvements:
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)

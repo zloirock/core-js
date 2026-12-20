@@ -1,6 +1,7 @@
 'use strict';
 var $ = require('../internals/export');
 var anObject = require('../internals/an-object');
+var $deleteProperty = require('../internals/delete-property-or-throw').deleteProperty;
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var toPropertyKey = require('../internals/to-property-key');
 
@@ -11,6 +12,6 @@ $({ target: 'Reflect', stat: true }, {
     anObject(target);
     var key = toPropertyKey(propertyKey);
     var descriptor = getOwnPropertyDescriptor(target, key);
-    return descriptor && !descriptor.configurable ? false : delete target[key];
+    return descriptor && !descriptor.configurable ? false : $deleteProperty(target, key);
   }
 });

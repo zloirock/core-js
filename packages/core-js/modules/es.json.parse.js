@@ -14,6 +14,7 @@ var toString = require('../internals/to-string');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var createProperty = require('../internals/create-property');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
+var deleteProperty = require('../internals/delete-property-or-throw').deleteProperty;
 var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
 var V8_VERSION = require('../internals/environment-v8-version');
@@ -145,7 +146,7 @@ var internalizeProperty = function (object, key, value, original) {
       if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
     }
   }
-  if (value === undefined) delete object[key];
+  if (value === undefined) deleteProperty(object, key);
   else setProperty(object, key, value, update);
 };
 

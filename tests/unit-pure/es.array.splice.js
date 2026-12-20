@@ -31,6 +31,16 @@ QUnit.test('Array#splice', assert => {
   assert.deepEqual(splice(array, 1), [1, 2]);
   array = [0, 1, 2];
   assert.deepEqual(splice(array, 2), [2]);
+  array = Array(3);
+  splice(array, 1, 1);
+  assert.same(array.length, 2, 'holes moved left, length');
+  assert.false(1 in array, 'holes moved left, element');
+  array = Array(3);
+  splice(array, 1, 0, 1);
+  assert.same(array.length, 4, 'holes moved right, length');
+  assert.same(array[1], 1, 'holes moved right, inserted element');
+  assert.false(2 in array, 'holes moved right, #1');
+  assert.false(3 in array, 'holes moved right, #2');
   if (STRICT) {
     if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
       assert.throws(() => splice(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');

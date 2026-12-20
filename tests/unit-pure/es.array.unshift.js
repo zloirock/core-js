@@ -37,6 +37,12 @@ QUnit.test('Array#unshift', assert => {
   assert.false(2 in sparse, 'sparse array, moved hole');
   assert.same(sparse[3], 3, 'sparse array, moved element #2');
 
+  const holes = Array(2);
+  unshift.call(holes, 0);
+  assert.same(holes.length, 3, 'holes moved past the end, length');
+  assert.false(1 in holes, 'holes moved past the end, #1');
+  assert.false(2 in holes, 'holes moved past the end, #2');
+
   const arrayLike = { 0: 1, 1: 2, length: 2 };
   assert.same(unshift.call(arrayLike, 3, 4), 4, 'array-like, result');
   assert.deepEqual(arrayLike, { 0: 3, 1: 4, 2: 1, 3: 2, length: 4 }, 'array-like, content');

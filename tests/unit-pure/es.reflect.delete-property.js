@@ -14,6 +14,8 @@ QUnit.test('Reflect.deleteProperty', assert => {
   const object = { bar: 456 };
   assert.true(deleteProperty(object, 'bar'));
   assert.same(keys(object).length, 0);
+  assert.true(deleteProperty([], 0), 'missing index');
+  assert.true(deleteProperty(Array(1), 0), 'hole');
   if (DESCRIPTORS) {
     assert.false(deleteProperty(defineProperty({}, 'foo', {
       value: 42,

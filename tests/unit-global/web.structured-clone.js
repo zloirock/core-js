@@ -776,10 +776,10 @@ QUnit.module('structuredClone', () => {
     });
 
     QUnit.test('Array properties changed during cloning', assert => {
-      const array = [0, 1];
+      const array = [{}, 1];
       let reads = 0;
-      // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
-      defineProperty(array, '0', {
+      // Old Firefox enumerates data indices first and Safari 5.1 can't delete index accessors.
+      defineProperty(array[0], 'getter', {
         enumerable: true,
         get() {
           reads++;
@@ -788,12 +788,11 @@ QUnit.module('structuredClone', () => {
           return 1;
         },
       });
-      defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
 
       const copy = structuredClone(array);
       assert.same(copy.length, 2, 'original length preserved');
       assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
-      assert.same(copy[0], 1, 'getter result copied');
+      assert.same(copy[0].getter, 1, 'getter result copied');
       assert.same(reads, 1, 'getter runs once');
     });
   }

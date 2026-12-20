@@ -277,6 +277,15 @@ QUnit.test('JSON.parse', assert => {
   assert.true(hasOwn(obj1, 'b'), 'reviver-object-get-prop-from-prototype-2');
   assert.same(obj1.b, 3, 'reviver-object-get-prop-from-prototype-3');
 
+  const visited = [];
+  const shortened = parse('[1, 2]', function (key, value) {
+    visited.push(key);
+    if (key === '0') this.length = 1;
+    return value;
+  });
+  assert.arrayEqual(shortened, [1], 'reviver shortens the array before the next index');
+  assert.arrayEqual(visited, ['0', '1', ''], 'reviver visits the removed index');
+
   if (DESCRIPTORS) {
     const arr2 = parse('[1, 2]', function (key, value) {
       if (key !== '') assert.same(getOwnPropertyDescriptor(this, key)?.value, value, `descriptor for reviver index ${ key }`);
