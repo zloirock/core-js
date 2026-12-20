@@ -34,6 +34,24 @@ if (DESCRIPTORS) {
     assert.throws(() => /l/.exec(Symbol('RegExp#exec test')), 'throws on symbol argument');
   });
 
+  QUnit.test('RegExp#exec and RegExp#test ignore an unrelated flag getter', assert => {
+    const re = /a/g;
+    let reads = 0;
+    Object.defineProperty(re, 'hasIndices', {
+      get() {
+        reads++;
+        return false;
+      },
+    });
+
+    assert.same(re.exec('aa').index, 0);
+    assert.same(re.lastIndex, 1);
+    assert.same(reads, 0, 'exec does not read hasIndices');
+    assert.true(re.test('aa'));
+    assert.same(re.lastIndex, 2);
+    assert.same(reads, 0, 'test does not read hasIndices');
+  });
+
   QUnit.test('RegExp#exec sticky', assert => {
     const re = new RegExp('a', 'y');
     const str = 'bbabaab';

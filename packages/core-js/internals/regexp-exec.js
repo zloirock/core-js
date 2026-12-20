@@ -75,7 +75,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
     var state = getInternalState(re);
     var str = toString(string);
     var raw = state.raw;
-    var result, reCopy, lastIndex, source, prev;
+    var result, reCopy, lastIndex, flags, source, prev;
 
     if (raw) {
       raw.lastIndex = re.lastIndex;
@@ -90,15 +90,15 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
     }
 
     var sticky = UNSUPPORTED_Y && re.sticky;
-    var flags = call(regexpFlags, re);
     var strCopy = str;
 
-    if (sticky || NPCG_INCLUDED) source = getRegExpSource(re);
     if (sticky) {
       if (re.lastIndex > str.length) {
         re.lastIndex = 0;
         return null;
       }
+      flags = call(regexpFlags, re);
+      source = getRegExpSource(re);
       flags = replace(flags, 'y', '');
       if (indexOf(flags, 'g') === -1) {
         flags += 'g';
@@ -117,10 +117,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       reCopy = new RegExp('^(?:' + source + ')', flags);
     }
 
-    if (NPCG_INCLUDED) {
-      reCopy = new RegExp('^' + source + '$(?!\\s)', flags);
-    }
-    var checkPosition = BROKEN_STICKY_POSITION && indexOf(flags, 'y') !== -1;
+    var checkPosition = BROKEN_STICKY_POSITION && re.sticky;
     if (checkPosition) {
       // Convert an object only once, before the native exec reads lastIndex.
       var rawLastIndex = re.lastIndex;
@@ -148,6 +145,8 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       re.lastIndex = re.global ? match.index + match[0].length : lastIndex;
     }
     if (NPCG_INCLUDED && match && match.length > 1) {
+      // The sticky copy always uses `g`, so its flags are never empty.
+      reCopy = new RegExp('^' + getRegExpSource(re) + '$(?!\\s)', flags || call(regexpFlags, re));
       // Fix browsers whose `exec` methods don't consistently return `undefined`
       // for NPCG, like IE8. NOTE: This doesn't work for /(.?)?/
       call(nativeReplace, match[0], reCopy, function () {

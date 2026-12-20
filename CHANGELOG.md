@@ -13,6 +13,7 @@
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result
 - Fixed native `Array.prototype.sort` changing the array when the comparator throws in V8 < 7.6, Safari < 14.1 and Hermes
 - Fixed unstable sorting in `Array.prototype.sort` and `Array.prototype.toSorted` in older JavaScriptCore versions without `navigator.userAgent`
+- Fixed the `RegExp.prototype.exec` polyfill unnecessarily calling flag getters, a regression since 3.6.0. It also avoids copying the regular expression in IE <= 8 when there is no match or the pattern has no capturing groups
 - Fixed `JSON.rawJSON` ignoring the `Object.create` and `Object.freeze` polyfills loaded after it, a regression since 3.47.0
 - Fixed `JSON.stringify` ignoring custom `toString` methods on boxed strings in the `replacer` array ([Rhino 1.7.13-1.9.3](https://github.com/mozilla/rhino/issues/2703) and Firefox 4-6) and the `space` argument (Rhino 1.7.13-1.7.15.1 and Firefox 4-6). The regressions in Rhino date back to core-js 3.28.0 or 3.47.0 for array replacers, depending on the Rhino version and entry point, and 3.52.0 for `space`
 - Fixed `Array.prototype.sort` and `Array.prototype.toSorted` misordering elements when the comparator returns `-0` or `NaN` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/issues/2626)
