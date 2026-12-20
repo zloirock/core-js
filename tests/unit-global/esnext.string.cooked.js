@@ -15,6 +15,24 @@ QUnit.test('String.cooked', assert => {
     const symbol = Symbol('cooked test');
     assert.throws(() => cooked([symbol]), TypeError, 'throws on symbol #1');
     assert.throws(() => cooked('test', symbol), TypeError, 'throws on symbol #2');
+
+    const tag = Symbol.toStringTag;
+    if (typeof tag == 'symbol' && !(tag in String.prototype)) {
+      let reads = 0;
+      let result;
+      // eslint-disable-next-line no-extend-native -- required for testing
+      Object.defineProperty(String.prototype, tag, { configurable: true, get() { reads++; } });
+      try {
+        result = cooked(['a', 'c'], 'b');
+      } finally {
+        delete String.prototype[tag];
+      }
+      assert.same(result, 'abc');
+      assert.same(reads, 0, 'does not read @@toStringTag on primitive strings');
+    }
+  } else if (typeof Symbol == 'function') {
+    const key = String(Symbol.iterator);
+    assert.same(cooked([key]), key, 'a string matching a well-known symbol key is still a string');
   }
 
   assert.throws(() => cooked([undefined]), TypeError);

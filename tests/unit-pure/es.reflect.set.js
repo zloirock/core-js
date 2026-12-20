@@ -5,6 +5,7 @@ import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
+import keys from 'core-js-pure/es/object/keys';
 import freeze from 'core-js-pure/es/object/freeze';
 import preventExtensions from 'core-js-pure/es/object/prevent-extensions';
 import seal from 'core-js-pure/es/object/seal';
@@ -19,6 +20,15 @@ QUnit.test('Reflect.set', assert => {
   const object = {};
   assert.true(set(object, 'quux', 654));
   assert.same(object.quux, 654);
+
+  // https://github.com/mozilla/rhino/issues/2600
+  const array = [1];
+  const index = 0;
+  // eslint-disable-next-line prefer-template -- Rhino needs a concatenated key
+  assert.true(set(array, index + '', 2), 'set a concatenated array index');
+  assert.same(array[0], 2, 'updates the indexed element');
+  assert.deepEqual(keys(array), ['0'], 'does not create a duplicate key');
+
   let target = {};
   const receiver = {};
   set(target, 'foo', 1, receiver);

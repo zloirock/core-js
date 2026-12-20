@@ -3,7 +3,7 @@ import { createConversionChecker } from '../helpers/helpers.js';
 
 QUnit.test('Reflect.set', assert => {
   const { set } = Reflect;
-  const { defineProperty, getOwnPropertyDescriptor, create, getPrototypeOf } = Object;
+  const { defineProperty, getOwnPropertyDescriptor, create, getPrototypeOf, keys } = Object;
   assert.isFunction(set);
   if (NATIVE) assert.arity(set, 3);
   assert.name(set, 'set');
@@ -12,6 +12,15 @@ QUnit.test('Reflect.set', assert => {
   const object = {};
   assert.true(set(object, 'quux', 654));
   assert.same(object.quux, 654);
+
+  // https://github.com/mozilla/rhino/issues/2600
+  const array = [1];
+  const index = 0;
+  // eslint-disable-next-line prefer-template -- Rhino needs a concatenated key
+  assert.true(set(array, index + '', 2), 'set a concatenated array index');
+  assert.same(array[0], 2, 'updates the indexed element');
+  assert.deepEqual(keys(array), ['0'], 'does not create a duplicate key');
+
   let target = {};
   const receiver = {};
   set(target, 'foo', 1, receiver);
