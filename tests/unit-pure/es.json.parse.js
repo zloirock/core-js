@@ -127,8 +127,8 @@ QUnit.test('JSON.parse', assert => {
     }
 
     if (REDEFINABLE_PROTO && !V8_PROTO_READ_BUG) {
-      // eslint-disable-next-line no-proto -- testing
-      assert.same(parse('{ "__proto__": 1, "__proto__": 2 }', reviver).__proto__, 2, `duplicate proto ${ note }`);
+      const result = parse('{ "__proto__": 1, "__proto__": 2 }', reviver);
+      assert.same(getOwnPropertyDescriptor(result, '__proto__')?.value, 2, `duplicate proto ${ note }`);
     }
 
     assert.throws(() => parse('\u16801', reviver), SyntaxError, `15.12.1.1-0-7-1 ${ note }`); // invalid whitespace
