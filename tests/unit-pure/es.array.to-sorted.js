@@ -10,6 +10,15 @@ QUnit.test('Array#toSorted', assert => {
 
   let array = [1];
   assert.notSame(toSorted(array), array, 'immutable');
+
+  array = [2, 1];
+  assert.deepEqual(toSorted(array), [1, 2], 'returns a sorted copy');
+  assert.deepEqual(array, [2, 1], 'leaves the source array unchanged');
+
+  const arrayLike = { 0: 2, 1: 1, length: 2 };
+  assert.deepEqual(toSorted(arrayLike), [1, 2], 'sorts an array-like object');
+  assert.deepEqual(arrayLike, { 0: 2, 1: 1, length: 2 }, 'leaves the array-like object unchanged');
+
   assert.deepEqual(toSorted([1, 3, 2]), [1, 2, 3], '#1');
   assert.deepEqual(toSorted([1, 3, 2, 11]), [1, 11, 2, 3], '#2');
   assert.deepEqual(toSorted([1, -1, 3, NaN, 2, 0, 11, -0]), [-1, 0, -0, 1, 11, 2, 3, NaN], '#3');

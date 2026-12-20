@@ -9,11 +9,15 @@ QUnit.test('Array#sort', assert => {
   assert.looksNative(sort);
   assert.nonEnumerable(Array.prototype, 'sort');
 
+  let array = [2, 1];
+  assert.same(array.sort(), array, 'returns the receiver');
+  assert.deepEqual(array, [1, 2], 'sorts the receiver in place');
+
   assert.deepEqual([1, 3, 2].sort(), [1, 2, 3], '#1');
   assert.deepEqual([1, 3, 2, 11].sort(), [1, 11, 2, 3], '#2');
   assert.deepEqual([1, -1, 3, NaN, 2, 0, 11, -0].sort(), [-1, 0, -0, 1, 11, 2, 3, NaN], '#3');
 
-  let array = Array(5);
+  array = Array(5);
   array[0] = 1;
   array[2] = 3;
   array[4] = 2;

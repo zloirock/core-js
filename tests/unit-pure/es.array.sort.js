@@ -10,11 +10,15 @@ QUnit.test('Array#sort', assert => {
   assert.throws(() => sort([1, 2, 3], null), TypeError, 'throws on null');
   assert.throws(() => sort([1, 2, 3], {}), TypeError, 'throws on {}');
 
+  let array = [2, 1];
+  assert.same(sort(array), array, 'returns the receiver');
+  assert.deepEqual(array, [1, 2], 'sorts the receiver in place');
+
   assert.deepEqual(sort([1, 3, 2]), [1, 2, 3], '#1');
   assert.deepEqual(sort([1, 3, 2, 11]), [1, 11, 2, 3], '#2');
   assert.deepEqual(sort([1, -1, 3, NaN, 2, 0, 11, -0]), [-1, 0, -0, 1, 11, 2, 3, NaN], '#3');
 
-  let array = Array(5);
+  array = Array(5);
   array[0] = 1;
   array[2] = 3;
   array[4] = 2;
