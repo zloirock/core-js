@@ -86,6 +86,7 @@ vite({ method: 'usage-global', targets: '> 1%' });
 vite({ method: 'usage-global', targets: ['defaults', 'not IE 11'] });
 vite({ method: 'usage-global', targets: { ios_saf: '12.2', browsers: { and_chr: 80 } } });
 
+vite({ method: 'usage-global', include: 'es.array.push', exclude: /^web\./ });
 vite({ method: 'usage-global', include: ['es.array.push'] });
 vite({ method: 'usage-global', include: ['es.array.push', /^es\.promise\./] });
 vite({ method: 'usage-global', exclude: [/^es\.array\./] });
@@ -159,8 +160,8 @@ vite({ method: 'usage-global', debug: 'yes' });
 vite({ method: 'usage-global', package: 123 });
 // @ts-expect-error - additionalPackages must be a string array
 vite({ method: 'usage-global', additionalPackages: [123] });
-// @ts-expect-error - include must be an array
-vite({ method: 'usage-global', include: 'es.array.push' });
+// @ts-expect-error - invalid include filter
+vite({ method: 'usage-global', include: false });
 // @ts-expect-error - shouldInjectPolyfill must be a function
 vite({ method: 'usage-global', shouldInjectPolyfill: true });
 // @ts-expect-error - importStyle must be 'import' or 'require'

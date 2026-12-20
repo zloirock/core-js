@@ -44,7 +44,6 @@ import {
   rejectDetachedPaths,
   withoutPhantomDeclarationViolations,
 } from '../../packages/core-js-unplugin/internals/detect-usage.js';
-import { patternToRegExp } from '../../packages/core-js-polyfill-provider/helpers/pattern-matching.js';
 import { buildOffsetToLoc } from '../../packages/core-js-polyfill-provider/helpers/source-scan.js';
 import { normalizeMachinePaths, slashifyPath } from '../babel-plugin/fixture-output.mjs';
 import ImportInjector from '../../packages/core-js-unplugin/internals/import-injector.js';
@@ -1412,21 +1411,6 @@ function checkSnapshotKeyNormalization() {
   check('SnapshotCache/peek then take consumes', cache.take('/src/Peek.js'), null);
 }
 checkSnapshotKeyNormalization();
-
-// --- patternToRegExp: alternation grouping ---
-// `^a|b$` parses as `(^a)|(b$)` and matches `axxx` (starts-with-a) OR `xxxb` (ends-with-b).
-// wrapping pattern in `(?:...)` non-capturing group binds alternation to anchors uniformly:
-// `^(?:a|b)$` matches whole `a` OR whole `b`. without the group, user-supplied pattern
-// `'es.array.from|es.string.repeat'` matched `dummy.es.string.repeat` (ends-with) and
-// `es.array.from.dummy` (starts-with) - over-broad include/exclude
-function checkPatternAlternation() {
-  const re = patternToRegExp('es.array.from|es.string.repeat');
-  check('pattern/alternation matches first whole entry', re.test('es.array.from'), true);
-  check('pattern/alternation matches second whole entry', re.test('es.string.repeat'), true);
-  check('pattern/alternation rejects starts-with', re.test('es.array.from.dummy'), false);
-  check('pattern/alternation rejects ends-with', re.test('dummy.es.string.repeat'), false);
-}
-checkPatternAlternation();
 
 // --- SnapshotCache shared probe ---
 // per-test fresh cache: store under one id, query by another, report hit/miss. shared
@@ -3280,10 +3264,7 @@ function checkAstEngineBehaviors() {
 }
 checkAstEngineBehaviors();
 
-// `additionalPackages` items must be non-empty non-slash-only strings. validateOptions
-// catches this for plugin-options-layer users; direct createPolyfillContext callers also
-// get a defensive throw. without it, `''` / `'/'` cascades through `packages` and would
-// false-positive every absolute path in `getCoreJSEntry`'s `startsWith('/')` check
+// Empty aliases would let absolute paths match a core-js entry.
 function checkAdditionalPackagesShapeGuard() {
   const cases = [
     { additionalPackages: [''], label: 'empty string' },
@@ -3892,7 +3873,7 @@ async function checkAbstractMemberPredicates() {
 }
 await checkAbstractMemberPredicates();
 
-// --- createPolyfillContext input validation (defensive checks for direct callers) ---
+// --- createPolyfillContext input validation ---
 
 function checkPolyfillContextRejects(label, opts) {
   try {
@@ -3908,18 +3889,12 @@ function checkPolyfillContextRejects(label, opts) {
   }
 }
 
-// initPluginOptions enforces these but third-party callers bypassing it (custom plugin
-// providers, programmatic invocations) need their own guard - else `pkg === ''` produces
-// false-positive entry detection downstream
 checkPolyfillContextRejects('createPolyfillContext/empty package', { method: 'usage-pure', package: '' });
 checkPolyfillContextRejects('createPolyfillContext/slash-only package', { method: 'usage-pure', package: '/' });
 checkPolyfillContextRejects('createPolyfillContext/multi-slash package', { method: 'usage-pure', package: '///' });
 checkPolyfillContextRejects('createPolyfillContext/non-string package', { method: 'usage-pure', package: 0 });
 
-// the diagnostic must NOT be masked by a secondary `JSON.stringify` throw when the bad
-// value can't serialize (BigInt, circular structure, hostile Proxy). `safeStringify` in
-// `createPolyfillContext` catches the failure and renders a sentinel instead so the user
-// sees the primary "wrong shape" message, not a confusing serialization TypeError
+// Unserializable values must not mask the option error.
 function checkPolyfillContextRejectsCleanly(label, opts) {
   try {
     createPolyfillContext(opts);

@@ -75,6 +75,7 @@ plugin({}, { method: 'usage-global', targets: { esmodules: true } }, '/path');
 plugin({}, { method: 'usage-global', targets: { node: 'current', browsers: { chrome: '80' } } }, '/path');
 plugin({}, { method: 'usage-global', targets: { ios_saf: '12.2', browsers: { and_chr: 80 } } }, '/path');
 
+plugin({}, { method: 'usage-global', include: 'es.array.push', exclude: /^web\./ }, '/path');
 plugin({}, { method: 'usage-global', include: ['es.array.push'] }, '/path');
 plugin({}, { method: 'usage-global', include: ['es.array.push', /^es\.promise\./] }, '/path');
 plugin({}, { method: 'usage-global', exclude: [/^es\.array\./] }, '/path');
@@ -162,9 +163,9 @@ plugin({}, { method: 'usage-global', debug: 'yes' }, '/path');
 plugin({}, { method: 'usage-global', package: 123 }, '/path');
 // @ts-expect-error — additionalPackages must be a string array
 plugin({}, { method: 'usage-global', additionalPackages: [123] }, '/path');
-// @ts-expect-error — include must be an array
-plugin({}, { method: 'usage-global', include: 'es.array.push' }, '/path');
-// @ts-expect-error — exclude must be an array
+// @ts-expect-error — invalid include filter
+plugin({}, { method: 'usage-global', include: false }, '/path');
+// @ts-expect-error — invalid exclude filter
 plugin({}, { method: 'usage-global', exclude: 123 }, '/path');
 // @ts-expect-error — shouldInjectPolyfill must be a function
 plugin({}, { method: 'usage-global', shouldInjectPolyfill: true }, '/path');

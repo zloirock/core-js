@@ -1,4 +1,3 @@
-// With targets set to null and project Browserslist lookup disabled, Babel 8's host targets keep Array.from
-// native.
-// A host without targets imports the pure static.
-Array.from(x);
+import _Array$from from "@core-js/pure/actual/array/from";
+// Null supplies no explicit engines. Disabling lookup forces the pure Array.from import.
+_Array$from(x);

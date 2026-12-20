@@ -1,4 +1,4 @@
-import { compare, filterOutStabilizedProposals, intersection } from './helpers.js';
+import { compare, filterOutStabilizedProposals, intersection, patternToRegExp, validatePatternList } from './helpers.js';
 import data from './data.json' with { type: 'json' };
 import externalData from './external.json' with { type: 'json' };
 import entries from './entries.json' with { type: 'json' };
@@ -20,16 +20,15 @@ function getModules(filter) {
   if (typeof filter == 'string') {
     if (allModulesSet.has(filter)) return [filter];
     if (hasOwn(entries, filter)) return entries[filter];
-  } else if (filter instanceof RegExp) {
-    const modules = allModules.filter(it => filter.test(it));
-    if (!modules.length) throwInvalidFilter(filter);
-    return modules;
   }
-  throwInvalidFilter(filter);
+  const pattern = patternToRegExp(filter);
+  const modules = pattern && allModules.filter(it => pattern.test(it));
+  if (!modules?.length) throwInvalidFilter(filter);
+  return modules;
 }
 
-function normalizeModules(option) {
-  return new Set(Array.isArray(option) ? option.flatMap(getModules) : getModules(option));
+function normalizeModules(name, option) {
+  return new Set(validatePatternList(name, option).flatMap(getModules));
 }
 
 function checkModule(name, targets, external) {
@@ -73,9 +72,9 @@ export default function ({
   if (!external) {
     inverse = !!inverse;
 
-    exclude = normalizeModules(exclude ?? []);
+    exclude = normalizeModules('exclude', exclude ?? []);
 
-    modules = modules ? [...normalizeModules(modules)] : actual;
+    modules = modules === null ? actual : [...normalizeModules('modules', modules)];
 
     if (exclude.size) modules = modules.filter(it => !exclude.has(it));
 

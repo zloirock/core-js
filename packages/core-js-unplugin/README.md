@@ -166,13 +166,13 @@ Like `usage-global`, but replaces usage of standard library features with import
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Used `core-js` version, auto-detected from the configured `package` in the project working directory by default. Can be a semver string with minor component like `'4.1'`. Special values: `'node_modules'`, `'package.json'` |
-| `targets` | `string` \| `string[]` \| `object` | from project browserslist config if present | Browserslist query or an object of minimum environment versions |
+| `targets` | `string` \| `string[]` \| `object` | from project browserslist config if present | Browserslist query or an object of minimum environment versions. Empty target objects use the project config. Without explicit targets or a config, every used feature is eligible for injection |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths (defaults depend on `method`) |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` |
-| `include` | `(string \| RegExp)[]` | `[]` | Force include polyfill modules or patterns. String patterns are **raw regex syntax** anchored to start/end (NOT globs) |
-| `exclude` | `(string \| RegExp)[]` | `[]` | Force exclude polyfill modules - same pattern semantics as `include` |
-| `shouldInjectPolyfill` | `function` | `undefined` | Return the same boolean for a given `(name, defaultShouldInject)` pair across files using this configuration. Results may be reused. Nonempty `include` or `exclude` lists are incompatible with this callback. |
+| `include` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Force inclusion by module name or pattern. String patterns match the entire module name. Only `usage-pure` also accepts import paths such as `'array/at'` without expanding them into modules |
+| `exclude` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Exclude polyfills using the same filters as `include` |
+| `shouldInjectPolyfill` | `function` | `undefined` | Return the same boolean for a given `(name, defaultShouldInject)` pair across files using this configuration. Results may be reused. Nonempty `include` or `exclude` filters are incompatible with this callback. |
 | `configPath` | `string` | auto | Directory to search for browserslist config (for monorepos) |
 | `browserslistEnv` | `string` | auto | Browserslist env name (falls back to `production` / `defaults`) |
 | `ignoreBrowserslistConfig` | `boolean` | `false` | Do not use browserslist config |
@@ -180,6 +180,12 @@ Like `usage-global`, but replaces usage of standard library features with import
 | `importStyle` | `string` | auto | `'import'` or `'require'`, auto-detected from surviving ESM syntax and source format if not set |
 | `phase` | `'pre' \| 'post' \| 'pre+post'` | `'pre'` | When the plugin runs. `'pre'` - before sibling plugins, with a narrow post stage for compiled Vue/Svelte/Astro/MDX/Markdown/SVX/GJS/GTS components; ordinary JS has one pass and misses siblings' helpers. `'post'` - after siblings, sees helpers but TS stripping and other syntactic transforms by siblings make type inference unreliable, which may cause over-polyfilling. `'pre+post'` - two passes: pre transforms user code with full context, post detects helpers; post may still over-polyfill user code that siblings transformed between passes. On Bun and esbuild, where sibling ordering cannot be enforced, `'pre+post'` falls back to a single `'post'` pass with a one-time warning. Raw components stay excluded on Bun/esbuild. Not configurable for `entry-global`: entries run at pre, with the same narrow component post stage on ordered hosts |
 | `debug` | `boolean` | `false` | Print debug output |
+
+String patterns match the entire module name as a regular expression. For example, `'es\\.array\\..*'` matches array modules. A `RegExp` can match part of a name. Each name is tested independently, ignoring `g` and `lastIndex`. The `y` flag requires a match at the start.
+
+Only `usage-pure` accepts entry paths such as `'array/at'`. They select the import path itself without expanding it into modules. The path must exist in the selected `mode`. Both global methods filter individual modules, so use `'es.array.at'` there.
+
+Using the same filter in both options is an error. This includes equivalent paths such as `'array/at'` and `'actual/array/instance/at'`, and expressions such as `/math/g` and `/math/`. When different module patterns overlap, `exclude` wins.
 
 CommonJS sources keep synchronous `require` imports. If core-js is external, the output must provide a compatible loader: use `node-commonjs` externals in webpack/rspack, `platform: 'node'` in Rolldown, or a `createRequire(import.meta.url)` binding named `require` in an esbuild ESM banner. Vite Node library builds must also leave `node:` built-ins external. Incompatible external imports fail the build with a diagnostic; the plugin does not change your external configuration or omit the polyfills. Bundling core-js avoids this restriction.
 

@@ -1,41 +1,6 @@
 import { lookupEntryModules } from './path-normalize.js';
 import { brand } from './error-tag.js';
 
-// a stateless copy of a RegExp: `g` and `y` write `lastIndex` on a hit, so a shared instance
-// answers `test()` differently from call to call. `g` only adds that state and is dropped; `y` is
-// ALSO an anchor - it matches at `lastIndex` alone, which for a fresh test is the start - so its
-// meaning moves into the source (`^(?:...)`) while the flag goes, and the pattern keeps matching
-// what its author wrote. sticky wins over global (`/a/gy` never matches past the start either), so
-// any sticky pattern anchors. null / undefined / non-RegExp inputs surface as a more readable
-// error than the opaque `Cannot read properties of null (reading 'global')` crash
-export function toStatelessRegExp(re) {
-  if (!(re instanceof RegExp)) throw new TypeError(brand('toStatelessRegExp: expected RegExp'));
-  if (!re.global && !re.sticky) return re;
-  return new RegExp(re.sticky ? `^(?:${ re.source })` : re.source, re.flags.replaceAll(/[gy]/g, ''));
-}
-
-// compile an include/exclude pattern (raw regex source string or RegExp) to a stateless
-// RegExp anchored to start/end. Convention matches @babel/helper-define-polyfill-provider:
-// the string is treated as raw regex syntax (no escaping, no glob shorthand)
-// module names only contain `[a-z0-9.-]` so the only practically-relevant meta char is `.`, which works
-// because `.` matches any char (including the literal `.` separator)
-// returns null on parse failure so callers can decide how to handle malformed patterns.
-// empty string rejected up front - `validatePatternList` already forbids `''`, so accepting
-// a `/^$/` regex here would only matter on non-validated paths and would silently match
-// the empty entry (never a real core-js module name).
-// pattern is wrapped in `(?:...)` non-capturing group so user alternation (`a|b`) binds
-// to the anchors uniformly: `^(?:a|b)$` matches whole `a` OR whole `b`. without the group,
-// `^a|b$` parses as `(^a)|(b$)` and matches `axxx` (starts-with-a) OR `xxxb` (ends-with-b)
-export function patternToRegExp(pattern) {
-  if (pattern instanceof RegExp) return toStatelessRegExp(pattern);
-  if (pattern === '') return null;
-  try {
-    return new RegExp(`^(?:${ pattern })$`);
-  } catch {
-    return null;
-  }
-}
-
 // an include/exclude string names either an ENTRY PATH the entries map knows (`array/at`,
 // `actual/promise`) or a raw regex over MODULE names, and the entries map is the one authority
 // on which - the same lookup `collectEntryPaths` reads the entry through. a spelling test
@@ -61,44 +26,6 @@ export function safeErrorMessage(error) {
     return typeof message === 'string' ? message : String(error);
   } catch {
     return '<unreadable>';
-  }
-}
-
-// serialize a value for a diagnostic, shielding callers from `JSON.stringify` throws:
-// circular references, BigInt, and adversarial Proxy traps (`getOwnPropertyDescriptor`,
-// `ownKeys`) would all otherwise mask the primary type error being reported. fall back
-// to `[Object]` on failure. shared across validation paths in `plugin-options` and here.
-// edge values that JSON.stringify renders as `null` / drops (NaN, Infinity, Symbol, BigInt,
-// function) get explicit native-toString to keep the diagnostic distinguishable
-export function safeStringify(value) {
-  if (typeof value === 'symbol') return value.toString();
-  if (typeof value === 'bigint') return `${ value }n`;
-  if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
-  if (typeof value === 'function') {
-    let name = '';
-    try { name = typeof value.name === 'string' && value.name ? ` ${ value.name }` : ''; } catch { /* swallow */ }
-    return `[Function${ name }]`;
-  }
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return '[Object]';
-  }
-}
-
-// validate include/exclude option lists: must be arrays of strings or RegExps (or absent).
-// empty strings are rejected - `patternToRegExp('')` -> `/^$/` matches zero-length entry-paths
-// and downstream produces a confusing "didn't match any polyfill" message
-export function validatePatternList(name, list) {
-  if (list === undefined || list === null) return;
-  if (!Array.isArray(list)) {
-    throw new TypeError(brand(`\`${ name }\` must be an array, or undefined (received ${ safeStringify(list) })`));
-  }
-  for (const [i, item] of list.entries()) {
-    if (item === '') throw new TypeError(brand(`\`${ name }[${ i }]\` must be a non-empty string`));
-    if (typeof item !== 'string' && !(item instanceof RegExp)) {
-      throw new TypeError(brand(`\`${ name }[${ i }]\` must be a string or RegExp (received ${ safeStringify(item) })`));
-    }
   }
 }
 

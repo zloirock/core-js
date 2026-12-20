@@ -1,4 +1,4 @@
 [BABEL] unknown file: [core-js] error while validating provider options:
-  - Entry-path patterns in "exclude" are only allowed with method: 'usage-pure':
+  - The following entry paths cannot be used in "exclude" with any method. Use module names instead:
     actual
  (While processing: "<CWD>/packages/core-js-babel-plugin/index.js")

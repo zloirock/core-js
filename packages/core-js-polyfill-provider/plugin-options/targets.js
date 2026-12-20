@@ -3,52 +3,29 @@
 // / `formatTargets` helpers consumed by the debug-output factory
 import compatData from '@core-js/compat/data' with { type: 'json' };
 import targetsParser from '@core-js/compat/targets-parser';
-import { compare } from '@core-js/compat/helpers';
-import { patternToRegExp, safeErrorMessage, safeStringify } from '../helpers/pattern-matching.js';
+import { compare, patternToRegExp, safeStringify } from '@core-js/compat/helpers';
+import { safeErrorMessage } from '../helpers/pattern-matching.js';
 import { wrapWithCause } from '../helpers/error-tag.js';
 
-const { hasOwn, keys, entries, fromEntries } = Object;
+const { hasOwn, entries, fromEntries } = Object;
 
-// explicit targets - the option or babel's own - that NAME engines and yet resolve to none
-// `@core-js/compat` knows (`{ op_mini: 'all' }`, `{ unknown_engine: '1' }`, a typo) are an EMPTY engine
-// set, on which "some target still needs it" is false for every module: a build that polyfills
-// nothing and says nothing. the empty object `{}` is the one input that names none on purpose - "no
-// engine to serve" - and keeps that documented meaning; the same emptiness out of the browserslist-
-// config probe below means "no config" and keeps its fallback
-function parseExplicitTargets(targets, label) {
-  const parsed = targetsParser(targets);
-  const namesEngines = typeof targets !== 'object' || targets === null || keys(targets).length > 0;
-  if (!parsed.size && namesEngines) {
-    throw new TypeError(`${ label } resolved to no engine \`@core-js/compat\` knows (received ${ safeStringify(targets) }); name supported engines, or drop the option to use the browserslist config`);
-  }
-  return parsed;
-}
-
-// the engine set the build serves, as a Map of engine to version: the explicit `targets` option,
-// else babel's own targets, else the browserslist config - and `null` when no config names any
-// engine, the polyfill-everything answer
+// Follow preset-env's precedence: any local target or lookup option replaces Babel's
+// targets. Its own result is already resolved, so never look up a config a second time.
+// With no configured engines, null makes every used feature eligible for injection.
 export function resolveTargets({ targets, configPath, ignoreBrowserslistConfig, browserslistEnv, getBabelTargets }) {
-  // wrap all upstream calls so errors surface with `[core-js]` prefix. without this,
-  // `targetsParser` thrown TypeError / `getBabelTargets()` throw (adversarial input
-  // via Proxy or custom getter) reaches the user without plugin identification
   try {
-    if (targets) return parseExplicitTargets(targets, '`targets`');
-    // babel's own resolution (`api.targets()`) is authoritative when present. on @babel/core@8
-    // it may already fold in `.browserslistrc`, so `ignoreBrowserslistConfig` does NOT suppress
-    // it here - that option only gates core-js's OWN browserslist read (the targetsParser call
-    // below). by design: inside a babel pipeline babel decides the targets, and an explicit
-    // plugin `targets` still wins via the early return above. an empty babel object is "no
-    // targets configured" and falls through; a non-empty one is explicit and must name engines
-    if (typeof getBabelTargets === 'function') {
-      const babelTargets = getBabelTargets();
-      if (babelTargets && keys(babelTargets).length) return parseExplicitTargets(babelTargets, 'the babel targets');
-    }
-    // use project browserslist config by default (like @babel/preset-env, autoprefixer, etc.)
-    // this branch collapses an empty browserslist Map to null so the "no project config"
-    // fallback (parsedTargets=null) routes to the polyfill-everything branch of
-    // `buildTargetsNeedPolyfill`
-    const parsed = targetsParser({ configPath, ignoreBrowserslistConfig, browserslistEnv });
-    return parsed.size ? parsed : null;
+    const inherit = !targets && !configPath && !browserslistEnv && !ignoreBrowserslistConfig && typeof getBabelTargets === 'function';
+    const input = inherit ? getBabelTargets() : targets;
+    const query = typeof input === 'string' || Array.isArray(input) ? { browsers: input } : { ...input };
+    // Only empty selectors may fall back to a config. It must not hide an invalid engine.
+    const empty = entries(query).every(([key, value]) => !value && /^(?:browsers|esmodules)$/i.test(key));
+    const skipLookup = inherit || !empty || ignoreBrowserslistConfig;
+    const parsed = targetsParser({ ...query, configPath, browserslistEnv, ignoreBrowserslistConfig: skipLookup });
+    if (parsed.size) return parsed;
+    if (empty) return null;
+
+    const label = inherit ? 'the babel targets' : '`targets`';
+    throw new TypeError(`${ label } resolved to no engine \`@core-js/compat\` knows (received ${ safeStringify(input) }); name supported engines, or drop the option to use the browserslist config`);
   } catch (error) {
     throw wrapWithCause(`failed to resolve targets: ${ safeErrorMessage(error) }`, error);
   }

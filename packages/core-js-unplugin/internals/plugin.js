@@ -480,11 +480,11 @@ export default function createPlugin(options) {
   let currentInjector = null;
   // The active file owns both directive coverage and the native reads its guards observe.
   let currentReadPolicy = null;
-  // `options.method` lets the shared resolver gate the receiver-drop soundness check to usage-pure
+  const { bundler, ...providerOptions } = options;
   const estreeAdapter = createEstreeAdapter({
     getInjector: () => currentInjector,
     nestedTSRuntimeDeclarations: () => currentNestedTSRuntimeDeclarations ?? true,
-    method: options.method,
+    method: providerOptions.method,
     isOptedOut: (node, receiver = false) => !!currentReadPolicy?.isDisabled(node, receiver),
     getNativeRealmReads: () => currentReadPolicy?.nativeRealmReads,
     // the build's backing of a global or static (`served`), and the set it is configured for (`available`);
@@ -550,15 +550,19 @@ export default function createPlugin(options) {
   // the host names itself through upstream unplugin's `framework`, and that union is wider than
   // the bundlers this package ships for: an unknown value degrades to generic handling
   // (`isWebpack = false`) instead of hard-crashing every transform, and says so once
-  const { bundler, ...providerOptions } = options;
   if (bundler !== undefined && bundler !== null && !KNOWN_BUNDLERS.has(bundler)) {
     const list = [...KNOWN_BUNDLERS].map(b => `'${ b }'`).join(', ');
     // eslint-disable-next-line no-console -- first-run diagnostic
     console.warn(brand(`unknown bundler ${ JSON.stringify(bundler) } - falling back to generic handling (supported: ${ list })`));
   }
 
-  const snapshots = new SnapshotCache({ debug: !!providerOptions.debug });
-  const { resolver, createDebugOutput, importStyle: importStyleOption } = createPolyfillResolver(providerOptions, {
+  const {
+    resolver,
+    createDebugOutput,
+    method,
+    absoluteImports: absoluteImportsOption,
+    importStyle: importStyleOption,
+  } = createPolyfillResolver(providerOptions, {
     typeResolvers,
     // the per-file mutation census the ENTRY choice consults - see the babel twin
     isMutatedStatic: (object, key) => estreeAdapter.isMutatedStatic(object, key),
@@ -572,8 +576,8 @@ export default function createPlugin(options) {
     },
   });
 
-  const { method } = providerOptions;
-  const absoluteImports = absoluteImportsForHost(providerOptions.absoluteImports, bundler);
+  const snapshots = new SnapshotCache({ debug: !!createDebugOutput });
+  const absoluteImports = absoluteImportsForHost(absoluteImportsOption, bundler);
   const {
     mode,
     pkg,

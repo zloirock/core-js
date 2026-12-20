@@ -14,7 +14,7 @@ type Targets = CompatOptions["targets"];
 type Options = {
   /** polyfilling method: 'entry-global', 'usage-global' or 'usage-pure' */
   method: Method,
-  /** explicit targets take precedence over Babel targets and the project Browserslist config */
+  /** Local targets replace Babel targets. An empty object requests local Browserslist lookup. */
   targets?: Targets | null,
   /** used `core-js` version. Special values: `'node_modules'` (default; auto-detect the configured package from the project working directory); `'package.json'` (read the configured package from CWD `package.json`'s `dependencies` / `devDependencies` / `peerDependencies`). When specified as an explicit SemVer string, the minor component is required, e.g. `'4.1'` */
   version?: string | null,
@@ -24,17 +24,17 @@ type Options = {
   package?: string | null,
   /** additional packages to recognize as core-js entry points */
   additionalPackages?: readonly string[] | null,
-  /** include polyfill modules by module name (e.g. `'es.array.at'`) or pattern.
+  /** Include a module name, a pattern or an array of either.
    *  String patterns are raw regex syntax (not glob) anchored to start/end; use `es\\..*`
    *  to match all `es.` modules. `*` is a regex quantifier. Entry paths (`'array/at'`) are allowed
-   *  only for `method: 'usage-pure'`. */
-  include?: readonly (string | RegExp)[] | null,
+   *  only for `method: 'usage-pure'` and select the import path itself. */
+  include?: CompatOptions["exclude"],
   /** exclude polyfill modules - same pattern semantics as `include` */
-  exclude?: readonly (string | RegExp)[] | null,
+  exclude?: CompatOptions["exclude"],
   /** enable debug output */
   debug?: boolean | null,
   /** The decision for a given module name and default must be stable across files using this configuration.
-   *  Nonempty `include` or `exclude` lists are incompatible with this callback. */
+   *  Nonempty `include` or `exclude` filters are incompatible with this callback. */
   shouldInjectPolyfill?: ((name: string, defaultShouldInject: boolean) => boolean) | null,
   /** resolve injected imports from the project working directory; missing entries throw */
   absoluteImports?: boolean | null,
@@ -42,7 +42,7 @@ type Options = {
   configPath?: string | null,
   /** browserslist env name (falls back to `production` / `defaults`) */
   browserslistEnv?: string | null,
-  /** skip the plugin's Browserslist lookup; targets supplied by Babel still apply */
+  /** Skip Browserslist lookup and Babel targets. Explicit plugin targets still apply. */
   ignoreBrowserslistConfig?: boolean | null,
   /** import style for injected polyfills: 'import' (ESM) or 'require' (CJS), by default auto-detected from surviving ESM syntax and source format */
   importStyle?: 'import' | 'require' | null,

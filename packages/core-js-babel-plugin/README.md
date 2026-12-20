@@ -104,16 +104,16 @@ Array.from(items);
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Used `core-js` version, auto-detected from the configured `package` in the project working directory by default. Can be a semver string with minor component like `'4.1'`. Special values: `'node_modules'`, `'package.json'` |
-| `targets` | `string` \| `string[]` \| `object` | Babel targets, then project Browserslist config | Browserslist query, list of queries or an object of minimum environment versions, same as [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) |
+| `targets` | `string` \| `string[]` \| `object` | Babel targets | Browserslist query, list of queries or an object of minimum environment versions, same as [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` (makes no sense for `entry-global`) |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths (defaults depend on `method`) |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` |
-| `include` | `(string \| RegExp)[]` | `[]` | Force include polyfills by module name, entry path (for pure version), or pattern. String patterns are **raw regex syntax** anchored to start/end (NOT globs) |
-| `exclude` | `(string \| RegExp)[]` | `[]` | Force exclude polyfills - same pattern semantics as `include` |
+| `include` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Force inclusion by module name or pattern. String patterns match the entire module name. Only `usage-pure` also accepts import paths such as `'array/at'` without expanding them into modules |
+| `exclude` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Exclude polyfills using the same filters as `include` |
 | `shouldInjectPolyfill` | `function` | `undefined` | Custom function to decide whether to inject a polyfill |
 | `configPath` | `string` | auto | Directory to search for browserslist config (for monorepos) |
 | `browserslistEnv` | `string` | auto | Browserslist env name (falls back to `production` / `defaults`) |
-| `ignoreBrowserslistConfig` | `boolean` | `false` | Skip the plugin's Browserslist lookup. Targets supplied by Babel still apply |
+| `ignoreBrowserslistConfig` | `boolean` | `false` | Skip Browserslist lookup and Babel's targets. Explicit plugin targets still apply |
 | `absoluteImports` | `boolean` | `false` | Resolve injected imports from the project working directory; missing entries throw |
 | `importStyle` | `string` | auto | Import style for injected polyfills: `'import'` or `'require'`, auto-detected from surviving ESM syntax and source format if not set |
 | `debug` | `boolean` | `false` | Print injected polyfills to console |
@@ -190,7 +190,9 @@ Controls which features are available:
 
 ### `targets`
 
-Explicit plugin `targets` take priority. Otherwise the plugin uses Babel's targets from `api.targets()` when they name at least one engine. If Babel supplies none, the plugin reads the project's Browserslist config. Use `configPath` to choose the directory for that lookup. With no configured targets, every used feature is eligible for injection.
+By default the plugin uses Babel's resolved targets, including Babel 8's `defaults` when no configuration is found. As in `@babel/preset-env`, setting plugin `targets` (even `{}`), a nonempty `configPath` or `browserslistEnv`, or `ignoreBrowserslistConfig: true` replaces Babel's targets.
+
+With local settings, explicit engines or a query take priority. An empty object, `{ esmodules: false }` or `{ browsers: '' }` lets the plugin look up Browserslist configuration. If lookup is disabled or finds no configuration and no targets are specified, the plugin considers every used feature for injection, even on Babel 8.
 
 ```json
 {
@@ -204,7 +206,13 @@ Explicit plugin `targets` take priority. Otherwise the plugin uses Babel's targe
 
 ### `include` / `exclude`
 
-Force include or exclude specific polyfills regardless of target environment. Accepts module names (like `es.array.from`), entry point paths (for pure version, like `array/from`), or regular expressions. Entry point paths are automatically expanded to the corresponding module names. Nonempty lists cannot be used with `shouldInjectPolyfill`.
+Pass a single filter or an array to override the target decision. Nonempty filters cannot be used with `shouldInjectPolyfill`.
+
+String patterns match the entire module name as a regular expression. For example, `'es\\.array\\..*'` matches array modules. A `RegExp` can match part of a name. Each name is tested independently, ignoring `g` and `lastIndex`. The `y` flag requires a match at the start.
+
+Only `usage-pure` accepts entry paths such as `'array/at'`. They select the import path itself without expanding it into modules. The path must exist in the selected `mode`. Both global methods filter individual modules, so use `'es.array.at'` there.
+
+Using the same filter in both options is an error. This includes equivalent paths such as `'array/at'` and `'actual/array/instance/at'`, and expressions such as `/math/g` and `/math/`. When different module patterns overlap, `exclude` wins.
 
 ```json
 {
@@ -232,7 +240,7 @@ Force include or exclude specific polyfills regardless of target environment. Ac
 
 ### `shouldInjectPolyfill`
 
-The callback receives the module name and the default decision for the targets. Return the same boolean for those inputs across files using this configuration. Results may be reused. Nonempty `include` or `exclude` lists are incompatible with this callback.
+The callback receives the module name and the default decision for the targets. Return the same boolean for those inputs across files using this configuration. Results may be reused. Nonempty `include` or `exclude` filters are incompatible with this callback.
 
 ```js
 // babel.config.js
@@ -265,7 +273,7 @@ Directory path to search for a browserslist config file. By default, the config 
 
 ### `ignoreBrowserslistConfig`
 
-Skips the plugin's own Browserslist lookup. Explicit plugin targets and targets already resolved by Babel still apply, including any project configuration Babel read.
+Skips both the project's Browserslist configuration and Babel's resolved targets. To limit injection to specific engines, set `targets` on the plugin.
 
 ### `absoluteImports`
 

@@ -268,6 +268,29 @@ throwsWith(
 
 // --- validateOptions: cross-section interactions ---
 
+for (const validate of [validateOptions, createPolyfillContext]) {
+  throwsWith(
+    `${ validate.name }/invalid filter keeps the plugin prefix and index`,
+    () => validate({ ...validBase, include: ['es.math.sign', 42] }),
+    '[core-js] `include[1]` must be a string or RegExp (received 42)',
+  );
+  for (const [value, received] of [[new Set(), '(received [Set] {})'], [new Map(), '(received [Map] {})']]) {
+    throwsWith(`${ validate.name }/collection filter ${ received }`, () => validate({ ...validBase, exclude: value }), received);
+  }
+  const missing = new Error('Missing configuration');
+  const exclude = Object.defineProperty([], 0, {
+    get() { throw missing; },
+  });
+  let caught;
+  try {
+    validate({ ...validBase, exclude });
+  } catch (error) {
+    caught = error;
+  }
+  check(`${ validate.name }/propagates the filter getter error`, caught, missing);
+  check(`${ validate.name }/leaves the getter error unbranded`, missing.message, 'Missing configuration');
+}
+
 // each section validates independently; mixing valid + invalid across fields surfaces
 // the first failing field in validation order. include is checked BEFORE additionalPackages,
 // so a bad include element wins over a bad additionalPackages element
@@ -330,9 +353,7 @@ throwsWith(
 doesNotThrow('validateOptions/targets string', () => validateOptions({ ...validBase, targets: 'defaults' }));
 doesNotThrow('validateOptions/targets object', () => validateOptions({ ...validBase, targets: { ie: 11 } }));
 doesNotThrow('validateOptions/targets array', () => validateOptions({ ...validBase, targets: ['last 2 versions'] }));
-// an empty targets OBJECT passes the SHAPE check here, unlike an empty ARRAY / empty STRING (both
-// rejected below as a suspicious env-var-passthrough mistake); the engine set it resolves to is the
-// resolve step's question, and there an empty one is diagnosed (`resolveTargets` below)
+// An empty object requests local target resolution. Empty strings and arrays are invalid.
 doesNotThrow('validateOptions/targets empty object passes the shape check', () => validateOptions({ ...validBase, targets: {} }));
 throwsWith('validateOptions/targets function', () => validateOptions({ ...validBase, targets: () => ({}) }), '`targets`');
 throwsWith('validateOptions/targets boolean', () => validateOptions({ ...validBase, targets: true }), '`targets`');
@@ -342,11 +363,7 @@ throwsWith('validateOptions/targets empty array', () => validateOptions({ ...val
 
 // --- validateOptions: adversarial input hardening ---
 
-// `formatReceived` calls `isPlainObject` which reads `Object.getPrototypeOf(value)`.
-// that operation fires the `getPrototypeOf` trap on Proxy; an adversarial trap
-// that throws must not mask the primary option-type error with a secondary
-// diagnostic. validator should still emit a clean `[core-js]`-prefixed TypeError
-// for the option's actual type mismatch (here: `debug` expects boolean, got Proxy)
+// A throwing prototype trap must not mask the option type error.
 {
   const adversarialProxy = new Proxy({}, {
     getPrototypeOf() { throw new Error('adversarial trap'); },
@@ -358,11 +375,7 @@ throwsWith('validateOptions/targets empty array', () => validateOptions({ ...val
   );
 }
 
-// `formatReceived`'s class-instance branch reads `value.constructor?.name` (guarded) then
-// interpolates it into the diagnostic. a `constructor.name` getter returning a Symbol (or any
-// non-string), or itself throwing, would raise a SECONDARY coercion crash on that interpolation and
-// mask the primary shape error - the read must be narrowed to a string INSIDE the guard. asserting the
-// `[core-js] \`debug\`` diagnostic survives (the Symbol crash message would not contain it)
+// A constructor name can throw or return a value that cannot be interpolated.
 {
   const symbolCtorName = Object.create({ constructor: { get name() { return Symbol('X'); } } });
   throwsWith(
@@ -771,12 +784,7 @@ throwsWith('resolveTargets/wraps error with prefix', () => resolveTargets({
   targets: 'not a valid browserslist query xyz',
 }), '[core-js] failed to resolve targets');
 
-// explicit targets that NAME engines and resolve to none compat knows are an EMPTY engine set, on
-// which every module answers "no target needs it": a build that polyfills nothing and says nothing.
-// that is a diagnostic, for the option and for babel's own targets alike. the empty object names no
-// engine on purpose and keeps its documented meaning (no engine to serve, nothing to polyfill); the
-// browserslist-config probe keeps its empty-means-no-config fallback (`ignoreBrowserslistConfig`
-// without targets polyfills everything, as documented)
+// A query that names no supported engine still needs a diagnostic.
 for (const targets of [{ op_mini: 'all' }, { browsers: {} }, { unknown_engine: '1' }]) {
   throwsWith(
     `resolveTargets/explicit targets ${ JSON.stringify(targets) } resolving to no engine throw`,
@@ -784,22 +792,65 @@ for (const targets of [{ op_mini: 'all' }, { browsers: {} }, { unknown_engine: '
     '`targets` resolved to no engine',
   );
 }
-check('resolveTargets/the empty object is the documented no-engine set', resolveTargets({ targets: {} })?.size, 0);
 throwsWith(
   'resolveTargets/babel targets resolving to no engine throw',
   () => resolveTargets({ getBabelTargets: () => ({ unknown_engine: '1' }) }),
   'the babel targets resolved to no engine',
 );
-check(
-  'resolveTargets/ignoreBrowserslistConfig without targets is the polyfill-everything fallback',
-  resolveTargets({ ignoreBrowserslistConfig: true }),
-  null,
-);
-check(
-  'resolveTargets/an empty babel targets object is "not configured", not "no engine"',
-  resolveTargets({ ignoreBrowserslistConfig: true, getBabelTargets: () => ({}) }),
-  null,
-);
+
+// A local setting bypasses Babel even when its targets would give the same answer.
+{
+  const { env } = process;
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-targets-'));
+  const configPath = path.join(root, 'app');
+  let calls = 0;
+  const host = {
+    getBabelTargets() {
+      calls++;
+      return { chrome: '135' };
+    },
+  };
+  try {
+    process.env = { ...env };
+    delete process.env.BROWSERSLIST;
+    delete process.env.BROWSERSLIST_CONFIG;
+    delete process.env.BROWSERSLIST_ENV;
+    await fs.outputFile(path.join(configPath, '.browserslistrc'), '[modern]\nchrome 135\n[legacy]\nie 11\n');
+    for (const targets of [undefined, null, {}, { esmodules: false }, { browsers: '' }, { ESModules: false, Browsers: '' }]) {
+      const label = `resolveTargets/${ JSON.stringify(targets) }`;
+      check(`${ label }/no config`, resolveTargets({ ...host, targets, configPath: root }), null);
+      const options = { ...host, targets, configPath };
+      check(`${ label }/local legacy`, resolveTargets({ ...options, browserslistEnv: 'legacy' }).get('ie'), '11');
+      check(`${ label }/local modern`, resolveTargets({ ...options, browserslistEnv: 'modern' }).get('chrome'), '135');
+      check(`${ label }/ignore`, resolveTargets({ ...options, ignoreBrowserslistConfig: true }), null);
+    }
+    for (const node of [false, undefined]) {
+      throwsWith(
+        `resolveTargets/config cannot mask node: ${ node }`,
+        () => resolveTargets({ ...host, targets: { node }, configPath, browserslistEnv: 'modern' }),
+        '`targets` resolved to no engine',
+      );
+    }
+    check('resolveTargets/node zero is explicit', resolveTargets({ ...host, targets: { node: 0 }, configPath }).get('node'), '0');
+    process.env.BROWSERSLIST = 'ie 11';
+    throwsWith(
+      'resolveTargets/env cannot mask a misplaced lookup option',
+      () => resolveTargets({ ...host, targets: { ignoreBrowserslistConfig: true } }),
+      '`targets` resolved to no engine',
+    );
+    check('resolveTargets/empty object reads env', resolveTargets({ ...host, targets: {} }).get('ie'), '11');
+    check('resolveTargets/env selector alone overrides host', resolveTargets({ ...host, browserslistEnv: 'legacy' }).get('ie'), '11');
+    check('resolveTargets/ignore env', resolveTargets({ ...host, ignoreBrowserslistConfig: true }), null);
+    check('resolveTargets/empty object ignores env', resolveTargets({ ...host, targets: {}, ignoreBrowserslistConfig: true }), null);
+    check('resolveTargets/explicit engine wins', resolveTargets({ ...host, targets: { chrome: 100 }, configPath }).get('chrome'), '100');
+    check('resolveTargets/local settings never consult the host', calls, 0);
+    check('resolveTargets/empty host result is final', resolveTargets({ getBabelTargets: () => ({}) }), null);
+    check('resolveTargets/no local settings inherits the host', resolveTargets({ ...host, targets: null }).get('chrome'), '135');
+  } finally {
+    process.env = env;
+    await fs.remove(root);
+  }
+}
 
 // --- buildShouldInjectPolyfill ---
 
@@ -819,19 +870,52 @@ check(
   check('buildShouldInjectPolyfill/include leaves unrelated module skipped', withInclude('es.array.from'), false);
 }
 
-// the option's FORM has one policy, the validator's: a scalar that reaches this layer is a caller
-// bug and fails here as one, instead of being quietly read as a one-element list the documented
-// input rejects (the third policy, `collectEntryPaths`, reads nothing but a list either)
+// Only the option boundary coerces a scalar. The predicate builder still takes lists.
 throwsWith(
   'buildShouldInjectPolyfill/a scalar include is not coerced into a list',
   () => buildShouldInjectPolyfill({ include: 'es.array.at' }),
   'map',
 );
-throwsWith(
-  'validateOptions/the one policy on the form rejects the scalar',
-  () => validateOptions({ ...validBase, include: 'es.array.at' }),
-  '`include` must be an array',
-);
+for (const key of ['include', 'exclude']) {
+  throwsWith(
+    `validateOptions/${ key } scalar RegExp conflicts with callback`,
+    () => validateOptions({ ...validBase, [key]: /math/, shouldInjectPolyfill: () => true }),
+    'not supported when using `shouldInjectPolyfill`',
+  );
+  for (const method of VALID_METHODS) {
+    throwsWith(
+      `createPolyfillContext/${ method }/${ key } root entry is never a filter`,
+      () => createPolyfillContext({ method, ignoreBrowserslistConfig: true, [key]: 'modules/es.math.sign' }),
+      'Use module names instead',
+    );
+  }
+}
+for (const [include, exclude] of [
+  ['array/at', 'actual/array/instance/at'],
+  ['array/prototype/at', 'array/at'],
+  [/math/g, /math/],
+  [/es|web/y, /^(?:es|web)/],
+]) {
+  throwsWith(
+    `createPolyfillContext/equivalent filters ${ include } and ${ exclude }`,
+    () => createPolyfillContext({ method: 'usage-pure', ignoreBrowserslistConfig: true, include, exclude }),
+    'matched both',
+  );
+}
+// The slashes in the string are literal. Only its middle alternative matches a module.
+const mathPattern = /es\.math\.sign|es\.math\.sinh|es\.math\.trunc/;
+doesNotThrow('createPolyfillContext/string and RegExp keys are distinct', () => createPolyfillContext({
+  ignoreBrowserslistConfig: true,
+  method: 'usage-global',
+  include: mathPattern,
+  exclude: String(mathPattern),
+}));
+doesNotThrow('createPolyfillContext/overlap is not a duplicate', () => createPolyfillContext({
+  ignoreBrowserslistConfig: true,
+  method: 'usage-pure',
+  include: [/es/, 'array/at'],
+  exclude: [/es/y, 'array/from'],
+}));
 
 // --- buildTargetsNeedPolyfill ---
 
@@ -1066,11 +1150,11 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
 // refuses at construction with a branded diagnostic. the rows are the silent-zero shapes found:
 // targets naming no known engine, a sticky exclude stripped to a substring, an escaped-dot regex
 // string read as an entry path, an entry included from a layer the mode does not ship, a `mode`
-// outside the enum. two silences are the user's own decision and are not rows: an exclude that
-// names everything, and the empty targets object (no engine to serve, as its fixtures document)
+// outside the enum. An explicit exclusion of every module is the user's own decision.
 {
   const PROBE = 'actual/array/at';
   const rows = [
+    ['empty targets without lookup', { method: 'usage-global', targets: {}, ignoreBrowserslistConfig: true }, 'polyfills'],
     ['control: ie 11', { method: 'usage-global', targets: { ie: 11 } }, 'polyfills'],
     ['targets naming no known engine', { method: 'usage-global', targets: { op_mini: 'all' } }, 'diagnostic'],
     ['targets naming an unknown engine', { method: 'usage-global', targets: { unknown_engine: '1' } }, 'diagnostic'],
@@ -1083,15 +1167,13 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   for (const [label, options, expected] of rows) {
     let outcome;
     try {
-      const resolved = initPluginOptions({ version: '4.0', ...options });
-      const ctx = createPolyfillContext(resolved);
+      const ctx = createPolyfillContext({ version: '4.0', ...options });
       outcome = ctx.getModulesForEntry(PROBE).length ? 'polyfills' : 'silent zero';
     } catch (error) {
       outcome = error.message.startsWith('[core-js] ') ? 'diagnostic' : `unbranded: ${ error.message }`;
     }
     check(`configuration-outcome/${ label }`, outcome, expected);
   }
-  // the enum on the published context surface, for a caller that never ran `initPluginOptions`
   let direct;
   try {
     createPolyfillContext({ method: 'usage-global', mode: 'bogus', version: '4.0' });
@@ -1150,10 +1232,7 @@ throwsWith('initPluginOptions/removed shippedProposals rejected', () => initPlug
   shippedProposals: true,
 }), 'Unknown plugin option: shippedProposals');
 
-// `validateOptions`'s `...unknown` rest is the single source of truth for known option
-// names. data-driven coverage: for each known option, verify (a) the happy-path value
-// type-checks, and (b) appending `X` to the name produces an `Unknown plugin option`
-// error. if the destructure in `validateOptions` adds/drops a key, this loop catches it
+// Each supported option should pass under its own name and fail with a typo.
 const HAPPY_PATH_VALUES = {
   absoluteImports: false,
   additionalPackages: ['@my/fork'],
@@ -1174,17 +1253,17 @@ const HAPPY_PATH_VALUES = {
 
 const KNOWN_OPTION_NAMES = Object.keys(HAPPY_PATH_VALUES);
 
-// `KNOWN_OPTION_NAMES` doubles as a regression lock: if `validateOptions`'s destructure
-// signature drops or renames any of these, one of the `unknown <name>X` probes below
-// fires (the typo'd name now matches a destructure slot instead of `...unknown`)
 for (const key of KNOWN_OPTION_NAMES) {
   // happy path - exclude the cross-section conflict (`shouldInjectPolyfill` + `include`)
   if (key === 'shouldInjectPolyfill') continue;
-  doesNotThrow(`initPluginOptions/known key '${ key }' accepted`, () => initPluginOptions({ ...validBase, [key]: HAPPY_PATH_VALUES[key] }));
+  doesNotThrow(`initPluginOptions/known key '${ key }' accepted`, () => initPluginOptions({
+    ...validBase,
+    targets: { ie: 11 },
+    [key]: HAPPY_PATH_VALUES[key],
+  }));
 }
 
 for (const key of KNOWN_OPTION_NAMES) {
-  // typo (key + 'X') is NOT in the destructure -> caught by `...unknown`
   const typo = `${ key }X`;
   throwsWith(
     `initPluginOptions/typo '${ typo }' rejected`,

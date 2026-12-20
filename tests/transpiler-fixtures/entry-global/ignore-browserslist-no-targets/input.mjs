@@ -1,5 +1,3 @@
-// ignoreBrowserslistConfig:true with no `targets` - babel@8 falls back to the `[defaults]`
-// browserslist (not an empty target set), which already supports Array.from. the babel@8 baseline
-// expands the entry to nothing; the unplugin no-targets and babel@7 legs still expand it
+// With lookup disabled and no explicit targets, include Array.from even if the host supports it.
 export {};
 import 'core-js/actual/array/from';

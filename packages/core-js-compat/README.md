@@ -25,7 +25,10 @@ const {
   modules: [                  // optional list / filter of modules - regex, string or an array of them:
     'actual',                 // - an entry point
     'esnext.string.dedent',   // - a module name
+    'es\\.math\\..*',         // - regex source matching the entire module name
     /^web\./,                 // - regex that a module name must satisfy
+    // a regex is tested against each module name on its own: `g` and `lastIndex` have no effect,
+    // `y` anchors the match at the start of the name, the regex itself is left unchanged
   ],
   exclude: [                  // optional list / filter of modules to exclude, the signature is similar to `modules` option
     'web.atob',
@@ -54,6 +57,10 @@ console.log(targets);
 }
 */
 ```
+
+Both `modules` and `exclude` accept one filter or an array. Only `null` and `undefined` select the defaults (`actual` and an empty list, respectively). An empty array selects nothing. Empty strings and missing array elements are invalid.
+
+A string names an exact module or an entry point first. Otherwise, it is a regular expression source matched against the whole module name. Escape literal dots in JavaScript strings. For example, `'es\\.array\\..*'` selects array modules, while `'es.array.*'` also matches `es.array-buffer.*`. An entry point expands to its modules before `exclude` is applied.
 
 ### `targets` option
 `targets` could be [a `browserslist` query](https://github.com/browserslist/browserslist) or a targets object that specifies minimum environment versions to support:

@@ -33,6 +33,32 @@ async function build(options) {
 }
 
 strictEqual(
+  await build({ modules: 'es\\.math\\.a.*', exclude: 'es.math.(acosh|asinh)', format: 'esm' }),
+  await build({ modules: 'es.math.atanh', format: 'esm' }),
+  'string patterns select and exclude whole module names',
+);
+await rejects(builder({ modules: '', format: 'esm' }), { name: 'TypeError', message: '`modules` must be a non-empty string' });
+await rejects(builder({ exclude: ['es.math.sign', 42], format: 'esm' }), {
+  name: 'TypeError',
+  message: '`exclude[1]` must be a string or RegExp (received 42)',
+});
+
+// eslint-disable-next-line sonarjs/stateful-regex -- the shadowed `g` beside `y` is the shape under test
+const statefulFilter = Object.assign(/es\.math\.(?:acosh|asinh)$/gy, { lastIndex: 3 });
+
+strictEqual(
+  await build({ modules: statefulFilter, format: 'esm' }),
+  await build({ modules: ['es.math.acosh', 'es.math.asinh'], format: 'esm' }),
+  'modules: a RegExp filter carries no state between module names',
+);
+strictEqual(
+  await build({ modules: /^es\.math\.a/, exclude: statefulFilter, format: 'esm' }),
+  await build({ modules: 'es.math.atanh', format: 'esm' }),
+  'exclude: a reused RegExp filter carries no state between module names',
+);
+strictEqual(statefulFilter.lastIndex, 3, 'a RegExp filter keeps its lastIndex');
+
+strictEqual(
   await build({ targets: 'Android >= 5', format: 'esm' }),
   await build({ targets: { android: '37' }, format: 'esm' }),
   'mobile browserslist range includes all required polyfills',

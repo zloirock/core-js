@@ -155,17 +155,17 @@ Configuration example:
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Version of the configured `package` (`core-js` for global methods, `@core-js/pure` for pure by default). Use an explicit minor such as `'4.1'`, `'node_modules'` for the installed version, or `'package.json'` for the range in the project manifest (first of `dependencies`, `devDependencies`, `peerDependencies`). |
-| `targets` | `string` \| `string[]` \| `object` | Babel targets, then project Browserslist config | A query, a list of queries such as `['ie 11', 'chrome 135']`, or an object of minimum environment versions, same as [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) |
+| `targets` | `string` \| `string[]` \| `object` | Babel targets | A query, a list of queries such as `['ie 11', 'chrome 135']`, or an object of minimum environment versions, same as [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat). Setting plugin `targets` (even `{}`), a nonempty `configPath` or `browserslistEnv`, or `ignoreBrowserslistConfig: true` replaces Babel's targets. If these local settings yield no targets, every used feature is eligible for injection. Without local settings, the plugin inherits Babel's targets, including Babel 8's `defaults` |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths (defaults depend on `method`) |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` (for `entry-global`) |
-| `include` | `(string \| RegExp)[]` | `[]` | Force include polyfill modules (e.g. `'es.array.at'`) or patterns. String patterns match the entire module name. The JavaScript string `'es\\..*'` matches all `es.` modules |
-| `exclude` | `(string \| RegExp)[]` | `[]` | Force exclude polyfill modules — same pattern semantics as `include` |
-| `shouldInjectPolyfill` | `function` | `undefined` | Return the same boolean for a given `(name, defaultShouldInject)` pair across files using this configuration. Results may be reused. Nonempty `include` or `exclude` lists are incompatible with this callback. |
+| `include` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Force inclusion by module name or pattern. Strings such as `'es\\.array\\..*'` are regular expressions matching the entire module name. Only `usage-pure` also accepts import paths such as `'array/at'` without expanding them into modules |
+| `exclude` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Exclude polyfills using the same filters as `include` |
+| `shouldInjectPolyfill` | `function` | `undefined` | Return the same boolean for a given `(name, defaultShouldInject)` pair across files using this configuration. Results may be reused. Nonempty `include` or `exclude` filters are incompatible with this callback. |
 | `importStyle` | `string` | auto | `'import'` or `'require'`, auto-detected from surviving ESM syntax and the source file format |
 | `configPath` | `string` | auto | Directory to search for browserslist config (for monorepos) |
 | `browserslistEnv` | `string` | auto | Browserslist env name (falls back to `production` / `defaults`) |
-| `ignoreBrowserslistConfig` | `boolean` | `false` | Skip the plugin's Browserslist lookup. Targets supplied by Babel still apply |
+| `ignoreBrowserslistConfig` | `boolean` | `false` | Skip Browserslist lookup and Babel's targets. Explicit plugin targets still apply |
 | `absoluteImports` | `boolean` | `false` | Use absolute paths for injected imports |
 | `debug` | `boolean` | `false` | Print injected polyfills to console |
 
@@ -328,13 +328,13 @@ await Bun.build({
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Version of the configured `package` (`core-js` for global methods, `@core-js/pure` for pure by default). Use an explicit minor such as `'4.1'`, `'node_modules'` for the installed version, or `'package.json'` for the range in the project manifest (first of `dependencies`, `devDependencies`, `peerDependencies`). |
-| `targets` | `string` \| `string[]` \| `object` | from project browserslist config if present | Browserslist targets |
+| `targets` | `string` \| `string[]` \| `object` | from project browserslist config if present | Browserslist targets. Empty target objects use the project config. Without explicit targets or a config, every used feature is eligible for injection |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` |
-| `include` | `(string \| RegExp)[]` | `[]` | Force include polyfill modules or patterns. String patterns are **raw regex syntax** anchored to start/end (NOT globs) |
-| `exclude` | `(string \| RegExp)[]` | `[]` | Force exclude polyfill modules — same pattern semantics as `include` |
-| `shouldInjectPolyfill` | `function` | `undefined` | Return the same boolean for a given `(name, defaultShouldInject)` pair across files using this configuration. Results may be reused. Nonempty `include` or `exclude` lists are incompatible with this callback. |
+| `include` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Force inclusion by module name or pattern. Strings such as `'es\\.array\\..*'` are regular expressions matching the entire module name. Only `usage-pure` also accepts import paths such as `'array/at'` without expanding them into modules |
+| `exclude` | `string` \| `RegExp` \| `(string \| RegExp)[]` | `[]` | Exclude polyfills using the same filters as `include` |
+| `shouldInjectPolyfill` | `function` | `undefined` | Return the same boolean for a given `(name, defaultShouldInject)` pair across files using this configuration. Results may be reused. Nonempty `include` or `exclude` filters are incompatible with this callback. |
 | `importStyle` | `string` | auto | `'import'` or `'require'`, auto-detected from surviving ESM syntax and the source file format |
 | `configPath` | `string` | auto | Directory to search for browserslist config (for monorepos) |
 | `browserslistEnv` | `string` | auto | Browserslist env name (falls back to `production` / `defaults`) |

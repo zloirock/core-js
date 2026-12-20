@@ -12,7 +12,6 @@ import {
   resolve,
 } from '../../packages/core-js-polyfill-provider/index.js';
 import { createPolyfillResolver } from '../../packages/core-js-polyfill-provider/resolver.js';
-import { initPluginOptions } from '../../packages/core-js-polyfill-provider/plugin-options/init.js';
 import { createDetectionAdapter, enrichMutatedStatics } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { adapters, createChecker } from './harness.mjs';
 
@@ -158,9 +157,51 @@ for (const [key, expected] of [
 
 // --- createPolyfillContext: top-level operations ---
 
+// A second read could replace the validated value before the resolver uses it.
+{
+  const reads = [];
+  const aliases = Object.defineProperty([], 0, {
+    get() {
+      reads.push('alias');
+      return 'my-fork';
+    },
+  });
+  const options = {};
+  const values = {
+    method: 'usage-global',
+    mode: 'actual',
+    version: '4.0',
+    package: 'core-js',
+    additionalPackages: aliases,
+    include: 'es.math.sign',
+    exclude: /es\.math\.trunc/,
+    targets: { chrome: 135 },
+    importStyle: 'require',
+    absoluteImports: false,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    Object.defineProperty(options, key, {
+      enumerable: true,
+      get() {
+        reads.push(key);
+        return value;
+      },
+    });
+  }
+  const { resolver, importStyle } = createPolyfillResolver(options, makeFilterEnv());
+  checkDeep('resolver/reads each option and alias once', reads.sort(), [...Object.keys(values), 'alias'].sort());
+  checkDeep('resolver/uses the checked packages', resolver.packages, ['core-js', 'my-fork']);
+  check('resolver/uses the checked import style', importStyle, 'require');
+  check('resolver/uses the checked include', resolver.isEntryNeeded('math/sign'), true);
+}
+
+// These context tests must not pick up a developer's Browserslist config.
+const globalOptions = { method: 'usage-global', ignoreBrowserslistConfig: true };
+const pureOptions = { method: 'usage-pure', ignoreBrowserslistConfig: true };
+
 // happy-path context
 {
-  const ctx = createPolyfillContext({ method: 'usage-global' });
+  const ctx = createPolyfillContext(globalOptions);
   check('createPolyfillContext/default mode', ctx.mode, 'actual');
   check('createPolyfillContext/default pkg', ctx.pkg, 'core-js');
   checkTruthy('createPolyfillContext/packages includes pkg', ctx.packages.includes('core-js'));
@@ -168,32 +209,32 @@ for (const [key, expected] of [
 
 // usage-pure auto-picks `@core-js/pure` package
 {
-  const ctx = createPolyfillContext({ method: 'usage-pure' });
+  const ctx = createPolyfillContext(pureOptions);
   check('createPolyfillContext/usage-pure default pkg', ctx.pkg, '@core-js/pure');
 }
 
 // an explicit mode is carried through untouched - nothing promotes `es` / `stable` to a
 // wider layer, so a caller asking for stable-only entries cannot be handed stage 3+ ones
 for (const mode of ['es', 'stable', 'actual', 'full']) {
-  const ctx = createPolyfillContext({ method: 'usage-global', mode });
+  const ctx = createPolyfillContext({ ...globalOptions, mode });
   check(`createPolyfillContext/mode '${ mode }' kept as-is`, ctx.mode, mode);
 }
 
-// mode === null defaults to 'actual' (??= guard)
+// mode === null defaults to 'actual'
 {
-  const ctx = createPolyfillContext({ method: 'usage-global', mode: null });
+  const ctx = createPolyfillContext({ ...globalOptions, mode: null });
   check('createPolyfillContext/mode null defaults to actual', ctx.mode, 'actual');
 }
 
-// version === null falls through ??= default ('node_modules'); conditional-spread shapes
+// version === null selects the default ('node_modules'); conditional-spread shapes
 // like `{ version: cond ? '4.1' : null }` must not throw - mirrors d.ts `version?: string | null`
-doesNotThrow('createPolyfillContext/version null OK', () => createPolyfillContext({ method: 'usage-global', version: null }));
+doesNotThrow('createPolyfillContext/version null OK', () => createPolyfillContext({ ...globalOptions, version: null }));
 
-// package === null falls through ??= default; mirrors d.ts `package?: string | null`
+// package === null selects the default; mirrors d.ts `package?: string | null`
 {
-  const globalCtx = createPolyfillContext({ method: 'usage-global', package: null });
+  const globalCtx = createPolyfillContext({ ...globalOptions, package: null });
   check('createPolyfillContext/package null defaults to core-js', globalCtx.pkg, 'core-js');
-  const pureCtx = createPolyfillContext({ method: 'usage-pure', package: null });
+  const pureCtx = createPolyfillContext({ ...pureOptions, package: null });
   check('createPolyfillContext/package null defaults to @core-js/pure', pureCtx.pkg, '@core-js/pure');
 }
 
@@ -201,22 +242,22 @@ doesNotThrow('createPolyfillContext/version null OK', () => createPolyfillContex
 
 throwsWith(
   'createPolyfillContext/package empty string',
-  () => createPolyfillContext({ method: 'usage-global', package: '' }),
+  () => createPolyfillContext({ ...globalOptions, package: '' }),
   '[core-js] `package` must be',
 );
 throwsWith(
   'createPolyfillContext/package pure slash',
-  () => createPolyfillContext({ method: 'usage-global', package: '/' }),
+  () => createPolyfillContext({ ...globalOptions, package: '/' }),
   '[core-js] `package` must be',
 );
 throwsWith(
   'createPolyfillContext/package non-string',
-  () => createPolyfillContext({ method: 'usage-global', package: 42 }),
+  () => createPolyfillContext({ ...globalOptions, package: 42 }),
   '[core-js] `package` must be',
 );
 throwsWith(
   'createPolyfillContext/additionalPackages invalid entry',
-  () => createPolyfillContext({ method: 'usage-global', additionalPackages: ['/', 'ok'] }),
+  () => createPolyfillContext({ ...globalOptions, additionalPackages: ['/', 'ok'] }),
   '[core-js] `additionalPackages[0]` must be',
 );
 
@@ -225,17 +266,17 @@ throwsWith(
 {
   throwsWith(
     'createPolyfillContext/missing configured package version',
-    () => createPolyfillContext({ method: 'usage-global', package: 'my-core-js///' }),
+    () => createPolyfillContext({ ...globalOptions, package: 'my-core-js///' }),
     '[core-js] invalid `version` option:',
   );
-  const ctx = createPolyfillContext({ method: 'usage-global', package: 'my-core-js///', version: '4.0' });
+  const ctx = createPolyfillContext({ ...globalOptions, package: 'my-core-js///', version: '4.0' });
   check('createPolyfillContext/strips trailing slashes from pkg', ctx.pkg, 'my-core-js');
   checkTruthy('createPolyfillContext/strips slashes from packages list', ctx.packages.every(p => !p.endsWith('/')));
 }
 
 {
   const ctx = createPolyfillContext({
-    method: 'usage-global',
+    ...globalOptions,
     additionalPackages: ['my-FORK//', '@Org/Pure', 'my-fork'],
   });
   // dedup preserves order after trailing-slash stripping and lowercasing, first match is main pkg
@@ -245,7 +286,7 @@ throwsWith(
 // --- createPolyfillContext.getCoreJSEntry ---
 
 {
-  const ctx = createPolyfillContext({ method: 'usage-global' });
+  const ctx = createPolyfillContext(globalOptions);
   // `core-js` bare → '' (root entry)
   check('getCoreJSEntry/bare core-js', ctx.getCoreJSEntry('core-js'), '');
   // `core-js/actual/promise` → 'actual/promise'
@@ -259,7 +300,7 @@ throwsWith(
 // additionalPackages: aliases also match
 {
   const ctx = createPolyfillContext({
-    method: 'usage-global',
+    ...globalOptions,
     additionalPackages: ['@my/fork'],
   });
   check('getCoreJSEntry/additionalPackages match', ctx.getCoreJSEntry('@my/fork/actual/promise'), 'actual/promise');
@@ -268,7 +309,7 @@ throwsWith(
 // --- createPolyfillContext.isEntryNeeded ---
 
 {
-  const ctx = createPolyfillContext({ method: 'usage-global', mode: 'actual' });
+  const ctx = createPolyfillContext({ ...globalOptions, mode: 'actual' });
   checkTruthy('isEntryNeeded/known entry resolves to bool', typeof ctx.isEntryNeeded('promise/constructor') === 'boolean');
   // the empty entry names no layer file, so it is needed nowhere
   check('isEntryNeeded/empty entry is not needed', ctx.isEntryNeeded(''), false);
@@ -279,27 +320,26 @@ throwsWith(
 // package does not ship. the verdict is the validator's, at construction, and names the mode
 throwsWith(
   'createPolyfillContext/include of an entry outside the mode is refused',
-  () => createPolyfillContext({ method: 'usage-pure', mode: 'actual', include: ['iterator/range'] }),
+  () => createPolyfillContext({ ...pureOptions, mode: 'actual', include: ['iterator/range'] }),
   "\"include\" entry paths are not available at mode: 'actual':\n    iterator/range",
 );
 throwsWith(
   'createPolyfillContext/exclude of an entry outside the mode is refused too',
-  () => createPolyfillContext({ method: 'usage-pure', mode: 'actual', exclude: ['iterator/range'] }),
+  () => createPolyfillContext({ ...pureOptions, mode: 'actual', exclude: ['iterator/range'] }),
   "\"exclude\" entry paths are not available at mode: 'actual'",
 );
 {
-  const ctx = createPolyfillContext({ method: 'usage-pure', mode: 'full', include: ['iterator/range'] });
+  const ctx = createPolyfillContext({ ...pureOptions, mode: 'full', include: ['iterator/range'] });
   check('createPolyfillContext/the same include at the layer that ships it is needed', ctx.isEntryNeeded('iterator/range'), true);
   // the mode prefix and the instance segment are spelling, not identity: the include names the same entry
-  const spelled = createPolyfillContext({ method: 'usage-pure', mode: 'actual', include: ['actual/array/instance/at'] });
+  const spelled = createPolyfillContext({ ...pureOptions, mode: 'actual', include: ['actual/array/instance/at'] });
   check('createPolyfillContext/an include spelled with mode and instance segment is accepted', spelled.isEntryNeeded('array/at'), true);
 }
 
-// the published surface re-asks the `mode` enum: a caller that never ran `initPluginOptions` gets the
-// validator's verdict, not a context that answers "no polyfill" to every entry of a layer that ships nothing
+// An unknown layer would otherwise silently drop every entry.
 throwsWith(
   'createPolyfillContext/mode outside the enum is refused',
-  () => createPolyfillContext({ method: 'usage-global', mode: 'bogus' }),
+  () => createPolyfillContext({ ...globalOptions, mode: 'bogus' }),
   "[core-js] `mode` must be one of 'es', 'stable', 'actual', 'full' (received \"bogus\")",
 );
 
@@ -307,10 +347,8 @@ throwsWith(
 // the entry-path form of `exclude` was already exempt; the module form reached the same helper through
 // its module list, emptied it, and flipped the canon to a raw static-symbol read on every target
 {
-  // through `initPluginOptions`: the module form of `exclude` lives in the fused predicate it
-  // builds, and the targets' own verdict travels beside it
   function context(options) {
-    return createPolyfillContext(initPluginOptions({ version: '4.0', targets: { ie: 11 }, ...options }));
+    return createPolyfillContext({ version: '4.0', targets: { ie: 11 }, ...options });
   }
   const helperModules = ['es.object.to-string', 'es.array.iterator', 'es.string.iterator', 'web.dom-collections.iterator'];
   const excluded = context({ method: 'usage-pure', mode: 'actual', exclude: helperModules });
@@ -357,7 +395,7 @@ throwsWith(
 // filter say
 {
   function context(options) {
-    return createPolyfillContext(initPluginOptions({ version: '4.0', mode: 'actual', ...options }));
+    return createPolyfillContext({ version: '4.0', mode: 'actual', ...options });
   }
   const modern = context({ method: 'usage-global', targets: { chrome: 200 } });
   check('isEntryAvailable/control - a modern engine needs no module of it', modern.isEntryNeeded('weak-set/constructor'), false);
@@ -460,7 +498,7 @@ throwsWith(
 // the version autodetect reads the installed package, `core-js` or `@core-js/pure` - a usage-pure
 // project need not carry `core-js` at all
 {
-  const ctx = createPolyfillContext({ method: 'usage-pure' });
+  const ctx = createPolyfillContext(pureOptions);
   checkTruthy('createPolyfillContext/version autodetect resolves a layer', ctx.getModulesForEntry('actual/array/at').length > 0);
 }
 
@@ -469,12 +507,12 @@ throwsWith(
 for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'works only with `core-js@4`']]) {
   throwsWith(
     `createPolyfillContext/version ${ version } is refused with the brand`,
-    () => createPolyfillContext({ method: 'usage-global', version }),
+    () => createPolyfillContext({ ...globalOptions, version }),
     '[core-js] invalid `version` option: ',
   );
   throwsWith(
     `createPolyfillContext/version ${ version } keeps the normaliser's reason`,
-    () => createPolyfillContext({ method: 'usage-global', version }),
+    () => createPolyfillContext({ ...globalOptions, version }),
     reason,
   );
 }
@@ -484,11 +522,13 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
   const withoutExclude = createPolyfillContext({
     method: 'usage-pure',
     mode: 'actual',
+    targets: { ie: 11 },
   });
   check('isEntryNeeded/control accepts without exclude', withoutExclude.isEntryNeeded('array/from'), true);
   const ctx = createPolyfillContext({
     method: 'usage-pure',
     mode: 'actual',
+    targets: { ie: 11 },
     exclude: ['actual/array/from'],
   });
   check('isEntryNeeded/exclude rejects', ctx.isEntryNeeded('array/from'), false);
@@ -499,6 +539,7 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
   const ctx = createPolyfillContext({
     method: 'usage-pure',
     mode: 'actual',
+    targets: { chrome: 135 },
     include: ['actual/array/from'],
   });
   check('isEntryNeeded/include accepts', ctx.isEntryNeeded('actual/array/from'), true);
@@ -507,7 +548,7 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
 // --- createPolyfillContext.getModulesForEntry ---
 
 {
-  const ctx = createPolyfillContext({ method: 'usage-global', mode: 'actual' });
+  const ctx = createPolyfillContext({ method: 'usage-global', mode: 'actual', targets: { ie: 11 } });
   const mods = ctx.getModulesForEntry('actual/promise/constructor');
   checkTruthy('getModulesForEntry/known entry returns array', Array.isArray(mods) && mods.length > 0);
   // cached: second call returns same array reference (cache hit)
@@ -516,7 +557,7 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
 
 // unknown entry returns empty array
 {
-  const ctx = createPolyfillContext({ method: 'usage-global', mode: 'actual' });
+  const ctx = createPolyfillContext({ ...globalOptions, mode: 'actual' });
   const mods = ctx.getModulesForEntry('totally/unknown/entry/xyz');
   checkTruthy('getModulesForEntry/unknown returns empty array', Array.isArray(mods) && mods.length === 0);
 }
@@ -526,6 +567,7 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
   const ctx = createPolyfillContext({
     method: 'usage-global',
     mode: 'actual',
+    targets: { ie: 11 },
     shouldInjectPolyfill: () => false,
   });
   const mods = ctx.getModulesForEntry('actual/promise/constructor');

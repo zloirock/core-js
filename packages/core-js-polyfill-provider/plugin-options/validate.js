@@ -1,45 +1,10 @@
-// option validation. throws `[core-js]`-prefixed TypeError on shape mismatch.
-// defensive try/catch around foreign attribute reads keeps an adversarial Proxy
-// from masking the primary error with a secondary stringify/getter crash
-import { safeStringify, validatePatternList } from '../helpers/pattern-matching.js';
+import { formatReceived, validatePatternList } from '@core-js/compat/helpers';
 import { canonicalisePackage } from '../helpers/path-normalize.js';
 import { brand } from '../helpers/error-tag.js';
 
-// accepts `Object.create(null)` alongside `Object.prototype`-backed objects.
-// throwing Proxy `getPrototypeOf` -> conservatively NOT plain (falls through to ctor-named path)
-function isPlainObject(value) {
-  if (typeof value !== 'object' || value === null) return false;
-  try {
-    const proto = Object.getPrototypeOf(value);
-    return proto === null || proto === Object.prototype;
-  } catch {
-    return false;
-  }
-}
-
 // null/undefined symmetric so conditional spread (`{ debug: cond ? true : null }`) clears
-export function isEmpty(v) {
+function isEmpty(v) {
   return v === null || v === undefined;
-}
-
-// delegates to safeStringify for primitives + plain values (it carries the BigInt / NaN / Infinity /
-// Symbol / function branches JSON.stringify would otherwise drop); this layer only adds a class-
-// instance ctor-name prefix and the explicit `undefined` rendering (JSON.stringify yields no string)
-function formatReceived(value) {
-  if (typeof value === 'object' && value !== null && !isPlainObject(value) && !Array.isArray(value)) {
-    // class-instance prefix lets users distinguish `new Targets()` from a plain-object literal
-    let ctorName = null;
-    try {
-      // normalize to a string INSIDE the guard: a `constructor.name` getter can return a Symbol
-      // (or any non-string), and interpolating it below would throw a secondary coercion crash that
-      // masks the primary shape diagnostic - the exact defensive-contract hole this file avoids
-      const raw = value.constructor?.name;
-      ctorName = typeof raw === 'string' ? raw : null;
-    } catch { /* swallow */ }
-    return ctorName && ctorName !== 'Object' ? `[${ ctorName }] ${ safeStringify(value) }` : safeStringify(value);
-  }
-  if (value === undefined) return 'undefined';
-  return safeStringify(value);
 }
 
 function optionTypeError(name, expected, received) {
@@ -57,90 +22,75 @@ function expectOptional(name, type, value) {
   if (!isEmpty(value) && typeof value !== type) throw optionTypeError(name, `a ${ type }, null, or undefined`, value);
 }
 
-// shared with `createPolyfillContext`, whose published surface re-asks the `mode` enum of a caller
-// that bypassed `validateOptions`
-export function expectEnum(name, set, value, { required = true } = {}) {
+function expectEnum(name, set, value, { required = true } = {}) {
   if (required ? !set.has(value) : !isEmpty(value) && !set.has(value)) {
     throw optionTypeError(name, formatOptions(set), value);
   }
 }
 
-// a name the package canonicaliser collapses to `''` (`/`, `///`) would let any `/`-prefixed user
-// import match a core-js entry - rejected by asking the canonicaliser itself, so a new
-// canonicalisation rule cannot widen the set of names that reach `''` behind the validator's back
+// Empty names would make every absolute import look like a core-js entry.
 function expectPackageName(label, value) {
   if (typeof value !== 'string') throw optionTypeError(label, 'a string', value);
-  if (value === '' || canonicalisePackage(value) === '') {
-    throw optionTypeError(label, 'a non-empty, non-slash-only string', value);
-  }
+  const name = canonicalisePackage(value);
+  if (!name) throw optionTypeError(label, 'a non-empty, non-slash-only string', value);
+  return name;
 }
 
-// shared package-shape validation: `package` + each `additionalPackages` entry. consumed by
-// `validateOptions` (plugin-options layer) AND `createPolyfillContext`'s defensive guard for
-// direct callers that bypass plugin-options, so both surface the identical per-index label +
-// `formatReceived` diagnostic instead of drifting into two separate error wordings
-export function validatePackageShape(pkg, additionalPackages) {
-  // `null = same as absent` per `index.d.ts` convention (`package?: string | null`):
-  // accept null as "use default", validate only non-empty strings
-  if (!isEmpty(pkg)) expectPackageName('package', pkg);
-  if (isEmpty(additionalPackages)) return;
-  if (!Array.isArray(additionalPackages)) {
-    throw optionTypeError('additionalPackages', 'an array, null, or undefined', additionalPackages);
-  }
-  // first-bad-wins; index in the label points users into long lists
-  for (const [i, item] of additionalPackages.entries()) expectPackageName(`additionalPackages[${ i }]`, item);
-}
-
-export function validateOptions({
-  absoluteImports,
-  additionalPackages,
-  browserslistEnv,
-  configPath,
-  debug,
-  exclude,
-  ignoreBrowserslistConfig,
-  importStyle,
-  include,
-  method,
-  mode,
-  package: pkg,
-  shouldInjectPolyfill,
-  targets,
-  version,
-  ...unknown
-} = {}) {
-  // the destructure above is the single source of truth for known option names; the
-  // `...unknown` rest catches anything else. surfacing typos here (`excludex`) gives
-  // users a clearer error than the downstream `expectOptional` would
-  const unknownKeys = Object.keys(unknown);
+// Read known options by name because object rest can invoke excluded getters twice on Node 22.
+export function validateOptions(input = {}) {
+  const options = {
+    absoluteImports: input.absoluteImports,
+    additionalPackages: input.additionalPackages,
+    browserslistEnv: input.browserslistEnv,
+    configPath: input.configPath,
+    debug: input.debug,
+    exclude: input.exclude,
+    ignoreBrowserslistConfig: input.ignoreBrowserslistConfig,
+    importStyle: input.importStyle,
+    include: input.include,
+    method: input.method,
+    mode: input.mode,
+    package: input.package,
+    shouldInjectPolyfill: input.shouldInjectPolyfill,
+    targets: input.targets,
+    version: input.version,
+  };
+  const unknownKeys = Object.keys(input).filter(key => !Object.hasOwn(options, key));
   if (unknownKeys.length) {
     throw new TypeError(brand(`Unknown plugin option${ unknownKeys.length > 1 ? 's' : '' }: ${ unknownKeys.join(', ') }`));
   }
-  expectEnum('method', VALID_METHODS, method);
-  expectEnum('mode', VALID_MODES, mode, { required: false });
+  const { importStyle, shouldInjectPolyfill, targets } = options;
+  expectEnum('method', VALID_METHODS, options.method);
+  expectEnum('mode', VALID_MODES, options.mode, { required: false });
   if (!isEmpty(importStyle) && importStyle !== 'import' && importStyle !== 'require') {
     throw optionTypeError('importStyle', "'import' or 'require'", importStyle);
   }
-  expectOptional('absoluteImports', 'boolean', absoluteImports);
-  expectOptional('debug', 'boolean', debug);
-  expectOptional('ignoreBrowserslistConfig', 'boolean', ignoreBrowserslistConfig);
+  expectOptional('absoluteImports', 'boolean', options.absoluteImports);
+  expectOptional('debug', 'boolean', options.debug);
+  expectOptional('ignoreBrowserslistConfig', 'boolean', options.ignoreBrowserslistConfig);
   // configPath / browserslistEnv accept '' for env-var passthrough (`process.env.X || ''`);
   // targets rejects empty as suspicious. asymmetric by design
-  expectOptional('configPath', 'string', configPath);
-  expectOptional('browserslistEnv', 'string', browserslistEnv);
+  expectOptional('configPath', 'string', options.configPath);
+  expectOptional('browserslistEnv', 'string', options.browserslistEnv);
   // semver-shape validated downstream in normalizeCoreJSVersion; here only shape-check
-  expectOptional('version', 'string', version);
+  expectOptional('version', 'string', options.version);
   if (!isEmpty(shouldInjectPolyfill) && typeof shouldInjectPolyfill !== 'function') {
     throw optionTypeError('shouldInjectPolyfill', 'a function, null, or undefined', shouldInjectPolyfill);
   }
   // shape-check include/exclude BEFORE the conflict check, otherwise bad element types
   // hide behind the conflict diagnostic
-  validatePatternList('include', include);
-  validatePatternList('exclude', exclude);
-  if (typeof shouldInjectPolyfill === 'function' && (include?.length || exclude?.length)) {
+  options.include = validatePatternList('include', options.include, brand);
+  options.exclude = validatePatternList('exclude', options.exclude, brand);
+  if (typeof shouldInjectPolyfill === 'function' && (options.include?.length || options.exclude?.length)) {
     throw new TypeError(brand('`include` and `exclude` are not supported when using `shouldInjectPolyfill`'));
   }
-  validatePackageShape(pkg, additionalPackages);
+  if (!isEmpty(options.package)) options.package = expectPackageName('package', options.package);
+  if (!isEmpty(options.additionalPackages)) {
+    if (!Array.isArray(options.additionalPackages)) {
+      throw optionTypeError('additionalPackages', 'an array, null, or undefined', options.additionalPackages);
+    }
+    options.additionalPackages = Array.from(options.additionalPackages, (item, i) => expectPackageName(`additionalPackages[${ i }]`, item));
+  }
   // positive whitelist; non-string/non-object falls through to opaque `targetsParser` error.
   // empty string/array would silently trigger browserslist-config fallback - suspicious
   if (!isEmpty(targets)) {
@@ -151,4 +101,6 @@ export function validateOptions({
       throw optionTypeError('targets', 'a non-empty string, non-empty array, or object', targets);
     }
   }
+  options.importStyle = importStyle ?? undefined;
+  return options;
 }

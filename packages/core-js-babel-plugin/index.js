@@ -734,7 +734,13 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     toHint,
   } = typeResolvers;
 
-  const { resolver, createDebugOutput, importStyle: importStyleOption } = createPolyfillResolver(options, {
+  const {
+    resolver,
+    createDebugOutput,
+    method,
+    absoluteImports: absoluteImportsOption,
+    importStyle: importStyleOption,
+  } = createPolyfillResolver(options, {
     typeResolvers,
     // the per-file mutation census the ENTRY choice consults (a ctor whose members cannot be
     // named carries its own statics); `adapter` is built below, so the closure defers like the
@@ -751,9 +757,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     getBabelTargets,
   });
 
-  const { method } = options;
   const isWebpack = caller === 'babel-loader';
-  const absoluteImports = absoluteImportsForHost(options.absoluteImports, caller);
+  const absoluteImports = absoluteImportsForHost(absoluteImportsOption, caller);
   const {
     getCoreJSEntry,
     getModulesForEntry,

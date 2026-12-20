@@ -70,6 +70,34 @@ for (const [host, transform] of hosts) {
     ['pattern write', `({ loader: require } = { loader: replacement }); require('${ entry }');`, [`custom:${ entry }`]],
     ['getter in argument', `const box = { get x() { mark(1); } }; require((box.x, '${ entry }'));`, [1, entry]],
   ]) checkDeep(`${ host }/entry/${ name }`, execute(emit(code)).calls, expected);
+  {
+    // one stateful filter serves both lists: every decision reads the module name from its start
+    // eslint-disable-next-line sonarjs/stateful-regex -- the shadowed `g` beside `y` is the shape under test
+    const filter = Object.assign(/es\.math\.(?:acosh|asinh)$/gy, { lastIndex: 3 });
+    const math = ['acosh', 'asinh', 'atanh'];
+    const source = math.map(name => `require('core-js/es/math/${ name }');`).join(' ');
+    checkDeep(
+      `${ host }/stateful RegExp exclude`,
+      execute(emit(source, 'entry-global', 'input.cjs', { exclude: [filter] })).calls,
+      ['core-js/modules/es.math.atanh'],
+    );
+    checkDeep(
+      `${ host }/stateful RegExp include`,
+      execute(emit(source, 'entry-global', 'input.cjs', { targets: { chrome: 130 }, include: [filter] })).calls,
+      ['core-js/modules/es.math.acosh', 'core-js/modules/es.math.asinh'],
+    );
+    checkDeep(
+      `${ host }/single string include and RegExp exclude`,
+      execute(emit(source, 'entry-global', 'input.cjs', { targets: { chrome: 130 }, include: 'es\\.math\\.a.*', exclude: filter })).calls,
+      ['core-js/modules/es.math.atanh'],
+    );
+    checkDeep(
+      `${ host }/single RegExp include and string exclude`,
+      execute(emit(source, 'entry-global', 'input.cjs', { targets: { chrome: 130 }, include: filter, exclude: 'es.math.asinh' })).calls,
+      ['core-js/modules/es.math.acosh'],
+    );
+    check(`${ host }/stateful RegExp keeps its lastIndex`, filter.lastIndex, 3);
+  }
   const shadowedUndefined = emit(`require?.('${ entry }'); const undefined = 1;`);
   checkDeep(`${ host }/optional entry with shadowed undefined`, execute(`(function () { ${ shadowedUndefined } })();`).calls, [mod]);
   for (const [specifier, modules] of [

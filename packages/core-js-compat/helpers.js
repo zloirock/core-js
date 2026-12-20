@@ -104,11 +104,85 @@ function sortObjectByKey(object, fn) {
   return Object.fromEntries(Object.keys(object).toSorted(fn).map(key => [key, object[key]]));
 }
 
+// A copy of a module name filter without `lastIndex` state. Sticky also anchors a match at the
+// start, so the anchor moves into the source - valid for single-line names only
+function toStatelessRegExp(re) {
+  if (!(re instanceof RegExp)) throw new TypeError('toStatelessRegExp: expected RegExp');
+  if (!re.global && !re.sticky) return re;
+  return new RegExp(re.sticky ? `^(?:${ re.source })` : re.source, re.flags.replaceAll(/[gy]/g, ''));
+}
+
+// Keep values that JSON drops or turns into null distinguishable in diagnostics.
+// A cycle or a throwing getter must not hide the original error.
+function safeStringify(value) {
+  if (typeof value === 'symbol') return value.toString();
+  if (typeof value === 'bigint') return `${ value }n`;
+  if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
+  if (typeof value === 'function') {
+    let name = '';
+    try { name = typeof value.name === 'string' && value.name ? ` ${ value.name }` : ''; } catch { /* swallow */ }
+    return `[Function${ name }]`;
+  }
+  try {
+    if (value instanceof RegExp) return String(value);
+    return JSON.stringify(value);
+  } catch {
+    return '[Object]';
+  }
+}
+
+// JSON alone renders collections such as Set and Map as plain objects.
+function formatReceived(value) {
+  if (value === undefined) return 'undefined';
+  let name;
+  if (value !== null && typeof value === 'object') {
+    try {
+      const proto = Object.getPrototypeOf(value);
+      if (proto && proto !== Object.prototype && !Array.isArray(value)) name = value.constructor?.name;
+    } catch { /* The prototype or constructor may be unreadable. */ }
+  }
+  const body = safeStringify(value);
+  return typeof name === 'string' && name && name !== 'Object' ? `[${ name }] ${ body }` : body;
+}
+
+// Read each slot once, including holes, so consumers get the validated values.
+// Format only our own errors to leave exceptions from getters unchanged.
+function validatePatternList(name, patterns, format = String) {
+  if (patterns === null || patterns === undefined) return patterns;
+  const isList = Array.isArray(patterns);
+  return Array.from(isList ? patterns : [patterns], (item, index) => {
+    if (typeof item === 'string' && item || item instanceof RegExp) return item;
+    const label = isList ? `${ name }[${ index }]` : name;
+    if (item === '') throw new TypeError(format(`\`${ label }\` must be a non-empty string`));
+    const expected = isList ? 'a string or RegExp' : 'a string, RegExp, array, null, or undefined';
+    throw new TypeError(format(`\`${ label }\` must be ${ expected } (received ${ formatReceived(item) })`));
+  });
+}
+
+// String filters are raw regex sources matching a whole module name. Group alternatives
+// under both anchors. A malformed source returns null for the caller's own diagnostic.
+function patternToRegExp(pattern) {
+  if (pattern instanceof RegExp) return toStatelessRegExp(pattern);
+  if (typeof pattern !== 'string' || !pattern) return null;
+  try {
+    // Parse the source on its own so an unmatched parenthesis cannot close our group.
+    const { source } = new RegExp(pattern);
+    return new RegExp(`^(?:${ source })$`);
+  } catch {
+    return null;
+  }
+}
+
 export {
   compare,
   filterOutStabilizedProposals,
+  formatReceived,
   intersection,
   normalizeCoreJSVersion,
+  patternToRegExp,
+  safeStringify,
   semver,
   sortObjectByKey,
+  toStatelessRegExp,
+  validatePatternList,
 };

@@ -13,7 +13,6 @@ import {
   unwrapRuntimeExpr,
 } from './helpers/ast-patterns.js';
 import { TYPE_HINTS } from './resolve-node-type/base.js';
-import { initPluginOptions } from './plugin-options/init.js';
 import { createPolyfillContext, NARROW_ENTRY, namespaceEntryCarriesStatic, resolve, staticGlobalDependencies } from './index.js';
 import { NATIVE_STATIC_OWNERS } from './detect-usage/globals.js';
 import { brand } from './helpers/error-tag.js';
@@ -172,30 +171,7 @@ export function createPolyfillResolver(options, {
 } = {}) {
   const { resolvePropertyObjectType, resolveGuardHints, resolvePropertyUnionHints, toHint, isString, isObject } = typeResolvers;
   const { isMemberLike, isSpreadElement } = astPredicates;
-  const {
-    method,
-    mode,
-    version,
-    package: pkg,
-    additionalPackages,
-    include,
-    exclude,
-    importStyle,
-    shouldInjectPolyfill,
-    targetsNeedPolyfill,
-    createDebugOutput,
-  } = initPluginOptions(options, { getBabelTargets });
-  const ctx = createPolyfillContext({
-    method,
-    mode,
-    version,
-    package: pkg,
-    additionalPackages,
-    include,
-    exclude,
-    shouldInjectPolyfill,
-    targetsNeedPolyfill,
-  });
+  const { method, absoluteImports, createDebugOutput, importStyle, ...ctx } = createPolyfillContext(options, { getBabelTargets });
 
   // any inherited `receiverHint` from destructure-meta is stale once `enhanceMeta` derives
   // its own placement / hint info; defensive `receiverHint: undefined` in the new-shape
@@ -507,9 +483,9 @@ export function createPolyfillResolver(options, {
 
   return {
     resolver: { ...ctx, resolveUsage, resolvePure, resolvePureOrGlobalFallback },
+    method,
+    absoluteImports,
     createDebugOutput,
-    // the normalized emission style, so a binding never re-reads the raw option and re-derives
-    // "was it set" on its own
     importStyle,
   };
 }

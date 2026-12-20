@@ -1,4 +1,3 @@
-// A null targets option leaves target selection to the host. Project Browserslist lookup is disabled.
-// Babel 8's defaults can omit the entry, while a host without targets keeps the Array.at polyfill.
+// Null supplies no explicit engines. Disabling lookup keeps the Array.prototype.at polyfill.
 export {};
 import 'core-js/actual/array/at';

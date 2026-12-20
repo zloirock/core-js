@@ -1,14 +1,14 @@
 import entries from '@core-js/compat/entries' with { type: 'json' };
 import builtInDefinitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
-import { normalizeCoreJSVersion } from '@core-js/compat/helpers';
+import { normalizeCoreJSVersion, patternToRegExp, toStatelessRegExp } from '@core-js/compat/helpers';
 import getEntriesListForTargetVersion from '@core-js/compat/get-entries-list-for-target-version';
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version';
 import { HELPER_CANON_ENTRIES } from './detect-usage/globals.js';
 import { POSSIBLE_GLOBAL_OBJECTS } from './helpers/ast-patterns.js';
 import { brand, wrapWithCause } from './helpers/error-tag.js';
-import { isEntryPattern, isModulePattern, patternToRegExp, safeErrorMessage, validatePatternList } from './helpers/pattern-matching.js';
-import { canonicalisePackage, isAssetImport, normalizeImportSource, resolveImportPath } from './helpers/path-normalize.js';
-import { VALID_MODES, expectEnum, validatePackageShape } from './plugin-options/validate.js';
+import { isEntryPattern, isModulePattern, safeErrorMessage } from './helpers/pattern-matching.js';
+import { isAssetImport, normalizeImportSource, resolveImportPath } from './helpers/path-normalize.js';
+import { initPluginOptions } from './plugin-options/init.js';
 
 const { hasOwn } = Object;
 const { globals, statics, instance } = builtInDefinitions;
@@ -91,8 +91,6 @@ function formatError(message, patterns) {
 
 // `entriesAtMode`: the entries the configured layer ships, in the canonical include/exclude spelling
 function validateIncludeExclude({ include, exclude, modules, method, mode, entriesAtMode }) {
-  validatePatternList('include', include);
-  validatePatternList('exclude', exclude);
   if (!include && !exclude) return;
   const errors = [];
   // single pass per list: split malformed regex strings away so later checks don't
@@ -101,12 +99,15 @@ function validateIncludeExclude({ include, exclude, modules, method, mode, entri
   for (const [label, patterns] of [['include', include], ['exclude', exclude]]) {
     if (!patterns?.length) continue;
     const malformed = [];
+    const unsupported = [];
     const clean = [];
     for (const p of patterns) {
       if (typeof p === 'string' && !patternToRegExp(p)) malformed.push(p);
+      else if (typeof p === 'string' && hasOwn(entries, p) && !MODE_PREFIX.test(p)) unsupported.push(p);
       else clean.push(p);
     }
     if (malformed.length) errors.push(formatError(`The following "${ label }" patterns are not valid regex source`, malformed));
+    if (unsupported.length) errors.push(formatError(`The following entry paths cannot be used in "${ label }" with any method. Use module names instead`, unsupported));
     cleaned[label] = clean;
     const unusedModules = clean.filter(isModulePattern).filter(p => !patternMatches(p, modules));
     if (unusedModules.length) errors.push(formatError(`The following "${ label }" patterns didn't match any polyfill`, unusedModules));
@@ -124,14 +125,15 @@ function validateIncludeExclude({ include, exclude, modules, method, mode, entri
       if (unavailable.length) errors.push(formatError(`The following "${ label }" entry paths are not available at mode: '${ mode }'`, unavailable));
     }
   }
-  // duplicate detection across include/exclude covers both module and entry patterns -
-  // checking only modules would let `include: ['array/from']` + `exclude: ['array/from']`
-  // silently let exclude win; entry duplicates get the same "matched by both" error
+  // Compare the paths and stateless expressions the filters use. Different patterns can
+  // still overlap, in which case exclude wins.
   if (cleaned.include?.length && cleaned.exclude?.length) {
-    const duplicates = cleaned.include.filter(p => {
-      if (p instanceof RegExp) return cleaned.exclude.some(e => e instanceof RegExp && e.source === p.source && e.flags === p.flags);
-      return cleaned.exclude.includes(p);
-    });
+    const [included, excluded] = [cleaned.include, cleaned.exclude].map(list => list.map(p => {
+      if (p instanceof RegExp) return `regexp:${ toStatelessRegExp(p) }`;
+      return isEntryPattern(p) ? `entry:${ normalizeEntryPath(p) }` : `source:${ p }`;
+    }));
+    const excludedKeys = new Set(excluded);
+    const duplicates = cleaned.include.filter((p, i) => excludedKeys.has(included[i]));
     if (duplicates.length) {
       errors.push(formatError('The following polyfills were matched both by "include" and "exclude" patterns', duplicates));
     }
@@ -139,48 +141,17 @@ function validateIncludeExclude({ include, exclude, modules, method, mode, entri
   if (errors.length) throw new Error(brand(`error while validating provider options:\n${ errors.join('') }`));
 }
 
-// options assumed already validated by `initPluginOptions` in plugin-options.js;
-// for direct callers without `initPluginOptions`, the first hard type check will surface a bug
-// `targetsNeedPolyfill`: the targets' own verdict with no user filter in it (`buildTargetsNeedPolyfill`),
-// which the helper entries are decided by; a direct caller without one needs everything
-export function createPolyfillContext({
-  method,
-  mode,
-  version,
-  package: pkg,
-  additionalPackages,
-  include,
-  exclude,
-  shouldInjectPolyfill = () => true,
-  targetsNeedPolyfill = () => true,
-}) {
-  // explicit `null` (common in conditional config spreads) skips destructuring defaults -
-  // every nullable Options field must use `??=` to mirror the convention "null = same as
-  // absent" advertised in `index.d.ts` (`version?: string | null` / `mode?: Mode | null` / ...)
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- null also selects the default mode
-  mode ??= 'actual';
-  // the published surface: a caller bypassing `initPluginOptions` gets the validator's verdict on
-  // a layer that ships nothing, not a context that quietly answers "no polyfill" to every question
-  expectEnum('mode', VALID_MODES, mode);
-  version ??= 'node_modules';
-
+// Both direct callers and host resolvers start with raw plugin options.
+export function createPolyfillContext(options, host) {
+  const initialized = initPluginOptions(options, host);
+  const { method, additionalPackages, include, exclude, shouldInjectPolyfill, targetsNeedPolyfill } = initialized;
+  const mode = initialized.mode ?? 'actual';
+  const pkg = initialized.package ?? (method === 'usage-pure' ? '@core-js/pure' : 'core-js');
+  let version = initialized.version ?? 'node_modules';
   const includeEntries = method === 'usage-pure' ? collectEntryPaths(include) : new Set();
   const excludeEntries = method === 'usage-pure' ? collectEntryPaths(exclude) : new Set();
 
-  pkg ??= method === 'usage-pure' ? '@core-js/pure' : 'core-js';
-  // defensive: third-party callers that bypass `initPluginOptions` may pass `pkg === ''` /
-  // `'/'` / non-string. without this guard `''.toLowerCase()` succeeds, the canonicaliser
-  // returns `''`, and downstream `getCoreJSEntry` would treat absolute paths as core-js
-  // entries (`'/foo/bar'.startsWith('/' === pkg + '/')` false-positive). shares
-  // `validatePackageShape` with `validateOptions` so direct callers get the identical
-  // per-index label + `formatReceived` diagnostic instead of a divergent error wording
-  validatePackageShape(pkg, additionalPackages);
-  // Version lookup and import emission use the same configured package spelling and root.
-  pkg = canonicalisePackage(pkg);
-
-  // the compat normaliser raises its own diagnostics for a version it cannot use (no minor
-  // component, a foreign major, no configured package in the project's `package.json`): user-facing, so they
-  // leave branded like every other option verdict
+  // Version lookup and import emission must use the same canonical package name.
   try {
     version = normalizeCoreJSVersion(version, { package: pkg, resolve: () => resolveImportPath(pkg, 'package.json', true) });
   } catch (error) {
@@ -190,7 +161,7 @@ export function createPolyfillContext({
   // dedup: users sometimes list the main `pkg` inside `additionalPackages` or repeat an alias.
   // Set preserves first-match order - hot-loop in `getCoreJSEntry` hits main pkg first
   const packages = [...new Set([pkg, ...additionalPackages ?? []]
-    .map(p => canonicalisePackage(p.toLowerCase())))];
+    .map(p => p.toLowerCase()))];
   const entriesSetForTargetVersion = new Set(getEntriesListForTargetVersion(version));
   const modulesSetForTargetVersion = new Set(getModulesListForTargetVersion(version));
   const modulesForEntryCache = new Map();
@@ -200,11 +171,7 @@ export function createPolyfillContext({
     if (key.startsWith(`${ mode }/`)) entriesAtMode.add(normalizeEntryPath(key));
   }
 
-  // semantic check (do patterns match any known module for the target version, do entry paths
-  // exist at the configured mode?) runs in createPolyfillContext rather than initPluginOptions
-  // because both sets are version-derived and not available at options-parsing time.
-  // `buildShouldInjectPolyfill` already ran in initPluginOptions but returns a lazy fn - no
-  // observable behavior depends on this order, so the split is acceptable
+  // Checking filter matches requires the installed version and selected layer.
   validateIncludeExclude({ include, exclude, modules: modulesSetForTargetVersion, method, mode, entriesAtMode });
 
   function resolveModule(mod) {
@@ -335,6 +302,10 @@ export function createPolyfillContext({
   }
 
   return {
+    method,
+    absoluteImports: initialized.absoluteImports,
+    createDebugOutput: initialized.createDebugOutput,
+    importStyle: initialized.importStyle,
     mode,
     pkg,
     packages,

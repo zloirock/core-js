@@ -22,17 +22,17 @@ interface BaseOptions {
   additionalPackages?: readonly string[] | null;
   /** browserslist targets */
   targets?: Targets | null;
-  /** include polyfill modules by module name (e.g. `'es.array.at'`) or pattern.
+  /** Include a module name, a pattern or an array of either.
    *  String patterns are raw regex syntax (not glob) anchored to start/end; use `es\\..*`
    *  to match all `es.` modules. `*` is a regex quantifier. Entry paths (`'array/at'`) are allowed
-   *  only for `method: 'usage-pure'`. */
-  include?: readonly (string | RegExp)[] | null;
+   *  only for `method: 'usage-pure'` and select the import path itself. */
+  include?: CompatOptions["exclude"];
   /** exclude polyfill modules - same pattern semantics as `include` */
-  exclude?: readonly (string | RegExp)[] | null;
+  exclude?: CompatOptions["exclude"];
   /** enable debug output */
   debug?: boolean | null;
   /** The decision for a given module name and default must be stable across files using this configuration.
-   *  Nonempty `include` or `exclude` lists are incompatible with this callback. */
+   *  Nonempty `include` or `exclude` filters are incompatible with this callback. */
   shouldInjectPolyfill?: ((name: string, defaultShouldInject: boolean) => boolean) | null;
   /** resolve injected imports from the project working directory; missing entries throw */
   absoluteImports?: boolean | null;

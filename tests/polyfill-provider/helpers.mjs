@@ -1,7 +1,3 @@
-// Unit tests for `helpers/pattern-matching.js` and `helpers/path-normalize.js`. Both are
-// parser-agnostic pure string / data logic - heavily consumed by plugin-options validation
-// and entry detection across babel-plugin + unplugin; regressions here surface as silent
-// pattern matcher / import-id misnormalisation downstream
 import { matchSelfDefaultTernarySlot } from '../../packages/core-js-polyfill-provider/resolve-node-type/value-ops.js';
 import { receiverPerformsEveryInitEffect } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import { entryToGlobalHint } from '../../packages/core-js-polyfill-provider/index.js';
@@ -9,11 +5,7 @@ import {
   findUniqueName,
   isEntryPattern,
   isModulePattern,
-  patternToRegExp,
   safeErrorMessage,
-  safeStringify,
-  toStatelessRegExp,
-  validatePatternList,
 } from '../../packages/core-js-polyfill-provider/helpers/pattern-matching.js';
 import {
   WINDOWS_UNC_PREFIX_RE,
@@ -146,86 +138,6 @@ import ImportInjectorState from '../../packages/core-js-polyfill-provider/inject
 
 const { check, checkDeep, checkTruthy, doesNotThrow, finish, runBoth, throwsWith } = createChecker('helpers');
 
-// --- toStatelessRegExp ---
-
-// stateful RegExp (g flag): returns new RegExp without g, same source
-{
-  const stateless = toStatelessRegExp(/foo/g);
-  check('toStatelessRegExp/g flag stripped', stateless.global, false);
-  check('toStatelessRegExp/source preserved', stateless.source, 'foo');
-}
-
-// y (sticky) flag: the flag goes, the ANCHOR it carried moves into the source. `/array/y` was
-// written to match at the start and nothing else - stripped bare, it matched 99 of 363 module names
-// and silently excluded them all. sticky beats global, so `gy` anchors the same way; and the copy is
-// exactly as stateless as a plain strip: three tests, three hits, `lastIndex` untouched
-{
-  const stateless = toStatelessRegExp(/array/y);
-  check('toStatelessRegExp/y flag stripped', stateless.sticky, false);
-  check('toStatelessRegExp/y keeps its anchor: no match past the start', stateless.test('es.array.at'), false);
-  check('toStatelessRegExp/y keeps its anchor: a match at the start', stateless.test('array.at'), true);
-  // eslint-disable-next-line sonarjs/stateful-regex -- the shadowed `g` beside `y` is the shape under test
-  const globalSticky = toStatelessRegExp(/array/gy);
-  check('toStatelessRegExp/gy anchors too', globalSticky.test('es.array.at'), false);
-  check('toStatelessRegExp/gy flags stripped', globalSticky.flags, '');
-  check('toStatelessRegExp/other flags survive', toStatelessRegExp(/array/iy).flags, 'i');
-  checkDeep(
-    'toStatelessRegExp/anchored copy is stateless',
-    [stateless.test('array.at'), stateless.test('array.at'), stateless.test('array.at'), stateless.lastIndex],
-    [true, true, true, 0],
-  );
-  // the raw sticky is the state the helper exists to remove: the second test starts at lastIndex 5
-  const raw = /array/y;
-  checkDeep('toStatelessRegExp/control - the raw sticky is stateful', [raw.test('array.at'), raw.test('array.at')], [true, false]);
-}
-
-// non-stateful already (no g/y): returns same instance (no clone)
-{
-  const re = /foo/i;
-  check('toStatelessRegExp/non-stateful returns same instance', toStatelessRegExp(re), re);
-}
-
-// non-RegExp input throws TypeError
-throwsWith('toStatelessRegExp/null throws', () => toStatelessRegExp(null), '[core-js] toStatelessRegExp: expected RegExp');
-throwsWith('toStatelessRegExp/string throws', () => toStatelessRegExp('foo'), '[core-js] toStatelessRegExp: expected RegExp');
-
-// --- patternToRegExp ---
-
-// RegExp input: returns stateless copy
-{
-  const re = patternToRegExp(/es\.array\.at/);
-  checkTruthy('patternToRegExp/RegExp input', re instanceof RegExp);
-  check('patternToRegExp/RegExp input matches', re.test('es.array.at'), true);
-}
-
-// The documented string prefix needs an explicit regex suffix; a bare prefix is exact.
-check('patternToRegExp/bare es prefix is not a module', patternToRegExp('es.').test('es.array.at'), false);
-check('patternToRegExp/documented es family', patternToRegExp('es\\..*').test('es.array.at'), true);
-check('patternToRegExp/documented family excludes proposals', patternToRegExp('es\\..*').test('esnext.array.at'), false);
-
-// string input compiled with anchors + non-capturing group
-{
-  const re = patternToRegExp('es\\.array\\.at');
-  check('patternToRegExp/string anchored start', re.test('foo es.array.at'), false);
-  check('patternToRegExp/string anchored end', re.test('es.array.at foo'), false);
-  check('patternToRegExp/string whole match', re.test('es.array.at'), true);
-}
-
-// alternation: wraps in non-capturing group so `a|b` matches WHOLE a or WHOLE b
-{
-  const re = patternToRegExp('es\\.array|es\\.set');
-  check('patternToRegExp/alternation whole a', re.test('es.array'), true);
-  check('patternToRegExp/alternation whole b', re.test('es.set'), true);
-  // without grouping, `^es\.array|es\.set$` would match `xxxes.set`; with grouping it shouldn't
-  check('patternToRegExp/alternation prefix-only rejected', re.test('xxxes.set'), false);
-}
-
-// empty string returns null (`/^$/` would match zero-length entries, never real module)
-check('patternToRegExp/empty string returns null', patternToRegExp(''), null);
-
-// malformed regex source returns null (try-catch around `new RegExp`)
-check('patternToRegExp/malformed returns null', patternToRegExp('(unclosed'), null);
-
 // --- isModulePattern / isEntryPattern ---
 
 // the entries map decides: a string it resolves is an entry path, every other string is raw regex
@@ -284,68 +196,6 @@ check('safeErrorMessage/throwing toString', safeErrorMessage({ toString() { thro
   const hostile = new Proxy({}, { get() { throw new Error('trap'); } });
   check('safeErrorMessage/throwing message getter', safeErrorMessage(hostile), '<unreadable>');
 }
-
-// --- safeStringify ---
-
-check('safeStringify/string', safeStringify('foo'), '"foo"');
-check('safeStringify/number', safeStringify(42), '42');
-check('safeStringify/null', safeStringify(null), 'null');
-check('safeStringify/undefined', safeStringify(undefined), undefined);
-check('safeStringify/boolean', safeStringify(true), 'true');
-check('safeStringify/symbol', safeStringify(Symbol('s')), 'Symbol(s)');
-check('safeStringify/bigint', safeStringify(42n), '42n');
-check('safeStringify/Infinity', safeStringify(Infinity), 'Infinity');
-check('safeStringify/-Infinity', safeStringify(-Infinity), '-Infinity');
-check('safeStringify/NaN', safeStringify(NaN), 'NaN');
-
-{
-  // function bodies have a return-style statement so eslint's `no-empty-function` doesn't fire
-  function namedFn() { return null; }
-  check('safeStringify/named function', safeStringify(namedFn), '[Function namedFn]');
-  // anonymous arrow body returns undefined explicitly
-  check('safeStringify/anonymous arrow', safeStringify(() => undefined), '[Function]');
-}
-
-// circular reference: JSON.stringify throws, fallback `[Object]`
-{
-  const obj = {};
-  obj.self = obj;
-  check('safeStringify/circular returns fallback', safeStringify(obj), '[Object]');
-}
-
-// adversarial function with throwing `.name` getter: returns `[Function]` without crashing
-{
-  function fn() { return null; }
-  Object.defineProperty(fn, 'name', { get() { throw new Error('hostile'); } });
-  check('safeStringify/hostile name returns [Function]', safeStringify(fn), '[Function]');
-}
-
-// --- validatePatternList ---
-
-// undefined/null/empty array: no-op
-checkTruthy('validatePatternList/undefined no-op', validatePatternList('include', undefined) === undefined);
-checkTruthy('validatePatternList/null no-op', validatePatternList('include', null) === undefined);
-checkTruthy('validatePatternList/empty array no-op', validatePatternList('include', []) === undefined);
-
-// valid list passes
-checkTruthy('validatePatternList/valid mixed', validatePatternList('include', ['es.array.at', /web\..+/]) === undefined);
-
-// non-array throws
-throwsWith('validatePatternList/non-array throws', () => validatePatternList('include', 'es.array.at'), '`include` must be an array');
-
-// empty string item rejected
-throwsWith(
-  'validatePatternList/empty string item rejected',
-  () => validatePatternList('include', ['ok', '']),
-  '`include[1]` must be a non-empty string',
-);
-
-// non-string non-regex item rejected
-throwsWith(
-  'validatePatternList/number item rejected',
-  () => validatePatternList('include', ['ok', 42]),
-  '`include[1]` must be a string or RegExp',
-);
 
 // --- findUniqueName ---
 

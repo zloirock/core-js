@@ -1,5 +1,7 @@
-import { deepEqual, ok, throws } from 'node:assert/strict';
+import { deepEqual, ok, strictEqual, throws } from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import compat from '@core-js/compat/compat.js';
+import { formatReceived, patternToRegExp, safeStringify, toStatelessRegExp, validatePatternList } from '@core-js/compat/helpers';
 
 // The default-target cases run without Browserslist environment overrides.
 delete process.env.BROWSERSLIST;
@@ -138,14 +140,176 @@ try {
   await fs.remove(configPath);
 }
 
-deepEqual(compat({ exclude: null }), compat(), 'exclude: null means no exclusions');
+// --- toStatelessRegExp ---
 
-for (const exclude of [false, 0, '', [null], ['']]) {
-  throws(() => compat({ exclude }), TypeError, `invalid exclude: ${ JSON.stringify(exclude) }`);
+const unchanged = /foo/i;
+strictEqual(toStatelessRegExp(unchanged), unchanged);
+deepEqual(toStatelessRegExp(/foo/g), /foo/);
+deepEqual(toStatelessRegExp(/array/iy).flags, 'i');
+
+const raw = /array/y;
+deepEqual([raw.test('array.at'), raw.test('array.at')], [true, false]);
+for (const flags of ['y', 'gy']) {
+  const stateless = toStatelessRegExp(new RegExp('array', flags));
+  deepEqual(stateless.flags, '');
+  deepEqual(stateless.test('es.array.at'), false);
+  for (let i = 0; i < 3; i++) ok(stateless.test('array.at'));
+  deepEqual(stateless.lastIndex, 0);
 }
 
-throws(() => compat({ modules: [''] }), TypeError, 'an empty module name is invalid');
-deepEqual(compat({ modules: '' }), compat(), 'modules: an empty string means the default set');
+const source = Object.assign(/array|at/y, { lastIndex: 3 });
+const anchored = toStatelessRegExp(source);
+deepEqual([anchored.test('es.array.at'), anchored.test('array.at'), anchored.test('array.at'), source.lastIndex], [false, true, true, 3]);
+
+for (const value of [null, 'foo']) {
+  throws(() => toStatelessRegExp(value), { name: 'TypeError', message: 'toStatelessRegExp: expected RegExp' });
+}
+
+// --- patternToRegExp ---
+
+const literal = patternToRegExp(/es\.array\.at/);
+ok(literal instanceof RegExp);
+ok(literal.test('es.array.at'));
+deepEqual(patternToRegExp('es.').test('es.array.at'), false);
+ok(patternToRegExp('es\\..*').test('es.array.at'));
+deepEqual(patternToRegExp('es\\..*').test('esnext.array.at'), false);
+
+for (const [pattern, first, last] of [
+  ['es\\.array\\.at', 'es.array.at', 'es.array.at'],
+  ['es\\.array|es\\.set', 'es.array', 'es.set'],
+  ['es.array.from|es.string.repeat', 'es.array.from', 'es.string.repeat'],
+]) {
+  const re = patternToRegExp(pattern);
+  ok(re.test(first));
+  ok(re.test(last));
+  deepEqual(re.test(`${ first }.dummy`), false);
+  deepEqual(re.test(`dummy.${ last }`), false);
+}
+
+for (const pattern of ['', 'es.math)|(web', '(unclosed']) {
+  deepEqual(patternToRegExp(pattern), null);
+}
+
+// --- safeStringify ---
+
+const circular = {};
+circular.self = circular;
+const unreadable = Object.defineProperty(() => undefined, 'name', {
+  get() { throw new Error('hostile'); },
+});
+
+for (const [value, expected] of [
+  [/math/gi, '/math/gi'],
+  ['foo', '"foo"'],
+  [42, '42'],
+  [null, 'null'],
+  [undefined, undefined],
+  [true, 'true'],
+  [Symbol('s'), 'Symbol(s)'],
+  [42n, '42n'],
+  [Infinity, 'Infinity'],
+  [-Infinity, '-Infinity'],
+  [NaN, 'NaN'],
+  [Math.sign, '[Function sign]'],
+  [() => undefined, '[Function]'],
+  [unreadable, '[Function]'],
+  [circular, '[Object]'],
+]) {
+  deepEqual(safeStringify(value), expected);
+}
+
+// --- formatReceived ---
+
+for (const [value, expected] of [
+  [undefined, 'undefined'],
+  [{}, '{}'],
+  [Object.create(null), '{}'],
+  [[], '[]'],
+  [new Set(['es.array.at']), '[Set] {}'],
+  [new Map(), '[Map] {}'],
+  [/math/gi, '[RegExp] /math/gi'],
+  [runInNewContext('({})'), '{}'],
+  [runInNewContext('new Set()'), '[Set] {}'],
+  [new Proxy({}, { getPrototypeOf() { throw new Error('inaccessible'); } }), '[Object]'],
+  [Object.create({ constructor: { name: Symbol('name') } }), '{}'],
+  [Object.create({ constructor: { get name() { throw new Error('inaccessible'); } } }), '{}'],
+]) {
+  strictEqual(formatReceived(value), expected);
+}
+
+// --- validatePatternList ---
+
+deepEqual(validatePatternList('include', undefined), undefined);
+deepEqual(validatePatternList('include', null), null);
+deepEqual(validatePatternList('include', []), []);
+deepEqual(validatePatternList('include', ['es.array.at', /web\..+/]), ['es.array.at', /web\..+/]);
+deepEqual(validatePatternList('include', 'es.array.at'), ['es.array.at']);
+deepEqual(validatePatternList('exclude', /math/g), [/math/g]);
+throws(() => validatePatternList('include', ''), /`include` must be a non-empty string/);
+throws(() => validatePatternList('exclude', false), /`exclude` must be a string, RegExp, array/);
+throws(() => validatePatternList('include', Array(1)), /`include\[0\]` must be a string or RegExp/);
+throws(() => validatePatternList('include', ['ok', '']), /`include\[1\]` must be a non-empty string/);
+throws(() => validatePatternList('include', ['ok', 42]), /`include\[1\]` must be a string or RegExp/);
+
+// --- modules and exclude ---
+
+for (const key of ['modules', 'exclude']) {
+  deepEqual(compat({ [key]: null }), compat(), `${ key }: null selects the default`);
+  for (const filter of [false, 0, NaN, Symbol('bad')]) {
+    throws(() => compat({ [key]: filter }), {
+      name: 'TypeError',
+      message: `\`${ key }\` must be a string, RegExp, array, null, or undefined (received ${ String(filter) })`,
+    });
+  }
+  for (const [filter, index, received] of [
+    [[null], 0, 'null'],
+    [Array(1), 0, 'undefined'],
+    [['es.math.sign', 42], 1, '42'],
+    [[Object.create(null)], 0, '{}'],
+    [[{}], 0, '{}'],
+    [[new Set(['es.array.at'])], 0, '[Set] {}'],
+    [['es.array.at', new Map()], 1, '[Map] {}'],
+  ]) {
+    throws(() => compat({ [key]: filter }), {
+      name: 'TypeError',
+      message: `\`${ key }[${ index }]\` must be a string or RegExp (received ${ received })`,
+    });
+  }
+  for (const [filter, label] of [['', key], [[''], `${ key }[0]`]]) {
+    throws(() => compat({ [key]: filter }), { name: 'TypeError', message: `\`${ label }\` must be a non-empty string` });
+  }
+  for (const filter of ['(', 'es.math)|(web', 'es.math', 'math.sign']) {
+    throws(() => compat({ [key]: filter }), { name: 'TypeError', message: `Specified invalid module name or pattern: ${ filter }` });
+  }
+}
+
+const mathModules = compat({ modules: /^es\.math\./ }).list;
+deepEqual(compat({ modules: 'es\\.math\\..*' }).list, mathModules, 'string source matches a whole module name');
+deepEqual(compat({ modules: 'es.math.sum.precise' }).list, ['es.math.sum-precise'], 'an unescaped dot is a wildcard');
+deepEqual(compat({ modules: 'es.math|es.array.at|sign' }).list, ['es.array.at'], 'both anchors apply to every alternative');
+deepEqual(compat({ modules: ['es.math.sign', 'es.array.at'], exclude: 'es\\.math\\..*' }).list, ['es.array.at'], 'exclude by source');
+deepEqual(compat({ modules: 'es.math.sign', exclude: 'es.math.sign' }).list, [], 'exclude subtracts even the same filter');
+deepEqual(compat({ modules: [] }).list, [], 'an empty list selects nothing');
+
+for (const flags of ['g', 'y', 'gy']) {
+  const filter = new RegExp('es\\.math\\.', flags);
+  filter.lastIndex = 3;
+  deepEqual(compat({ modules: filter }).list, mathModules, `modules: a filter with the ${ flags } flag`);
+  deepEqual(compat({ modules: [filter, filter] }).list, mathModules, `modules: a reused filter with the ${ flags } flag`);
+  deepEqual(compat({ modules: /^es\.math\./, exclude: filter }).list, [], `exclude: a filter with the ${ flags } flag`);
+  deepEqual(filter.lastIndex, 3, `a filter with the ${ flags } flag keeps its lastIndex`);
+}
+
+deepEqual(compat({ modules: /math\./ }).list, mathModules, 'a filter without flags matches inside a module name');
+deepEqual(compat({ modules: /math\./g }).list, mathModules, 'a filter with the g flag matches inside a module name');
+deepEqual(compat({ modules: /es\.array\.at|math\./y }).list, ['es.array.at'], 'a sticky filter anchors each alternative');
+
+for (const flags of ['y', 'gy']) {
+  throws(() => compat({ modules: new RegExp('math\\.', flags) }), {
+    name: 'TypeError',
+    message: `Specified invalid module name or pattern: /math\\./${ flags }`,
+  }, `a filter with the ${ flags } flag matches from the start of a module name`);
+}
 
 for (const version of [null, undefined]) {
   deepEqual(compat({ version }), compat(), `version: ${ version } means the latest version`);

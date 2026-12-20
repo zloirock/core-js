@@ -16,10 +16,10 @@ type Targets = Environments & {
 };
 
 type CompatOptions = {
-  /** entry / module / namespace / an array of them, by default - the `actual` entry point */
-  modules?: Modules,
-  /** entry / module / namespace / an array of them to exclude, by default - empty list */
-  exclude?: Modules | null,
+  /** Entry point, module name, whole-name regex source, RegExp or an array of these. Defaults to `actual`. */
+  modules?: Modules | null | undefined,
+  /** Filters to subtract from `modules`, in the same format. Defaults to an empty list. */
+  exclude?: Modules | null | undefined,
   /** optional browserslist or `@core-js/compat` format query */
   targets?: Targets | BrowserslistQuery,
   /** directory to search for browserslist config (for monorepos) */

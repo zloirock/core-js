@@ -172,6 +172,9 @@ async function runProjects() {
 }
 
 if (process.argv.includes('--child')) {
+  // Keep Babel and the provider independent of Browserslist files above the temporary projects.
+  process.env.BROWSERSLIST = 'ie 11';
+  delete process.env.BROWSERSLIST_CONFIG;
   console.log(JSON.stringify(await runProjects()));
 } else {
   const { createChecker, nodePath } = await import('../polyfill-provider/harness.mjs');
