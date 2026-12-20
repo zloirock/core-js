@@ -40,7 +40,7 @@ For a new combination, check the values reaching the use after shadowing and wri
 ## Changing the transpiler
 
 - Fix build failures, regressions, changed behavior and lost polyfills before optimizing imports, regardless of severity.
-- Start features separately after substantially reducing the implementation across the three packages and stabilizing the result. Have the maintainer assess the reduction. Require passing checks and a completed broad review on the same revision. Investigate every potential blocker in builds, resources, behavior and coverage. Resolve confirmed blockers first.
+- Substantially reduce the implementation across the three packages and have the maintainer assess the reduction. To confirm stability, require passing checks and a completed broad review on the same revision. Investigate every potential blocker in builds, resources, behavior and coverage. Resolve confirmed blockers.
 - Fix one wrong decision across all consumers. First name the assumption to drop and the expected result per method for the failure and a working neighbor. Separate unrelated failures.
 
 ### Growth during stabilization
