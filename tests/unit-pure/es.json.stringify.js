@@ -112,12 +112,15 @@ if (GLOBAL.JSON?.stringify) {
 
     // eslint-disable-next-line es/no-proxy -- testing
     if (typeof Proxy == 'function') {
-      // a boxed primitive is detected by inspecting the value, a proxy trap should not affect the result
-      // eslint-disable-next-line es/no-proxy -- testing
-      const traps = new Proxy({ b: 1, a: 2 }, {
-        getPrototypeOf() { throw new EvalError('should not affect the result'); },
-      });
-      assert.same(stringify({ x: traps }, ['x', 'a', 'b']), '{"x":{"a":2,"b":1}}', 'replacer-array-proxy-traps');
+      // Rhino 1.8-1.9 invokes the `getPrototypeOf` trap when reading a missing property like `toJSON`.
+      if (!RHINO) {
+        // a boxed primitive is detected by inspecting the value, a proxy trap should not affect the result
+        // eslint-disable-next-line es/no-proxy -- testing
+        const traps = new Proxy({ b: 1, a: 2 }, {
+          getPrototypeOf() { throw new EvalError('should not affect the result'); },
+        });
+        assert.same(stringify({ x: traps }, ['x', 'a', 'b']), '{"x":{"a":2,"b":1}}', 'replacer-array-proxy-traps');
+      }
       // the length of a replacer array is taken as an integer, even from a proxy
       // eslint-disable-next-line es/no-proxy -- testing
       const lyingLength = new Proxy(['a', 'b', 'c'], { get: (target, key) => key === 'length' ? 2.5 : target[key] });
