@@ -7,7 +7,8 @@ var process = globalThis.process;
 var Deno = globalThis.Deno;
 var versions = process && process.versions || Deno && Deno.version;
 // Bun is based on JavaScriptCore, but reports a V8 version for compatibility with NodeJS
-var v8 = versions && ENVIRONMENT !== 'BUN' && versions.v8;
+// A Bun `vm` context can expose only `process`, without `Bun` or `navigator`.
+var v8 = versions && ENVIRONMENT !== 'BUN' && typeof versions.bun != 'string' && versions.v8;
 var match, version;
 
 if (v8) {

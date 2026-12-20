@@ -13,8 +13,9 @@ var USERAGENT = GLOBAL.navigator && GLOBAL.navigator.userAgent || '';
 var process = GLOBAL.process;
 var Bun = GLOBAL.Bun;
 var Deno = GLOBAL.Deno;
-var IS_BUN = !!Bun && typeof Bun.version == 'string';
 var versions = process && process.versions || Deno && Deno.version;
+var BUN_VERSION = Bun && Bun.version || versions && versions.bun;
+var IS_BUN = typeof BUN_VERSION == 'string';
 // Bun is based on JavaScriptCore, but reports a V8 version for compatibility with NodeJS
 var v8 = versions && !IS_BUN && versions.v8;
 
@@ -602,14 +603,14 @@ function NATIVE_RAW_JSON() {
 
 function IMMEDIATE() {
   return setImmediate && clearImmediate && !(IS_BUN && (function () {
-    var version = Bun.version.split('.');
+    var version = BUN_VERSION.split('.');
     return version.length < 3 || version[0] === '0' && (version[1] < 3 || version[1] === '3' && version[2] === '0');
   })());
 }
 
 function TIMERS() {
   return !(/MSIE .\./.test(USERAGENT) || IS_BUN && (function () {
-    var version = Bun.version.split('.');
+    var version = BUN_VERSION.split('.');
     return version.length < 3 || version[0] === '0' && (version[1] < 3 || version[1] === '3' && version[2] === '0');
   })());
 }

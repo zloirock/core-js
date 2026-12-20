@@ -11,7 +11,10 @@ var Function = globalThis.Function;
 // dirty IE9- and Bun 0.3.0- checks
 // The environment can be detected by a user agent in a context without the global of this runtime, like a `vm` context
 var Bun = ENVIRONMENT === 'BUN' && globalThis.Bun;
-var bunVersion = Bun && Bun.version;
+// Bun 0.1.x exposes its version only on process.versions.bun
+var process = globalThis.process;
+var versions = process && process.versions;
+var bunVersion = Bun && Bun.version || versions && versions.bun;
 var WRAP = /MSIE .\./.test(USER_AGENT) || typeof bunVersion == 'string' && (function () {
   var version = bunVersion.split('.');
   return version.length < 3 || version[0] === '0' && (version[1] < 3 || version[1] === '3' && version[2] === '0');
