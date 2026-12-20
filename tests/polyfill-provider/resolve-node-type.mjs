@@ -6001,6 +6001,38 @@ runBoth(
   },
 );
 
+// A prototype can itself be an array, a string wrapper or a function.
+for (const owner of ['Object', 'Reflect']) {
+  runBoth(`${ owner }.getPrototypeOf leaves the family open`, `${ owner }.getPrototypeOf([]);`, (adapter, prog, lbl) => {
+    const type = adapter.makeResolver().resolveNodeType(adapter.pickPath(prog, 'CallExpression'));
+    checkType(lbl, type, { primitive: false, ctor: null, nullish: true });
+  });
+}
+
+for (const [source, expected] of [
+  ['String.dedent`\\n  x\\n`;', { primitive: true, kind: 'string' }],
+  ['String.dedent(({ raw: Object.freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
+  ['const t = { raw: Object.freeze(["\\n  x\\n"]) }; String.dedent(t);', { primitive: true, kind: 'string' }],
+  ['const t = Object.freeze({ raw: Object.freeze(["\\n  x\\n"]) }); String.dedent(t);', { primitive: true, kind: 'string' }],
+  ['const t = Object.freeze?.({ raw: Object.freeze(["\\n  x\\n"]) }); String.dedent(t);', { primitive: true, kind: 'string' }],
+  ['const f = Object.freeze; String.dedent(f({ raw: Object.freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
+  ['const { freeze } = Object; String.dedent(freeze({ raw: freeze(["\\n  x\\n"]) }));', { primitive: true, kind: 'string' }],
+  ['String.dedent(String.raw);', { primitive: false, ctor: 'Function' }],
+  ['String.dedent(Object.freeze(String.raw));', { primitive: false, ctor: 'Function' }],
+  ['const { dedent } = String; dedent(x => x);', { primitive: false, ctor: 'Function' }],
+  ['const t = Object.setPrototypeOf(s => s[0], null); String.dedent(t);', null],
+  ['const t = Object.freeze(Object.setPrototypeOf(s => s[0], null)); String.dedent(t);', null],
+  ['const f = Object.freeze; String.dedent(f(Object.setPrototypeOf(s => s[0], null)));', null],
+  ['String.dedent(input);', null],
+]) {
+  runBoth(source, source, (adapter, prog, lbl) => {
+    const call = prog.get('body').at(-1).get('expression');
+    const type = adapter.makeResolver().resolveNodeType(call);
+    if (expected) checkType(lbl, type, expected);
+    else check(lbl, type, null);
+  });
+}
+
 // --- the static-callee pair's method filter, read through the call-return answer ---
 
 // the filter exists so the consumers matching a FIXED pair stop paying the shape's scope-chain

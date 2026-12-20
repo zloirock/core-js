@@ -864,7 +864,8 @@ export const staticMethods = {
     getOwnPropertyDescriptors: { type: 'Object', exposesArgument: [0], observesKeys: 'ownKeys' },
     getOwnPropertyNames: { type: 'Array', element: 'string', inert: true, observesKeys: 'ownStrings' },
     getOwnPropertySymbols: { type: 'Array', element: 'symbol', inert: true, observesKeys: 'ownSymbols' },
-    getPrototypeOf: { type: 'Object', nullable: true, inert: true },
+    // The prototype has no fixed constructor. It can even be Array.prototype or Function.prototype.
+    getPrototypeOf: { type: null, nullable: true, inert: true },
     groupBy: { type: 'Object', exposesArgument: [0] },
     hasOwn: { type: 'boolean', observesKeys: 1 },
     is: { type: 'boolean', inert: true },
@@ -910,7 +911,7 @@ export const staticMethods = {
     get: { observesKeys: 1, exposesArgument: [0, 2] },
     // only `Object` - acceptable assumption
     getOwnPropertyDescriptor: { type: 'Object', nullable: true, exposesArgument: [0], observesKeys: 1 },
-    getPrototypeOf: { type: 'Object', nullable: true, inert: true },
+    getPrototypeOf: { type: null, nullable: true, inert: true },
     has: { type: 'boolean', observesKeys: 1 },
     isExtensible: { type: 'boolean', inert: true },
     ownKeys: { type: 'Array', element: ['string', 'symbol'], inert: true, observesKeys: 'ownKeys' },
@@ -927,6 +928,7 @@ export const staticMethods = {
   },
   String: {
     cooked: 'string',
+    // The resolver handles the callable overload, which returns another tag.
     dedent: 'string',
     fromCharCode: 'string',
     fromCodePoint: 'string',

@@ -111,6 +111,8 @@ function isValidHint(hint, kind) {
   if (hint.type === undefined) {
     if (!instanceEffects && !observes) return false;
     if (hint.element !== undefined || hint.resolved !== undefined || hint.nullable || hint.partial) return false;
+  } else if (hint.type === null) {
+    if (kind !== 'staticMethods' || hint.element !== undefined || hint.resolved !== undefined) return false;
   } else if (!isDirective && !VALID_TYPES.has(hint.type)) return false;
   const validKeys = new Set([
     'type',
@@ -516,6 +518,12 @@ for (const [owner, expected] of [
 }
 // Object.create is callable, but the prototype passed by the caller determines its result's methods.
 deepEqual(knownBuiltInReturnTypes.staticMethods.Object.create, {});
+for (const owner of ['Object', 'Reflect']) {
+  deepEqual(knownBuiltInReturnTypes.staticMethods[owner].getPrototypeOf, { type: null, nullable: true, inert: true });
+}
+ok(!isValidHint({ type: null }, 'instanceMethods'));
+ok(!isValidHint({ type: null, element: 'string' }, 'staticMethods'));
+ok(!isValidHint({ type: null, resolved: 'string' }, 'staticMethods'));
 
 // globalProxies
 ok(Array.isArray(knownBuiltInReturnTypes.globalProxies), 'globalProxies is array');

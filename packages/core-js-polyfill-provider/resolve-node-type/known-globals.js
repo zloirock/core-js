@@ -40,6 +40,7 @@ import {
   effectiveArgsLength,
   FUNCTION_LIKE_NODE_TYPES,
   getTypeArgs,
+  isCallShape,
   pathOfNode,
   peelTransparentWrapperPath,
   resolveCallArgument,
@@ -96,70 +97,54 @@ export function createKnownGlobals({
   commonType,
   elementContainerType,
   resolveSettledReturnType,
+  resolveKnownStaticEntry,
   resolveRuntimeExpression,
 }) {
   // Registry membership needs no receiver type. Resolving an impossible property first
   // recursively re-resolves every prefix of a deep member chain, even for a plain proxy.
   const instancePropertyNames = new Set(Object.values(KNOWN_INSTANCE_PROPERTY_RETURN_TYPES).flatMap(Object.keys));
 
-  // decode a return-type hint. object form: `type` is itself a string hint, optional
-  // `element` / `resolved` inner hint, optional `nullable` - the spec return admits
-  // undefined / null (`find` / `at` / `pop` / `exec` / ...), so the decoded type is
-  // marked and the logical truthy-fold will not collapse on it
-  // every directive, one reader. WHICH side a directive reads is data - the artifact ships it - so
-  // both sides route off that field rather than one off data and the other off a literal name.
-  // null means "this string is not a directive" for the name path below, and also "the directive
-  // could not be read" - both leave the caller with no type, which is the same answer. a name the
-  // data ships with no implementation is neither: it throws, because answering unknown would make
-  // the narrow it was written for silently not happen
-  function typeFromDirective(hint, objectType, callPath) {
-    switch (KNOWN_RESOLUTION_DIRECTIVES[hint]) {
-      case 'receiver': return resolveReceiverDirective(hint, objectType);
-      case 'call': return resolveArgumentDirective(hint, callPath, objectType);
-      default: return null;
-    }
-  }
-
-  function resolveReceiverDirective(directive, objectType) {
-    if (directive === 'inherit') return resolveInnerType(objectType);
-    throw new Error(`no resolver for receiver directive '${ directive }'`);
-  }
-
-  function decodeTypeName(name) {
-    if (isDirective(name)) return null;
-    return PRIMITIVES.has(name) ? new $Primitive(name) : new $Object(name);
-  }
-
+  // Bare and wrapped directives use the same vocabulary. An unreadable directive yields
+  // no type, while a directive missing its implementation must fail loudly.
   function typeFromHint(hint, objectType, callPath) {
-    if (typeof hint === 'string') return typeFromDirective(hint, objectType, callPath) ?? decodeTypeName(hint);
-    // A union has no single Type representation. The escape analysis can still read its members.
-    // An instance method may likewise record effects without claiming a result type.
-    if (Array.isArray(hint) || hint.type === undefined) return null;
+    const name = typeof hint === 'string' ? hint : hint.type;
+    // Neither a union nor an effects-only hint names a single result type.
+    // An explicit null still describes an object with an unknown constructor.
+    if (name === undefined) return null;
+    // A callable gives String.dedent a new tag. Even a function can have a null prototype
+    // and look like Object, so check the literal behind a binding or an identity call.
+    if (hint === KNOWN_STATIC_METHOD_RETURN_TYPES.String?.dedent) {
+      const first = directiveArgument(callPath);
+      const ctor = typeOfArgument(first)?.constructor;
+      if (ctor === 'Function') return new $Object(ctor);
+      if (ctor !== 'Object') return ctor ? new $Primitive(name) : null;
+      const value = resolveRuntimeExpression(first);
+      if (value.node.type === 'ObjectExpression') return new $Primitive(name);
+      const callee = isCallShape(value.node) && value.get('callee');
+      const input = callee && resolveKnownStaticEntry(callee.node, callee)?.type === 'argument' && directiveArgument(value);
+      if (!input || resolveRuntimeExpression(input).node.type !== 'ObjectExpression') return null;
+    }
     let base;
-    // a directive as the hint's OWN type means the directive IS the answer, so an unreadable one
-    // leaves nothing rather than falling back to a container the data never promised
-    if (isDirective(hint.type)) {
-      base = typeFromDirective(hint.type, objectType, callPath);
-    } else if (PRIMITIVES.has(hint.type)) {
-      base = new $Primitive(hint.type);
+    const side = KNOWN_RESOLUTION_DIRECTIVES[name];
+    if (side === 'receiver') {
+      if (name !== 'inherit') throw new Error(`no resolver for receiver directive '${ name }'`);
+      base = resolveInnerType(objectType);
+    } else if (side === 'call') {
+      base = resolveArgumentDirective(name, callPath, objectType);
+    } else if (PRIMITIVES.has(name)) {
+      base = new $Primitive(name);
     } else {
+      if (typeof hint === 'string') return new $Object(name);
       // A resolved slot unwraps promises. For an identity argument the value itself
       // can also have a then method, even when its nominal type is an ordinary object.
-      const settles = hint.resolved !== undefined;
       const innerHint = hint.element ?? hint.resolved ?? null;
       let inner = innerHint ? typeFromHint(innerHint, objectType, callPath) : null;
-      if (settles && inner) {
+      if (hint.resolved !== undefined && inner) {
         inner = innerHint === 'argument' ? settleValue(directiveArgument(callPath), inner) : unwrapPromise(inner);
       }
-      // an element the data never recorded, or an argument directive that could not be read, leaves
-      // the container inner-less - the declared answer minus the precision, never a guess about what
-      // the call was given. That absence is also the shape a BARE container has, which means
-      // `Array<any>` and matches whatever it is weighed against, so it confesses instead: the table
-      // says `Array` of nothing for `Object.entries` and `Map` of nothing for `Map.groupBy`, and two
-      // of those compared EQUAL and answered TRUE where the two calls carry different elements. The
-      // families with no element to record are reached as a CONSTRUCTOR box, which takes the mark
-      // back off - a bare `Date` really does constrain nothing
-      base = elementContainerType(new $Object(hint.type), null, inner);
+      // Keep the container when the element is unknown. Its elision marker distinguishes
+      // the missing evidence from a bare constructor whose element is unconstrained.
+      base = elementContainerType(new $Object(name), null, inner);
     }
     return hint.nullable && base ? base.mark('mayBeNullish') : base;
   }
@@ -270,23 +255,6 @@ export function createKnownGlobals({
         : !resolveNodeType(argument)?.primitive) return null;
     }
     return typeFromHint(hint, objectType, pairing ? null : callPath);
-  }
-
-  // the ARGUMENT directives: what a call resolves to when the answer lives in the call itself
-  // rather than in the method. they are the static-side twins of `inherit`, which names
-  // the RECEIVER's inner, and the data spells them in the same slots - so a new method needs a row
-  // there and nothing here.
-  //   `argument`         - arg 0 itself; a resolved slot also assimilates thenables
-  //   `argument-element` - settled elements of a literal input to a Promise combinator
-  //   `argument-return`  - settled callback result, independently of data passed to Promise.try
-  //   `mapped-element`, `then-return`, `reduce-accumulator` also account for argument 1
-  // every one of them answers null on anything it cannot read - a literal-free iterable, a spread,
-  // an unresolvable element - and the caller then serves the declared container bare
-  // which side each directive reads is DATA, shipped beside the values it qualifies. restating the
-  // list here would drift in the one direction nothing catches: a name this file has not heard of
-  // is not an error, it decodes as an object type OF that name and the narrow silently stops
-  function isDirective(name) {
-    return hasOwn(KNOWN_RESOLUTION_DIRECTIVES, name);
   }
 
   // `new Promise.resolve(x)` constructs rather than returns the callee's value, so no directive
@@ -427,7 +395,6 @@ export function createKnownGlobals({
     return null;
   }
 
-  // `resolveArgumentDirective` stays cluster-private (used only inside `typeFromDirective`);
   // `resolveGlobalMember` also names the static a callee calls (`resolveStaticCalleePair`)
   return {
     peelToRuntimeObject,

@@ -1073,6 +1073,7 @@ function createResolveNodeType(babelNodeType, t, {
     resolveSettledReturnType,
     // and the type-folding cluster, which owns the element-container build, is built after it too
     elementContainerType: (...args) => elementContainerType(...args),
+    resolveKnownStaticEntry: (...args) => bindingAnalysisCluster.resolveKnownStaticEntry(...args),
     resolveRuntimeExpression,
     isGlobalTypeName,
     settleValue,
