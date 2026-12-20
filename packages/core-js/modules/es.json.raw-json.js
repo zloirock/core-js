@@ -10,8 +10,6 @@ var setInternalState = require('../internals/internal-state').set;
 
 var $SyntaxError = SyntaxError;
 var parse = getBuiltIn('JSON', 'parse');
-var create = getBuiltIn('Object', 'create');
-var freeze = getBuiltIn('Object', 'freeze');
 var at = uncurryThis(''.charAt);
 
 var ERROR_MESSAGE = 'Unacceptable as raw JSON';
@@ -31,9 +29,9 @@ $({ target: 'JSON', stat: true, forced: !NATIVE_RAW_JSON }, {
     }
     var parsed = parse(jsonString);
     if (typeof parsed == 'object' && parsed !== null) throw new $SyntaxError(ERROR_MESSAGE);
-    var obj = create(null);
+    var obj = getBuiltIn('Object', 'create')(null);
     setInternalState(obj, { type: 'RawJSON' });
     createProperty(obj, 'rawJSON', jsonString);
-    return FREEZING ? freeze(obj) : obj;
+    return FREEZING ? getBuiltIn('Object', 'freeze')(obj) : obj;
   }
 });
