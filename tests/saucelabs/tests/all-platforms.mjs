@@ -208,6 +208,17 @@ for (const browser of ['iphone', 'ipad', 'android']) {
   equal(fromCatalog([slashDevice, slashOs])[0].name, fromCatalog([slashOs, slashDevice])[0].name, 'rejects an empty or invalid catalog #13');
 }
 
+for (const version of ['15.4', '16.0', '16.2', '16.4', '17.0']) {
+  const [{ capabilities }] = fromCatalog([
+    { ...entry('iphone', version, 'Mac 26', 'iPhone Simulator', 'appium'), long_name: 'iPhone Simulator' },
+  ]);
+  if (version === '16.4') {
+    equal(capabilities['appium:wdaEventloopIdleDelay'], 5, 'waits for Safari to close preloaded tabs on iOS 16.4');
+  } else {
+    equal(Object.hasOwn(capabilities, 'appium:wdaEventloopIdleDelay'), false, `keeps the default Safari startup timing on iOS ${ version }`);
+  }
+}
+
 {
   const pools = fromCatalog([
     { ...entry('iphone', '17.0', 'Mac 13', 'iPhone Simulator', 'appium'), long_name: 'iPhone Simulator' },
