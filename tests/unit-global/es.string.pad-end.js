@@ -1,4 +1,4 @@
-import { STRICT, V8_STRING_PAD_BUG } from '../helpers/constants.js';
+import { V8_STRING_PAD_BUG } from '../helpers/constants.js';
 
 QUnit.test('String#padEnd', assert => {
   const { padEnd } = String.prototype;
@@ -30,8 +30,6 @@ QUnit.test('String#padEnd', assert => {
     assert.throws(() => 'foo'.padEnd(2 ** 32 + 5, 'b'), RangeError, 'too big length');
   }
 
-  if (STRICT) {
-    assert.throws(() => padEnd.call(null, 0), TypeError);
-    assert.throws(() => padEnd.call(undefined, 0), TypeError);
-  }
+  assert.throws(() => padEnd.call(null, 0), TypeError);
+  assert.throws(() => padEnd.call(undefined, 0), TypeError);
 });

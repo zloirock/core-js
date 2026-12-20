@@ -2,20 +2,20 @@
 
 <div align="center">
 
-[![fundraising](https://opencollective.com/core-js/all/badge.svg?label=fundraising)](https://opencollective.com/core-js) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/zloirock/core-js/blob/master/CONTRIBUTING.md) [![version](https://img.shields.io/npm/v/core-js.svg)](https://www.npmjs.com/package/core-js) [![core-js downloads](https://img.shields.io/npm/dm/core-js.svg?label=npm%20i%20core-js)](https://npm-stat.com/charts.html?package=core-js&package=core-js-pure&package=core-js-compat&from=2014-11-18) [![core-js-pure downloads](https://img.shields.io/npm/dm/core-js-pure.svg?label=npm%20i%20core-js-pure)](https://npm-stat.com/charts.html?package=core-js&package=core-js-pure&package=core-js-compat&from=2014-11-18)
+[![fundraising](https://opencollective.com/core-js/all/badge.svg?label=fundraising)](https://opencollective.com/core-js) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/zloirock/core-js/blob/master/CONTRIBUTING.md) [![version](https://img.shields.io/npm/v/core-js.svg)](https://www.npmjs.com/package/core-js) [![core-js downloads](https://img.shields.io/npm/dm/core-js.svg?label=npm%20i%20core-js)](https://npm-stat.com/charts.html?package=core-js&package=@core-js/pure&package=@core-js/compat&from=2014-11-18) [![@core-js/pure downloads](https://img.shields.io/npm/dm/@core-js/pure.svg?label=npm%20i%20@core-js/pure)](https://npm-stat.com/charts.html?package=core-js&package=@core-js/pure&package=@core-js/compat&from=2014-11-18)
 
 </div>
 
 <div align="center">
 
-**[Documentation](https://core-js.io/docs)** · **[Playground](https://core-js.io/playground)** · **[Compatibility](https://zloirock.github.io/core-js/master/compat/)** · **[Blog](https://core-js.io/blog)** · **[Changelog](./CHANGELOG.md)** · **[Contributing](./CONTRIBUTING.md)** · **[Security policy](./SECURITY.md)**
+**[Documentation](https://core-js.io/v4/docs)** · **[Playground](https://core-js.io/v4/playground)** · **[Compatibility](https://zloirock.github.io/core-js/v4/compat/)** · **[Blog](https://core-js.io/blog)** · **[Changelog](./CHANGELOG.md)** · **[Contributing](./CONTRIBUTING.md)** · **[Security policy](./SECURITY.md)**
 
 </div>
 
 **I highly recommend reading this: [So, what's next?](https://core-js.io/blog/2023-02-14-so-whats-next)**
 ---
 
-> Modular standard library for JavaScript. Includes polyfills for ECMAScript up to 2026: [promises](https://core-js.io/docs/features/ecmascript/promise), [collections](https://core-js.io/docs/features/ecmascript/collections), [iterators](https://core-js.io/docs/features/ecmascript/iterator), [explicit resource management](https://core-js.io/docs/features/ecmascript/explicit-resource-management), [typed arrays](https://core-js.io/docs/features/ecmascript/typed-arrays), many other features, ECMAScript proposals, some cross-platform WHATWG / W3C features like [`URL`](https://core-js.io/docs/features/web-standards/url) and [`structuredClone`](https://core-js.io/docs/features/web-standards/structured-clone). You can load only required features or use it without global namespace pollution.
+> Modular standard library for JavaScript. Includes polyfills for ECMAScript up to 2026: [promises](https://core-js.io/v4/docs/features/ecmascript/promise), [collections](https://core-js.io/v4/docs/features/ecmascript/collections), [iterators](https://core-js.io/v4/docs/features/ecmascript/iterator), [explicit resource management](https://core-js.io/v4/docs/features/ecmascript/explicit-resource-management), [typed arrays](https://core-js.io/v4/docs/features/ecmascript/typed-arrays), many other features, ECMAScript proposals, some cross-platform WHATWG / W3C features like [`URL`](https://core-js.io/v4/docs/features/web-standards/url) and [`structuredClone`](https://core-js.io/v4/docs/features/web-standards/structured-clone). You can load only required features or use it without global namespace pollution.
 
 ## Raising funds
 
@@ -31,7 +31,7 @@
 
 ---
 
-[*Example of usage*](https://core-js.io/playground#code=import+%27core-js%2Factual%27%3B%0A%0Aawait+Promise.try%28%28%29+%3D%3E+42%29%3B+%2F%2F+%3D%3E+42%0A%0Anew+Set%28%5B1%2C+2%2C+3%5D%29.union%28new+Set%28%5B3%2C+4%2C+5%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3%2C+4%2C+5+%7D%0A%0A%5B3%2C+1%2C+2%5D.toSorted%28%29%3B+%2F%2F+%3D%3E+%5B1%2C+2%2C+3%5D%0A%0AMath.sumPrecise%28%5B1e20%2C+0.1%2C+-1e20%5D%29%3B+%2F%2F+%3D%3E+0.1%0A%0AIterator.concat%28%5B1%2C+2%5D%2C+function+%2A+%28i%29+%7B+while+%28true%29+yield+i%2B%2B%3B+%7D%283%29%29%0A++.drop%281%29.take%285%29%0A++.filter%28it+%3D%3E+it+%25+2%29%0A++.map%28it+%3D%3E+it+%2A%2A+2%29%0A++.toArray%28%29%3B+%2F%2F+%3D%3E+%5B9%2C+25%5D%0A%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D):
+[*Example of usage*](https://core-js.io/v4/playground#code=import+%27core-js%2Factual%27%3B%0A%0Aawait+Promise.try%28%28%29+%3D%3E+42%29%3B+%2F%2F+%3D%3E+42%0A%0Anew+Set%28%5B1%2C+2%2C+3%5D%29.union%28new+Set%28%5B3%2C+4%2C+5%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3%2C+4%2C+5+%7D%0A%0A%5B3%2C+1%2C+2%5D.toSorted%28%29%3B+%2F%2F+%3D%3E+%5B1%2C+2%2C+3%5D%0A%0AMath.sumPrecise%28%5B1e20%2C+0.1%2C+-1e20%5D%29%3B+%2F%2F+%3D%3E+0.1%0A%0AIterator.concat%28%5B1%2C+2%5D%2C+function+%2A+%28i%29+%7B+while+%28true%29+yield+i%2B%2B%3B+%7D%283%29%29%0A++.drop%281%29.take%285%29%0A++.filter%28it+%3D%3E+it+%25+2%29%0A++.map%28it+%3D%3E+it+%2A%2A+2%29%0A++.toArray%28%29%3B+%2F%2F+%3D%3E+%5B9%2C+25%5D%0A%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D):
 ```js
 import 'core-js/actual';
 
@@ -80,12 +80,12 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 
 *Or use it without global namespace pollution*:
 ```js
-import Promise from 'core-js-pure/actual/promise';
-import Set from 'core-js-pure/actual/set';
-import Iterator from 'core-js-pure/actual/iterator';
-import toSorted from 'core-js-pure/actual/array/to-sorted';
-import sumPrecise from 'core-js-pure/actual/math/sum-precise';
-import structuredClone from 'core-js-pure/actual/structured-clone';
+import Promise from '@core-js/pure/actual/promise';
+import Set from '@core-js/pure/actual/set';
+import Iterator from '@core-js/pure/actual/iterator';
+import toSorted from '@core-js/pure/actual/array/to-sorted';
+import sumPrecise from '@core-js/pure/actual/math/sum-precise';
+import structuredClone from '@core-js/pure/actual/structured-clone';
 
 await Promise.try(() => 42); // => 42
 
@@ -107,23 +107,23 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 ## Installation
 ```sh
 # global version
-npm install core-js@3.52.0
+npm install core-js@4.0.0-alpha.1
 # version without global namespace pollution
-npm install core-js-pure@3.52.0
+npm install @core-js/pure@4.0.0-alpha.1
 # bundled global version
-npm install core-js-bundle@3.52.0
+npm install @core-js/bundle@4.0.0-alpha.1
 ```
 
 ## Documentation
-The documentation is available on [core-js.io](https://core-js.io/docs):
-- **[Usage](https://core-js.io/docs/usage)** - installation, entry points, usage with Babel and swc, custom build
-- **[Features](https://core-js.io/docs/features/ecmascript/object)** - the catalog of our polyfills
-- **[Engines](https://core-js.io/docs/engines)** - supported engines and compatibility data
+The documentation is available on [core-js.io](https://core-js.io/v4/docs):
+- **[Usage](https://core-js.io/v4/docs/usage)** - installation, entry points, usage with Babel and swc, custom build
+- **[Features](https://core-js.io/v4/docs/features/ecmascript/object)** - the catalog of our polyfills
+- **[Engines](https://core-js.io/v4/docs/engines)** - supported engines and compatibility data
 
 ---
 
 <div align="center">
 
-**[Documentation](https://core-js.io/docs)** · **[Playground](https://core-js.io/playground)** · **[Compatibility](https://zloirock.github.io/core-js/master/compat/)** · **[Blog](https://core-js.io/blog)** · **[Changelog](./CHANGELOG.md)** · **[Contributing](./CONTRIBUTING.md)** · **[Security policy](./SECURITY.md)**
+**[Documentation](https://core-js.io/v4/docs)** · **[Playground](https://core-js.io/v4/playground)** · **[Compatibility](https://zloirock.github.io/core-js/v4/compat/)** · **[Blog](https://core-js.io/blog)** · **[Changelog](./CHANGELOG.md)** · **[Contributing](./CONTRIBUTING.md)** · **[Security policy](./SECURITY.md)**
 
 </div>

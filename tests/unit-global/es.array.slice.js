@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, STRICT_CALL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 QUnit.test('Array#slice', assert => {
@@ -31,10 +31,12 @@ QUnit.test('Array#slice', assert => {
   if (list) {
     assert.returns(() => isArray(slice.call(list)), true, 'works on NodeList');
   }
+
   if (STRICT_CALL) {
     assert.throws(() => slice.call(null), TypeError);
     assert.throws(() => slice.call(undefined), TypeError);
   }
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -49,7 +51,7 @@ QUnit.test('Array#slice', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.slice().foo, 2, 'species receives the count');
-  const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array, Symbol.species);
+  const descriptor = Object.getOwnPropertyDescriptor(Array, Symbol.species);
   if (descriptor && descriptor.configurable) {
     let reads = 0;
     let customResult, speciesReads, nullResult, undefinedResult;
@@ -78,7 +80,7 @@ QUnit.test('Array#slice', assert => {
     assert.deepEqual(nullResult, [2], 'null `Array[@@species]` falls back to Array');
     assert.deepEqual(undefinedResult, [2], 'undefined `Array[@@species]` falls back to Array');
   }
-  const constructorDescriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array.prototype, 'constructor');
+  const constructorDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'constructor');
   if (constructorDescriptor && constructorDescriptor.configurable) {
     let customConstructorResult;
     // eslint-disable-next-line no-extend-native -- testing redefined constructor
@@ -96,21 +98,21 @@ QUnit.test('Array#slice', assert => {
     // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
     assert.same(customConstructorResult.foo, 2, 'redefined `Array.prototype.constructor`');
   }
-  if (PROTO) {
-    const prototype = Object.create(Array.prototype);
-    // eslint-disable-next-line object-shorthand -- constructor
-    prototype.constructor = { [Symbol.species]: function () {
-      return { foo: 3 };
-    } };
-    assert.same(Object.setPrototypeOf([1], prototype).slice().foo, 3, '@@species on custom prototype');
-  }
+  const prototype = Object.create(Array.prototype);
+  // eslint-disable-next-line object-shorthand -- constructor
+  prototype.constructor = { [Symbol.species]: function () {
+    return { foo: 3 };
+  } };
+  assert.same(Object.setPrototypeOf([1], prototype).slice().foo, 3, '@@species on custom prototype');
   if (typeof Symbol == 'function' && typeof Symbol('slice') == 'symbol') {
     assert.throws(() => [1].slice(Symbol('start')), TypeError, 'symbol start throws TypeError');
     assert.throws(() => [1].slice(0, Symbol('end')), TypeError, 'symbol end throws TypeError');
   }
 });
 
-if (DESCRIPTORS && !V8_SLICE_SETTER_BUG) QUnit.test('Array#slice creates own elements over inherited setters', assert => {
+// Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
+// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
+QUnit.test('Array#slice creates own elements over inherited setters', assert => {
   const array = [1, 2, 3];
   const sparse = [1, 2, 3];
   delete sparse[0];
@@ -142,7 +144,7 @@ QUnit.test('Array#slice snapshots the length before converting start and end', a
   }
 });
 
-if (DESCRIPTORS && PROTO) QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
+QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
   let result = createSpeciesShrinkingArray().slice();
   assert.same(result.length, 3);
   assert.same(result[0], 1);
@@ -190,7 +192,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   for (const args of [[0, 0], [0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [-0, -0], [1, 0]]) check([], args);
   // V8 6.4 - 8.1 keep -0 only while elements follow the start, V8 5.1 - 6.3 skip the `length` for an end before it
   for (const args of [[0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [1, -0], [1, 0], [2, 1], [1, 1]]) check([1, 2], args);
-  if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
+  if (!FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }
@@ -198,7 +200,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   assert.same([1, 2].slice(0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');
   const hasOwn = Object.prototype.hasOwnProperty;
   for (const args of [[1, 0], [0, 0]]) {
-    for (const onPrototype of PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
+    for (const onPrototype of !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
       function sliceWith(createResult) {
         const array = [1, 2];
         function Species() {
@@ -218,19 +220,15 @@ QUnit.test('Array#slice, zero-length species', assert => {
       const inherited = sliceWith(() => Object.create({ length: 5 }));
       assert.same(inherited.length, 0, 'overwrites inherited length on empty slice');
       assert.true(hasOwn.call(inherited, 'length'), 'defines own length over inherited one');
-      if (DESCRIPTORS) {
-        const written = [];
-        sliceWith(() => Object.defineProperty({}, 'length', {
-          set(value) { written.push(value); },
-        }));
-        assert.same(written.length, 1, 'invokes length setter once on empty slice');
-        assert.same(written[0], 0, 'length setter receives positive zero');
-        if (STRICT) {
-          assert.throws(() => {
-            sliceWith(() => Object.defineProperty({}, 'length', { value: 0, writable: false }));
-          }, TypeError, 'throws on non-writable length on empty slice');
-        }
-      }
+      const written = [];
+      sliceWith(() => Object.defineProperty({}, 'length', {
+        set(value) { written.push(value); },
+      }));
+      assert.same(written.length, 1, 'invokes length setter once on empty slice');
+      assert.same(written[0], 0, 'length setter receives positive zero');
+      assert.throws(() => {
+        sliceWith(() => Object.defineProperty({}, 'length', { value: 0, writable: false }));
+      }, TypeError, 'throws on non-writable length on empty slice');
     }
   }
 });

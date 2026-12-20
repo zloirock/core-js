@@ -2,7 +2,6 @@
 var $ = require('../internals/export');
 var hasIndex = require('../internals/array-has-index');
 var createProperty = require('../internals/create-property');
-var isArray = require('../internals/is-array');
 var uncurryThis = require('../internals/function-uncurry-this');
 var aCallable = require('../internals/a-callable');
 var toObject = require('../internals/to-object');
@@ -10,43 +9,35 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var deletePropertyOrThrow = require('../internals/delete-property-or-throw');
 var toString = require('../internals/to-string');
 var fails = require('../internals/fails');
-var DESCRIPTORS = require('../internals/descriptors');
 var internalSort = require('../internals/array-sort');
-var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var FF = require('../internals/environment-ff-version');
 var IE_OR_EDGE = require('../internals/environment-is-ie-or-edge');
 var V8 = require('../internals/environment-v8-version');
 var WEBKIT = require('../internals/environment-webkit-version');
 
-// eslint-disable-next-line es/no-object-defineproperty -- safe
+var isArray = Array.isArray;
 var defineProperty = Object.defineProperty;
-var test = [];
-var nativeSort = uncurryThis(test.sort);
+var nativeSort = uncurryThis([].sort);
 
-// IE8-
-var FAILS_ON_UNDEFINED = fails(function () {
-  test.sort(undefined);
-});
 // V8 bug
 var FAILS_ON_NULL = fails(function () {
-  test.sort(null);
+  [].sort(null);
 });
-// Old WebKit
-var STRICT_METHOD = arrayMethodIsStrict('sort');
 
 var STABLE_SORT = !fails(function () {
   // feature detection can be too slow, so check engines versions
   if (V8) return V8 < 70;
-  if (FF && FF > 3) return;
+  if (FF) return;
   if (IE_OR_EDGE) return true;
   if (WEBKIT) return WEBKIT < 603;
 
+  var test = [];
   var result = '';
-  var code, chr, value, index;
+  var code, char, value, index;
 
   // generate an array with more 512 elements (Chakra and old V8 fails only in this case)
   for (code = 65; code < 76; code++) {
-    chr = String.fromCharCode(code);
+    char = String.fromCharCode(code);
 
     switch (code) {
       case 66: case 69: case 70: case 72: value = 3; break;
@@ -55,15 +46,15 @@ var STABLE_SORT = !fails(function () {
     }
 
     for (index = 0; index < 47; index++) {
-      test.push({ k: chr + index, v: value });
+      test.push({ k: char + index, v: value });
     }
   }
 
   test.sort(function (a, b) { return b.v - a.v; });
 
   for (index = 0; index < test.length; index++) {
-    chr = test[index].k.charAt(0);
-    if (result.charAt(result.length - 1) !== chr) result += chr;
+    char = test[index].k[0];
+    if (result[result.length - 1] !== char) result += char;
   }
 
   return result !== 'DGBEFHACIJK';
@@ -72,7 +63,7 @@ var STABLE_SORT = !fails(function () {
 // https://github.com/tc39/ecma262/pull/4103
 // Firefox < 52 (in 46 - 51 with a non-numeric comparator; in 15 unconditionally),
 // Ladybird < 2026.48.0, Hermes and Rhino access index 0 for length 1
-var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && DESCRIPTORS && fails(function () {
+var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && fails(function () {
   var noop = function () { return 0; };
   // eslint-disable-next-line no-throw-literal -- needed for testing
   var descriptor = { get: function () { throw 1; } };
@@ -84,7 +75,7 @@ var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && DESCRIPTORS && fails(function () {
   nativeSort(object, noop);
 });
 
-var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
+var FORCED = !FAILS_ON_NULL || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
 
 var getSortCompare = function (comparefn) {
   return function (x, y) {
@@ -113,7 +104,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
 
     if (STABLE_SORT && (!ACCESSES_SINGLE_ELEMENT || isArray(array))) {
-      return comparefn === undefined ? nativeSort(array) : nativeSort(array, comparefn);
+      return nativeSort(array, comparefn);
     }
 
     var items = [];
@@ -130,9 +121,6 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       }
     }
 
-    // Safari 5.1 does not update array `length` on `Object.defineProperty`
-    items.length = itemsLength;
-
     internalSort(items, getSortCompare(comparefn));
 
     index = 0;
@@ -141,5 +129,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     while (index < arrayLength) deletePropertyOrThrow(array, index++);
 
     return array;
-  }
+  },
 });

@@ -1,22 +1,23 @@
 /* https://github.com/import-js/eslint-plugin-import/issues/2181 */
-import { dataWithIgnored as data, ignored, modules } from 'core-js-compat/src/data.mjs';
-import external from 'core-js-compat/src/external.mjs';
-import mappings from 'core-js-compat/src/mapping.mjs';
-import helpers from 'core-js-compat/helpers.js';
+import { dataWithIgnored as data, ignored, modules } from '../../packages/core-js-compat/src/data.mjs';
+import external from '../../packages/core-js-compat/src/external.mjs';
+import mappings from '../../packages/core-js-compat/src/mapping.mjs';
+import { compare, semver, sortObjectByKey } from '../../packages/core-js-compat/helpers.js';
 
-const { compare, has, semver, sortObjectByKey } = helpers;
+const { hasOwn } = Object;
 
 for (const scope of [data, external]) {
   for (const [key, entry] of Object.entries(scope)) {
     // Renamed modules share entries. Keep explicit exclusions until each name has been mapped.
     const module = { ...entry };
     const { chrome, ie } = module;
+    const nonModulesExternal = scope === external && key !== 'modules';
 
     function map(mappingKey) {
       const [engine, targetKey] = mappingKey.split('To')
         .map(it => it.replace(/(?<lower>[a-z])(?<upper>[A-Z])/, '$<lower>-$<upper>').toLowerCase());
       const version = module[engine];
-      if (!version || has(module, targetKey)) return;
+      if (!version || hasOwn(module, targetKey)) return;
       const mapping = mappings[mappingKey];
       if (typeof mapping == 'function') {
         return module[targetKey] = mapping(version);
@@ -29,14 +30,14 @@ for (const scope of [data, external]) {
       }
     }
 
-    if (/^(?:es|esnext)\./.test(key)) {
+    if (nonModulesExternal || /^(?:es|esnext)\./.test(key)) {
       map('ChromeToCloudflare');
       map('ChromeToDeno');
       map('ChromeToGas');
       map('ChromeToNode');
     }
     // Edge switched to Chromium at 79, so only infer Edge 12 support if Chrome 79 supports the feature too
-    if (!has(module, 'edge')) {
+    if (!hasOwn(module, 'edge')) {
       if (ie && chrome <= 79) {
         module.edge = '12';
       } else if (chrome) {
@@ -47,7 +48,7 @@ for (const scope of [data, external]) {
     map('ChromeToOpera');
     map('ChromeToChromeAndroid');
     map('ChromeToAndroid');
-    if (!has(module, 'android') && module['chrome-android']) {
+    if (!hasOwn(module, 'android') && module['chrome-android']) {
       // https://github.com/mdn/browser-compat-data/blob/main/docs/matching-browser-releases/README.md#version-numbers-for-features-in-android-webview
       module.android = String(Math.max(module['chrome-android'], 37));
     }
@@ -56,26 +57,17 @@ for (const scope of [data, external]) {
       map('OperaToOperaAndroid');
     }
     map('ChromeAndroidToOperaAndroid');
-    // TODO: Remove from `core-js@4`
-    if (has(module, 'opera-android')) {
-      module.opera_mobile = module['opera-android'];
-    }
     map('ChromeAndroidToQuest');
-    // TODO: Remove from `core-js@4`
-    if (has(module, 'quest')) {
-      module.oculus = module.quest;
-    }
     map('ChromeAndroidToSamsung');
     map('ChromeAndroidToYandexAndroid');
-    if (/^(?:es|esnext)\./.test(key)) {
+    if (nonModulesExternal || /^(?:es|esnext)\./.test(key)) {
       map('SafariToBun');
     }
     map('FirefoxToFirefoxAndroid');
     map('SafariToIOS');
-    if (!has(module, 'ios') && has(module, 'safari')) {
+    if (!hasOwn(module, 'ios') && hasOwn(module, 'safari')) {
       module.ios = module.safari;
     }
-    map('SafariToPhantom');
     map('HermesToReactNative');
 
     // Published compat data uses version strings, with '0' for support without a version threshold.

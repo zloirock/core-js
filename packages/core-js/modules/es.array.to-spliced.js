@@ -1,18 +1,20 @@
+// @types: proposals/change-array-by-copy
 'use strict';
 var $ = require('../internals/export');
 var apply = require('../internals/function-apply');
 var addToUnscopables = require('../internals/add-to-unscopables');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
+var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
+var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
-var toIndexedObject = require('../internals/to-indexed-object');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var createProperty = require('../internals/create-property');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
 
 var $Array = Array;
+var isArray = Array.isArray;
 var max = Math.max;
 var min = Math.min;
 var nativeToSpliced;
@@ -29,7 +31,7 @@ var throwsOn = function (O, args, ErrorConstructor) {
 // https://issues.chromium.org/issues/587994321
 // https://github.com/meta/hermes/commit/b915c736ce7b873c8312f5eb2679e5cf6acf19c1
 // https://github.com/WebKit/WebKit/commit/c52c8eeff4dce2712b1420f2b1f6d83a7183aa69
-var FORCED = function () {
+var FORCED = fails(function () {
   // eslint-disable-next-line es/no-array-prototype-tospliced -- feature detection
   var method = [].toSpliced;
   if (typeof method != 'function') return true;
@@ -49,7 +51,7 @@ var FORCED = function () {
   // https://bugs.webkit.org/show_bug.cgi?id=320830
   NATIVE_WITH_FEW_ITEMS = result[4] === 1 && result[5] === 2 && throwsOn(O, [], RangeError) && throwsOn(O, [-1, 0, 0], TypeError);
   return !NATIVE_WITH_FEW_ITEMS || result.length !== 6 || !throwsOn(O, [-1, 1, 0, 0], TypeError);
-};
+});
 
 // `Array.prototype.toSpliced` method
 // https://tc39.es/ecma262/#sec-array.prototype.tospliced
@@ -59,7 +61,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     if (NATIVE_WITH_FEW_ITEMS && (arguments.length < 4 || deleteCount === 0) || nativeToSpliced && isArray(this)) {
       return apply(nativeToSpliced, this, arguments);
     }
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var len = lengthOfArrayLike(O);
     var actualStart = toAbsoluteIndex(start, len);
     var argumentsLength = arguments.length;
@@ -83,7 +85,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     for (; k < newLen; k++) createProperty(A, k, O[k - insertCount + actualDeleteCount]);
 
     return A;
-  }
+  },
 });
 
 addToUnscopables('toSpliced');

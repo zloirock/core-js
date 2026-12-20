@@ -1,14 +1,14 @@
-import { DESCRIPTORS, WEBKIT_NAMES_SETTER_BUG } from '../helpers/constants.js';
+import { WEBKIT_NAMES_SETTER_BUG } from '../helpers/constants.js';
 import { includes, withIndexSetter } from '../helpers/helpers.js';
 
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
+import freeze from '@core-js/pure/es/object/freeze';
+import getOwnPropertyNames from '@core-js/pure/es/object/get-own-property-names';
 
 QUnit.test('Object.getOwnPropertyNames', assert => {
   assert.isFunction(getOwnPropertyNames);
   assert.arity(getOwnPropertyNames, 1);
   assert.name(getOwnPropertyNames, 'getOwnPropertyNames');
-  if (DESCRIPTORS && !WEBKIT_NAMES_SETTER_BUG) {
+  if (!WEBKIT_NAMES_SETTER_BUG) {
     const keys = withIndexSetter(assert, install => {
       install();
       return getOwnPropertyNames({ a: 1, b: 2 });
@@ -16,6 +16,7 @@ QUnit.test('Object.getOwnPropertyNames', assert => {
     assert.true(includes(keys, 'a'), 'keeps the first name');
     assert.true(includes(keys, 'b'), 'keeps the second name');
   }
+
   function F1() {
     this.w = 1;
   }

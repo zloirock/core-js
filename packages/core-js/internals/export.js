@@ -1,12 +1,8 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
 var defineBuiltIn = require('../internals/define-built-in');
 var defineGlobalProperty = require('../internals/define-global-property');
-var copyConstructorProperties = require('../internals/copy-constructor-properties');
-var isForced = require('../internals/is-forced');
-var isObject = require('../internals/is-object');
 
 /*
   options.target          - name of the target object
@@ -23,38 +19,22 @@ var isObject = require('../internals/is-object');
   options.enumerable      - export as enumerable property
   options.nonConfigurable - export as non-configurable property
   options.nonWritable     - export as non-writable property
-  options.dontCallGetSet  - prevent calling a getter on target
   options.name            - the .name of the function if it does not match the key
   options.arity           - the .length of the function if it does not match its parameters
 */
 module.exports = function (options, source) {
   var TARGET = options.target;
-  var GLOBAL = options.global;
-  var STATIC = options.stat;
-  var FORCED, target, key, targetProperty, sourceProperty, descriptor;
-  if (GLOBAL) {
-    target = globalThis;
-  } else if (STATIC) {
-    target = globalThis[TARGET] || defineGlobalProperty(TARGET, {});
-  } else {
-    target = globalThis[TARGET] && globalThis[TARGET].prototype;
-  }
-  if (target) for (key in source) {
-    sourceProperty = source[key];
-    if (options.dontCallGetSet) {
-      descriptor = getOwnPropertyDescriptor(target, key);
-      targetProperty = descriptor && descriptor.value;
-    } else targetProperty = target[key];
-    FORCED = isForced(GLOBAL ? key : TARGET + (STATIC ? '.' : '#') + key, options.forced);
+  var target = options.global ? globalThis
+    : options.stat ? globalThis[TARGET] || defineGlobalProperty(TARGET, {})
+    : globalThis[TARGET] && globalThis[TARGET].prototype;
+  if (target) Object.keys(source).forEach(function (key) {
+    var sourceProperty = source[key];
     // contained in target
-    if (!FORCED && targetProperty !== undefined) {
-      if (typeof sourceProperty == typeof targetProperty) continue;
-      if (isObject(sourceProperty) && isObject(targetProperty)) copyConstructorProperties(sourceProperty, targetProperty);
-    }
+    if (!options.forced && typeof sourceProperty == typeof target[key]) return;
     // add a flag to not completely full polyfills
-    if (options.sham || (targetProperty && targetProperty.sham)) {
+    if (options.sham) {
       createNonEnumerableProperty(sourceProperty, 'sham', true);
     }
     defineBuiltIn(target, key, sourceProperty, options);
-  }
+  });
 };

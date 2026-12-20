@@ -5,6 +5,7 @@ var uncurryThis = require('../internals/function-uncurry-this');
 var anObject = require('../internals/an-object');
 var aCallable = require('../internals/a-callable');
 var aConstructor = require('../internals/a-constructor');
+var aTypedArrayConstructor = require('../internals/a-typed-array-constructor');
 var toObject = require('../internals/to-object');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var getIterator = require('../internals/get-iterator-internal');
@@ -12,7 +13,6 @@ var getIteratorMethod = require('../internals/get-iterator-method-internal');
 var isArrayIteratorMethod = require('../internals/is-array-iterator-method');
 var arrayFromConstructorAndList = require('../internals/array-from-constructor-and-list');
 var isBigIntArray = require('../internals/is-big-int-array');
-var aTypedArrayConstructor = require('../internals/array-buffer-view-core').aTypedArrayConstructor;
 var toBigInt = require('../internals/to-big-int');
 
 var $Array = Array;
@@ -25,6 +25,7 @@ module.exports = function from(source /* , mapfn, thisArg */) {
   var mapping = mapfn !== undefined;
   if (mapping) aCallable(mapfn);
   var O = toObject(source);
+  // es.string.iterator dependency declared in es.typed-array.from since it's not required for constructors
   var iteratorMethod = getIteratorMethod(source);
   var i, length, result, thisIsBigIntArray, value, step, iterator, next;
   if (iteratorMethod !== undefined) {

@@ -1,19 +1,19 @@
 'use strict';
 var $ = require('../internals/export');
+var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-method');
 var uncurryThis = require('../internals/function-uncurry-this');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var thisNumberValue = require('../internals/this-number-value');
 var decimalDigits = require('../internals/number-decimal-digits');
-var $repeat = require('../internals/string-repeat');
 var fails = require('../internals/fails');
 
 var $RangeError = RangeError;
 var $String = String;
 var $isFinite = isFinite;
 var abs = Math.abs;
-var SUBNORMAL = 5 * Number.MIN_VALUE; // 2.5e-323, Bun 0.1.1 parses subnormal literals as zero
 var nativeToExponential = uncurryThis(1.1.toExponential);
-var repeat = uncurryThis($repeat);
+// @dependency: es.string.repeat
+var repeat = uncurryThis(getBuiltInPrototypeMethod('String', 'repeat'));
 var join = uncurryThis([].join);
 var charAt = uncurryThis(''.charAt);
 var stringIndexOf = uncurryThis(''.indexOf);
@@ -31,27 +31,18 @@ var ROUNDS_PROPERLY = !fails(function () {
     // FF86-, V8 ~ Chrome 49-50
     || nativeToExponential(25, 0) !== '3e+1'
     // Rhino 1.8.0-: garbage, Java exceptions and hangs on subnormals
-    || nativeToExponential(SUBNORMAL, 0) !== '2e-323';
+    || nativeToExponential(2.5e-323, 0) !== '2e-323';
 });
 
 var PROPER_SHORTEST = !fails(function () {
   // Rhino 1.8.0-: garbage on subnormals without fraction digits too
-  return nativeToExponential(SUBNORMAL) !== '2.5e-323';
+  return nativeToExponential(2.5e-323) !== '2.5e-323';
 });
 
 // engines before ES2018 accept up to 20 digits
 var ACCEPTS_100_DIGITS = !fails(function () {
   nativeToExponential(1, 100);
 });
-
-// IE8-
-var throwsOnInfinityFraction = function () {
-  return fails(function () {
-    nativeToExponential(1, Infinity);
-  }) && fails(function () {
-    nativeToExponential(1, -Infinity);
-  });
-};
 
 // Safari <11 && FF <50
 var properNonFiniteThisCheck = function () {
@@ -61,7 +52,7 @@ var properNonFiniteThisCheck = function () {
   });
 };
 
-var FORCED = !ROUNDS_PROPERLY || !PROPER_SHORTEST || !ACCEPTS_100_DIGITS || !throwsOnInfinityFraction() || !properNonFiniteThisCheck();
+var FORCED = !ROUNDS_PROPERLY || !PROPER_SHORTEST || !ACCEPTS_100_DIGITS || !properNonFiniteThisCheck();
 
 // `Number.prototype.toExponential` method
 // https://tc39.es/ecma262/#sec-number.prototype.toexponential
@@ -103,5 +94,5 @@ $({ target: 'Number', proto: true, forced: FORCED }, {
     }
     if (f !== 0) m = stringSlice(m, 0, 1) + '.' + stringSlice(m, 1);
     return s + m + 'e' + (e < 0 ? '-' : '+') + $String(abs(e));
-  }
+  },
 });

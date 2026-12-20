@@ -1,6 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
-
-import includes from 'core-js-pure/es/array/includes';
+import includes from '@core-js/pure/es/array/includes';
 
 QUnit.test('Array#includes', assert => {
   assert.isFunction(includes);
@@ -19,8 +17,7 @@ QUnit.test('Array#includes', assert => {
   // eslint-disable-next-line no-sparse-arrays -- testing
   assert.false(includes([, 1], undefined, 1), '`Array#includes(undefined, fromIndex)` should not find holes before fromIndex');
   assert.false(includes([], 1, { valueOf() { throw new Error(); } }), 'does not convert fromIndex of an empty array');
-  if (STRICT) {
-    assert.throws(() => includes(null, 0), TypeError);
-    assert.throws(() => includes(undefined, 0), TypeError);
-  }
+
+  assert.throws(() => includes(null, 0), TypeError);
+  assert.throws(() => includes(undefined, 0), TypeError);
 });

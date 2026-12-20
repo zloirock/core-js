@@ -1,4 +1,5 @@
-import { DESCRIPTORS, GLOBAL, NATIVE, PROTO, STRICT } from '../helpers/constants.js';
+/* eslint-disable unicorn/prefer-promise-with-resolvers -- ok */
+import { GLOBAL, NATIVE } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -15,17 +16,16 @@ QUnit.test('Promise', assert => {
   new Promise(function (resolve, reject) {
     assert.isFunction(resolve, 'resolver is function');
     assert.isFunction(reject, 'rejector is function');
-    if (STRICT) assert.same(this, undefined, 'correct executor context');
+    assert.same(this, undefined, 'correct executor context');
   });
 });
 
-if (DESCRIPTORS) QUnit.test('Promise operations order', assert => {
+QUnit.test('Promise operations order', assert => {
   let $resolve, $resolve2;
   assert.expect(1);
   const EXPECTED_ORDER = 'DEHAFGBC';
   const async = assert.async();
   let result = '';
-  // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
   const promise1 = new Promise(resolve => {
     $resolve = resolve;
   });
@@ -45,7 +45,6 @@ if (DESCRIPTORS) QUnit.test('Promise operations order', assert => {
     assert.same(result, EXPECTED_ORDER);
     async();
   });
-  // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
   const promise2 = new Promise(resolve => {
     $resolve2 = resolve;
   });
@@ -149,7 +148,7 @@ if (nativeSubclass) QUnit.test('Promise subclassing with native classes', assert
   });
 });
 
-if (PROTO) QUnit.test('Promise subclassing', assert => {
+QUnit.test('Promise subclassing', assert => {
   function SubPromise(executor) {
     const self = new Promise(executor);
     setPrototypeOf(self, SubPromise.prototype);

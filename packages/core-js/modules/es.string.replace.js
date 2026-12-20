@@ -17,12 +17,12 @@ var toString = require('../internals/to-string');
 var requireObjectCoercible = require('../internals/require-object-coercible');
 var advanceStringIndex = require('../internals/advance-string-index');
 var getMethod = require('../internals/get-method');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getSubstitution = require('../internals/get-substitution');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var regExpExec = require('../internals/regexp-exec-abstract');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
+var getPrototypeOf = Object.getPrototypeOf;
 var REPLACE = wellKnownSymbol('replace');
 // babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
@@ -235,6 +235,6 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
       }
 
       return accumulatedResult + stringSlice(S, nextSourcePosition);
-    }
+    },
   ];
 }, REPLACE_BUGS, UNICODE_STRING_BUG || STICKY_STRING_BUG, STICKY_REPLACE_BUG);

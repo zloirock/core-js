@@ -16,5 +16,5 @@ $({ target: 'Math', stat: true, forced: FORCED }, {
   clz32: function clz32(x) {
     var n = x >>> 0;
     return n ? 31 - floor(log(n + 0.5) * LOG2E) : 32;
-  }
+  },
 });

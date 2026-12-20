@@ -1,14 +1,14 @@
+// @types: web/structured-clone
 'use strict';
 var IS_PURE = require('../internals/is-pure');
 var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
+var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
 var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-method');
 var call = require('../internals/function-call');
-var uncurryThis = require('../internals/function-uncurry-this-clause');
+var uncurryThis = require('../internals/function-uncurry-this');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var fails = require('../internals/fails');
 var uid = require('../internals/uid');
 var isCallable = require('../internals/is-callable');
@@ -21,7 +21,7 @@ var getIteratorRecord = require('../internals/get-iterator-record');
 var iterateSimple = require('../internals/iterate-simple');
 var anObject = require('../internals/an-object');
 var classof = require('../internals/classof');
-var InternalStateModule = require('../internals/internal-state');
+var getInternalState = require('../internals/internal-state').get;
 var hasOwn = require('../internals/has-own-property');
 var createProperty = require('../internals/create-property');
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
@@ -32,8 +32,6 @@ var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var MapHelpers = require('../internals/map-helpers');
 var SetHelpers = require('../internals/set-helpers');
-var mapIterate = require('../internals/map-iterate');
-var setIterate = require('../internals/set-iterate');
 var detachTransferable = require('../internals/detach-transferable');
 var isDetached = require('../internals/array-buffer-is-detached');
 var arrayBufferByteLength = require('../internals/array-buffer-byte-length');
@@ -42,28 +40,40 @@ var ENVIRONMENT = require('../internals/environment');
 var ERROR_STACK_INSTALLABLE = require('../internals/error-stack-installable');
 var PROPER_STRUCTURED_CLONE_TRANSFER = require('../internals/structured-clone-proper-transfer');
 
-var Object = globalThis.Object;
-var Array = globalThis.Array;
-var Date = globalThis.Date;
-var Error = globalThis.Error;
-var TypeError = globalThis.TypeError;
+var $Object = Object;
+var $Array = Array;
+var $Date = Date;
+var $Error = Error;
+var $TypeError = TypeError;
+var $ArrayBuffer = ArrayBuffer;
+var $DataView = DataView;
+var DataViewPrototype = $DataView.prototype;
+var getUint8 = uncurryThis(DataViewPrototype.getUint8);
+var setUint8 = uncurryThis(DataViewPrototype.setUint8);
 var PerformanceMark = globalThis.PerformanceMark;
+// @dependency: web.dom-exception.constructor
+// @dependency: web.dom-exception.stack
+// @dependency: web.dom-exception.to-string-tag
 var DOMException = getBuiltIn('DOMException');
 var Map = MapHelpers.Map;
 var mapHas = MapHelpers.has;
 var mapGet = MapHelpers.get;
 var mapSet = MapHelpers.set;
 var mapRemove = MapHelpers.remove;
+var mapForEach = MapHelpers.forEach;
 var Set = SetHelpers.Set;
 var setAdd = SetHelpers.add;
 var setHas = SetHelpers.has;
 var setRemove = SetHelpers.remove;
-var objectKeys = getBuiltIn('Object', 'keys');
+var setForEach = SetHelpers.forEach;
+var objectKeys = $Object.keys;
+var getPrototypeOf = Object.getPrototypeOf;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var push = uncurryThis([].push);
 var thisBooleanValue = uncurryThis(true.valueOf);
 var thisNumberValue = uncurryThis(1.1.valueOf);
 var thisStringValue = uncurryThis(''.valueOf);
-var thisTimeValue = uncurryThis(Date.prototype.getTime);
+var thisTimeValue = uncurryThis($Date.prototype.getTime);
 var PERFORMANCE_MARK = uid('structuredClone');
 var DATA_CLONE_ERROR = 'DataCloneError';
 var TRANSFERRING = 'Transferring';
@@ -72,30 +82,31 @@ var SHARED_OBJECTS = {};
 // Native validation finishes before serialization reaches this getter, without transferring anything.
 var transferCheck = PROPER_STRUCTURED_CLONE_TRANSFER && defineProperty({}, 'value', {
   enumerable: true,
-  get: function () { throw transferCheck; }
+  get: function () { throw transferCheck; },
 });
 
 var checkBasicSemantic = function (structuredCloneImplementation) {
   return !fails(function () {
     var set1 = new globalThis.Set([7]);
     var set2 = structuredCloneImplementation(set1);
-    var number = structuredCloneImplementation(Object(7));
+    var number = structuredCloneImplementation($Object(7));
     return set2 === set1 || !set2.has(7) || !isObject(number) || +number !== 7;
   }) && structuredCloneImplementation;
 };
 
-var checkErrorsCloning = function (structuredCloneImplementation, $Error) {
+var checkErrorsCloning = function (structuredCloneImplementation, $$Error) {
   return !fails(function () {
-    var error = new $Error();
+    var error = new $$Error();
     var test = structuredCloneImplementation({ a: error, b: error });
-    return !(test && test.a === test.b && test.a instanceof $Error && test.a.stack === error.stack);
+    return !(test && test.a === test.b && test.a instanceof $$Error && test.a.stack === error.stack);
   });
 };
 
 // https://github.com/whatwg/html/pull/5749
 var checkNewErrorsCloningSemantic = function (structuredCloneImplementation) {
   return !fails(function () {
-    var test = structuredCloneImplementation(new globalThis.AggregateError([1], PERFORMANCE_MARK, { cause: 3 }));
+    // eslint-disable-next-line es/no-error-cause, es/no-promise-any -- testing
+    var test = structuredCloneImplementation(new AggregateError([1], PERFORMANCE_MARK, { cause: 3 }));
     return test.name !== 'AggregateError' || test.errors[0] !== 1 || test.message !== PERFORMANCE_MARK || test.cause !== 3;
   });
 };
@@ -139,7 +150,7 @@ var FORCED_REPLACEMENT = IS_PURE
   // A direct test with a duplicate buffer detaches it and can invalidate a V8 protector.
   || ENVIRONMENT === 'CLOUDFLARE'
   || !nativeRestrictedStructuredClone
-  || !checkErrorsCloning(nativeStructuredClone, Error)
+  || !checkErrorsCloning(nativeStructuredClone, $Error)
   || !checkErrorsCloning(nativeStructuredClone, DOMException)
   || !checkNewErrorsCloningSemantic(nativeStructuredClone);
 
@@ -203,9 +214,9 @@ var getBufferOption = function (prototype, key, buffer) {
 
 // ES2027 `DataView#byteLength` returns 0 on out-of-bounds views, while `getUint8` throws `TypeError`
 // (and `RangeError`, possibly from another realm, for an in-bounds empty view)
-var isOutOfBoundsDataView = function (prototype, view) {
+var isOutOfBoundsDataView = function (view) {
   try {
-    call(prototype.getUint8, view, 0);
+    getUint8(view, 0);
     return false;
   } catch (error) {
     return !(error && error.name === 'RangeError');
@@ -216,8 +227,8 @@ var isOutOfBoundsDataView = function (prototype, view) {
 // Keep both wrappers distinct while sharing a single copy of the bytes.
 // https://bugs.webkit.org/show_bug.cgi?id=154982
 var INCORRECT_VIEW_BUFFER = FORCED_REPLACEMENT && !fails(function () {
-  var buffer = new globalThis.ArrayBuffer(1);
-  return new globalThis.DataView(buffer).buffer === buffer;
+  var buffer = new $ArrayBuffer(1);
+  return new $DataView(buffer).buffer === buffer;
 });
 
 var cloneBuffer = function (value, map, $type) {
@@ -243,13 +254,11 @@ var cloneBuffer = function (value, map, $type) {
       if (buffers && setHas(buffers, value)) return null;
       throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
     }
-    var ArrayBuffer = globalThis.ArrayBuffer;
-    if (!ArrayBuffer) throwUnpolyfillable(type);
-    var prototype = ArrayBuffer.prototype;
+    var prototype = $ArrayBuffer.prototype;
     var resizable = getBufferOption(prototype, 'resizable', value);
     if (INCORRECT_VIEW_BUFFER) {
       // cloneView already passes the buffer exposed by a view.
-      if ($type) source = new globalThis.DataView(value);
+      if ($type) source = new $DataView(value);
       exposed = source ? source.buffer : value;
       if (exposed !== value && mapHas(map, exposed)) {
         clone = mapGet(map, mapGet(map, exposed));
@@ -258,26 +267,22 @@ var cloneBuffer = function (value, map, $type) {
       }
     }
     // Allocate directly since `ArrayBuffer#slice` can invoke a user-defined @@species constructor.
-    var getByteLength = getBufferGetter(prototype, 'byteLength');
-    var length = getByteLength ? getByteLength(value) : arrayBufferByteLength(value);
+    var length = arrayBufferByteLength(value);
     var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
-    clone = new ArrayBuffer(length, options);
+    // eslint-disable-next-line es/no-resizable-and-growable-arraybuffers -- safe
+    clone = new $ArrayBuffer(length, options);
     if (length && fails(function () {
-      // Avoid per-index descriptors in polyfilled views and missing prototype methods in old NodeJS.
-      var Uint8Array = globalThis.Uint8Array;
-      if (!Uint8Array || Uint8Array.sham || !Uint8Array.prototype.set) return true;
       // Older V8 allows fixed buffers larger than a single typed array.
       copyBytes(value, clone, length);
     })) {
-      // NodeJS < 0.11.4 rejects empty buffers and defines the methods on each `DataView` instance.
-      var DataView = globalThis.DataView;
-      if (!DataView) throwUnpolyfillable(type);
-      if (!source) source = new DataView(value);
-      target = new DataView(clone);
-      for (var i = 0; i < length; i++) target.setUint8(i, source.getUint8(i));
+      if (!source) source = new $DataView(value);
+      target = new $DataView(clone);
+      for (var i = 0; i < length; i++) {
+        setUint8(target, i, getUint8(source, i));
+      }
     }
     if (exposed) {
-      var viewBuffer = (target || new globalThis.DataView(clone)).buffer;
+      var viewBuffer = (target || new $DataView(clone)).buffer;
       if (exposed !== value) mapSet(map, exposed, viewBuffer);
       else {
         // The view was cloned first. Keep the original wrapper of the copy for a later buffer reference.
@@ -321,7 +326,7 @@ var cloneView = function (value, type, map) {
   if (!buffer || isDetached(buffer)) throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
   var bufferType = classof(buffer);
   var isShared = bufferType === 'SharedArrayBuffer';
-  var resizable = getBufferOption(getBuiltIn(bufferType, 'prototype'), isShared ? 'growable' : 'resizable', buffer);
+  var resizable = getBufferOption(getBuiltInStaticMethod(bufferType, 'prototype'), isShared ? 'growable' : 'resizable', buffer);
   var size = isDataView ? 'byteLength' : 'length';
   var offset, length, cloned, clonedBuffer, byteLength, shared, sharedClone;
 
@@ -354,7 +359,7 @@ var cloneView = function (value, type, map) {
       if (!fails(function () {
         // polyfilled typed array methods may accept out-of-bounds views
         if (isDataView) {
-          if (isOutOfBoundsDataView(prototype, cloned)) return true;
+          if (isOutOfBoundsDataView(cloned)) return true;
         } else nativeRestrictedStructuredClone(cloned);
         return cloned.byteLength === 0 && length === 0;
       })) length = undefined;
@@ -363,7 +368,7 @@ var cloneView = function (value, type, map) {
     // like native cloning, reject out-of-bounds views: the probe above relies on it when pure core-js uses this polyfill
     // out-of-bounds data views throw `TypeError` on `getUint8`, out-of-bounds typed arrays - on copying
     if (!isShared && resizable && fails(function () {
-      if (isDataView) return isOutOfBoundsDataView(prototype, value);
+      if (isDataView) return isOutOfBoundsDataView(value);
       // eslint-disable-next-line no-new -- thrower
       new C(value);
     })) throw new DOMException(type + ' is out of bounds', DATA_CLONE_ERROR);
@@ -400,15 +405,14 @@ var structuredCloneInternal = function (value, map) {
       throwUncloneable(type);
       break;
     case 'Array':
-      cloned = Array(lengthOfArrayLike(value));
+      cloned = $Array(lengthOfArrayLike(value));
       break;
     case 'Object':
       // raw JSON objects have no tag, so they reach this branch, but their `[[IsRawJSON]]` internal slot makes them
       // not serializable
       if (isRawJSON(value)) throwUncloneable('RawJSON');
       // the global object has `[object Object]` tag in Bun, NodeJS `vm` contexts, IE8- and Safari <= 4
-      // eslint-disable-next-line eqeqeq -- IE7-8 `window` and `self` / `globalThis` proxies differ under `===`
-      if (value == globalThis) throwUncloneable('global');
+      if (value === globalThis) throwUncloneable('global');
       cloned = {};
       break;
     case 'Map':
@@ -440,10 +444,10 @@ var structuredCloneInternal = function (value, map) {
         case 'CompileError':
         case 'LinkError':
         case 'RuntimeError':
-          cloned = new (getBuiltIn('WebAssembly', name))();
+          cloned = new (getBuiltInStaticMethod('WebAssembly', name))();
           break;
         default:
-          cloned = new Error();
+          cloned = new $Error();
       }
       break;
     case 'DOMException':
@@ -533,24 +537,24 @@ var structuredCloneInternal = function (value, map) {
       } break;
     default:
       // native cloning sees objects with polyfilled internal slots as ordinary objects
-      if (nativeRestrictedStructuredClone && !(InternalStateModule.has(value) && InternalStateModule.get(value).type)) {
+      if (nativeRestrictedStructuredClone && !getInternalState(value).type) {
         cloned = nativeRestrictedStructuredClone(value);
       } else switch (type) {
         case 'BigInt':
           // can be a 3rd party polyfill
-          cloned = Object(value.valueOf());
+          cloned = $Object(value.valueOf());
           break;
         case 'Boolean':
-          cloned = Object(thisBooleanValue(value));
+          cloned = $Object(thisBooleanValue(value));
           break;
         case 'Number':
-          cloned = Object(thisNumberValue(value));
+          cloned = $Object(thisNumberValue(value));
           break;
         case 'String':
-          cloned = Object(thisStringValue(value));
+          cloned = $Object(thisStringValue(value));
           break;
         case 'Date':
-          cloned = new Date(thisTimeValue(value));
+          cloned = new $Date(thisTimeValue(value));
           break;
         case 'Blob':
           try {
@@ -656,20 +660,20 @@ var replaceReferences = function (map, replacements, clone) {
   var replace = function (value) {
     return mapHas(replacements, value) ? mapGet(replacements, value) : value;
   };
-  mapIterate(map, function (cloned, original) {
+  mapForEach(map, function (cloned, original) {
     if (original === SHARED_OBJECTS || original === TRANSFER_BUFFERS) return;
     var type = classof(cloned);
     var entries, keys, key, value, j;
     if (type === 'Map') {
       entries = [];
-      mapIterate(cloned, function (v, k) {
+      mapForEach(cloned, function (v, k) {
         push(entries, [replace(k), replace(v)]);
         mapRemove(cloned, k);
       });
       for (j = 0; j < entries.length; j++) mapSet(cloned, entries[j][0], entries[j][1]);
     } else if (type === 'Set') {
       entries = [];
-      setIterate(cloned, function (v) {
+      setForEach(cloned, function (v) {
         push(entries, replace(v));
         setRemove(cloned, v);
       });
@@ -697,10 +701,11 @@ var resolveSharedClones = function (map, replacements) {
 };
 
 var prepareTransfer = function (rawTransfer, map) {
-  if (!isObject(rawTransfer)) throw new TypeError('Transfer option cannot be converted to a sequence');
+  if (!isObject(rawTransfer)) throw new $TypeError('Transfer option cannot be converted to a sequence');
 
   var transfer = [];
 
+  // @dependency: es.array.iterator
   // Web IDL sequence conversion leaves the iterator open if an element cannot be converted.
   iterateSimple(getIteratorRecord(rawTransfer), function (value) {
     push(transfer, anObject(value));
@@ -722,9 +727,7 @@ var prepareTransfer = function (rawTransfer, map) {
     }
 
     if (type === 'ArrayBuffer') {
-      if (!(detachTransferable && detachTransferable.isSupported()) && !isCallable(getBuiltInPrototypeMethod('ArrayBuffer', 'transfer'))) {
-        throwUnpolyfillable(type, TRANSFERRING);
-      }
+      if (!detachTransferable && !isCallable(getBuiltInPrototypeMethod('ArrayBuffer', 'transfer'))) throwUnpolyfillable(type, TRANSFERRING);
       setAdd(buffers, value);
       // Keep attached host buffers in mixed-list validation, e.g. Node's untransferable buffer pool.
       if (PROPER_TRANSFER_VALIDATION && length > 1 && !isDetached(value)) push(nativeTransfer, value);
@@ -817,14 +820,14 @@ var performTransfer = function (transfer, map, replacements) {
 
 var detachBuffer = function (buffer) {
   if (isDetached(buffer)) throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
-  if (detachTransferable && detachTransferable.isSupported()) {
+  if (detachTransferable) {
     detachTransferable(buffer);
   } else {
     var transfer = getBuiltInPrototypeMethod('ArrayBuffer', 'transfer');
     if (!isCallable(transfer)) throwUnpolyfillable('ArrayBuffer', TRANSFERRING);
     call(transfer, buffer);
   }
-  if (!isDetached(buffer)) throw new TypeError('ArrayBuffer is not detachable');
+  if (!isDetached(buffer)) throw new $TypeError('ArrayBuffer is not detachable');
 };
 
 // `structuredClone` method
@@ -856,5 +859,5 @@ $({ global: true, enumerable: true, sham: !PROPER_TRANSFER, forced: FORCED_REPLA
     }
 
     return replacements ? replaceReferences(map, replacements, clone) : clone;
-  }
+  },
 });

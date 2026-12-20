@@ -18,5 +18,5 @@ $({ target: 'Math', stat: true, forced: FORCED }, {
     var b = expm1(-n);
     // not `exp(n) + exp(-n)`, `exp` is imprecise in V8 ~ Chrome < 53
     return a === Infinity ? 1 : b === Infinity ? -1 : (a - b) / (a + b + 2);
-  }
+  },
 });

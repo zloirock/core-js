@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, RHINO } from '../helpers/constants.js';
+import { GLOBAL, RHINO, CONFIGURABLE_FUNCTION_NAME } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 const { defineProperty } = Object;
@@ -43,11 +43,9 @@ QUnit.test('Array#keys', assert => {
   assert.deepEqual(keys.call({ 0: 'q', length: NaN }).next(), { value: undefined, done: true }, 'uses ToLength, NaN length');
   assert.deepEqual(keys.call({ 0: 'q', length: 0.5 }).next(), { value: undefined, done: true }, 'uses ToLength, fractional length');
   assert.deepEqual(keys.call(1).next(), { value: undefined, done: true }, 'uses ToLength, primitive without length');
-  if (DESCRIPTORS) {
-    const unread = keys.call(defineProperty({ 1: 'w', length: 2 }, 0, { get() { throw new RangeError('element'); } }));
-    assert.deepEqual(unread.next(), { value: 0, done: false }, 'does not read elements #1');
-    assert.deepEqual(unread.next(), { value: 1, done: false }, 'does not read elements #2');
-  }
+  const unread = keys.call(defineProperty({ 1: 'w', length: 2 }, 0, { get() { throw new RangeError('element'); } }));
+  assert.deepEqual(unread.next(), { value: 0, done: false }, 'does not read elements #1');
+  assert.deepEqual(unread.next(), { value: 1, done: false }, 'does not read elements #2');
   assert.true(Array.prototype[Symbol.unscopables].keys, 'In Array#@@unscopables');
 });
 
@@ -55,7 +53,7 @@ QUnit.test('Array#values', assert => {
   const { values } = Array.prototype;
   assert.isFunction(values);
   assert.arity(values, 0);
-  assert.name(values, 'values');
+  if (CONFIGURABLE_FUNCTION_NAME) assert.name(values, 'values');
   assert.false(Object.hasOwn(Array.prototype, 'name'), 'Array prototype has no own name');
   assert.looksNative(values);
   assert.nonEnumerable(Array.prototype, 'values');
@@ -102,7 +100,7 @@ QUnit.test('Array#values', assert => {
   assert.throws(() => throwing.next(), RangeError, 'abrupt length');
   assert.deepEqual(throwing.next(), { value: 'w', done: false }, 'an abrupt length does not advance the index');
   // Rhino does not advance the index before an abrupt element read
-  if (DESCRIPTORS && !RHINO) {
+  if (!RHINO) {
     const abrupt = values.call(defineProperty({ 1: 'w', length: 2 }, 0, { get() { throw new RangeError('element'); } }));
     assert.throws(() => abrupt.next(), RangeError, 'abrupt element');
     assert.deepEqual(abrupt.next(), { value: 'w', done: false }, 'an abrupt element advances the index');
@@ -150,7 +148,7 @@ QUnit.test('Array#entries', assert => {
   assert.deepEqual(entries.call({ 0: 'q', length: 0.5 }).next(), { value: undefined, done: true }, 'uses ToLength, fractional length');
   assert.deepEqual(entries.call(1).next(), { value: undefined, done: true }, 'uses ToLength, primitive without length');
   // Rhino does not advance the index before an abrupt element read
-  if (DESCRIPTORS && !RHINO) {
+  if (!RHINO) {
     const abrupt = entries.call(defineProperty({ 1: 'w', length: 2 }, 0, { get() { throw new RangeError('element'); } }));
     assert.throws(() => abrupt.next(), RangeError, 'abrupt element');
     assert.deepEqual(abrupt.next(), { value: [1, 'w'], done: false }, 'an abrupt element advances the index');
@@ -161,7 +159,7 @@ QUnit.test('Array#entries', assert => {
 QUnit.test('Array#@@iterator', assert => {
   assert.isIterable(Array.prototype);
   assert.arity(Array.prototype[Symbol.iterator], 0);
-  assert.name(Array.prototype[Symbol.iterator], 'values');
+  if (CONFIGURABLE_FUNCTION_NAME) assert.name(Array.prototype[Symbol.iterator], 'values');
   assert.looksNative(Array.prototype[Symbol.iterator]);
   assert.nonEnumerable(Array.prototype, Symbol.iterator);
   assert.same(Array.prototype[Symbol.iterator], Array.prototype.values);

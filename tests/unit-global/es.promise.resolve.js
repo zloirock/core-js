@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/prefer-promise-try -- testing */
 QUnit.test('Promise.resolve', assert => {
   const { resolve } = Promise;
   assert.isFunction(resolve);
@@ -30,7 +31,6 @@ QUnit.test('Promise.resolve, returns input if input is already promise', assert 
 });
 
 QUnit.test('Promise.resolve, resolves with undefined', assert => {
-  // eslint-disable-next-line unicorn/prefer-promise-try -- testing Promise.resolve without arguments
   return Promise.resolve().then(result => {
     assert.same(result, undefined, 'resolved with a correct value');
   });

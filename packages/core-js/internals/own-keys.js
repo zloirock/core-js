@@ -6,14 +6,13 @@ var getOwnPropertyNamesModule = require('../internals/object-get-own-property-na
 var getOwnPropertySymbolsModule = require('../internals/object-get-own-property-symbols');
 var anObject = require('../internals/an-object');
 
-var result = globalThis.Reflect && globalThis.Reflect.ownKeys;
+// eslint-disable-next-line es/no-reflect -- safe
+var result = typeof Reflect == 'object' && Reflect.ownKeys;
 
 if (!result) {
   var $String = String;
   var concat = uncurryThis([].concat);
-  // eslint-disable-next-line es/no-object-keys -- safe
   var nativeObjectKeys = Object.keys;
-  // eslint-disable-next-line es/no-object-create -- safe
   var nativeObjectCreate = Object.create;
 
   // True when `names` already matches `Object.keys` order (or has <= 1 non-index key) without migrating `it`.

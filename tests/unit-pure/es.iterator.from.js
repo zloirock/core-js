@@ -1,12 +1,12 @@
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 import { createIterable, createIterator } from '../helpers/helpers.js';
 
-import Iterator from 'core-js-pure/es/iterator';
-import Symbol from 'core-js-pure/es/symbol';
-import assign from 'core-js-pure/es/object/assign';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
+import Iterator from '@core-js/pure/es/iterator';
+import Symbol from '@core-js/pure/es/symbol';
+import assign from '@core-js/pure/es/object/assign';
+import create from '@core-js/pure/es/object/create';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
 
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Firefox 45- passes a wrapper as `this` to accessors of the prototypes of primitives; fixed in Firefox 46.
@@ -50,7 +50,7 @@ QUnit.test('Iterator.from', assert => {
   // Should not create observable `String` wrapper objects
   // https://github.com/tc39/test262/blob/main/test/built-ins/Iterator/from/iterable-primitives.js
   const descriptor = getOwnPropertyDescriptor(String.prototype, Symbol.iterator);
-  if (DESCRIPTORS && descriptor) {
+  if (descriptor) {
     let observedType;
     defineProperty(String.prototype, Symbol.iterator, {
       configurable: true,
@@ -60,7 +60,7 @@ QUnit.test('Iterator.from', assert => {
       },
     });
     from('');
-    if (STRICT && !BOXED_ACCESSOR_RECEIVER) assert.same(observedType, 'string', 'string primitive receiver');
+    if (!BOXED_ACCESSOR_RECEIVER) assert.same(observedType, 'string', 'string primitive receiver');
     from(Object(''));
     assert.same(observedType, 'object', 'String object receiver');
     defineProperty(String.prototype, Symbol.iterator, descriptor);

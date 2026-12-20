@@ -1,5 +1,5 @@
 /* eslint-disable prefer-rest-params -- required for testing */
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Array.from', assert => {
@@ -96,8 +96,6 @@ QUnit.test('Array.from', assert => {
   assert.arrayEqual(constructorArguments, [2], 'generic, array-like case, constructor arguments');
   let array = [1, 2, 3];
   done = false;
-  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
-  array['@@iterator'] = undefined;
   array[Symbol.iterator] = function () {
     done = true;
     return [][Symbol.iterator].call(this);
@@ -129,47 +127,40 @@ QUnit.test('Array.from', assert => {
   assert.throws(() => from([], ''), TypeError, 'Throws with "" as second argument');
   assert.throws(() => from([], false), TypeError, 'Throws with false as second argument');
   assert.throws(() => from([], {}), TypeError, 'Throws with {} as second argument');
-  if (DESCRIPTORS) {
-    let called = false;
-    defineProperty(C.prototype, 0, {
-      set() {
-        called = true;
-      },
-    });
-    from.call(C, [1, 2, 3]);
-    assert.false(called, 'Should not call prototype accessors');
-  }
+
+  let called = false;
+  defineProperty(C.prototype, 0, {
+    set() {
+      called = true;
+    },
+  });
+  from.call(C, [1, 2, 3]);
+  assert.false(called, 'Should not call prototype accessors');
   // iterator should be closed when createProperty fails
-  if (DESCRIPTORS) {
-    let returnCalled = false;
-    const iterable = {
-      [Symbol.iterator]() {
-        return {
-          next() { return { value: 1, done: false }; },
-          return() { returnCalled = true; return { done: true }; },
-        };
-      },
-    };
-    function Frozen() {
-      return Object.freeze([]);
-    }
-    assert.throws(() => from.call(Frozen, iterable), TypeError, 'throws when createProperty fails');
-    assert.true(returnCalled, 'iterator is closed when createProperty throws');
+  let returnCalled = false;
+  const iterable = {
+    [Symbol.iterator]() {
+      return {
+        next() { return { value: 1, done: false }; },
+        return() { returnCalled = true; return { done: true }; },
+      };
+    },
+  };
+  function Frozen() { return Object.freeze([]); }
+  assert.throws(() => from.call(Frozen, iterable), TypeError, 'throws when createProperty fails');
+  assert.true(returnCalled, 'iterator is closed when createProperty throws');
+  let receiver;
+  // eslint-disable-next-line no-extend-native -- required for testing
+  Number.prototype[Symbol.iterator] = function () {
+    receiver = typeof this;
+    return createIterator([1, 2]);
+  };
+  try {
+    assert.arrayEqual(from(42), [1, 2], 'Works with iterable primitives');
+  } finally {
+    delete Number.prototype[Symbol.iterator];
   }
-  if (STRICT) {
-    let receiver;
-    // eslint-disable-next-line no-extend-native -- required for testing
-    Number.prototype[Symbol.iterator] = function () {
-      receiver = typeof this;
-      return createIterator([1, 2]);
-    };
-    try {
-      assert.arrayEqual(from(42), [1, 2], 'Works with iterable primitives');
-    } finally {
-      delete Number.prototype[Symbol.iterator];
-    }
-    assert.same(receiver, 'number', 'Does not wrap primitives for @@iterator');
-  }
+  assert.same(receiver, 'number', 'Does not wrap primitives for @@iterator');
   // mapfn callable check should happen before ToObject(items)
   assert.throws(() => from(null, 42), TypeError, 'non-callable mapfn with null items throws for mapfn');
 });

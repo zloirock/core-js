@@ -67,7 +67,7 @@ const exclude = [
   '/RegExp/property-escapes/',
   'detached-buffer',
   'detach-typedarray',
-  // we can't implement this behavior on methods 100% proper and compatible with ES3
+  // we can't implement this behavior on methods 100% proper and compatible with ES5
   // in case of application some hacks this line will be removed
   'not-a-constructor',
 ];

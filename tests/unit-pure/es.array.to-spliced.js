@@ -1,8 +1,8 @@
-import { DESCRIPTORS, MAX_SAFE_INTEGER, STRICT } from '../helpers/constants.js';
+import { MAX_SAFE_INTEGER } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import toSpliced from 'core-js-pure/es/array/to-spliced';
-import defineProperty from 'core-js-pure/es/object/define-property';
+import Symbol from '@core-js/pure/es/symbol';
+import toSpliced from '@core-js/pure/es/array/to-spliced';
+import defineProperty from '@core-js/pure/es/object/define-property';
 
 QUnit.test('Array#toSpliced', assert => {
   assert.isFunction(toSpliced);
@@ -20,15 +20,11 @@ QUnit.test('Array#toSpliced', assert => {
   assert.same(copy[1], undefined, 'copies a hole as undefined');
   assert.true(Object.prototype.hasOwnProperty.call(copy, 1), 'creates an own property for the hole');
 
-  if (DESCRIPTORS) {
-    const source = defineProperty({ length: 2, 1: 'kept' }, 0, { get() { throw new Error(); } });
-    assert.deepEqual(toSpliced(source, 0, 1), ['kept'], 'skips the deleted element');
-  }
+  const source = defineProperty({ length: 2, 1: 'kept' }, 0, { get() { throw new Error(); } });
+  assert.deepEqual(toSpliced(source, 0, 1), ['kept'], 'skips the deleted element');
 
-  if (STRICT) {
-    assert.throws(() => toSpliced(null), TypeError);
-    assert.throws(() => toSpliced(undefined), TypeError);
-  }
+  assert.throws(() => toSpliced(null), TypeError);
+  assert.throws(() => toSpliced(undefined), TypeError);
 
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor

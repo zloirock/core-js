@@ -1,11 +1,10 @@
-import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
-
-import Symbol from 'core-js-pure/es/symbol';
-import from from 'core-js-pure/es/array/from';
-import assign from 'core-js-pure/es/object/assign';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import matchAll from 'core-js-pure/es/string/match-all';
+import { STRICT_CALL } from '../helpers/constants.js';
+import Symbol from '@core-js/pure/es/symbol';
+import from from '@core-js/pure/es/array/from';
+import assign from '@core-js/pure/es/object/assign';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import matchAll from '@core-js/pure/es/string/match-all';
 
 QUnit.test('String#matchAll', assert => {
   assert.isFunction(matchAll);
@@ -102,7 +101,7 @@ QUnit.test('String#matchAll', assert => {
     done: true,
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
-  /* IE8- issue
+
   iterator = matchAll('abc', /\B/g);
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -124,7 +123,7 @@ QUnit.test('String#matchAll', assert => {
     value: undefined,
     done: true,
   });
-  */
+
   data = [null, undefined, NaN, 42, {}, []];
   for (const target of data) {
     assert.notThrows(() => matchAll('', target), `Not throws on ${ target } as the first argument`);
@@ -175,7 +174,7 @@ QUnit.test('String#matchAll', assert => {
 
 QUnit.test('String#matchAll copies the original RegExp pattern', assert => {
   const re = /b/g;
-  if (DESCRIPTORS && !getOwnPropertyDescriptor(re, 'source')) {
+  if (!getOwnPropertyDescriptor(re, 'source')) {
     defineProperty(re, 'source', { get() { return assert.avoid('read public source'); } });
   }
   assert.same(matchAll('ab', re).next().value?.[0], 'b');

@@ -1,3 +1,4 @@
+// @types: proposals/well-formed-unicode-strings
 'use strict';
 var $ = require('../internals/export');
 var call = require('../internals/function-call');
@@ -36,5 +37,5 @@ $({ target: 'String', proto: true, forced: TO_STRING_CONVERSION_BUG }, {
         start = i + 1;
       }
     } return start ? result + stringSlice(S, start) : S;
-  }
+  },
 });

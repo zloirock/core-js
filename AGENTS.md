@@ -1,52 +1,64 @@
-# core-js@3
+# AGENTS.md
 
-Modular standard library for ECMAScript, proposals and web standards. The maintained 3.x line is `master`. Global polyfills patch built-ins. Pure entries export features without patching them.
+core-js - modular standard library and polyfill collection for JavaScript. Polyfills for ECMAScript up to ES2026, TC39 proposals at every stage, and web standards. Two flavors: global (mutating built-ins) and pure/ponyfill (no global pollution).
 
 ## Working in an area
 
-Before planning, editing, reviewing, debugging or relying on a file, read every `AGENTS.md` from the repository root down to its directory. The nearest guide wins. Some harnesses load only part of the chain.
+Before planning, editing, reviewing or debugging anything in a directory - code, fixtures, docs and workflows alike - or relying on a file there for a conclusion, read every `AGENTS.md` from the repository root down to that directory: they nest, `git ls-files --cached --others --exclude-standard '*AGENTS.md'` lists them, and not every harness loads them for you. Where they disagree, the nearest one wins.
 
-- List guides with `git ls-files --cached --others --exclude-standard '*AGENTS.md'`. Looking up a path or symbol can come first.
-- Include areas used for evidence. For example, checking an entry against a probe also requires the compat test guide.
-- Read a guide's adjacent `agents/` files when its task description applies.
-- In a subagent brief, name the guide paths for its scope and require reading them first.
+- Looking up a path or a symbol can come first
+- An area you only lean on counts: checking a provider change against a fixture takes the fixtures' rules too
+- A brief for a subagent names the `AGENTS.md` paths of its scope and has them read first, instead of retelling them
+- An `AGENTS.md` may send one kind of task to a file in the `agents/` directory next to it: read that file when the task is yours
 
 ## Target environment
 
-- **Polyfills and compat probes** use ES3 syntax. Implementations must work with the ES3 standard library. See [runtime rules](packages/core-js/AGENTS.md) for capability checks.
-- **Published tooling** uses CommonJS. Keep `core-js-compat` compatible with Node 6.4 and `core-js-builder` with Node 8.9.
-- **Development scripts and Node-only tests** target Node `^22.22.2 || >=24.15.0` syntax and built-ins. They normally run under [the zx bootstrap](scripts/AGENTS.md#target-environment); code that runs or is imported outside `zx` stays zx-free, and the `globalsZX` binding in `tests/eslint/eslint.config.js` follows how each file runs. Dependencies for [composite commands](scripts/AGENTS.md#target-environment) can require newer Node versions. Prefer a recent Node (26+) and npm (11+) from nvm for development.
+Two floors, and they are far apart - check which one you are in before writing a line of code:
 
-## Repository map
+- **Polyfill runtime** (`packages/core-js`, `packages/core-js-pure`, `packages/core-js-bundle`): the baseline is engines **about IE11** - **ES5 with some additions**, spelled out in `packages/core-js/AGENTS.md`. IE11, Chrome 38, Safari 7.1, Firefox 15 and Node 0.11.15 are examples of supported engines, not the definition of the baseline. The minimum supported Bun version is 0.4.0. A polyfill missing or broken there is a product failure, never an acceptable edge case.
+- **Tooling, scripts, Node-only tests**: modern syntax, Node `^22.18.0 || >=24.11.0`. Repository scripts and test runners normally use [the zx bootstrap](scripts/AGENTS.md#target-environment); code that runs or is imported outside `zx` stays zx-free, and the `globalsZX` binding in `tests/eslint/eslint.config.js` follows how each file runs.
 
-Each npm workspace lives under `packages/` and has the same directory and package name.
+That range is what the tooling packages support, not what you should develop on: for development prefer a recent Node (26+) and npm (11+), from `nvm` where possible.
 
-| Package | Responsibility |
-|---|---|
-| [core-js](packages/core-js/AGENTS.md) | Global implementations, helpers and entry points |
-| [core-js-pure](packages/core-js-pure/AGENTS.md) | Shared sources with pure overrides |
-| [core-js-compat](packages/core-js-compat/AGENTS.md) | Compatibility data, version history and target queries |
-| [core-js-builder](packages/core-js-builder/AGENTS.md) | Custom bundles and module lists |
-| [core-js-bundle](packages/core-js-bundle/AGENTS.md) | Prebuilt browser bundles |
+Check the nearest guide for tighter requirements. Root composite commands have [their own Node range](scripts/AGENTS.md#target-environment).
 
-- [Scripts](scripts/AGENTS.md) own generation, packaging and maintenance, including the tracked Deno build under `deno/corejs/`.
-- [The test guide](tests/AGENTS.md) maps suites to commands and prerequisites.
-- [The docs tree](docs/AGENTS.md) holds the site content. [Website](website/AGENTS.md) builds and deploys it.
-- [GitHub Actions](.github/workflows/AGENTS.md) runs CI and publishing workflows.
+## Monorepo structure
+
+The areas, each with an `AGENTS.md` next to the code, at the top of the area - except `packages/`, where every package has one of its own instead:
+
+- `packages/` - the published packages, below
+- `scripts/` - the build and maintenance scripts, and the generation pipeline behind `npm run prepare`
+- `tests/` - the test suites and their runner map
+- `docs/` - the documentation content
+- `website/` - the generator that turns `docs/` into the site
+- `.github/workflows/` - the GitHub Actions workflows
+
+npm workspaces; the packages:
+
+| Directory | npm name | Purpose |
+|---|---|---|
+| `core-js/` | `core-js` | Main library (CommonJS, global mutation) |
+| `core-js-pure/` | `@core-js/pure` | Pure variant, built from `core-js` with `override/` patches |
+| `core-js-compat/` | `@core-js/compat` | Compat data + tooling |
+| `core-js-builder/` | `@core-js/builder` | Programmatic bundler (`rolldown` + `swc`) |
+| `core-js-bundle/` | `@core-js/bundle` | Pre-built browser bundle; its contents are generated by `bundle-package` |
+| `core-js-babel-plugin/` | `@core-js/babel-plugin` | Babel plugin for automatic injection |
+| `core-js-unplugin/` | `@core-js/unplugin` | Universal bundler plugin (Vite, Webpack, Rollup, Rolldown, Rspack, Rsbuild, esbuild, Farm, Bun) |
+| `core-js-polyfill-provider/` | `@core-js/polyfill-provider` | Shared core of babel-plugin and unplugin: usage and syntax detection, type resolution, injection logic |
+| `core-js-types/` | `@core-js/types` | TypeScript definitions for `core-js` and `@core-js/pure` |
 
 ## Conventions
 
 - Run commands from the repository root. Use kebab-case file names and English comments, ASCII where possible.
-- Cover behavior changes with related tests. Never remove or retarget a failing test to get a green run.
-- Record user-visible changes to published packages under `### Unreleased` in `CHANGELOG.md`. Group related fixes, name the affected API and include the regressing release when known.
-- Edit the sources of generated files. Check [the generation pipeline](scripts/AGENTS.md#the-generation-pipeline) before editing an index or pure copy.
-- Before creating or editing an `AGENTS.md` or a file under `agents/`, read `agents/writing-agents-md.md`. A new package or test / tool area needs its own guide and a row in the relevant map. Run `npm run test-agents-md` after changes.
+- Every behavior change in `packages/` needs a related test, new or existing. Cover script and test tooling changes as needed. Preserve tests that expose bugs. Never delete or retarget them to get a green run.
+- Never edit generated files by hand. Use `npm run prepare` for entries, pure copies and compat data, `npm run build-types` for declarations and `npm run bundle-package` for the runtime bundles. See [the pipeline](scripts/AGENTS.md). Test runners can pick up stale generated inputs.
+- Before creating or editing an `AGENTS.md` or a file under `agents/`, read `agents/writing-agents-md.md`. A new package or test / tool area needs its own `AGENTS.md` and a row here or in `tests/AGENTS.md`. Run `npm run test-agents-md` after changes.
 
 ## Checking a change
 
-Use the [test map](tests/AGENTS.md) to choose the runners that exercise the change. Reserve `npm run lint` and `npm test` for a final check covering their full scope. Run a composite once, never on the same invocation line as one of its members.
+Use the [test map](tests/AGENTS.md) to choose the runners that execute the change. Reserve `npm run lint`, `npm test` and `npm run test-transpiling` for a final check covering their full scope. Run a composite once, never on the same invocation line as one of its members.
 
-Lint changed files with the ESLint 10 binary installed by the lint runner. If the binary or a plugin is missing, install the locked dependencies with `npm ci --prefix tests/eslint`. Pass the config explicitly. The first command checks code including fenced examples. For Markdown also run the second command on the Markdown files to check the text.
+Lint changed files with the ESLint 10 binary installed by the lint runner. Pass the config explicitly. The first command checks code including fenced examples. For Markdown also run the second command on the Markdown files to check the text.
 
 ```sh
 ./tests/eslint/node_modules/.bin/eslint --config ./tests/eslint/eslint.config.js path/to/file.js path/to/file.md

@@ -1,12 +1,11 @@
 'use strict';
-var getBuiltIn = require('../internals/get-built-in');
+var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
-var DESCRIPTORS = require('../internals/descriptors');
 var ENVIRONMENT = require('../internals/environment');
 var IS_PURE = require('../internals/is-pure');
 
-var denoVersion = getBuiltIn('Deno', 'version');
+var denoVersion = getBuiltInStaticMethod('Deno', 'version');
 var ITERATOR = wellKnownSymbol('iterator');
 
 // an invalid URL that the native constructor does not reject
@@ -29,15 +28,15 @@ module.exports = !fails(function () {
   var result = '';
   url.pathname = 'c%20d';
   params.forEach(function (value, key) {
-    params['delete']('b');
+    params.delete('b');
     result += key + value;
   });
-  params2['delete']('a', 2);
+  params2.delete('a', 2);
   // `undefined` case is a Chromium 117 bug
   // https://issues.chromium.org/issues/40278437
-  params2['delete']('b', undefined);
+  params2.delete('b', undefined);
   return (IS_PURE && (!url.toJSON || !params2.has('a', 1) || params2.has('a', 2) || !params2.has('a', undefined) || params2.has('b')))
-    || (!params.size && (IS_PURE || !DESCRIPTORS))
+    || (!params.size && IS_PURE)
     || !params.sort
     || url.href !== 'https://a/c%20d?a=1&c=3'
     || params.get('c') !== '3'
@@ -66,7 +65,7 @@ module.exports = !fails(function () {
     // hosts that are IPv4 addresses only after percent-decoding break URLs
     // in NodeJS 18.17 - 18.19, 20.0 - 20.11 and 21.0 - 21.6
     || new URL('http://127.0.0.%31').host !== '127.0.0.1'
-    // Bun 0.2.0-1.0.3 gets the origin of blob URLs wrong. Earlier Bun cannot safely replace both constructors.
+    // Bun before 1.0.4 gets the origin of blob URLs wrong.
     // https://github.com/oven-sh/bun/pull/5825
     || (ENVIRONMENT === 'BUN' && new URL('blob:https://a/b').origin !== 'https://a')
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19

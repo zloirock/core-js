@@ -8,7 +8,7 @@ function createElement(name, props) {
 var table = document.getElementById('table');
 var tests = window.tests;
 var data = window.data;
-var testsSource = window.compatSource || 'https://github.com/zloirock/core-js/blob/master';
+var testsSource = window.compatSource || 'https://github.com/zloirock/core-js/blob/v4';
 
 var environments = [
   'android',
@@ -29,13 +29,12 @@ var environments = [
   'node',
   'opera',
   'opera-android',
-  'phantom',
   'quest',
   'react-native',
   'rhino',
   'safari',
   'samsung',
-  'yandex-android'
+  'yandex-android',
 ];
 
 var tableHeader = createElement('tr');
@@ -43,7 +42,7 @@ var columnHeaders = ['module', 'current'].concat(environments);
 
 for (var i = 0; i < columnHeaders.length; i++) {
   tableHeader.appendChild(createElement('th', {
-    innerHTML: columnHeaders[i].replace(/-/g, '<br />')
+    innerHTML: columnHeaders[i].replace(/-/g, '<br />'),
   }));
 }
 
@@ -64,20 +63,20 @@ for (var moduleName in tests) {
 
   var row = createElement('tr');
   var rowHeader = createElement('td', {
-    className: result
+    className: result,
   });
 
   rowHeader.appendChild(createElement('a', {
     href: testsSource + "/tests/compat/tests.js#:~:text='" + moduleName.replace(/-/g, '%2D') + "'",
     target: '_blank',
-    innerHTML: moduleName
+    innerHTML: moduleName,
   }));
 
   row.appendChild(rowHeader);
 
   row.appendChild(createElement('td', {
     innerHTML: result ? 'not&nbsp;required' : 'required',
-    className: result + ' data'
+    className: result + ' data',
   }));
 
   var moduleData = data[moduleName];
@@ -87,7 +86,7 @@ for (var moduleName in tests) {
     if (environmentVersion === '0') environmentVersion = 'yes';
     row.appendChild(createElement('td', {
       innerHTML: moduleData ? environmentVersion || 'no' : 'no&nbsp;data',
-      className: (moduleData ? !!environmentVersion : 'nodata') + ' data'
+      className: (moduleData ? !!environmentVersion : 'nodata') + ' data',
     }));
   }
 

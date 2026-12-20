@@ -1,5 +1,5 @@
 /* eslint-disable regexp/sort-flags, regexp/no-useless-flag -- required for testing */
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 
 QUnit.test('RegExp#toString', assert => {
   const { toString } = RegExp.prototype;
@@ -23,33 +23,30 @@ QUnit.test('RegExp#toString', assert => {
     flags: 'bar',
   }), '/foo/bar');
   assert.same(toString.call({}), '/undefined/undefined');
-  if (STRICT) {
-    assert.throws(() => toString.call(7));
-    assert.throws(() => toString.call('a'));
-    assert.throws(() => toString.call(false));
-    assert.throws(() => toString.call(null));
-    assert.throws(() => toString.call(undefined));
-  }
+
+  assert.throws(() => toString.call(7));
+  assert.throws(() => toString.call('a'));
+  assert.throws(() => toString.call(false));
+  assert.throws(() => toString.call(null));
+  assert.throws(() => toString.call(undefined));
 
   assert.throws(() => toString.call({
     source: Symbol('RegExp#toString test'),
     flags: 'g',
   }), 'throws on symbol');
 
-  if (DESCRIPTORS) {
-    const ownSource = Object.getOwnPropertyDescriptor(/a/, 'source');
-    if (!ownSource || ownSource.configurable) {
-      const customSource = /a/g;
-      Object.defineProperty(customSource, 'source', { value: 'b' });
-      assert.same(String(customSource), '/b/g', 'reads own source on RegExp instance');
-      const customFlags = /a/g;
-      Object.defineProperty(customFlags, 'flags', { value: 'i' });
-      assert.same(String(customFlags), '/a/i', 'reads own flags on RegExp instance');
-    }
+  const ownSource = Object.getOwnPropertyDescriptor(/a/, 'source');
+  if (!ownSource || ownSource.configurable) {
+    const customSource = /a/g;
+    Object.defineProperty(customSource, 'source', { value: 'b' });
+    assert.same(String(customSource), '/b/g', 'reads own source on RegExp instance');
+    const customFlags = /a/g;
+    Object.defineProperty(customFlags, 'flags', { value: 'i' });
+    assert.same(String(customFlags), '/a/i', 'reads own flags on RegExp instance');
   }
 });
 
-if (DESCRIPTORS) QUnit.test('RegExp#toString with named groups', assert => {
+QUnit.test('RegExp#toString with named groups', assert => {
   const cases = [
     ['(?<part>/)[/a]\n\r\u2028\u2029', '/(?<part>\\/)[/a]\\n\\r\\u2028\\u2029/g'],
     ['(?<part>\\\\/\\\n)', '/(?<part>\\\\\\/\\n)/g'],
@@ -75,10 +72,8 @@ QUnit.test('RegExp#toString escapes line terminators', assert => {
   assert.same(String(GLOBAL.RegExp('a/b\n')), '/a\\/b\\n/');
   assert.same(String(GLOBAL.RegExp(pattern, 'g')), expected);
   assert.same(RegExp.prototype.toString.call({ source: pattern, flags: 'g' }), `/${ pattern }/g`);
-  if (DESCRIPTORS) {
-    const inherited = Object.create(RegExp.prototype, { source: { value: pattern }, flags: { value: 'g' } });
-    assert.same(RegExp.prototype.toString.call(inherited), `/${ pattern }/g`, 'an inherited prototype does not supply a matcher');
-  }
+  const inherited = Object.create(RegExp.prototype, { source: { value: pattern }, flags: { value: 'g' } });
+  assert.same(RegExp.prototype.toString.call(inherited), `/${ pattern }/g`, 'an inherited prototype does not supply a matcher');
 
   // A native matcher can have a read-only source and no core-js state.
   // eslint-disable-next-line es/no-regexp-prototype-compile -- initialize a native matcher

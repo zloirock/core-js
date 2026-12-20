@@ -1,21 +1,20 @@
+// @types: proposals/array-includes
 'use strict';
-var Int8Array = require('../internals/global-this').Int8Array;
-var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+var exportTypedArrayMethod = require('../internals/export-typed-array-method');
+var aTypedArray = require('../internals/a-typed-array');
 var $includes = require('../internals/array-includes').includes;
 var fails = require('../internals/fails');
 
-var aTypedArray = ArrayBufferViewCore.aTypedArray;
-var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
-
 // Hermes skips converting `fromIndex` when `searchElement` is not numeric
-var FORCED = !!Int8Array && fails(function () {
+var FORCED = fails(function () {
+  /* eslint-disable es/no-array-prototype-includes -- required for testing */
   var single = new Int8Array(1);
   // eslint-disable-next-line no-throw-literal -- required for testing
   var thrower = { valueOf: function () { throw 1; } };
-  // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly false
-  return new Int8Array(0).includes(0, thrower) !== false
+  return new Int8Array(0).includes(0, thrower)
     || single.includes() !== false
     || !fails(function () { single.includes('x', thrower); });
+  /* eslint-enable es/no-array-prototype-includes -- required for testing */
 });
 
 // `%TypedArray%.prototype.includes` method

@@ -1,7 +1,6 @@
 import { createIterator } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
 
-import Iterator from 'core-js-pure/es/iterator';
+import Iterator from '@core-js/pure/es/iterator';
 
 QUnit.test('Iterator#some', assert => {
   const { some } = Iterator.prototype;
@@ -15,16 +14,14 @@ QUnit.test('Iterator#some', assert => {
   assert.false(some.call(createIterator([1, 2, 3]), it => typeof it == 'string'), 'basic functionality #2');
   assert.true(some.call(createIterator([1, 2, 3]), (it, counter) => counter === 2), 'counter incremented');
   some.call(createIterator([1]), function (arg, counter) {
-    assert.same(this, STRICT_THIS, 'this');
+    assert.same(this, undefined, 'this');
     assert.same(arguments.length, 2, 'arguments length');
     assert.same(arg, 1, 'argument');
     assert.same(counter, 0, 'counter');
   });
 
-  if (STRICT) {
-    assert.throws(() => some.call(undefined, () => { /* empty */ }), TypeError);
-    assert.throws(() => some.call(null, () => { /* empty */ }), TypeError);
-  }
+  assert.throws(() => some.call(undefined, () => { /* empty */ }), TypeError);
+  assert.throws(() => some.call(null, () => { /* empty */ }), TypeError);
 
   assert.throws(() => some.call({}, () => { /* empty */ }), TypeError);
   assert.throws(() => some.call([], () => { /* empty */ }), TypeError);
@@ -44,4 +41,30 @@ QUnit.test('Iterator#some', assert => {
   });
   assert.true(some.call(stopped, value => value === 1), 'early exit');
   assert.true(stopped.closed, 'some closes iterator on early exit');
+
+  // .return() called on early exit (predicate returns true)
+  {
+    let returnCount = 0;
+    const it2 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    some.call(it2, value => value === 2);
+    assert.same(returnCount, 1, '.return() called when predicate returns true');
+  }
+
+  // .return() called when callback throws during iteration
+  {
+    let returnCount = 0;
+    const it3 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    assert.throws(() => some.call(it3, () => { throw new Error('test'); }), Error);
+    assert.same(returnCount, 1, '.return() called when callback throws');
+  }
 });

@@ -1,34 +1,39 @@
 // exclude / minor / patch
 export default {
-  root: {
-    // temporarily, to avoid issues with v4 refactoring
+  'tests/babel-plugin-v7': {
     '@babel/*': 'minor',
   },
-  // should work in node 8
-  'core-js-builder': {
-    mkdirp: 'minor',
-    webpack: 'minor',
-  },
-  'scripts/bundle-tests': {
-    // temporarily, to avoid issues with v4 refactoring
-    '@babel/core': 'minor',
+  'tests/e2e-libs': {
+    // exact versions for exercises that check version-specific output
+    '@lezer/highlight': 'exclude',
+    'highlight.js': 'exclude',
+    'ical.js': 'exclude',
+    // planck 1.5+ requires Node >=24
+    planck: 'exclude',
+    // entities 8.1 fills an Int32Array on import: IE11 has no TypedArray#fill and usage-pure cannot serve it
+    entities: 'patch',
+    // newer releases require entities 8.1+ (directly or via dom-serializer), and a nested copy breaks the TS sources resolution
+    'dom-serializer': 'exclude',
+    domutils: 'exclude',
+    'markdown-it': 'exclude',
+    // three 0.187 serializes InterleavedBuffer through TypedArray#slice, the same limit
+    three: 'patch',
+    // minimatch 11 has no private static methods, the syntax the fixture is here for
+    minimatch: 'minor',
+    // stay on the current major: newer majors either drop TS sources or Node 22 or break the fixture API
+    'fast-xml-parser': 'minor',
+    graphql: 'minor',
+    'svg-pathdata': 'minor',
+    zod3: 'minor',
   },
   'tests/eslint': {
     // eslint-plugin-sonarjs does not work with typescript@7
     typescript: 'minor',
-  },
-  'tests/observables': {
-    '@babel/cli': 'minor',
-    'moon-unit': 'patch',
   },
   'tests/test262': {
     // keep selector matching in sync with test262-harness, which uses minimatch@3
     minimatch: 'minor',
     // update only when needed to avoid noise
     test262: 'exclude',
-  },
-  website: {
-    // Vite 8.4.4 requires sass ^1.70.0
-    sass: 'minor',
   },
 };

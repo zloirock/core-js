@@ -1,13 +1,11 @@
 import { createTypedArraySortCases } from '../helpers/helpers.js';
 import {
-  DESCRIPTORS,
-  STRICT,
   TYPED_ARRAYS,
   TYPED_ARRAY_SORT_IN_PLACE,
   TYPED_ARRAY_SORT_READS_RECEIVER,
 } from '../helpers/constants.js';
 
-if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.sort', assert => {
+QUnit.test('%TypedArrayPrototype%.sort', assert => {
   // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray, bytes } of TYPED_ARRAYS) {
     const { sort } = TypedArray.prototype;
@@ -47,11 +45,11 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.sort', assert => {
 
     assert.throws(() => sort.call([0], () => { /* empty */ }), "isn't generic");
     assert.returns(() => new TypedArray([1, 2, 3]).sort(undefined).length, 3, 'works with undefined');
+
     assert.throws(() => new TypedArray([1, 2, 3]).sort(null), TypeError, 'throws on null');
     assert.throws(() => new TypedArray([1, 2, 3]).sort({}), TypeError, 'throws on {}');
-    if (STRICT) {
-      assert.throws(() => sort.call(null), TypeError, 'ToObject(this)');
-      assert.throws(() => sort.call(undefined), TypeError, 'ToObject(this)');
-    }
+
+    assert.throws(() => sort.call(null), TypeError, 'ToObject(this)');
+    assert.throws(() => sort.call(undefined), TypeError, 'ToObject(this)');
   }
 });

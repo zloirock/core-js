@@ -1,5 +1,5 @@
 'use strict';
-/* eslint-disable unicorn/no-collection-bracket-access -- call the Set method under test by name */
+/* eslint-disable unicorn/no-collection-bracket-access -- ok */
 var getBuiltIn = require('../internals/get-built-in');
 
 var createSetLike = function (size) {
@@ -12,9 +12,9 @@ var createSetLike = function (size) {
       return {
         next: function () {
           return { done: true };
-        }
+        },
       };
-    }
+    },
   };
 };
 
@@ -37,9 +37,9 @@ var keysProtocolIsCorrect = function (Set, name) {
         return {
           next: function () {
             return nextCalls++ ? { done: true } : 1;
-          }
+          },
         };
-      }
+      },
     });
   } catch (error) {
     return !keysArguments && nextCalls === 1;
@@ -74,7 +74,7 @@ module.exports = function (name, callback) {
         },
         keys: function () {
           throw new Error('e');
-        }
+        },
       }));
     }
   } catch (error) {

@@ -1,4 +1,5 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+/* eslint-disable unicorn/no-unnecessary-splice -- testing */
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 const { defineProperty } = Object;
@@ -20,7 +21,6 @@ QUnit.test('Array#splice', assert => {
   assert.deepEqual(array.splice(2, 2), [3, 4]);
   assert.deepEqual(array, [1, 2, 5]);
   array = [1, 2, 3, 4, 5];
-  // eslint-disable-next-line unicorn/no-unnecessary-splice -- test a negative delete count
   assert.deepEqual(array.splice(2, -2), []);
   assert.deepEqual(array, [1, 2, 3, 4, 5]);
   array = [1, 2, 3, 4, 5];
@@ -33,38 +33,34 @@ QUnit.test('Array#splice', assert => {
   assert.deepEqual(array.splice(1), [1, 2]);
   array = [0, 1, 2];
   assert.deepEqual(array.splice(2), [2]);
-  if (STRICT) {
-    if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
-      assert.throws(() => splice.call(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');
-    }
-    assert.throws(() => splice.call(null), TypeError);
-    assert.throws(() => splice.call(undefined), TypeError);
+
+  if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
+    assert.throws(() => splice.call(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');
   }
+  assert.throws(() => splice.call(null), TypeError);
+  assert.throws(() => splice.call(undefined), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function (length) {
     return { foo: length };
   } };
-  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties, unicorn/no-unnecessary-splice -- test species with no arguments
+  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.splice().foo, 0, '@@species');
   array[0] = 1;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.splice(0).foo, 1, 'species receives the deletion count');
-  if (DESCRIPTORS) {
-    let speciesReads = 0;
-    function Constructor() { /* empty */ }
-    defineProperty(Constructor, Symbol.species, { get() {
-      speciesReads++;
-      return null;
-    } });
-    array = [1, 2];
-    array.constructor = Constructor;
-    assert.deepEqual(array.splice(0, 1, 3, 4), [1], 'uses the default species');
-    assert.same(speciesReads, 1, 'reads species once');
-  }
-  if (DESCRIPTORS && PROTO) {
-    assert.same(createSpeciesShrinkingArray().splice(0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
-  }
+  let speciesReads = 0;
+  function Constructor() { /* empty */ }
+  defineProperty(Constructor, Symbol.species, { get() {
+    speciesReads++;
+    return null;
+  } });
+  array = [1, 2];
+  array.constructor = Constructor;
+  assert.deepEqual(array.splice(0, 1, 3, 4), [1], 'uses the default species');
+  assert.same(speciesReads, 1, 'reads species once');
+  assert.same(createSpeciesShrinkingArray().splice(0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
 });
 
 QUnit.test('Array#splice, maximum safe length', assert => {
@@ -101,11 +97,10 @@ QUnit.test('Array#splice, zero-length species', assert => {
   for (const args of [[], [0], [-0], [0, 0], [0, -0], [0, -0.5], [0, '-0'], [0, -1]]) check([], args);
   // V8 7.1 - 8.1 keep -0 only while elements follow the start
   for (const args of [[0, -0], [1, -0], [0, -0.5], [0, '-0'], [0, -0, 3], [0, -0, 3, 4]]) check([1, 2], args);
-  if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
+  if (!FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }
-  // eslint-disable-next-line unicorn/no-unnecessary-splice -- test a negative zero delete count
   assert.same([1, 2].splice(0, -0).length, 0, 'plain array `-0` count gives positive zero length');
   assert.same([1, 2].splice(0, '-0').length, 0, 'plain array `"-0"` count gives positive zero length');
   assert.deepEqual([1, 2, 3].splice(1, '1'), [2], 'plain array string count');

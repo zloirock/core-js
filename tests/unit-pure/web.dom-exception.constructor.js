@@ -1,8 +1,8 @@
-import { DESCRIPTORS, GLOBAL, NODE, DENO_DOM_EXCEPTION_STACK_NAME_BUG, NODE_EAGER_ERROR_STACK } from '../helpers/constants.js';
+import { GLOBAL, NODE, DENO_DOM_EXCEPTION_STACK_NAME_BUG, NODE_EAGER_ERROR_STACK } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
-import DOMException from 'core-js-pure/stable/dom-exception';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import Symbol from 'core-js-pure/es/symbol';
+import DOMException from '@core-js/pure/stable/dom-exception';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import Symbol from '@core-js/pure/es/symbol';
 
 const errors = {
   IndexSizeError: { s: 'INDEX_SIZE_ERR', c: 1, m: 1 },
@@ -90,12 +90,10 @@ QUnit.test('DOMException', assert => {
   const symbol = Symbol('DOMException constructor test');
   assert.throws(() => new DOMException(symbol, 'DataCloneError'), "new DOMException(Symbol(), 'DataCloneError')");
   assert.throws(() => new DOMException(42, symbol), 'new DOMException(42, Symbol())');
-  if (DESCRIPTORS) {
-    // assert.throws(() => DOMException.prototype.message, 'DOMException.prototype.message'); // FF55- , Safari 10.1 bug
-    // assert.throws(() => DOMException.prototype.name, 'DOMException.prototype.name'); // FF55-, Safari 10.1 bug bug
-    // assert.throws(() => DOMException.prototype.code, 'DOMException.prototype.code'); // Safari 10.1 bug
-    // assert.throws(() => DOMException.prototype.toString(), 'DOMException.prototype.toString()'); // FF55- bug
-  }
+  // assert.throws(() => DOMException.prototype.message, 'DOMException.prototype.message'); // FF55- , Safari 10.1 bug
+  // assert.throws(() => DOMException.prototype.name, 'DOMException.prototype.name'); // FF55-, Safari 10.1 bug bug
+  // assert.throws(() => DOMException.prototype.code, 'DOMException.prototype.code'); // Safari 10.1 bug
+  // assert.throws(() => DOMException.prototype.toString(), 'DOMException.prototype.toString()'); // FF55- bug
 
   if (nativeSubclass) {
     const SubDOMException = nativeSubclass(DOMException);
@@ -108,21 +106,19 @@ QUnit.test('DOMException', assert => {
     assert.same(sub.name, 'AbortError', 'subclass name');
     assert.same(sub.code, 20, 'subclass code');
     if (HAS_STACK) assert.true('stack' in sub, "'stack' in subclass");
-    if (DESCRIPTORS) {
-      let messageReads = 0;
-      const ComputedDOMException = nativeSubclass(DOMException);
-      defineProperty(ComputedDOMException.prototype, 'message', {
-        configurable: true,
-        get() {
-          messageReads++;
-          return `${ this.prefix }: computed`;
-        },
-      });
-      const computed = new ComputedDOMException('Timeout', 'TimeoutError');
-      assert.same(messageReads, 0, 'subclass construction does not read overridden message');
-      computed.prefix = '/api';
-      assert.same(computed.message, '/api: computed', 'subclass overridden message');
-    }
+    let messageReads = 0;
+    const ComputedDOMException = nativeSubclass(DOMException);
+    defineProperty(ComputedDOMException.prototype, 'message', {
+      configurable: true,
+      get() {
+        messageReads++;
+        return `${ this.prefix }: computed`;
+      },
+    });
+    const computed = new ComputedDOMException('Timeout', 'TimeoutError');
+    assert.same(messageReads, 0, 'subclass construction does not read overridden message');
+    computed.prefix = '/api';
+    assert.same(computed.message, '/api: computed', 'subclass overridden message');
   }
 });
 

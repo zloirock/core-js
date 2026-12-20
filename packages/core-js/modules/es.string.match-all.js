@@ -1,8 +1,10 @@
+// @types: proposals/string-match-all
 'use strict';
 /* eslint-disable es/no-string-prototype-matchall -- safe */
 var $ = require('../internals/export');
 var call = require('../internals/function-call');
-var uncurryThis = require('../internals/function-uncurry-this-clause');
+var uncurryThis = require('../internals/function-uncurry-this');
+var uncurryThisClause = require('../internals/function-uncurry-this-clause');
 var createIteratorConstructor = require('../internals/iterator-create-constructor');
 var createIterResultObject = require('../internals/create-iter-result-object');
 var requireObjectCoercible = require('../internals/require-object-coercible');
@@ -22,7 +24,8 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 var speciesConstructor = require('../internals/species-constructor');
 var advanceStringIndex = require('../internals/advance-string-index');
 var regExpExec = require('../internals/regexp-exec-abstract');
-var InternalStateModule = require('../internals/internal-state');
+var setInternalState = require('../internals/internal-state').set;
+var internalStateGetterFor = require('../internals/internal-state-getter-for');
 var IS_PURE = require('../internals/is-pure');
 
 var MATCH = wellKnownSymbol('match');
@@ -30,12 +33,11 @@ var MATCH_ALL = wellKnownSymbol('matchAll');
 var SPECIES = wellKnownSymbol('species');
 var REGEXP_STRING = 'RegExp String';
 var REGEXP_STRING_ITERATOR = REGEXP_STRING + ' Iterator';
-var setInternalState = InternalStateModule.set;
-var getInternalState = InternalStateModule.getterFor(REGEXP_STRING_ITERATOR);
+var getInternalState = internalStateGetterFor(REGEXP_STRING_ITERATOR);
 var RegExpPrototype = RegExp.prototype;
 var $TypeError = TypeError;
 var stringIndexOf = uncurryThis(''.indexOf);
-var nativeMatchAll = uncurryThis(''.matchAll);
+var nativeMatchAll = uncurryThisClause(''.matchAll);
 var nativeRegExpMatchAll = RegExpPrototype[MATCH_ALL];
 
 // Hermes clones the native matcher directly, losing emulated groups and ignoring species.
@@ -76,7 +78,7 @@ var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !(IS_PURE && BROKEN_REGEXP_MATCH
 // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
 var IGNORES_REGEX_LIKE = DELEGATES_TO_MATCH_ALL && !WORKS_WITH_NON_GLOBAL_REGEX && !fails(function () {
   var regExpLike = { flags: 'i' };
-  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
   regExpLike[MATCH] = true;
   nativeMatchAll('a', regExpLike);
 });
@@ -87,7 +89,7 @@ var $RegExpStringIterator = createIteratorConstructor(function RegExpStringItera
     regexp: regexp,
     string: string,
     global: $global,
-    unicode: fullUnicode
+    unicode: fullUnicode,
   });
 }, REGEXP_STRING, function next() {
   var state = getInternalState(this);
@@ -110,6 +112,7 @@ var $RegExpStringIterator = createIteratorConstructor(function RegExpStringItera
 var $matchAll = function (string) {
   var R = anObject(this);
   var S = toString(string);
+  // @dependency: es.regexp.species
   var C = speciesConstructor(R, RegExp);
   var flags = toString(getRegExpFlags(R));
   var matcher = new C(
@@ -145,7 +148,7 @@ $({ target: 'String', proto: true, forced: FORCED }, {
     S = toString(O);
     rx = new RegExp(normalizeStringArgument(regexp), 'g');
     return IS_PURE ? call($matchAll, rx, S) : rx[MATCH_ALL](S);
-  }
+  },
 });
 
 if (!IS_PURE && (!nativeRegExpMatchAll || BROKEN_REGEXP_MATCH_ALL)) defineBuiltIn(RegExpPrototype, MATCH_ALL, $matchAll);

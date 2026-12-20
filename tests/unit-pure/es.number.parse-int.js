@@ -1,7 +1,7 @@
 import { WHITESPACES } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import parseInt from 'core-js-pure/es/number/parse-int';
+import Symbol from '@core-js/pure/es/symbol';
+import parseInt from '@core-js/pure/es/number/parse-int';
 
 QUnit.test('Number.parseInt', assert => {
   assert.isFunction(parseInt);

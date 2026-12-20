@@ -1,3 +1,4 @@
+// @types: proposals/iterator-sequencing
 'use strict';
 var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
@@ -44,6 +45,7 @@ var IteratorProxy = createIteratorProxy(function () {
 
 // `Iterator.concat` method
 // https://tc39.es/ecma262/#sec-iterator.concat
+// @dependency: es.iterator.constructor
 $({ target: 'Iterator', stat: true, forced: FORCED }, {
   concat: function concat() {
     var length = arguments.length;
@@ -52,14 +54,17 @@ $({ target: 'Iterator', stat: true, forced: FORCED }, {
       var item = anObject(arguments[index]);
       iterables[index] = {
         iterable: item,
-        method: aCallable(getIteratorMethod(item))
+        // @dependency: es.array.iterator
+        // @dependency: es.string.iterator
+        // @dependency: web.dom-collections.iterator
+        method: aCallable(getIteratorMethod(item)),
       };
     }
     return new IteratorProxy({
       iterables: iterables,
       nextIterableIndex: 0,
       iterator: null,
-      next: null
+      next: null,
     });
-  }
+  },
 });

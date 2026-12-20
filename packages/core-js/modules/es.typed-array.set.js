@@ -2,7 +2,11 @@
 var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
-var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+var exportTypedArrayMethod = require('../internals/export-typed-array-method');
+var aTypedArray = require('../internals/a-typed-array');
+var isTypedArray = require('../internals/is-typed-array');
+var TypedArrayPrototype = require('../internals/typed-array-core').TypedArrayPrototype;
+var getTypedArrayConstructor = require('../internals/get-typed-array-constructor');
 var classof = require('../internals/classof');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var notDetached = require('../internals/array-buffer-not-detached');
@@ -10,38 +14,24 @@ var isBigIntArray = require('../internals/is-big-int-array');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toPositiveInteger = require('../internals/to-positive-integer');
 var toObject = require('../internals/to-object');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
-var defineProperty = require('../internals/object-define-property').f;
 var fails = require('../internals/fails');
 var IS_NODE = require('../internals/environment-is-node');
 var V8 = require('../internals/environment-v8-version');
 
-var NATIVE_ARRAY_BUFFER_VIEWS = ArrayBufferViewCore.NATIVE_ARRAY_BUFFER_VIEWS;
-var TypedArrayPrototype = ArrayBufferViewCore.TypedArrayPrototype;
-var aTypedArray = ArrayBufferViewCore.aTypedArray;
-var isTypedArray = ArrayBufferViewCore.isTypedArray;
-var getTypedArrayConstructor = ArrayBufferViewCore.getTypedArrayConstructor;
-var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
+var defineProperty = Object.defineProperty;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 
 var ceil = Math.ceil;
 var max = Math.max;
 var min = Math.min;
-var process = IS_NODE && globalThis.process;
 var structuredClone = globalThis.structuredClone;
-var RangeError = globalThis.RangeError;
-var TypeError = globalThis.TypeError;
-var ArrayBuffer = globalThis.ArrayBuffer;
 var SharedArrayBuffer = globalThis.SharedArrayBuffer;
-var Int8Array = globalThis.Int8Array;
-var Uint8Array = globalThis.Uint8Array;
-var Uint8ClampedArray = globalThis.Uint8ClampedArray;
-var Uint16Array = globalThis.Uint16Array;
-var Uint32Array = globalThis.Uint32Array;
-var Float32Array = globalThis.Float32Array;
-var Float64Array = globalThis.Float64Array;
-var isView = ArrayBuffer && ArrayBuffer.isView;
-var Int8ArrayPrototype = Int8Array && Int8Array.prototype;
-var $set = Int8ArrayPrototype && Int8ArrayPrototype.set;
+var $RangeError = RangeError;
+var $TypeError = TypeError;
+var $ArrayBuffer = ArrayBuffer;
+var $Uint8Array = Uint8Array;
+var isView = ArrayBuffer.isView;
+var $set = Int8Array.prototype.set;
 
 // Own properties can shadow the native getters.
 var nativeBuffer = uncurryThisAccessor(TypedArrayPrototype, 'buffer', 'get');
@@ -55,15 +45,13 @@ var getByteOffset = uncurryThisAccessor(TypedArrayPrototype, 'byteOffset', 'get'
 var MAX_CHUNK_SIZE = 0x10000;
 
 var GENERIC_SET = !fails(function () {
-  // NodeJS 0.11.4 and 0.11.5 can hang on views of the same buffer, even in the overlap test below.
-  if (process && process.versions && /^0\.11\.[45]$/.test(process.versions.node)) return true;
   var array = new Uint8ClampedArray(2);
   call($set, array, { length: 1, 0: 3 }, 1);
   return array[1] !== 3;
 });
 
 // https://issues.chromium.org/issues/42201283 and other
-var TO_OBJECT_BUG = GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && fails(function () {
+var TO_OBJECT_BUG = GENERIC_SET && fails(function () {
   var array = new Int8Array(2);
   array.set(1);
   array.set('2', 1);
@@ -75,14 +63,14 @@ var CHECK_DETACHED = TO_OBJECT_BUG && (!V8 || V8 < 67);
 
 // Old JSC has type-specific setters and may crash on .buffer access.
 var float32Set, float64Set;
-if (!GENERIC_SET && !IS_NODE && NATIVE_ARRAY_BUFFER_VIEWS && !nativeLength) {
+if (!GENERIC_SET && !IS_NODE && !nativeLength) {
   float32Set = Float32Array.prototype.set;
   float64Set = Float64Array.prototype.set;
 }
 var OWN_SET = float32Set && float64Set && float32Set !== $set && float64Set !== $set;
 
 // Rhino 1.9 canonicalizes NaNs. Old JSC must also preserve the overlapping source.
-var BAD_FLOAT_COPY = (OWN_SET || GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && isView) && fails(function () {
+var BAD_FLOAT_COPY = (OWN_SET || GENERIC_SET && isView) && fails(function () {
   var buffer = new ArrayBuffer(12);
   var words = new Uint32Array(buffer);
   var floats = new Float32Array(buffer);
@@ -131,11 +119,11 @@ var COPY_BUG = OVERLAP_BUG || GENERIC_SET && SharedArrayBuffer && fails(function
 
 // V8 < 6.2 reads shadowed properties on views of different types.
 // Earlier versions also read the target length for other sources.
-var VIEW_PROPERTIES_BUG = GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && !!nativeBuffer && fails(function () {
+var VIEW_PROPERTIES_BUG = GENERIC_SET && !!nativeBuffer && fails(function () {
   var buffer = new ArrayBuffer(1);
   var target = new Int8Array(buffer);
   var source = defineProperty(new Uint8Array(buffer), 'BYTES_PER_ELEMENT', {
-    get: function () { throw new TypeError('BYTES_PER_ELEMENT'); }
+    get: function () { throw new $TypeError('BYTES_PER_ELEMENT'); },
   });
   call($set, target, source);
 });
@@ -145,7 +133,7 @@ var freshView = function (view, Constructor) {
 };
 
 var isShared = function (buffer) {
-  return !(ArrayBuffer && buffer instanceof ArrayBuffer) && classof(buffer) === 'SharedArrayBuffer';
+  return !(buffer instanceof $ArrayBuffer) && classof(buffer) === 'SharedArrayBuffer';
 };
 
 // Elements of the same size are copied from the end by chunks, like memmove.
@@ -173,7 +161,7 @@ var copyFromEnd = function (target, Source, buffer, start, count, offset, gap) {
 var setWithoutCorruption = function (target, src, offset) {
   var sourceBuffer, targetBuffer;
   // isView is faster than a tag check but also accepts DataView, which the getters reject.
-  if (NATIVE_ARRAY_BUFFER_VIEWS && isView(src) && isView(target)) try {
+  if (isView(src) && isView(target)) try {
     sourceBuffer = getBuffer(src);
     targetBuffer = getBuffer(target);
   } catch (error) { /* empty */ }
@@ -183,13 +171,13 @@ var setWithoutCorruption = function (target, src, offset) {
     if ((type === 'Float32Array' || type === 'Float64Array') && type === getType(target)) {
       // Let the native method copy the bytes without converting NaNs to numbers.
       offset = toPositiveInteger(offset) * (type === 'Float32Array' ? 4 : 8);
-      target = new Uint8Array(targetBuffer, getByteOffset(target), getByteLength(target));
-      src = new Uint8Array(sourceBuffer, getByteOffset(src), getByteLength(src));
+      target = new $Uint8Array(targetBuffer, getByteOffset(target), getByteLength(target));
+      src = new $Uint8Array(sourceBuffer, getByteOffset(src), getByteLength(src));
     }
   }
   // Distinct SharedArrayBuffer objects can refer to the same memory.
   if (targetBuffer && (OVERLAP_BUG && sourceBuffer === targetBuffer
-    || !(sourceBuffer instanceof ArrayBuffer) && !(targetBuffer instanceof ArrayBuffer))) {
+    || !(sourceBuffer instanceof $ArrayBuffer) && !(targetBuffer instanceof $ArrayBuffer))) {
     offset = toPositiveInteger(offset);
     var count = getLength(src);
     var targetLength = getLength(target);
@@ -257,9 +245,9 @@ exportTypedArrayMethod('set', GENERIC_SET ? function set(arrayLike /* , offset *
   var len = sourceIsTypedArray ? getLength(src) : lengthOfArrayLike(src);
   if (sourceIsTypedArray && !len) notDetached(getBuffer(src));
   var index = 0;
-  if (len + offset > length) throw new RangeError('Wrong length');
+  if (len + offset > length) throw new $RangeError('Wrong length');
   if (sourceIsTypedArray) {
-    if (isBigIntArray(src) !== isBigIntArray(target)) throw new TypeError('Incompatible typed arrays');
+    if (isBigIntArray(src) !== isBigIntArray(target)) throw new $TypeError('Incompatible typed arrays');
     if (!len) return;
     var type = AVOID_BUFFER && classof(src);
     if (type === 'Float32Array' && classof(target) === type) return call(float32Set, target, src, offset);
@@ -271,10 +259,10 @@ exportTypedArrayMethod('set', GENERIC_SET ? function set(arrayLike /* , offset *
     var from = getByteOffset(src);
     var to = getByteOffset(target) + offset * targetBytes;
     // Copy the bytes of same-type elements to preserve their bit representation.
-    if (!AVOID_BUFFER && bytes > 1 && Uint8Array && classof(src) === classof(target)) {
+    if (!AVOID_BUFFER && bytes > 1 && classof(src) === classof(target)) {
       len *= bytes;
-      src = new Uint8Array(buffer, from, len);
-      target = new Uint8Array(targetBuffer, to, len);
+      src = new $Uint8Array(buffer, from, len);
+      target = new $Uint8Array(targetBuffer, to, len);
       offset = 0;
     }
     if (len > 1 && (AVOID_BUFFER || buffer === targetBuffer || isShared(buffer) && isShared(targetBuffer))) {

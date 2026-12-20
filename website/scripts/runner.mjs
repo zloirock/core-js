@@ -63,9 +63,7 @@ async function cloneRepo() {
   console.time('Cloned core-js repository');
   await exec(`git clone ${ REPO } ${ SRC_DIR }`, { cwd: BUILD_DIR, timeout: 15 * 60_000 });
   // the clone takes half a minute, and the bundles of a push that came meanwhile may be in the cache already
-  try {
-    await promisify(childProcess.execFile)('git', ['fetch'], { cwd: BUILD_SRC_DIR, timeout: 10 * 60_000 });
-  } catch { /* the clone is usable even if the refresh fails */ }
+  await exec('git fetch || true', { cwd: BUILD_SRC_DIR, timeout: 5 * 60_000 });
   console.timeEnd('Cloned core-js repository');
 }
 

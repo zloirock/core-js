@@ -1,0 +1,25 @@
+{
+  "name": "tests/transpiler-integration",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": "^22.22.0 || >=24.11.0"
+  },
+  "devDependencies": {
+    "@farmfe/core": "^2.0.2",
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "@rollup/plugin-commonjs": "^29.1.2",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rsbuild/core": "^2.3.10",
+    "@rspack/core": "^2.3.7",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "core-js": "file:../../packages/core-js",
+    "esbuild": "^0.28.2",
+    "rolldown": "^1.5.1",
+    "rollup": "^5.0.2",
+    "unplugin": "^3.8.0",
+    "vite": "^8.4.4",
+    "vue": "^3.5.48",
+    "webpack": "^5.114.0"
+  }
+}

@@ -8,6 +8,8 @@ const skip = [
   './deno/corejs/index.js',
   './tests/bundles/**',
   './tests/**/bundles/**',
+  // Generated e2e-libs output contains third-party identifiers.
+  './tests/e2e-libs/artifacts/**',
   './packages/core-js-bundle/*.js',
   './website/dist/**',
   './website/templates/**',
@@ -15,9 +17,15 @@ const skip = [
 ];
 
 const ignoreWords = [
+  'ND',
   'aNumber',
+  'forHead',
+  'forIn',
+  'importEnd',
   'larg',
+  'ontext',
   'outLow',
+  'prevEnd',
   'statics',
 ];
 

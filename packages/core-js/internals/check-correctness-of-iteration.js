@@ -1,7 +1,7 @@
 'use strict';
-var defineProperty = require('../internals/object-define-property').f;
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
+var defineProperty = Object.defineProperty;
 var ITERATOR = wellKnownSymbol('iterator');
 var SAFE_CLOSING = false;
 
@@ -11,11 +11,11 @@ try {
     next: function () {
       return { done: !!called++ };
     },
-    'return': function () {
+    return: function () {
       SAFE_CLOSING = true;
-    }
+    },
   };
-  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
   iteratorWithReturn[ITERATOR] = function () {
     return this;
   };
@@ -24,9 +24,7 @@ try {
 } catch (error) { /* empty */ }
 
 module.exports = function (exec, SKIP_CLOSING) {
-  try {
-    if (!SKIP_CLOSING && !SAFE_CLOSING) return false;
-  } catch (error) { return false; } // workaround of old WebKit + `eval` bug
+  if (!SKIP_CLOSING && !SAFE_CLOSING) return false;
   var ITERATION_SUPPORT = false;
   var NEXT_REREAD = false;
   var STEP_ERRORS_CLOSING = false;
@@ -45,7 +43,7 @@ module.exports = function (exec, SKIP_CLOSING) {
             return { done: true };
           };
           return { done: done, value: [{}, {}] };
-        }
+        },
       };
       return iterator;
     };
@@ -61,9 +59,9 @@ module.exports = function (exec, SKIP_CLOSING) {
           // eslint-disable-next-line no-throw-literal -- required for testing
           return defineProperty({}, 'value', { get: function () { throw 1; } });
         },
-        'return': function () {
+        return: function () {
           STEP_ERRORS_CLOSING = true;
-        }
+        },
       };
     };
     exec(object);

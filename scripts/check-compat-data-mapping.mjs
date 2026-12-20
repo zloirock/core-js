@@ -1,5 +1,5 @@
 import semver from 'semver';
-import mapping from 'core-js-compat/src/mapping.mjs';
+import mapping from '../packages/core-js-compat/src/mapping.mjs';
 
 const { coerce, cmp } = semver;
 let updated = true;
@@ -29,8 +29,11 @@ async function getCloudflareChromeVersion() {
 }
 
 async function getFromMDN(name) {
-  const { browsers } = await get(`https://raw.githubusercontent.com/mdn/browser-compat-data/main/browsers/${ name }.json`);
-  return browsers[name].releases;
+  const {
+    // eslint-disable-next-line unicorn/no-unreadable-object-destructuring -- ok
+    browsers: { [name]: { releases } },
+  } = await get(`https://raw.githubusercontent.com/mdn/browser-compat-data/main/browsers/${ name }.json`);
+  return releases;
 }
 
 function getLatest(releases) {

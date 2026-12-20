@@ -1,9 +1,8 @@
-import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
 import { createIterator, observableReturn } from '../helpers/helpers.js';
 
-import Iterator from 'core-js-pure/es/iterator';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import Symbol from 'core-js-pure/es/symbol';
+import Iterator from '@core-js/pure/es/iterator';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import Symbol from '@core-js/pure/es/symbol';
 
 QUnit.test('Iterator#join', assert => {
   const { join } = Iterator.prototype;
@@ -21,12 +20,10 @@ QUnit.test('Iterator#join', assert => {
   assert.strictEqual(join.call(createIterator([1, undefined, 3]), '-'), '1--3', 'skips undefined values');
   assert.strictEqual(join.call(createIterator([])), '', 'empty iterator');
 
-  if (STRICT) {
-    assert.throws(() => join.call(''), TypeError, 'iterable non-object this');
-    assert.throws(() => join.call(undefined), TypeError, 'non-iterable-object this #1');
-    assert.throws(() => join.call(null), TypeError, 'non-iterable-object this #2');
-    assert.throws(() => join.call(5), TypeError, 'non-iterable-object this #3');
-  }
+  assert.throws(() => join.call(''), TypeError, 'iterable non-object this');
+  assert.throws(() => join.call(undefined), TypeError, 'non-iterable-object this #1');
+  assert.throws(() => join.call(null), TypeError, 'non-iterable-object this #2');
+  assert.throws(() => join.call(5), TypeError, 'non-iterable-object this #3');
 
   const symbol = Symbol('a');
   const itObservable2 = createIterator([1, 2, 3], observableReturn);
@@ -38,16 +35,14 @@ QUnit.test('Iterator#join', assert => {
   assert.throws(() => join.call(itObservable3), TypeError, 'throws on non-stringable value');
   assert.same(itObservable3.returnCalls, 1, 'iterator closes on value conversion error');
 
-  if (DESCRIPTORS) {
-    let reads = 0;
-    const tagged = defineProperty({ toString: () => 'x' }, Symbol.toStringTag, {
-      get() {
-        reads++;
-        return 'Symbol';
-      },
-    });
-    assert.strictEqual(join.call(createIterator([1, 2]), tagged), '1x2', 'separator with @@toStringTag Symbol');
-    assert.strictEqual(join.call(createIterator([tagged, 2])), 'x,2', 'value with @@toStringTag Symbol');
-    assert.same(reads, 0, 'ToString does not read @@toStringTag');
-  }
+  let reads = 0;
+  const tagged = defineProperty({ toString: () => 'x' }, Symbol.toStringTag, {
+    get() {
+      reads++;
+      return 'Symbol';
+    },
+  });
+  assert.strictEqual(join.call(createIterator([1, 2]), tagged), '1x2', 'separator with @@toStringTag Symbol');
+  assert.strictEqual(join.call(createIterator([tagged, 2])), 'x,2', 'value with @@toStringTag Symbol');
+  assert.same(reads, 0, 'ToString does not read @@toStringTag');
 });

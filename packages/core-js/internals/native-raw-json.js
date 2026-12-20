@@ -1,5 +1,4 @@
 'use strict';
-/* eslint-disable es/no-json -- safe */
 var fails = require('../internals/fails');
 var enforceInternalState = require('../internals/internal-state').enforce;
 

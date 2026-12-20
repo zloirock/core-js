@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 QUnit.test('String#matchAll', assert => {
   const { matchAll } = String.prototype;
@@ -100,7 +100,6 @@ QUnit.test('String#matchAll', assert => {
     done: true,
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
-  /* IE8- issue
   iterator = 'abc'.matchAll(/\B/g);
   assert.isIterator(iterator);
   assert.isIterable(iterator);
@@ -122,7 +121,6 @@ QUnit.test('String#matchAll', assert => {
     value: undefined,
     done: true,
   });
-  */
   data = [null, undefined, NaN, 42, {}, []];
   for (const target of data) {
     assert.notThrows(() => ''.matchAll(target), `Not throws on ${ target } as the first argument`);
@@ -142,18 +140,16 @@ QUnit.test('String#matchAll', assert => {
   const regExpMatchAll = RegExp.prototype[Symbol.matchAll];
   const pattern = { [Symbol.match]: true, flags: 'g', source: /b/ };
   assert.deepEqual(Array.from(regExpMatchAll.call(pattern, 'b /b/'), match => match[0]), ['/b/'], 'source is converted to a string');
-  if (DESCRIPTORS) {
-    let reads = 0;
-    const receiver = { flags: 'g', toString() { return 'a'; } };
-    Object.defineProperty(receiver, Symbol.match, {
-      get() {
-        reads++;
-        return false;
-      },
-    });
-    regExpMatchAll.call(receiver, 'a');
-    assert.same(reads, 1, 'RegExp#@@matchAll reads @@match once');
-  }
+  let reads = 0;
+  const receiver = { flags: 'g', toString() { return 'a'; } };
+  Object.defineProperty(receiver, Symbol.match, {
+    get() {
+      reads++;
+      return false;
+    },
+  });
+  regExpMatchAll.call(receiver, 'a');
+  assert.same(reads, 1, 'RegExp#@@matchAll reads @@match once');
 
   // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
   const nonGlobalLike = {
@@ -165,7 +161,7 @@ QUnit.test('String#matchAll', assert => {
   const nullFlagsLike = { [Symbol.match]: true, flags: null };
   assert.throws(() => matchAll.call('ab', nullFlagsLike), TypeError, 'regex-like with null flags throws');
 
-  if (DESCRIPTORS && typeof Symbol == 'function' && !Symbol.sham) {
+  if (typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('matchAll test');
     assert.throws(() => matchAll.call(symbol, /./), 'throws on symbol context');
     assert.throws(() => matchAll.call('a', symbol), 'throws on symbol argument');
@@ -177,7 +173,7 @@ QUnit.test('String#matchAll', assert => {
   }
 });
 
-if (DESCRIPTORS) QUnit.test('String#matchAll copies named groups', assert => {
+QUnit.test('String#matchAll copies named groups', assert => {
   // Named group literals do not parse in old engines.
   const re = RegExp('(?<number>\\d)(?<letter>\\D)', 'g');
   re.lastIndex = 2;

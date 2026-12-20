@@ -6,9 +6,9 @@ var toPrimitive = require('../internals/to-primitive');
 
 var $isFinite = isFinite;
 
+// Safari < 10 throws an error on invalid dates
 var FORCED = fails(function () {
-  return new Date(NaN).toJSON() !== null
-    || Date.prototype.toJSON.call({ toISOString: function () { return 1; } }) !== 1;
+  return new Date(NaN).toJSON() !== null;
 });
 
 // `Date.prototype.toJSON` method
@@ -19,5 +19,5 @@ $({ target: 'Date', proto: true, forced: FORCED }, {
     var O = toObject(this);
     var pv = toPrimitive(O, 'number');
     return typeof pv == 'number' && !$isFinite(pv) ? null : O.toISOString();
-  }
+  },
 });

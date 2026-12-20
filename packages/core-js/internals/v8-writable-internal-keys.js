@@ -1,6 +1,7 @@
 'use strict';
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var wellKnownSymbol = require('../internals/well-known-symbol');
+
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 
 // V8 6.1 - 15.3 tests integrity levels without `writable` of its internal properties: `length` of arrays,
 // `prototype` of functions, `stack` of errors and `@@iterator` of `arguments`, https://issues.chromium.org/issues/541491578

@@ -1,10 +1,9 @@
 import { deepEqual, doesNotMatch, equal, rejects } from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 
 const scenarios = ['polling', 'starting', 'page-context', 'navigation-error', 'retrying', 'annotating', 'annotation-error', 'annotating-failed', 'closing'];
 
-if (fileURLToPath(import.meta.url) !== process.argv[1]) {
+if (import.meta.filename !== process.argv[1]) {
   const sessionsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saucelabs-abort-'));
   const failures = [];
   try {

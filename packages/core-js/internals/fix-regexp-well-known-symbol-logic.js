@@ -1,11 +1,8 @@
 'use strict';
-// TODO: Remove from `core-js@4` since it's moved to entry points
-require('../modules/es.regexp.exec');
 var call = require('../internals/function-call');
 var defineBuiltIn = require('../internals/define-built-in');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var hasOwn = require('../internals/has-own-property');
-var hasInternalState = require('../internals/internal-state').has;
+var getInternalState = require('../internals/internal-state').get;
 var isSharedLegacyExec = require('../internals/regexp-exec-abstract').isSharedLegacyExec;
 var UNSUPPORTED_Y = require('../internals/regexp-sticky-helpers').UNSUPPORTED_Y;
 var fails = require('../internals/fails');
@@ -13,6 +10,7 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var SPECIES = wellKnownSymbol('species');
 var RegExpPrototype = RegExp.prototype;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // read the installed wrapper after `es.regexp.exec` so a pre-cached `internals/regexp-exec` does not diverge
 var regexpExec = RegExpPrototype.exec;
 
@@ -35,7 +33,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
   var DELEGATES_TO_SYMBOL = !fails(function () {
     // String methods call symbol-named RegExp methods
     var O = {};
-    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
     O[SYMBOL] = function () { return 7; };
     return ''[KEY](O) !== 7;
   });
@@ -52,10 +50,10 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
       // RegExp[@@split] doesn't call the regex's exec method, but first creates
       // a new one. We need to return the patched regex when creating the new one.
       var constructor = {};
-      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
       constructor[SPECIES] = function () { return re; };
       re = { constructor: constructor, flags: '' };
-      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
       re[SYMBOL] = /./[SYMBOL];
     }
 
@@ -74,7 +72,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
   // and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
   var NULL_METHOD_BUG = !FORCED && fails(function () {
     var O = {};
-    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
     O[SYMBOL] = null;
     ''[KEY](O);
   });
@@ -95,7 +93,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
         }
       } else if (
         ($exec === regexpExec || (isSharedLegacyExec($exec) && !hasOwn(regexp, 'exec'))) &&
-        !hasInternalState(regexp) &&
+        !getInternalState(regexp).facade &&
         (UNSUPPORTED_Y || !regexp.sticky)
       ) {
         // a native method that skips `exec` runs the engine matcher, so a regexp with the state of the emulated
@@ -112,7 +110,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
     if (REPLACE_STRING) defineBuiltIn(String.prototype, KEY, methods[0]);
     if (REPLACE_REGEXP) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1], {
       // In Rhino 1.7.13-1.9.3, redefining a symbol method with defineProperty can prevent later assignments.
-      unsafe: REGEXP_FORCED && (getOwnPropertyDescriptor(RegExpPrototype, SYMBOL) || {}).writable
+      unsafe: REGEXP_FORCED && (getOwnPropertyDescriptor(RegExpPrototype, SYMBOL) || {}).writable,
     });
   }
 };

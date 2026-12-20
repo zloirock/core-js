@@ -1,5 +1,6 @@
 'use strict';
 var $ = require('../internals/export');
+var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var fails = require('../internals/fails');
 var call = require('../internals/function-call');
@@ -11,27 +12,25 @@ var anInstance = require('../internals/an-instance');
 var inheritIfRequired = require('../internals/inherit-if-required');
 var copyConstructorProperties = require('../internals/copy-constructor-properties');
 var isCallable = require('../internals/is-callable');
-var isForced = require('../internals/is-forced');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var ownKeys = require('../internals/own-keys');
 var hasOwn = require('../internals/has-own-property');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var defineProperty = require('../internals/object-define-property').f;
-var DESCRIPTORS = require('../internals/descriptors');
 var classof = require('../internals/classof');
 var isObject = require('../internals/is-object');
 var $toString = require('../internals/to-string');
 var toUSVString = require('../internals/to-usv-string');
-var create = require('../internals/object-create');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
 
+var create = Object.create;
 var NativeURLSearchParams = getBuiltIn('URLSearchParams');
 var nativeParamsToString = isCallable(NativeURLSearchParams) && uncurryThis(NativeURLSearchParams.prototype.toString);
 
 var URL_SEARCH_PARAMS = 'URLSearchParams';
+var getPrototypeOf = Object.getPrototypeOf;
 var push = uncurryThis([].push);
 var getState = InternalStateModule.get;
 
@@ -51,17 +50,17 @@ var hasFormType = function (body) {
 };
 
 var patchFetch = function (NATIVE_INSTANCES) {
-  var Headers = getBuiltIn('Headers');
-  var NativeRequest = getBuiltIn('Request');
-  var NativeResponse = getBuiltIn('Response');
+  var Headers = globalThis.Headers;
+  var NativeRequest = globalThis.Request;
+  var NativeResponse = globalThis.Response;
   // native instances need no wrappers where the fetch API takes a native `URLSearchParams`
   if (NATIVE_INSTANCES && !fails(function () {
     var params = new NativeURLSearchParams('a=1');
     return !hasFormType(new NativeRequest('http://a', { method: 'POST', body: params })) || !hasFormType(new NativeResponse(params));
   })) return;
   if (isCallable(Headers)) {
-    var ArrayBuffer = getBuiltIn('ArrayBuffer');
-    var nativeFetch = getBuiltIn('fetch');
+    var $ArrayBuffer = ArrayBuffer;
+    var nativeFetch = globalThis.fetch;
     var RequestPrototype = NativeRequest && NativeRequest.prototype;
     var HeadersPrototype = Headers.prototype;
     var headersHas = uncurryThis(HeadersPrototype.has);
@@ -90,7 +89,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
 
     var requestWithOptions = function (input, init, fetch) {
       var options = init;
-      var owner = DESCRIPTORS ? init : null;
+      var owner = init;
       var descriptor;
       while (owner !== null && !(descriptor = getOwnPropertyDescriptor(owner, 'body'))) owner = getPrototypeOf(owner);
       var body = init.body;
@@ -108,7 +107,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
         }
         options = create(init, {
           body: createPropertyDescriptor(0, serializeBody(body)),
-          headers: createPropertyDescriptor(0, wrapHeaders(headers))
+          headers: createPropertyDescriptor(0, wrapHeaders(headers)),
         });
         // Early Deno ignores options when fetching a Request and drops its replacement headers.
         if (!fetch || isRequest(input)) {
@@ -117,7 +116,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           if (!headersHas(headers, 'content-type')) headersSet(headers, 'content-type', FORM_CONTENT_TYPE);
           if (!fetch) return input;
         }
-      } else if (DESCRIPTORS && (descriptor ? hasOwn(descriptor, 'get') : body !== undefined)) {
+      } else if (descriptor ? hasOwn(descriptor, 'get') : body !== undefined) {
         // Cache the first body and forward existing options to the original dictionary.
         options = create(init, { body: createPropertyDescriptor(owner === init && descriptor.enumerable ? 0 : 1, body) });
         var forward = function (source, key) {
@@ -127,7 +126,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
             configurable: property.configurable,
             enumerable: source === init && property.enumerable,
             get: function () { return init[key]; },
-            set: property.writable || property.set ? function (value) { init[key] = value; } : undefined
+            set: property.writable || property.set ? function (value) { init[key] = value; } : undefined,
           });
         };
         for (var source = init; source !== null && source !== Object.prototype; source = getPrototypeOf(source)) {
@@ -141,7 +140,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
     if (isCallable(nativeFetch)) {
       var Promise = getBuiltIn('Promise');
       var promiseReject = Promise.reject;
-      $({ global: true, enumerable: true, dontCallGetSet: true, forced: true }, {
+      $({ global: true, enumerable: true, forced: true }, {
         fetch: function fetch(input /* , init */) {
           try {
             validateArgumentsLength(arguments.length, 1);
@@ -151,31 +150,30 @@ var patchFetch = function (NATIVE_INSTANCES) {
           } catch (error) {
             return call(promiseReject, Promise, error);
           }
-        }
+        },
       });
     }
 
-    // `useNative` must also keep the constructors of the native prototypes
-    if (isCallable(NativeRequest) && isForced('Request', true)) {
+    if (isCallable(NativeRequest)) {
       var RequestConstructor = function Request(input /* , init */) {
         anInstance(this, RequestPrototype);
         validateArgumentsLength(arguments.length, 1);
         var init = arguments[1];
         var request = isObject(init) ? requestWithOptions(input, init)
           : init === undefined ? new NativeRequest(input) : new NativeRequest(input, init);
-        return inheritIfRequired(request, this, RequestConstructor);
+        return inheritIfRequired(request, this, RequestPrototype);
       };
 
       RequestPrototype.constructor = RequestConstructor;
       RequestConstructor.prototype = RequestPrototype;
       copyConstructorProperties(RequestConstructor, NativeRequest);
 
-      $({ global: true, constructor: true, dontCallGetSet: true, forced: true }, {
-        Request: RequestConstructor
+      $({ global: true, constructor: true, forced: true }, {
+        Request: RequestConstructor,
       });
     }
 
-    if (isCallable(NativeResponse) && isForced('Response', true)) {
+    if (isCallable(NativeResponse)) {
       var responseHeaders = uncurryThisAccessor(ResponsePrototype, 'headers', 'get');
       var responseStatus = uncurryThisAccessor(ResponsePrototype, 'status', 'get');
       var responseStatusText = uncurryThisAccessor(ResponsePrototype, 'statusText', 'get');
@@ -187,30 +185,30 @@ var patchFetch = function (NATIVE_INSTANCES) {
         if (classof(body) === URL_SEARCH_PARAMS && (init === undefined || init === null || isObject(init))) {
           // Let the native constructor convert and validate the dictionary before extracting the body.
           // Old Chromium sets the string type for an `undefined` body.
-          var response = new NativeResponse(new ArrayBuffer(0), init);
+          var response = new NativeResponse(new $ArrayBuffer(0), init);
           init = {
             headers: wrapHeaders(responseHeaders ? responseHeaders(response) : response.headers),
             status: responseStatus ? responseStatus(response) : response.status,
-            statusText: responseStatusText ? responseStatusText(response) : response.statusText
+            statusText: responseStatusText ? responseStatusText(response) : response.statusText,
           };
           body = serializeBody(body);
         }
-        return inheritIfRequired(arguments.length ? new NativeResponse(body, init) : new NativeResponse(), this, ResponseConstructor);
+        return inheritIfRequired(arguments.length ? new NativeResponse(body, init) : new NativeResponse(), this, ResponsePrototype);
       };
 
       ResponsePrototype.constructor = ResponseConstructor;
       ResponseConstructor.prototype = ResponsePrototype;
       copyConstructorProperties(ResponseConstructor, NativeResponse);
 
-      $({ global: true, constructor: true, dontCallGetSet: true, forced: true }, {
-        Response: ResponseConstructor
+      $({ global: true, constructor: true, forced: true }, {
+        Response: ResponseConstructor,
       });
     }
   }
 };
 
 var patchXMLHttpRequest = function () {
-  var XMLHttpRequest = getBuiltIn('XMLHttpRequest');
+  var XMLHttpRequest = globalThis.XMLHttpRequest;
   var XHRPrototype = XMLHttpRequest && XMLHttpRequest.prototype;
   var toLowerCase = uncurryThis(''.toLowerCase);
 
@@ -232,7 +230,7 @@ var patchXMLHttpRequest = function () {
             var string = $toString(method);
             xhr.method = toLowerCase(string);
             return string;
-          }
+          },
         };
         if (args.length > 1) {
           var index = args.length > 4 && args[4] !== undefined && args[4] !== null ? 4
@@ -245,7 +243,7 @@ var patchXMLHttpRequest = function () {
               previous = state.xhr;
               state.xhr = xhr;
               return string;
-            }
+            },
           };
         }
         // `open` can synchronously dispatch readystatechange, including author header changes.
@@ -261,7 +259,7 @@ var patchXMLHttpRequest = function () {
         var header;
         // Convert the name once, at the native method's normal Web IDL conversion step.
         var result = call(nativeSetRequestHeader, this, {
-          toString: function () { return header = $toString(name); }
+          toString: function () { return header = $toString(name); },
         }, value);
         if (toLowerCase(header) === 'content-type') {
           var state = enforceState(this);
@@ -280,15 +278,15 @@ var patchXMLHttpRequest = function () {
           }
         }
         return call(nativeSend, this, body);
-      }
+      },
     });
   }
 };
 
 var patchSendBeacon = function () {
-  var Navigator = getBuiltIn('Navigator');
+  var Navigator = globalThis.Navigator;
   var NavigatorPrototype = Navigator && Navigator.prototype;
-  var Blob = getBuiltIn('Blob');
+  var Blob = globalThis.Blob;
   if (NavigatorPrototype && isCallable(NavigatorPrototype.sendBeacon) && isCallable(Blob)) {
     var nativeSendBeacon = NavigatorPrototype.sendBeacon;
     var getUserAgent = uncurryThisAccessor(NavigatorPrototype, 'userAgent', 'get');
@@ -301,7 +299,7 @@ var patchSendBeacon = function () {
         var data = arguments.length > 1 ? arguments[1] : null;
         if (classof(data) === URL_SEARCH_PARAMS) data = new Blob([serializeBody(data)], { type: FORM_CONTENT_TYPE });
         return call(nativeSendBeacon, this, url, data);
-      }
+      },
     });
   }
 };

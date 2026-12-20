@@ -2,13 +2,12 @@
 var $ = require('../internals/export');
 var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
+var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var arraySpeciesCreate = require('../internals/array-species-create');
@@ -19,6 +18,8 @@ var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-posi
 var mayTruncateToNegativeZero = require('../internals/may-truncate-to-negative-zero');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
 
+var getPrototypeOf = Object.getPrototypeOf;
+var isArray = Array.isArray;
 var ArrayPrototype = Array.prototype;
 var nativeSplice = ArrayPrototype.splice;
 var max = Math.max;
@@ -27,11 +28,11 @@ var NATIVE_ON_ARRAYS;
 var NATIVE_WITH_FEW_ITEMS;
 var NEGATIVE_ZERO_COUNT;
 
-var rejectsOverflow = function () {
+var rejectsOverflow = function (args) {
   var O = createSpliceTestObject(nativeSplice, 1);
   var length = O.length;
   try {
-    apply(nativeSplice, O, arguments);
+    apply(nativeSplice, O, args);
   } catch (error) {
     return error instanceof TypeError && O.length === length && !(length - 1 in O) && !(length in O);
   }
@@ -41,9 +42,9 @@ var rejectsOverflow = function () {
 // V8 7.1+ rounds length + insertCount before subtracting actualDeleteCount.
 // https://issues.chromium.org/issues/42210878
 // https://issues.chromium.org/issues/42210878#comment18
-var FORCED = function () {
+var FORCED = fails(function () {
   if (typeof nativeSplice != 'function' || !arrayMethodHasSpeciesSupport('splice')) return true;
-  var keepsLimit = rejectsOverflow(-1, 1, 0, 0);
+  var keepsLimit = rejectsOverflow([-1, 1, 0, 0]);
   // A deletion count that truncates to -0 is kept as -0: V8 5.1 passes it to the species constructor,
   // V8 5.1 - 7.0 set it as the `length` of the result, V8 7.1 - 8.1 do both while elements follow the start.
   // https://issues.chromium.org/issues/42208335
@@ -51,10 +52,10 @@ var FORCED = function () {
   // https://issues.chromium.org/issues/42200281
   NEGATIVE_ZERO_COUNT = !arrayMethodSetsPositiveLength(nativeSplice, [0, -0]);
   if (keepsLimit && !NEGATIVE_ZERO_COUNT) return false;
-  NATIVE_WITH_FEW_ITEMS = keepsLimit || rejectsOverflow(-1, 0, 0);
+  NATIVE_WITH_FEW_ITEMS = keepsLimit || rejectsOverflow([-1, 0, 0]);
   NATIVE_ON_ARRAYS = true;
   return true;
-};
+});
 
 // `Array.prototype.splice` method
 // https://tc39.es/ecma262/#sec-array.prototype.splice
@@ -110,5 +111,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
     setArrayLength(O, newLen);
     return A;
-  }
+  },
 });

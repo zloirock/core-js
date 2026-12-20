@@ -1,12 +1,11 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, STRICT_CALL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import isArray from 'core-js-pure/es/array/is-array';
-import slice from 'core-js-pure/es/array/slice';
+import Symbol from '@core-js/pure/es/symbol';
+import create from '@core-js/pure/es/object/create';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
+import slice from '@core-js/pure/es/array/slice';
 
 QUnit.test('Array#slice', assert => {
   assert.isFunction(slice);
@@ -30,12 +29,14 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(slice(string, -2, -3), []);
   const list = GLOBAL.document && document.body && document.body.childNodes;
   if (list) {
-    assert.returns(() => isArray(slice(list)), true, 'works with NodeList');
+    assert.returns(() => Array.isArray(slice(list)), true, 'works with NodeList');
   }
+
   if (STRICT_CALL) {
     assert.throws(() => slice(null), TypeError);
     assert.throws(() => slice(undefined), TypeError);
   }
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -48,21 +49,21 @@ QUnit.test('Array#slice', assert => {
     return { foo: length };
   } };
   assert.same(slice(array).foo, 2, 'species receives the count');
-  if (PROTO) {
-    const prototype = create(Array.prototype);
-    // eslint-disable-next-line object-shorthand -- constructor
-    prototype.constructor = { [Symbol.species]: function () {
-      return { foo: 3 };
-    } };
-    assert.same(slice(setPrototypeOf([1], prototype)).foo, 3, '@@species on custom prototype');
-  }
+  const prototype = create(Array.prototype);
+  // eslint-disable-next-line object-shorthand -- constructor
+  prototype.constructor = { [Symbol.species]: function () {
+    return { foo: 3 };
+  } };
+  assert.same(slice(setPrototypeOf([1], prototype)).foo, 3, '@@species on custom prototype');
   if (typeof Symbol('slice') == 'symbol') {
     assert.throws(() => slice([1], Symbol('start')), TypeError, 'symbol start throws TypeError');
     assert.throws(() => slice([1], 0, Symbol('end')), TypeError, 'symbol end throws TypeError');
   }
 });
 
-if (DESCRIPTORS && !V8_SLICE_SETTER_BUG) QUnit.test('Array#slice creates own elements over inherited setters', assert => {
+// Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
+// https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
+QUnit.test('Array#slice creates own elements over inherited setters', assert => {
   const array = [1, 2, 3];
   const sparse = [1, 2, 3];
   delete sparse[0];
@@ -94,7 +95,7 @@ QUnit.test('Array#slice snapshots the length before converting start and end', a
   }
 });
 
-if (DESCRIPTORS && PROTO) QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
+QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
   let result = slice(createSpeciesShrinkingArray());
   assert.same(result.length, 3);
   assert.same(result[0], 1);
@@ -142,7 +143,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   for (const args of [[0, 0], [0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [-0, -0], [1, 0]]) check([], args);
   // V8 6.4 - 8.1 keep -0 only while elements follow the start, V8 5.1 - 6.3 skip the `length` for an end before it
   for (const args of [[0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [1, -0], [1, 0], [2, 1], [1, 1]]) check([1, 2], args);
-  if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
+  if (!FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }
@@ -150,7 +151,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   assert.same(slice([1, 2], 0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');
   const hasOwn = Object.prototype.hasOwnProperty;
   for (const args of [[1, 0], [0, 0]]) {
-    for (const onPrototype of PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
+    for (const onPrototype of !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
       function sliceWith(createResult) {
         const array = [1, 2];
         function Species() {
@@ -170,19 +171,15 @@ QUnit.test('Array#slice, zero-length species', assert => {
       const inherited = sliceWith(() => create({ length: 5 }));
       assert.same(inherited.length, 0, 'overwrites inherited length on empty slice');
       assert.true(hasOwn.call(inherited, 'length'), 'defines own length over inherited one');
-      if (DESCRIPTORS) {
-        const written = [];
-        sliceWith(() => defineProperty({}, 'length', {
-          set(value) { written.push(value); },
-        }));
-        assert.same(written.length, 1, 'invokes length setter once on empty slice');
-        assert.same(written[0], 0, 'length setter receives positive zero');
-        if (STRICT) {
-          assert.throws(() => {
-            sliceWith(() => defineProperty({}, 'length', { value: 0, writable: false }));
-          }, TypeError, 'throws on non-writable length on empty slice');
-        }
-      }
+      const written = [];
+      sliceWith(() => defineProperty({}, 'length', {
+        set(value) { written.push(value); },
+      }));
+      assert.same(written.length, 1, 'invokes length setter once on empty slice');
+      assert.same(written[0], 0, 'length setter receives positive zero');
+      assert.throws(() => {
+        sliceWith(() => defineProperty({}, 'length', { value: 0, writable: false }));
+      }, TypeError, 'throws on non-writable length on empty slice');
     }
   }
 });

@@ -1,10 +1,12 @@
-import { FIREFOX_HIDDEN_PROTO, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import { FIREFOX_HIDDEN_PROTO } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
-import groupBy from 'core-js-pure/es/object/group-by';
-import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import entries from 'core-js-pure/es/object/entries';
-import Symbol from 'core-js-pure/full/symbol';
+
+import groupBy from '@core-js/pure/es/object/group-by';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import entries from '@core-js/pure/es/object/entries';
+import Symbol from '@core-js/pure/full/symbol';
+
+const { getPrototypeOf } = Object;
 
 QUnit.test('Object.groupBy', assert => {
   assert.isFunction(groupBy);
@@ -36,11 +38,9 @@ QUnit.test('Object.groupBy', assert => {
   assert.deepEqual(grouped[even], [2, 4, 6]);
   assert.deepEqual(grouped[odd], [1, 3, 5]);
 
-  if (REDEFINABLE_PROTO) {
-    const groups = groupBy([1, 2, 3], it => it === 2 ? 'a' : '__proto__');
-    assert.deepEqual(getOwnPropertyDescriptor(groups, '__proto__').value, [1, 3], '__proto__ group');
-    if (!FIREFOX_HIDDEN_PROTO && !V8_PROTO_READ_BUG) {
-      assert.deepEqual(entries(groups), [['__proto__', [1, 3]], ['a', [2]]], '__proto__ key');
-    }
+  const groups = groupBy([1, 2, 3], it => it === 2 ? 'a' : '__proto__');
+  assert.deepEqual(getOwnPropertyDescriptor(groups, '__proto__').value, [1, 3], '__proto__ group');
+  if (!FIREFOX_HIDDEN_PROTO) {
+    assert.deepEqual(entries(groups), [['__proto__', [1, 3]], ['a', [2]]], '__proto__ key');
   }
 });

@@ -1,5 +1,5 @@
 /* eslint-disable es/no-shared-array-buffer -- testing */
-import { DESCRIPTORS, NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG, NODE_EMPTY_DATA_VIEW_BUG, RHINO } from '../helpers/constants.js';
+import { RHINO } from '../helpers/constants.js';
 import { arrayToBuffer, bufferToArray } from '../helpers/helpers.js';
 
 QUnit.test('ArrayBuffer#slice', assert => {
@@ -30,8 +30,9 @@ QUnit.test('ArrayBuffer#slice', assert => {
   assert.arrayEqual(bufferToArray(buffer.slice(-3.5, -1.5)), [3, 4], 'negative fractional start and end');
   // eslint-disable-next-line unicorn/no-unnecessary-slice-end -- testing
   assert.arrayEqual(bufferToArray(buffer.slice(0, Infinity)), [1, 2, 3, 4, 5]);
-  // the helper reads a buffer through a `DataView`
-  if (!NODE_EMPTY_DATA_VIEW_BUG) assert.arrayEqual(bufferToArray(buffer.slice(-2, -3)), []);
+  // failed in NodeJS 0.11.0-0.11.3 with its own implementation of buffers and views: the helper reads a buffer
+  // through a `DataView`, and a native `DataView` could not be created on an empty buffer or at the end of a buffer
+  assert.arrayEqual(bufferToArray(buffer.slice(-2, -3)), []);
 
   assert.throws(() => slice.call({}), TypeError, 'non-buffer receiver');
   assert.throws(() => slice.call({ byteLength: 8 }, 0, 2), TypeError, 'receiver with a byteLength only');
@@ -113,44 +114,42 @@ QUnit.test('ArrayBuffer#slice', assert => {
       assert.same(Object.getPrototypeOf(result), speciesPrototype, 'preserves the prototype of the species result');
     }
   }
-  if (DESCRIPTORS) {
-    const shadowed = arrayToBuffer([1, 2, 3, 4]);
+  const shadowed = arrayToBuffer([1, 2, 3, 4]);
+  try {
+    // the length is an own non-configurable property in some old engines
+    Object.defineProperty(shadowed, 'byteLength', { value: 2 });
+  } catch { /* empty */ }
+  if (shadowed.byteLength === 2) {
+    assert.arrayEqual(bufferToArray(shadowed.slice(0, 4)), [1, 2, 3, 4], 'own byteLength does not replace the length');
+  }
+  const shadowedGetter = arrayToBuffer([1, 2, 3, 4]);
+  try {
+    // the length is an own non-configurable property in some old engines
+    Object.defineProperty(shadowedGetter, 'byteLength', { get: () => 2 });
+  } catch { /* empty */ }
+  if (shadowedGetter.byteLength === 2) {
+    assert.arrayEqual(bufferToArray(shadowedGetter.slice(0, 4)), [1, 2, 3, 4], 'own byteLength getter does not replace the length');
+    assert.arrayEqual(bufferToArray(shadowedGetter.slice(-1)), [4], 'own byteLength getter does not affect negative start');
+  }
+  if (typeof Object.setPrototypeOf == 'function' && typeof Symbol == 'function' && Symbol.toStringTag) {
+    const subclassed = arrayToBuffer([1, 2, 3, 4]);
+    const proto = Object.create(ArrayBuffer.prototype);
+    Object.defineProperty(proto, Symbol.toStringTag, {
+      get() {
+        return `Packet(${ this.byteLength })`;
+      },
+    });
     try {
-      // the length is an own non-configurable property in some old engines
-      Object.defineProperty(shadowed, 'byteLength', { value: 2 });
+      // Firefox < 63 rejects changing the prototype of an ArrayBuffer
+      Object.setPrototypeOf(subclassed, proto);
     } catch { /* empty */ }
-    if (shadowed.byteLength === 2 && !NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG) {
-      assert.arrayEqual(bufferToArray(shadowed.slice(0, 4)), [1, 2, 3, 4], 'own byteLength does not replace the length');
-    }
-    const shadowedGetter = arrayToBuffer([1, 2, 3, 4]);
-    try {
-      // the length is an own non-configurable property in some old engines
-      Object.defineProperty(shadowedGetter, 'byteLength', { get: () => 2 });
-    } catch { /* empty */ }
-    if (shadowedGetter.byteLength === 2 && !NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG) {
-      assert.arrayEqual(bufferToArray(shadowedGetter.slice(0, 4)), [1, 2, 3, 4], 'own byteLength getter does not replace the length');
-      assert.arrayEqual(bufferToArray(shadowedGetter.slice(-1)), [4], 'own byteLength getter does not affect negative start');
-    }
-    if (typeof Object.setPrototypeOf == 'function' && typeof Symbol == 'function' && Symbol.toStringTag) {
-      const subclassed = arrayToBuffer([1, 2, 3, 4]);
-      const proto = Object.create(ArrayBuffer.prototype);
-      Object.defineProperty(proto, Symbol.toStringTag, {
-        get() {
-          return `Packet(${ this.byteLength })`;
-        },
-      });
-      try {
-        // Firefox < 63 rejects changing the prototype of an ArrayBuffer
-        Object.setPrototypeOf(subclassed, proto);
-      } catch { /* empty */ }
-      if (Object.getPrototypeOf(subclassed) === proto) {
-        const changed = arrayToBuffer([1, 2, 3, 4]);
-        assert.arrayEqual(bufferToArray(changed.slice({ valueOf() {
-          Object.setPrototypeOf(changed, proto);
-          return 1;
-        } }, 3)), [2, 3], 'does not read @@toStringTag after converting start');
-        assert.arrayEqual(bufferToArray(subclassed.slice(1, 3)), [2, 3], 'does not invoke prototype @@toStringTag getter');
-      }
+    if (Object.getPrototypeOf(subclassed) === proto) {
+      const changed = arrayToBuffer([1, 2, 3, 4]);
+      assert.arrayEqual(bufferToArray(changed.slice({ valueOf() {
+        Object.setPrototypeOf(changed, proto);
+        return 1;
+      } }, 3)), [2, 3], 'does not read @@toStringTag after converting start');
+      assert.arrayEqual(bufferToArray(subclassed.slice(1, 3)), [2, 3], 'does not invoke prototype @@toStringTag getter');
     }
   }
 });
