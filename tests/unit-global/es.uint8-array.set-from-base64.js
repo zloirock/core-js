@@ -25,6 +25,11 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64', assert => {
 
   assert.deepEqual(array1, template, 'proper result array #1');
   assert.deepEqual(result1, { read: 16, written: 11 }, 'proper result #1');
+  if (GLOBAL.document?.all !== undefined) {
+    const target = new Uint8Array(1);
+    assert.deepEqual(target.setFromBase64('QQ==', document.all), { read: 4, written: 1 }, 'document.all as options');
+    assert.same(target[0], 65, 'decoded byte');
+  }
 
   assert.throws(() => setFromBase64.call(Array(16), 'SGVsbG8gV29ybGQ='), TypeError, "isn't generic, this #1");
   assert.throws(() => setFromBase64.call(new Int8Array(16), 'SGVsbG8gV29ybGQ='), TypeError, "isn't generic, this #2");

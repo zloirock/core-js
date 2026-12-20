@@ -831,8 +831,9 @@ var detachBuffer = function (buffer) {
 // https://html.spec.whatwg.org/multipage/structured-data.html#dom-structuredclone
 $({ global: true, enumerable: true, sham: !PROPER_TRANSFER, forced: FORCED_REPLACEMENT }, {
   structuredClone: function structuredClone(value /* , { transfer } */) {
-    var options = validateArgumentsLength(arguments.length, 1) > 1 && !isNullOrUndefined(arguments[1]) ? anObject(arguments[1]) : undefined;
-    var transfer = options ? options.transfer : undefined;
+    var transfer = validateArgumentsLength(arguments.length, 1) > 1 && !isNullOrUndefined(arguments[1])
+      ? anObject(arguments[1]).transfer
+      : undefined;
     var map = isObject(value) ? new Map() : undefined;
     var transfers, replacements;
 

@@ -1,4 +1,4 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
 
 if (DESCRIPTORS) QUnit.test('Uint8Array.fromBase64', assert => {
   const { fromBase64 } = Uint8Array;
@@ -13,6 +13,7 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.fromBase64', assert => {
   assert.true(fromBase64.call(Int16Array, 'SGVsbG8gV29ybGQ=') instanceof Uint8Array, 'returns Uint8Array instance #2');
 
   assert.deepEqual(fromBase64('SGVsbG8gV29ybGQ='), array, 'proper result');
+  if (GLOBAL.document?.all !== undefined) assert.deepEqual(fromBase64('SGVsbG8gV29ybGQ=', document.all), array, 'document.all as options');
 
   assert.deepEqual(fromBase64('12/3'), new Uint8Array([215, 111, 247]), 'encoding #1');
   assert.throws(() => fromBase64('12_3'), SyntaxError, 'encoding #2');

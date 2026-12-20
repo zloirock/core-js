@@ -1,5 +1,5 @@
 import { createIterator, nullProto, observableReturn } from '../helpers/helpers.js';
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
 
 import defineProperty from 'core-js-pure/es/object/define-property';
 import from from 'core-js-pure/es/array/from';
@@ -116,6 +116,7 @@ QUnit.test('Iterator.zipKeyed', assert => {
   assert.throws(() => zipKeyed({ a: [1, 2], b: 42 }), TypeError, 'rejects number iterables');
   assert.throws(() => zipKeyed({ a: [1, 2], b: null }), TypeError, 'rejects null');
   assert.deepEqual(from(zipKeyed({ a: [1], b: undefined })), [nullProto({ a: 1 })], 'skips undefined');
+  if (GLOBAL.document?.all !== undefined) assert.deepEqual(from(zipKeyed({ a: [1, 2], b: [3] }, document.all)), [nullProto({ a: 1, b: 3 })], 'document.all as options');
   assert.throws(() => zipKeyed({ a: [1] }, null), TypeError, 'rejects non-object options');
   assert.throws(() => zipKeyed({ a: [1] }, { mode: 'Shortest' }), TypeError, 'rejects incorrect mode');
   assert.throws(() => zipKeyed({ a: [1] }, { mode: 'longest', padding: 'a' }), TypeError, 'rejects non-object padding');

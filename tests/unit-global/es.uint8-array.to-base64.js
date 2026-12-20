@@ -10,6 +10,7 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.toBase64', assert => {
   const array = new Uint8Array([72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100]);
 
   assert.same(array.toBase64(), 'SGVsbG8gV29ybGQ=', 'proper result');
+  if (GLOBAL.document?.all !== undefined) assert.same(array.toBase64(document.all), 'SGVsbG8gV29ybGQ=', 'document.all as options');
   if (GLOBAL.WebAssembly?.Memory) {
     assert.same(new Uint8Array(new GLOBAL.WebAssembly.Memory({ initial: 0 }).buffer).toBase64(), '', 'empty WebAssembly memory');
   }

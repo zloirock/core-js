@@ -1,5 +1,5 @@
 import { createIterable, createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
 
 QUnit.test('Iterator.zip', assert => {
   const { zip } = Iterator;
@@ -192,6 +192,7 @@ QUnit.test('Iterator.zip', assert => {
 
   assert.throws(() => zip(['hello', [1, 2, 3]]), TypeError, 'rejects string iterables');
   assert.throws(() => zip([42, [1, 2, 3]]), TypeError, 'rejects number iterables');
+  if (GLOBAL.document?.all !== undefined) assert.deepEqual(from(zip([[1, 2], [3]], document.all)), [[1, 3]], 'document.all as options');
   assert.throws(() => zip([[1]], null), TypeError, 'rejects non-object options');
   assert.throws(() => zip([[1]], { mode: 'Shortest' }), TypeError, 'rejects incorrect mode');
   assert.throws(() => zip([[1]], { mode: 'longest', padding: 'a' }), TypeError, 'rejects non-object padding');

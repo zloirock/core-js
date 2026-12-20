@@ -23,7 +23,7 @@ $({ target: 'Iterator', stat: true, forced: IS_PURE }, {
     anObject(iterables);
     var options = arguments.length > 1 ? anObjectOrUndefined(arguments[1]) : undefined;
     var mode = getModeOption(options);
-    var paddingOption = mode === 'longest' ? anObjectOrUndefined(options && options.padding) : undefined;
+    var paddingOption = mode === 'longest' ? anObjectOrUndefined(options.padding) : undefined;
 
     var iters = [];
     var padding = [];

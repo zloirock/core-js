@@ -73,7 +73,7 @@ module.exports = function (string, options, into) {
   aString(string);
   anObjectOrUndefined(options);
   var alphabet = getAlphabetOption(options) === 'base64' ? base64Alphabet : base64UrlAlphabet;
-  var lastChunkHandling = options ? options.lastChunkHandling : undefined;
+  var lastChunkHandling = options === undefined ? undefined : options.lastChunkHandling;
 
   if (lastChunkHandling === undefined) lastChunkHandling = 'loose';
 
