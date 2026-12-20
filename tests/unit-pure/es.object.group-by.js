@@ -27,6 +27,20 @@ QUnit.test('Object.groupBy', assert => {
   });
   assert.deepEqual(entries(groupBy([1, 1], (it, i) => i)), [['0', [1]], ['1', [1]]], 'callback index increments');
 
+  let conversions = 0;
+  const counter = { toString() { return String(++conversions); } };
+  assert.deepEqual(entries(groupBy([0], () => counter)), [['1', [0]]], 'an object key is converted once');
+  assert.same(conversions, 1, 'an object key is converted once');
+  conversions = 0;
+  const constant = {
+    toString() {
+      conversions++;
+      return 'a';
+    },
+  };
+  assert.deepEqual(entries(groupBy([0, 1], () => constant)), [['a', [0, 1]]], 'an object key of an existing group is converted once');
+  assert.same(conversions, 2, 'an object key is converted once per element');
+
   const even = Symbol('even');
   const odd = Symbol('odd');
   const grouped = groupBy([1, 2, 3, 4, 5, 6], num => {
