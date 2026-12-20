@@ -6,7 +6,6 @@ var isCallable = require('../internals/is-callable');
 var isObject = require('../internals/is-object');
 var hasOwn = require('../internals/has-own-property');
 var classof = require('../internals/classof');
-var tryToString = require('../internals/try-to-string');
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
 var defineBuiltIn = require('../internals/define-built-in');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
@@ -83,7 +82,7 @@ var aTypedArray = function (it) {
 
 var aTypedArrayConstructor = function (C) {
   if (isCallable(C) && (!setPrototypeOf || isPrototypeOf(TypedArray, C))) return C;
-  throw new TypeError(tryToString(C) + ' is not a typed array constructor');
+  throw new TypeError('Expected a typed array constructor');
 };
 
 var exportTypedArrayMethod = function (KEY, property, forced, options) {

@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed polyfills calling user-defined `toString` and `Symbol.toPrimitive` methods when formatting `TypeError` messages for invalid arguments and receivers
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
 - Fixed `JSON.rawJSON` ignoring the `Object.create` and `Object.freeze` polyfills loaded after it, a regression since 3.47.0

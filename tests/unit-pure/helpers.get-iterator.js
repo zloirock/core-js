@@ -11,4 +11,5 @@ QUnit.test('getIterator helper', assert => {
   }()));
   assert.isIterator(getIterator(createIterable([])));
   assert.throws(() => getIterator({}), TypeError);
+  assert.throws(() => getIterator({ toString() { assert.avoid('should not stringify the input'); } }), TypeError);
 });

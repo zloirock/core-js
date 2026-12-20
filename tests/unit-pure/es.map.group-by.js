@@ -12,6 +12,10 @@ QUnit.test('Map.groupBy', assert => {
 
   assert.true(groupBy([], it => it) instanceof Map);
 
+  const invalid = { toString() { assert.avoid('should not stringify invalid arguments'); } };
+  assert.throws(() => groupBy([], invalid), TypeError, 'non-callable callback');
+  assert.throws(() => groupBy(invalid, it => it), TypeError, 'non-iterable input');
+
   assert.deepEqual(from(groupBy([], it => it)), []);
   assert.deepEqual(from(groupBy([1, 2], it => it ** 2)), [[1, [1]], [4, [2]]]);
   assert.deepEqual(from(groupBy([1, 2, 1], it => it ** 2)), [[1, [1, 1]], [4, [2]]]);
