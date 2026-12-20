@@ -3008,6 +3008,14 @@ export default [
     },
   },
   {
+    // Reset JS rules before applying the test and import rules to TypeScript tests.
+    files: tsFiles,
+    languageOptions: {
+      parser: parserTypeScript,
+    },
+    rules: ts,
+  },
+  {
     files: [
       `tests/**/${ jsFile }`,
       e2eUsagePureTSFiles,
@@ -3223,17 +3231,14 @@ export default [
     },
   },
   {
-    files: tsFiles,
-    languageOptions: {
-      parser: parserTypeScript,
-    },
-    rules: ts,
-  },
-  {
     files: [
       typeDefinitionsTestsFiles,
     ],
     rules: typeDefinitionsTests,
+    settings: {
+      // NodeNext imports use .js even when the helper source is TypeScript.
+      'import-x/resolver-next': [createNodeResolver({ extensionAlias: { '.js': ['.ts', '.d.ts', '.js'] } })],
+    },
   },
   {
     files: [
