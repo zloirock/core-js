@@ -1,109 +1,103 @@
 # @core-js/polyfill-provider
 
-Shared detection, type resolution, injection decisions and ESTree rendering for `@core-js/babel-plugin` and `@core-js/unplugin`.
-
-## Target environment
-
-Build-time only, ESM. Node `^22.18.0 || >=24.11.0`.
+Build-time ESM for Node `^22.18.0 || >=24.11.0`.
 
 ## Core and bindings
 
-The plugins are one transpiler with two hosts. Each question has one owner:
+Babel and unplugin share one transpiler. Paths in subject guides start at the provider root unless qualified. Follow this dependency order.
 
-- **Detection:** source forms, claims, aliases, scope and type facts. Parser-dialect differences go through shared canon predicates.
-- **Decisions:** inject, collapse, guard or bail; evaluation order and method biases. Decisions depend on source and targets, never on the host.
-- **Render canon:** literal ESTree nodes from the closed builder vocabulary in `render.js`.
-- **Bindings:** parsing, traversal, scope queries and insertion. Babel converts canonical nodes at insertion and handles scope registration, requeueing and later plugins; unplugin inserts ESTree directly and owns printing, sourcemaps, module filtering and SFC handling.
+1. Detection resolves scope, uses, aliases and types through shared predicates for both AST dialects.
+2. The provider decides what to inject, replace, guard or leave alone, including evaluation order. Compare Babel and unplugin on the same input with equivalent options, targets, phases and pass counts.
+3. `render.js` builds canonical ESTree nodes from a closed vocabulary.
+4. Only the bindings know the host. Each parses, traverses, tracks scope and inserts nodes. Babel converts nodes on insertion and handles requeueing and siblings. Unplugin owns filtering, components, printing and source maps.
 
-Dependencies follow that order, and only bindings know which host they serve. Separate parsers, traversals, scope trackers and printers are by design; a common pipeline and byte parity are non-goals. Duplicated decisions or render forms belong here: fix a shared rule once, collapse the existing paths, and justify any new path in writing.
-
-- Ask a shared decision before any competing route rewrites the shape it reads. A speculative question must not mutate analysis state or prime a later decision; test that by calling it and ignoring the answer, since disabling the call mixes its effects with its verdict.
-- A render skip-marks only the claims it serves: defaults, computed keys, call arguments and surviving subtrees with claims of their own stay visitable. Fix an overbroad skip instead of making the plan bail around it.
-- Same input and options give the same semantic output. Formatting is defined by `tests/unplugin/structural.mjs`, accepted structural spellings by the unplugin `AGENTS.md`. Every divergence between the legs is classified and a sidecar justifies its actual divergence; runtime and stripped-realm oracles are required because both bindings can share a bug.
-- Classify through scoped predicates and structure, never raw identifier names: shadowing, aliases and mutations invalidate name-only answers. Before adding a function or branch search the canon (`npm run canon -- find` with several descriptions, `show` the candidates) and extend, export or lift an existing helper, or name the rejected candidates and why. At handoff adjudicate every `canon -- delta` addition and `canon -- sets` hit (`scripts/canon/AGENTS.md`). Wrapper sets and peels belong to `helpers/ast-patterns.js`.
-
-A mechanism's cases, examples and edge forms live in the contract above its definition and in regression fixtures, and so does what one spelling is accepted to do. This file holds ownership, the rules and accepted boundaries that span many mechanisms, and validation.
+- Fix a shared decision or render form once. Merge duplicate paths and justify new ones in writing. Keep separate host pipelines.
+- Resolve competing uses before rewriting their input. A speculative query must change neither state nor later answers. Test it by ignoring the result.
+- Classify each difference between emitters and justify it in its sidecar under the [unplugin rules](../core-js-unplugin/AGENTS.md#validation-and-sidecars). `tests/unplugin/structural.mjs` normalizes formatting. Matching output can hide a shared bug.
 
 ## Input model
 
-What the analyses serve, and so where a finding is a bug. Precision past it costs transform time on every real file and maintenance.
+- Cover ordinary JS, TS and supported Flow, including mainstream tool output in documented phases and plugin order.
+- Check downstream failures with core-js disabled. Compensate for a sibling breaking a runtime binding only on realistic input in a documented configuration.
+- Exclude deliberate imitations of generated output and tricks meant to hide a value or binding. Outside the model restore regressions on the same input. A crash or invalid output there alone does not establish a defect.
+- Preserve behavior on another pass over unchanged output (`detect-usage/own-output.js`). Treat edited output as source. Generated-looking names alone prove nothing.
 
-- Source is non-adversarial JS, TS or Flow written by people or emitted by mainstream tools in documented host phases and plugin order. Code crafted against the analysis - hand-written imitations of generated names or output, or indirection whose only purpose is to hide a binding or value - is outside this model.
-- Preserve each binding's guarantees for later transforms. Hosts and sibling plugins keep their documented contracts: recovering from a sibling that removes, retypes or invalidates an emitted runtime binding applies only when a real plugin does so in a documented configuration on realistic source, not when a hypothetical one could.
-- Re-transformation preserves runtime behavior on our own unmodified output (`detect-usage/own-output.js`), under documented guarantees and accepted exceptions. User identifiers may collide with generated names; resemblance alone does not establish provenance, and output edited between passes is ordinary source.
-- Across all static analyses, cover realistic uses in order and fall back conservatively when evidence runs out (statics and globals: below). Handle a rarer route only where existing canon gives it almost free, never by logic of its own or at a transform-time cost; existing handling that costs anything is removed. A new walk, state layer or hot-path cost needs a supported use and a cost estimate.
-- A probe outside this model has found no bug, even when output throws or does not parse: name the shape, estimate transform-time cost and complexity, and bring both to a maintainer first. The model narrows inputs, not guarantees: on source inside it, a crash, invalid output, or a lost or wrong polyfill stays a bug.
+## Support contract
+
+For all inputs in the model, finish within resource limits and emit valid code through later transforms. Even where no polyfill is promised, preserve the chosen function, receiver, result, exceptions, writes, evaluation order, counts and short circuits. Account for polyfills, directives and documented exceptions.
+
+- **Required.** Cover every reachable alternative specified by the [subject and host guides](#read-on-demand) for this method, phase, data and configuration. A pre-existing failure is still a defect. A guarantee holds even without a fixture or corpus example. An unexplained snapshot cannot override it.
+- **Already working.** Protect other inputs shown to work on the baseline, even without fixtures. Remove special handling when shared logic preserves the behavior. For a clearly unrealistic combination, propose dropping coverage if either runtime cost or implementation size is excessive. Show the savings, exact losses and unaffected ordinary uses.
+- **Exceptions.** Apply limits only to the named operation, method and host. Keep independent child uses eligible. Document single spellings at the deciding code and in fixtures. Only the maintainer can approve specific losses. An existing deviation from source behavior on a clearly unrealistic combination can stand if fixing it would be disproportionately complex. This never excuses a regression or a failure on ordinary uses of the same mechanism.
+- **Host parity.** Fix differences in behavior or polyfill selection between hosts, even on artificial inputs or when only imports differ. Reopen previously dismissed cases when confirmed. Neither a source behavior exception nor a passing ordinary variant excuses a host mismatch. See [structural differences](../core-js-unplugin/AGENTS.md#differences-from-babel).
+- **Deferred.** Keep coverage unchanged pending a decision.
+
+For a new combination, check the values reaching the use after shadowing and writes, the operation and its guarantee in this method. Within analysis limits, parentheses, transparent casts, extra aliases and nesting alone do not change coverage. Preserve timing and identity.
+
+- Judge the whole combination, including output from supported tools. A working input does not guarantee its neighbors. Cover doubtful extensions only through existing logic at negligible cost.
+- For doubtful cases, show a real use, documented producer or matching failure on supported input. Consult the maintainer on alternatives and cost before extending support.
+
+## Changing the transpiler
+
+- Fix build failures, regressions, changed behavior and lost polyfills before optimizing imports, regardless of severity.
+- Start features separately after substantially reducing the implementation across the three packages and stabilizing the result. Have the maintainer assess the reduction. Require passing checks and a completed broad review on the same revision. Investigate every potential blocker in builds, resources, behavior and coverage. Resolve confirmed blockers first.
+- Fix one wrong decision across all consumers. First name the assumption to drop and the expected result per method for the failure and a working neighbor. Separate unrelated failures.
+
+### Growth during stabilization
+
+- Until the revision is stable, allow zero net new implementation lines by default. Count each decision with its consumers across all three packages from the start of stabilization. Unrelated deletions earn no credit. Preserve readability and coverage.
+- Stop before exceeding the limit. Compare accepted work with and without the last addition on the same inputs. A full rollback cannot justify it. Only the maintainer can raise the limit or reset the start.
+- Before adding a walk, state layer, render form or hot-path cost, show where the simpler solution fails on supported input and estimate the cost.
+- If a fix needs another such addition to handle its own consequences, stop. Compare removal and narrowing before trying a different approach. If a different approach also fails, take the requirement back to the maintainer.
+
+### Incomplete evidence
+
+- Bound work and generated facts. Test the limit and fallback. Never hide internal errors or stack overflow behind a blanket catch.
+- Fall back conservatively within documented limits. A lost path or exhausted budget cannot exclude writes or receiver families or justify unconditional substitution in pure.
+- Before reducing precision, verify behavior and required polyfills in each consumer. Trade complex analysis for a broader import or runtime check only in exceptional cases after measuring both alternatives. Obtain maintainer approval for any degradation on working inputs.
 
 ## Injection methods
 
-- `entry-global` replaces side-effect core-js entry loads (require, dynamic import, sequence-joined loads, subpaths) with target-specific `core-js/modules/*` imports. Loads with bindings stay, even unused, `import x = require()` included.
-- `usage-global` injects side-effect imports wherever a polyfill might be needed.
-- `usage-pure` rewrites proven receivers to `@core-js/pure` imports; an uncertain type takes the generic fallback or bails, and a bail must not strand a polyfillable global (`globalThis`, `Symbol`) on a target lacking it.
-
-Pure keeps the `URL` callee in `new URL(<string or template>, import.meta.url)`: bundlers consume that source form to emit assets and workers. This exclusion belongs to shared resolution, including Babel's late sweep. Ordinary URL construction and usage-global injection remain eligible.
+- `entry-global` expands side-effect entries for the targets. Keep static entries in source order among user imports and core-js modules in dependency order.
+- `usage-global` installs all applicable families and syntax dependencies. Narrow only on evidence.
+- `usage-pure` supplies `@core-js/pure` values without patching globals. Use a proven replacement, a suitable helper or an identity check. Keep required globals like `Symbol` available even when declining a rewrite.
 
 ## Statics and globals: realistic spellings only
 
-- Inferring instance receivers through data flow is part of the product. For statics, globals and global proxies, cover direct reads and writes first, then aliases and destructuring, then one proxy level and conditions selecting or testing the value.
-- Apply the input model to rarer routes such as written containers, factories, deeper proxy chains and indirect patches. Detection, the census and both transforms share this boundary.
-- Pure chooses one constructor import per name per file. A served read must work on every target. Honor supported user writes without mistaking a broken builtin for a write. Keep the claim and mutation analyses consistent about which reads are served.
-
-## Read on demand
-
-Before changing, reviewing or assessing a finding, read the guides for all affected subjects.
-
-- `agents/statics-and-selections.md` - constructor entries, escapes, inherited statics, global or static reads and writes, fallback patches and selections, including dead arms and defaults
-- `agents/walks-and-caches.md` - the cost of an analysis: its walk, a cache of its answers, a question asked at every node or at every read of a binding
-- `agents/global-proxies.md` - `globalThis` / `self` / `window` navigation: how it is detected, collapsed and guarded
-- `agents/destructuring-and-callers.md` - how a destructuring pattern or a destructured parameter is rewritten; what a call returns and who owns a local method or a class's own static; what the caller and mutation censuses answer, and where a proof may read a value
+Follow instance data flow and supported static and realm aliases without an arbitrary one-hop cutoff. In pure choose one constructor import per name per file. Detection and write tracking must agree on which reads the build covers on every target.
 
 ## Accepted semantic boundaries
 
-Keep these limits distinct from the proofs required above. See the subject guides for narrower boundaries.
-
-- No output typechecking guarantee: typecheck the source. A wrapper around a replaced value stays; one around a removed read may leave with it.
-- `with` and direct `eval` are outside the binding and value model. The unwritten-local check declines to fold a read when either can change its binding or value.
-- Generated calls through `call`, `apply` and `bind` assume their standard behavior; custom overrides are outside that guarantee.
-- Usage-pure may use `value == null` in generated guards and treat `document.all` as nullish.
-- An unbound receiver name can be reread unless the file shows a write or accessor that can change the value. This also covers erased TypeScript declarations.
-- `Symbol.iterator in x` is an is-iterable test (`helpers/in-expression.js`).
-- Library callbacks and the composite-depth budget can hide writes from pure substitution or field inference. Both censuses see only the parameter's own default.
-- When a builtin static is absent, a borrowed read through a function receiver may use its ponyfill even if the receiver class explicitly supplies `undefined`.
-- An unnamed receiver (a catch parameter, an opaque host) cannot prove a static.
-- A read deferred into a function body or default is taken as initialized (`initializerMayRunBeforeUsage`). A source string key removed from a pattern or member read additionally proves that its initializer precedes the invocation (`resolveStringKey`, `initializerReachesRead` with `requireInitialized`), so an early key read still throws or sees hoisted `undefined`.
-- Partial assignment state after a throw can differ from native.
-- Top-level `this` is the realm (`isTopLevelThisContext`).
-- A prototype patch under an unreadable key keeps its constructor pure, so the patch lands on the prototype pure's instances carry.
-- A prototype install is read where its setter is spelled, by a read it may run before (`noReassignmentReachesUsage`, `spellsMemberKey`).
-- Write order is read where it is plain (`writeOutrunsUse`).
-- Parameter type annotations follow TypeScript 7.1 outer-scope visibility: declarations inside the function body, including function declarations, are hidden (`signatureTypeScope`).
+- Typecheck the source. Output need not typecheck. Keep wrappers on replaced values. A removed read can take its wrapper with it.
+- Exclude `with` and direct `eval` from binding and value analysis. Keep reads they could change.
+- Library callbacks and the composite-depth limit can hide writes from pure substitution or field inference. Both analyses see only the parameter's own default.
 
 ## Canon owners and dialect rules
 
-- `index.js`, `resolver.js`, `injector-base.js`: resolution context, injection state, final-tree import liveness and slot numbering. The injector allocates plugin-owned names through `findUniqueName`. Feature data comes from `@core-js/compat`.
-- `detect-usage/resolve.js`: value identity, aliases, calls and proxy navigation; type resolution uses the same answer. `detect-usage/own-output.js` recognizes prior output, so a re-transformation respects deliberately retained reads.
-- `detect-usage/proxy-navigation.js` owns navigation claim routes. `guard-preparation.js` owns probe composition and memo provenance. Both bindings use the surface proof in `optional-split.js`. The unplugin rebuilds the split chain from its member and continuation plans. Babel applies the guard to a live path and revisits nested claims. For a declined receiver, `members.js` selects the span to replace and its ordered effects for both bindings.
-- `detect-usage/destructure.js`, `detect-usage/destructure-plan.js`, `destructure-host-shape.js`: destructure decisions and host classification. Bindings only apply `planMinifierSequenceSplit`.
-- `detect-usage/mutations.js`: the census of writes and escapes.
-- `render.js`: canonical builders, imports, guards, memos and mirrors. Host-owned subtrees pass through `hostSlot`; the Babel converter is total over the builder vocabulary, not over arbitrary source.
-- `helpers/ast-patterns.js` owns wrapper peels, hop context, invocation pairing, evaluation order, module format, require sources (`requireCallSource`) and imported binding names (`importBindingView`). Reuse its hop descriptor. Other `helpers/` modules own class walking, skip subsumption, binding indexing and path normalization.
-- `resolve-node-type/` owns receiver types for both usage methods. Share union folding (`foldUnionTypes`). Resolve guards in the test scope and narrow only in proven branches (`guardProves` in `guard-shapes.js`). Read types from declarations and assertions along the path (`typeofSource`, `findNameAnnotation`). Use the decision adapter for build decisions. In `structural-key.js` equality proves identity, inequality proves nothing.
-- `plugin-options/`: trusted configuration, usage-global dispatch and module injection.
+- Resolve names by scope and structure. Use `helpers/ast-patterns.js` for wrappers.
+- Before adding a function or branch, run `npm run canon -- find` with several descriptions and `show` the candidates. Reuse or extend them, or record why each fails. At handoff justify every `canon -- delta` addition and `canon -- sets` hit (`scripts/canon/AGENTS.md`).
+- Disable directives suppress injection but keep mutation observation. A disabled member write keeps the native constructor for all reads and captures in the file. Preserve directive scope through printing (`helpers/source-scan.js`).
 
-The nearest var-scope owner of a path is kept for a whole walk (`withVarScopeOwners`), so a render must not swap a function or a class in under a path that exists; a subtree it moves into a new activation goes into a call.
+## Read on demand
 
-- Peel before node tests, parent climbs and identity comparisons (`unwrapRuntimeExpr`, `peelTransparentExprAncestorPath`, `stepOverChainWrappers`). Never discard sequence effects with `unwrapExpressionChain`. Treat Babel's `extra.parenthesized` and explicit parens alike.
-- Use `useRegionFrames` for climbs across keys, decorators, fields, parameters, catch parameters and bodies. Preserve source offsets in Babel clones and frame stamps in ESTree clones.
-- Ask for bindings in the requested scope starting at the read (`lookupReadPath`). Pass `read` through every adapter. Use `hoistedDeclarationInScope` or `hoistedBindingVisibleInScope` for var-hoist fallback.
-- Share the Program verdict of `resolveModuleFormat` across strictness, Annex B, caller boundaries, imports and escapes. Use `programTopLevelIsRealm` for script handouts.
-- Disable directives suppress injection but keep mutation observation. A member write under opt-out retains the native constructor throughout the file for both reads and captures. Preserve directive coverage when printing (`helpers/source-scan.js`).
+For planning, fixes, tests and review, read only the guides for the affected decisions and consumers.
+
+- [Injection](agents/injection-and-rendering.md) - API data, options, entry loads, imports, syntax dependencies
+- [Rendering](agents/injection-and-rendering.md#rewriting-claims) and [instance calls](agents/injection-and-rendering.md#instance-calls-guards-and-asset-urls) - optional chains, iterators, asset URLs
+- [Statics](agents/statics-and-selections.md) - constructors, inheritance, selections, patches, escapes
+- [Realm access](agents/global-proxies.md) - `globalThis`, `self`, `window`
+- [Value flow](agents/scope-and-values.md) - scopes, wrappers, aliases, fields, initialization, module format
+- [Patterns and calls](agents/destructuring-and-callers.md) - defaults, rest, residuals, parameters, caller and write analysis
+- [Receiver types](agents/receiver-types.md) - instance families, narrowing, TS, Flow
+- [Cost](agents/walks-and-caches.md) - traversal limits and caches
+- [Babel](../core-js-babel-plugin/AGENTS.md#host-contracts) - dialects, helpers, plugin order
+- [Bundlers](../core-js-unplugin/AGENTS.md#host-contracts) - loaders, phases, components, module graphs, rebuilds
 
 ## Validation
 
-For focused suite runs see [provider tests](../../tests/polyfill-provider/AGENTS.md). For behavior changes run `npm run test-polyfill-provider`, bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure`. The provider feeds both emitters and both usage methods, so `pure` or single-emitter filters omit oracles, and matching fixtures or import sets alone cannot validate a shared decision. An intentional divergence from native belongs in explicit e2e assertions and fixtures, not in native-equality differential rows.
-
-- Flow arms need fixtures in both usage methods; only Babel parses Flow.
-- Syntax entry sets in `detect-syntax.js` are measured from downstream lowering with `@babel/plugin-transform-runtime`, or its helper source; inlined helpers can hide a missing injection.
-- New residual shapes must survive downstream lowering: an empty trailing destructure husk can lose bindings or throws there (`arrayWrapperResidualTrailingShed`). Inspect the lowered output; our own parity does not cover it.
-
-At final handoff of transpiler code changes follow `tests/agents/transpiler-gates.md`: a change to this package feeds both emitters, so it takes the whole composite. Suite and fixture rules are in `tests/AGENTS.md` and `tests/transpiler-fixtures/AGENTS.md`.
+- Replay failures and working neighbors on baseline and candidate under identical conditions. Compare equivalent spellings and actual lowered code, accounting for bindings, timing, effects and type erasure. Record the last working revision for late regressions.
+- With working natives compare execution against source. Remove the target feature and check coverage per method. Put intentional differences in fixtures and e2e assertions. Exclude them from native-equality checks.
+- Measure imports, output size, time and memory separately. Keep justified precision. Unnecessary imports, guards, temporaries and wrappers are regressions. Identify and measure unavoidable costs per affected input.
+- Reject new failures, regressions and weakened checks even if other inputs improve.
+- For provider behavior changes run `npm run test-polyfill-provider`, bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure`. Filters omit checks. See [provider tests](../../tests/polyfill-provider/AGENTS.md).
+- Provider code changes require the full `npm run test-transpiling` at handoff. Follow the [final gates](../../tests/agents/transpiler-gates.md) and [fixture rules](../../tests/transpiler-fixtures/AGENTS.md).

@@ -1,29 +1,59 @@
-# Constructor entries, statics and global writes
+# Statics and global writes
 
-Apply the input model and spelling limits in the provider's [AGENTS.md](../AGENTS.md). Both bindings must make the same decisions.
+## Supported uses
+
+- Recognize unshadowed constructors, functions, namespaces and properties in calls, construction, reads, arguments, returns and exports. Resolve dotted, string, constant computed and supported symbol keys. A matching parameter, import or property name alone does not identify a builtin.
+- Follow local aliases, namespace objects, assignments, stored methods, direct local returns and known object or array slots. An unchanged slot still needs its builtin method.
+- Beyond known slots, extend tracking through arbitrary factories or nested containers only when existing logic handles the combination at negligible cost.
+- A [slot replacement](../../../tests/transpiler-fixtures/usage-pure/aliased-container-slot-replacement/input.mjs) affects later reads through every alias. Preserve earlier captures. An opaque call cannot prove a slot unchanged.
+- For tests using `typeof`, `in`, truthiness, conditionals, `&&`, `||` or `??`, check availability on the exact owner in this build. Keep test effects. A prototype member proves no static.
+- For [inherited statics](../../../tests/transpiler-fixtures/usage-pure/class-static-chain-super/input.mjs), honor overrides and the receiver through the class name, `super`, static `this` and borrowing. A subclass factory must still construct the right class.
+- **Deferred in global.** Do not infer globals from property names alone on arbitrary imports. Cover recognized imports and proven aliases.
 
 ## Entry choice
 
-- Widening `mode` must not lose imports except from a selection the build can now decide. Use the stable entry layer for receiver requirements (`staticEntryNeedsReceiver`).
-- In pure the narrow entry (`*/constructor`, or `reflect/namespace`) has no own statics. Use the index for an escape, an unnameable mutated member or a static read left to a possibly substituted constructor, including later reads through stored values.
-- Count handouts to unseen code through `escapedCtorReferencesReducer`, including exported writes, bare scripts and realm stores. Known builtin arguments alone do not escape (`builtinCallee`, `callPairing`). Returning an instance or prototype alone implies no method usage.
-- In global mode, an opaque owner extended in place (`NATIVE_STATIC_OWNERS`) needs its global patch and own static entries, without unrelated prototype methods. A replacement keeps its whole entry. Where no global module exists, only a static read the claims cannot name pulls the union of own statics (`readsUnnamedStatic`).
-- Keep aliases and written containers consistent between claims and the census (`containerSlotRecordWritten`). Walk the same containers (`CENSUS_CONTAINER_TYPES`) and hand out the whole container when pairing cannot index it.
-- A named own static needs its own entry or mirror. An instance ponyfill or a sibling import decorating a shared constructor cannot prove coverage. Import choice alone never licenses a residual rewrite. Respect the destructure plan's anchor, mirror and mutation checks.
-- Excluded statics are methods missing from the constructor ponyfill. Read them through the narrow ponyfill entry even on targets without the native constructor. The escaping namespace must carry them too.
-- Resolve named inherited reads against the captured base and key in global mode, including patterns and membership tests (`resolveStaticInheritedMember`). A closed subclass alone does not require the family. Preserve family coverage for opaque handouts, unknown keys and unresolved own slots. An accounted builtin call with the subclass need not escape (`inheritedCallPreserves`). Pure retains inherited reads covered by the captured namespace entry itself (`inheritedStaticCarried`).
+- Widening `mode` must preserve imports except where it settles a [selection](#selections). Use the stable layer for receiver requirements (`staticEntryNeedsReceiver`).
+- In pure, `*/constructor` and `reflect/namespace` lack own statics. Use the full index for a [known escape](../../../tests/transpiler-fixtures/usage-pure/ctor-entry-answers-once-per-name-escape-with-no-guard/input.mjs), an unnamed mutated member or a static left to a substituted constructor, even through stored values.
+- In pure, use the full index for a thrown `Promise` or `Reflect` when existing entry selection suffices. Do not add tracking through catch bindings. For a thrown `Math` or `JSON`, a method read only through the catch binding can lack its polyfill. Direct reads and ordinary exports keep their guarantees.
+- **Limit in pure.** [Escape analysis](../detect-usage/mutations.js) (`escapedCtorReferencesReducer`) can miss a static read through `await`, an instance field or an opaque literal's `this`. Only that untracked read risks a missing method. Ordinary returns and known literal slots remain covered.
+- Count exported writes, bare scripts and realm stores as escapes. Passing a value only to a known builtin does not imply escape (`builtinCallee`, `callPairing`). Returning an instance or prototype implies no method use.
+- Global covers an opaque native owner (`NATIVE_STATIC_OWNERS`) with its global patch and own statics, excluding unrelated prototype methods. Keep the whole entry for replaced globals. Without a global module, only an unnamed static read needs all own statics (`readsUnnamedStatic`).
+- Detection and write tracking must agree on aliases, written slots and container types (`containerSlotRecordWritten`, `CENSUS_CONTAINER_TYPES`). Count the whole container as escaping when pairing cannot index it.
+- A named own static needs its own entry or mirror. Neither an instance helper nor a sibling import suffices. Apply the destructuring plan's anchor, mirror and write checks even when the import exists.
+- Read [excluded statics](../../../tests/transpiler-fixtures/usage-pure/excluded-static-reads-the-ponyfill-as-a-missing-method/input.mjs) on the constructor ponyfill even without a native constructor. The narrow entry lacks the method. If the constructor escapes, use its full namespace, which carries the method.
+
+### Inheritance
+
+- In global, resolve named reads, patterns and membership against the captured base and key (`resolveStaticInheritedMember`).
+- Keep family coverage for escapes, unknown keys and unresolved own slots. A closed subclass alone needs none. A known builtin call need not expose the subclass (`inheritedCallPreserves`).
+- In pure, keep inherited reads supplied by the captured namespace (`inheritedStaticCarried`). For a missing builtin static, a borrowed read through a function can use the ponyfill even if that class supplies `undefined`.
 
 ## Reads and writes
 
-- A served read must work on every target through pure substitution, entry availability in the configured version and mode regardless of targets and filters (`isEntryAvailable`) or a native static owner. Opted-out reads are unserved. A potentially written slot is unserved except in pure before every write or when the build rules out the writes (`isMutatedStaticSlot`, `slotReadPrecedesItsWrites`).
-- A served read takes the polyfill wherever the value goes, including a copy back to the global's own slot. A read detecting a self-guarded patch gets the polyfill ahead of that patch (`readFeedsOwnSlotWrite`).
-- A patch the build never runs counts as no write (`settleCensusWrites`). A read after a patch that may run uses the user's value, as does a guard the build leaves to runtime (`readDecidesWrite`).
-- Serve the implicit read of a logical instance fallback assignment like an explicit read (`logicalSlotPatchHost`).
-- In a loop or callable frame, use the ponyfill until the write executes, then read the live slot, including stored `undefined` (`readRunsBeforeWrites`, `repeatedGlobalWriter`). Call an own or inherited method with the replacement constructor as receiver. An absent method follows ordinary call semantics.
-- A pure guard must distinguish a user write from a broken builtin already present on a target. Presence and callability cannot prove a write. If the write cannot be tracked, compare the slot to its original value. Accessors on broken builtins are outside this guarantee.
+Track direct and aliased writes, guarded shims, `Object.defineProperty`, local installers, prototype changes, deletion and restoration in `finally`. A namespace copy does not track later writes.
+
+- For a replaced global, supply the polyfill until the write executes. Afterwards read the live value, including stored `undefined`, even on a later call or loop iteration (`readRunsBeforeWrites`, `repeatedGlobalWriter`).
+- Call own and inherited methods with the replacement constructor as receiver. A missing method follows normal call semantics.
+- Do not infer a user write from presence or callability. In pure, compare the slot to its original value if the write cannot be tracked. Accessors on broken builtins are outside this guarantee.
+- **Limit in pure.** [Call pairing](../helpers/ast-patterns.js) (`callPairing`) can miss patches through implicit `this` in unknown method bodies.
+- Keep known local calls, [installer arguments](../../../tests/transpiler-fixtures/usage-pure/computed-global-constructor-as-an-installer-argument/input.mjs) and [explicit receivers](../detect-usage/mutations.js) (`recordInvokedReceiver`).
+- A catch parameter or opaque host alone proves no static.
+- For a prototype patch under an unknown key, keep the pure constructor so the write reaches its instances.
+- Consider a prototype change only if its setter key appears and the change can precede this read (`spellsMemberKey`, `noReassignmentReachesUsage`).
+
+### Availability tests
+
+- Treat a read as guaranteed only on every target, by pure substitution, a native owner or entry availability. `isEntryAvailable` checks version and mode independently of targets and filters.
+- Exclude disabled reads and potentially written slots from that guarantee. In pure allow reads proven to precede every write or whose writes cannot run (`isMutatedStaticSlot`, `slotReadPrecedesItsWrites`).
+- Carry guaranteed values even into copies back to the same global. Supply the polyfill before a patch guarded by such a read (`readFeedsOwnSlotWrite`).
+- Ignore unreachable patches (`settleCensusWrites`). Runtime guards and reads a patch could reach must see the user's value (`readDecidesWrite`). Cover implicit reads in logical instance assignments (`logicalSlotPatchHost`).
+- For a [guarded shim](../../../tests/transpiler-fixtures/usage-pure/audit-thirdparty-shim-patterns/input.mjs) on missing `Array.from`, global installs first. Pure keeps the native owner and the shim runs. A substituted Promise can already carry its method.
 
 ## Selections
 
-- For both methods, dead operands and defaults provide no claims, keys, guards or executing writes (`decidedSelection`, `defaultDroppedAsDead`, `writeNeverRuns`). Keep all arms in the mutation census that feeds those decisions.
-- Resolve the live operand as if written alone (`decidedSelectionValue`, `decidedReceiverSpelling`). Pure folds expressions after rendering claims, preserving required values and effects (`foldWalkReach`, `foldedOperandNeedsValue`, `renderPerformsNothing`). Fold expressions, not whole statements. Remove statements and sequence elements left with no work by the render.
-- For an undecided constructor selection with a known key, guard the captured value by identity for native static owners (`guardableSelectionArms`), including stored, destructured and container selections. Pure leaves unknown runtime keys, call results, logical OR assignments and membership tests native.
+- Keep all arms in write analysis. Dead arms and defaults contribute no uses, keys, guards or executed writes (`decidedSelection`, `defaultDroppedAsDead`, `writeNeverRuns`).
+- Resolve a known live arm as written alone (`decidedSelectionValue`, `decidedReceiverSpelling`). Pure folds expressions after rendering, keeping required values and effects. Drop statements or sequence elements left with no work (`foldWalkReach`, `foldedOperandNeedsValue`, `renderPerformsNothing`).
+- **Known key, varying owner.** Cover the builtin and preserve the user's method even on extraction. Preserve the receiver on calls. In pure guard native owners by identity, including stored, destructured and container choices (`guardableSelectionArms`). Leave call results, logical OR assignments and membership tests native on this path.
+- **Varying static key.** Global covers every reachable name needing a polyfill. Pure keeps the lookup dynamic even on a substituted constructor.
+- **Limit in pure.** When the left operand of `??` or `||` aliases a native constructor or null, [branch resolution](../detect-usage/destructure.js) (`flattenFallbackBranches`) can leave its method native.
+- Keep [direct nullable selections](../../../tests/transpiler-fixtures/usage-pure/selected-static-optional/input.mjs) covered. [Global covers both operands](../../../tests/transpiler-fixtures/usage-global/member-off-an-or-whose-left-a-write-may-empty-reads-both-operands/input.mjs).

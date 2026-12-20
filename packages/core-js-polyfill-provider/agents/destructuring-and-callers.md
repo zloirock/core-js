@@ -1,21 +1,40 @@
 # Destructuring and callers
 
-Rules of `@core-js/polyfill-provider` for destructuring, callers and the censuses behind them; the rest is in the package's `AGENTS.md`. Paths are from the package root.
+## Patterns
 
-- Preserve receiver evaluation, computed-key effects and binding writes in source order. A sequence prefix ahead of the pattern stays ahead of the extracted writes (`dropDeadSequenceElements` drops only unobservable work), and an init that runs code evaluates before the pattern binds anything (`residualInitRunsEffects`). Validate ordering with runtime effect logs, not import sets.
-- Decide a consumed initializer's required read from the original source and first pattern key. Place it before the first extracted binding when the pattern disappears. A surviving residual, memo or mirror that already evaluates the receiver owns its effects once.
-- Object rest on a proven constructor takes its whole index where that flavor has a constructor entry the build serves (`constructorRestIndex`).
-- A destructured parameter's static or global polyfill belongs in its receiver default (`function f({ Array: { from } } = { Array: { from: _Array$from } })`). Instance dispatch uses the actual supplied receiver where parameter timing, scope and TDZ can be preserved (`planParameterInstanceExtraction`); other body extractions need a closed caller census (`qualifiesForParamBodyExtract`) unless a mixed directive on a static default keeps the supplied argument and the default separate (`planRetainedDefaultCapture`). Never introduce a leaf default as a polyfill fallback: supplied undefined properties and user defaults keep their meaning.
-- A mirror needs proven keys: an unknown computed key, or a repeated key under an instance claim, keeps the pattern native. A slot default is no extraction, and an inner default belongs to its own pattern level and renders through the shared default renderers. Nested reads take the decisions of their flat equivalents.
-- Residual anchoring is a plan decision (`detect-usage/destructure-plan.js`). What an extraction may write into is decided by `memberTargetTakesExtraction` and `spelledWriteSlot`.
-- Returned arguments and containers resolve through the one invocation and value canon (`callPairing`, `calleeYieldedContainer`); a returned parameter must not be rebound or written through. A local object method and a class's own static are owned by their receiver binding plus key, through every name bound to that binding whole (`const A = K`): an escaped owner, an unaccounted read or a reference past the binding (`classReachesItselfUnnamed`) leaves its caller census open (`classStaticsHandedOut`), and a write over a class's own static refuses it.
-- Mutation records belong to declarations and scope chains, not names. Reads, writes and escapes follow aliases and returned containers through the same canon, and an unfoldable key off a replaced constructor (`Map[k]`) holds its whole family. The census and the claims fold keys through separate canons; a read counts as served by its key only where both name it.
-- A proof reads a value only where it has one: a pattern slot no default or spread may change (`certainPairedSlotValue`), an initializer that has run (`varInitDominatesUsage`), a reaching write resolved in its own scope (`writeReadsBlockShadow`, `writeScopeAt`). Import-only analysis in usage-global may follow further than pure substitution.
+- Cover declarations, assignments, parameters, loop heads and call results, including renames and nested object and positional patterns. Extracted methods stay unbound.
+- Extend pure pattern extraction across rest, effectful keys or getters only when the existing plan handles the combination at negligible cost.
+- Preserve the assignment result, object rest exclusions, capture and initialization order. A skipped extraction leaves sibling reads eligible.
+- Distinguish an omitted argument, a supplied object and a missing property. Apply each default only at its own level for `undefined`, including explicit `undefined`. Keep user defaults.
+- Separate writes to member targets from reads in keys and initializers. A catch binding alone proves no constructor.
+
+## Planning and emission
+
+The provider plans extraction and classifies pattern contexts in `detect-usage/destructure.js`, `detect-usage/destructure-plan.js` and `destructure-host-shape.js`. Bindings apply `planMinifierSequenceSplit`.
+
+- Check runtime effect logs for receiver, key and write order. Keep sequence prefixes before extracted writes (`dropDeadSequenceElements`) and effectful initializers before bindings (`residualInitRunsEffects`).
+- Decide whether to read a consumed initializer from the original source and first key. If the pattern disappears, read before the first extracted binding. Do not repeat effects already performed by a remaining pattern, temporary or mirror.
+- Object rest on a known constructor uses its whole index when this build supplies it (`constructorRestIndex`).
+- Put a parameter's global or static polyfill in the receiver default. Never add a property default to supply a polyfill.
+- Dispatch instance methods on the supplied receiver only if parameter timing, scope and TDZ survive (`planParameterInstanceExtraction`).
+- Other extractions into the body require all callers known (`qualifiesForParamBodyExtract`), except where mixed directives separate a static default from the argument (`planRetainedDefaultCapture`).
+- Mirroring requires known keys. Keep patterns native for an unknown computed key, or for repeated keys under an instance claim. A slot default is not an extraction. Use shared default renderers and apply flat read rules at each level.
+- The plan anchors residual patterns and selects writable targets (`memberTargetTakesExtraction`, `spelledWriteSlot`). Inspect actual lowering for each new residual. Empty trailing patterns can lose bindings or throws (`arrayWrapperResidualTrailingShed`).
+
+## Calls and writes
+
+- Follow returned arguments and containers through `callPairing` and `calleeYieldedContainer`. Reject returned parameters rebound or written through.
+- Identify local object methods and own class statics by receiver binding and key across whole-value aliases. A replaced static invalidates that identification.
+- Caller lists stay open for escaped owners, unaccounted reads and references bypassing the binding (`classReachesItselfUnnamed`, `classStaticsHandedOut`).
+- Track writes by declaration and scope. Follow aliases and returned containers consistently for reads, writes and escapes. An unresolved key on a replaced constructor needs the whole family.
+- Count a key as covered only if both detection and write analysis identify it. Global import analysis can follow more paths than pure substitution.
+- Require a slot unaffected by defaults or spread (`certainPairedSlotValue`), a completed initializer (`varInitDominatesUsage`) or a reaching write resolved in its own scope (`writeReadsBlockShadow`, `writeScopeAt`).
 
 ## Destructuring boundaries
 
-- Pure keeps literal wrappers and their iteration native by default. When a nested pattern selects one known static method and reads a single supported instance property, supply the method if only other types need that property polyfilled. In declarations, apply a function property polyfill to the supplied method when the leaf needs one. Preserve ordinary global substitution and independent instance claims. Check retained reads with `destructureRetainsLiteralWrapper` and their constructor requirements with `stampLeavesReadBack`. Direct realm patterns and indirect call fallbacks remain supported.
-- A visible replacement of `Array.prototype[Symbol.iterator]` keeps array destructuring native in pure.
-- A computed exclusion before a nested binding keeps its rest pattern native in pure.
-- Positional extraction reads the claim after iteration.
-- An exotic destructuring spelling - an effectful or computed key beside claims, a getter on a claimed slot, a rest or default level under a selection - can run in another order than native or keep a native read; each price is locked by its fixture and stated at the deciding code. A difference between emitters within an accepted price is still a defect with one shared owner.
+- Partial assignments after a throw can differ from native. Positional extraction reads the claimed value after iteration.
+- In pure, an instance method beside object rest can stay native as in this [catch pattern](../../../tests/transpiler-fixtures/usage-pure/audit-catch-with-rest/input.mjs). Preserve [nested statics beside realm rest](../../../tests/transpiler-fixtures/usage-pure/computed-nested-static-beside-realm-rest/input.mjs) and independent default reads.
+- Pure keeps literal wrappers and iteration native by default. Preserve global substitution, independent instance reads, direct realm patterns and indirect call fallbacks (`destructureRetainsLiteralWrapper`, `stampLeavesReadBack`).
+- In pure, when a nested pattern selects one known static method and reads one supported instance property, supply the method if only other types need that property polyfilled. In declarations also polyfill the function property on the supplied method when needed.
+- In pure, keep array patterns native after a visible `Array.prototype[Symbol.iterator]` replacement. Keep rest native after a computed exclusion before a nested binding.
+- Allow changed order or a native read only where code and fixture document it for computed or effectful keys, getters on claimed slots, or rest or defaults under a selection. Emitter disagreement still counts as a shared defect.

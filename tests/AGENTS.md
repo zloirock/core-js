@@ -50,6 +50,7 @@ The code under test can have a different floor. Compat probes use ES5 syntax. QU
 
 ## Rules
 
+- For transpiler work, including planning, findings, tests and integrations, read the [shared rules](../packages/core-js-polyfill-provider/AGENTS.md) and only the subject guides that apply
 - Fit new coverage into the existing test structure. Before adding a test outside it, reconsider whether an existing suite and runner can cover the case. If an exception is still needed, ask the user before making the change
 - Lock all the behavior a fix touches, including boundaries, negatives and forms that already passed - not only the case that failed
 - Assertions come from the specification and from the feature's identity, never from the branches of the implementation under test

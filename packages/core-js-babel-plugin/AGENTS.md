@@ -1,39 +1,36 @@
 # @core-js/babel-plugin
 
-Babel binding for `@core-js/polyfill-provider`. Read [the provider contract](../core-js-polyfill-provider/AGENTS.md) for shared decisions, rendering, canon search and validation. This package owns Babel tree insertion, scope registration, requeueing and sibling-plugin compatibility.
+Babel 7 and 8 binding. Read the [provider contract](../core-js-polyfill-provider/AGENTS.md) for shared decisions, rendering and checks.
 
 ## Target environment
 
-Build-time only, ESM. Node `^22.18.0 || >=24.11.0`; Babel 7 and 8. Keep `@core-js/compat` in dependencies: the binding uses its version helpers and `index.d.ts` imports its types.
-
-## Layout
-
-- `index.js`: plugin lifecycle, options, visitors and method dispatch.
-- `internals/detect-usage.js`: Babel adapter for shared detection. Entry recognition uses the provider's program-body scan.
-- `internals/import-injector.js`: imports, directives, generated names and scope bookkeeping.
-- `internals/estree-to-babel.js`: insertion-boundary conversion, total over the provider's builder vocabulary, not arbitrary source ASTs.
-- `internals/babel-compat.js`: Babel AST operations. The Babel 7/8 scope-bag differences belong to the import injector.
-- `internals/destructure-emission-plan.js`, `internals/destructure-emitter.js`, `internals/synth-swap-emitter.js`: host emission. Shared decisions and render forms belong in the provider.
+Build-time ESM for Node `^22.18.0 || >=24.11.0`. Keep `@core-js/compat` for version helpers and types imported by `index.d.ts`.
 
 ## Host contracts
 
-- Detect and apply together in `pre()`, while source types and patterns remain intact. `Program:exit` backstops later sibling output; do not defer the main apply across phases onto a changed tree. When a sibling introduces a usage in its own `Program:exit` and the same pass lowers modules to CommonJS, order the sibling before core-js and the module transform after it.
-- Each overlapping file owns its binding context through a successful `post()`. Release its source paths and finalization-mode type answers before reuse. Keep one idle context warm; surplus contexts must be collectable after a burst.
-- Emitted nodes must survive subsequent Babel lowerings. Restructure unnecessary grouping during emission; restore necessary `ParenthesizedExpression` nodes in `post()`, after sibling `Program:exit` hooks. Earlier insertion can break regenerator on `await` / `yield`.
-- Clone through `rangePreservingTypes`.
-- Use the injector's scope bags for Babel 7 object maps and Babel 8 `referencesSet` / `uidsSet`.
-- Remove a pattern slot through `removePatternSlot`.
-- Clone a source slot a built write targets through `cloneWriteTarget` to unwrap explicit source parentheses before calling Babel's assignment builder.
-- Ask `resolveModuleFormat` with the filename and explicit parse goal. A declared script is evidence; Babel's default `module` goal is not.
+### Plugin order
+
+- Cover JS, JSX, TS, TSX and Flow in supported configurations. Preserve original bindings and register generated ones.
+- In `index.js`, detect and apply together in `pre()` before types and patterns change. Use the provider's program scan for entries and `internals/detect-usage.js` for usages.
+- Catch visible sibling output at `Program:exit`. If a sibling adds uses there and the same pass emits CommonJS, order the sibling before core-js and the module transform after it.
+- Check [syntax dependencies](../core-js-polyfill-provider/agents/injection-and-rendering.md#syntax-dependencies) after lowering. Automatic coverage of separately bundled helpers outside the pass is deferred.
+- Keep each file's binding context through successful `post()`. Release source paths and finalization type answers before reuse. Retain one idle context and let surplus contexts be collected.
+
+### Insertion
+
+Paths below start in `internals/`.
+
+- `import-injector.js` owns imports, directives, names and scope registration. Use its scope bags for Babel 7 object maps and Babel 8 `referencesSet` / `uidsSet`. Other Babel AST operations belong in `babel-compat.js`.
+- Convert provider nodes in `estree-to-babel.js`. Emit patterns with `destructure-emission-plan.js`, `destructure-emitter.js` and `synth-swap-emitter.js`.
+- Clone with `rangePreservingTypes`. Remove pattern slots with `removePatternSlot`. Clone assignment targets with `cloneWriteTarget` to strip parentheses before invoking the builder.
+- Remove redundant grouping during emission. Restore required `ParenthesizedExpression` nodes in `post()` after sibling exit hooks. Earlier insertion can break regenerator on `await` or `yield`.
+- Pass the filename and explicit parse goal to `resolveModuleFormat`. Trust a declared script. Babel's default `module` goal proves nothing.
 
 ## Validation
 
-- `npm run test-babel-plugin-fixtures` and `npm run test-babel-plugin-unit`: Babel 8 fixtures and internals.
-- `npm run test-babel-plugin-fixtures-v7` and `npm run test-babel-plugin-unit-v7`: Babel 7 coverage. Legitimate differences use fixture siblings; `tests/babel-plugin-v7/skip.mjs` is the last resort. See [fixture rules](../../tests/transpiler-fixtures/AGENTS.md). The unit pass does not repeat executions the default pass covers: a runtime suite guards code no Babel transform has touched with `repeatsDefaultPass` from `tests/polyfill-provider/harness.mjs`.
-- Both unit passes reuse an equal realm evaluation within the pass (`tests/transpiler-differential/realm-memo.mjs`): `REALM_MEMO=verify` evaluates every reused one again and fails on a difference, `REALM_MEMO=off` switches the memo off.
-
-For behavior changes, run bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure`; the `babel` filter is diagnostic and omits import parity. Babel has a runtime bundle and a stripped-realm leg. Use `npm run test-transpiler-integration` for pipeline changes.
-
-At final handoff of code changes follow [the transpiler gates](../../tests/agents/transpiler-gates.md).
-
-For independent manual output/import-set comparisons, normalize formatting and use one probe per process to exclude prior module state. The differential harness deliberately runs both emitters in one process; retain that coverage.
+- Babel 8 uses `npm run test-babel-plugin-fixtures` and `npm run test-babel-plugin-unit`.
+- Babel 7 uses `npm run test-babel-plugin-fixtures-v7` and `npm run test-babel-plugin-unit-v7`. Prefer [fixture siblings](../../tests/transpiler-fixtures/AGENTS.md) for legitimate differences. Use `tests/babel-plugin-v7/skip.mjs` only as a last resort.
+- Skip duplicate untransformed unit executions via `repeatsDefaultPass` in `tests/polyfill-provider/harness.mjs`. For per-pass reuse in `tests/transpiler-differential/realm-memo.mjs`, `REALM_MEMO=verify` reruns and compares hits, `REALM_MEMO=off` disables reuse.
+- For behavior changes run bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure` for import parity, bundled execution and stripped realms. The `babel` filter omits parity.
+- For pipeline changes add `npm run test-transpiler-integration`. Follow the [final gates](../../tests/agents/transpiler-gates.md) for code changes.
+- Normalize formatting and isolate manual comparisons in separate processes. Keep both emitters together in the differential harness.
