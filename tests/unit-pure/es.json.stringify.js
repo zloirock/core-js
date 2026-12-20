@@ -44,7 +44,7 @@ if (GLOBAL.JSON?.stringify) {
       NaN,
     ]), stringify(obj1), 'replacer-array-number');
 
-    // Firefox 4-6 ignore this boxed String's toString override.
+    // Native String() ignores the toString override in Firefox 4-6 and Rhino through 1.9.3.
     const str1 = new String('str');
     str1.toString = () => 'toString';
     str1.valueOf = () => { throw new EvalError('should not be called'); };
@@ -53,6 +53,8 @@ if (GLOBAL.JSON?.stringify) {
       toString: 2,
       valueOf: 3,
     }, [str1]), '{"toString":2}', 'replacer-array-string-object');
+    str1.toString = () => { throw new EvalError('t262'); };
+    assert.throws(() => stringify({}, [str1]), EvalError, 'replacer-array-string-object-abrupt');
 
     // only strings, numbers and their wrappers are taken as keys
     assert.same(stringify({

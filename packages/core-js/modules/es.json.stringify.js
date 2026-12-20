@@ -14,6 +14,7 @@ var classof = require('../internals/classof-raw');
 var thisNumberValue = require('../internals/this-number-value');
 var includes = require('../internals/array-includes').includes;
 var hasOwn = require('../internals/has-own-property');
+var toPrimitive = require('../internals/to-primitive');
 var toString = require('../internals/to-string');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var uid = require('../internals/uid');
@@ -99,7 +100,9 @@ var getPropertyList = function (replacer) {
     var element = replacer[i];
     var key;
     if (typeof element == 'string') key = element;
-    else if (typeof element == 'number' || classof(element) === 'Number' || classof(element) === 'String') key = toString(element);
+    else if (typeof element == 'number' || classof(element) === 'Number') key = toString(element);
+    // String() ignores custom toString methods on boxed strings in Rhino and Firefox 4-6.
+    else if (classof(element) === 'String') key = toString(toPrimitive(element, 'string'));
     else continue;
     var addedKey = '$' + key;
     if (!hasOwn(addedKeys, addedKey)) {
@@ -198,7 +201,7 @@ if ($stringify) $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_
     // lone surrogates are fixed below in the whole result, so a gap with them is replaced by a control char,
     // which is escaped everywhere else, and put back after the fix; a boxed string is converted only here
     if (ILL_FORMED_UNICODE) {
-      if (isObject(space) && hasInternalSlot(stringValueOf, space)) space = $String(space);
+      if (isObject(space) && hasInternalSlot(stringValueOf, space)) space = toString(toPrimitive(space, 'string'));
       if (typeof space == 'string' && exec(surrogate, space)) {
         gap = slice(space, 0, 10);
         space = '\u0001';
