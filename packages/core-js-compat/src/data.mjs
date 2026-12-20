@@ -415,7 +415,9 @@ export const data = {
     safari: '10.0',
   },
   'es.array.join': {
-    chrome: '26',
+    // V8 < 5.1 reads index 0 twice for a non-empty separator
+    // https://github.com/v8/v8/commit/c4f39389ea2dad857a2415a783bc7fbc4bdf0f6b
+    chrome: '51',
     edge: '13',
     firefox: '4',
     hermes: '0.1',

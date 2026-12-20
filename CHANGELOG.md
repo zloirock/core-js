@@ -17,7 +17,9 @@
 - Fixed `JSON.rawJSON` ignoring the `Object.create` and `Object.freeze` polyfills loaded after it, a regression since 3.47.0
 - Fixed `JSON.stringify` ignoring custom `toString` methods on boxed strings in the `replacer` array ([Rhino 1.7.13-1.9.3](https://github.com/mozilla/rhino/issues/2703) and Firefox 4-6) and the `space` argument (Rhino 1.7.13-1.7.15.1 and Firefox 4-6). The regressions in Rhino date back to core-js 3.28.0 or 3.47.0 for array replacers, depending on the Rhino version and entry point, and 3.52.0 for `space`
 - Fixed `Array.prototype.sort` and `Array.prototype.toSorted` misordering elements when the comparator returns `-0` or `NaN` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/issues/2626)
+- Fixed `Array.prototype.join` reading the first element twice with a non-empty separator in [V8 < 5.1](https://github.com/v8/v8/commit/c4f39389ea2dad857a2415a783bc7fbc4bdf0f6b)
 - Compat data improvements:
+  - Marked `Array.prototype.join` as properly supported from Chrome 51 because earlier versions could read the first element twice
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
   - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result

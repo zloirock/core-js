@@ -893,6 +893,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       Array.prototype.join.call(null, '');
       return false;
     } catch (error) { /* empty */ }
+    // https://github.com/v8/v8/commit/c4f39389ea2dad857a2415a783bc7fbc4bdf0f6b
+    if (DESCRIPTORS) {
+      var reads = 0;
+      var object = Object.defineProperty({ length: 2 }, 0, { get: function () { return ++reads; } });
+      if (Array.prototype.join.call(object, ',') !== '1,') return false;
+    }
     return true;
   },
   'es.array.last-index-of': function () {
