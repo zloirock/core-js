@@ -1,5 +1,5 @@
 import { createAsyncIterable, createIterable/* , createIterator */ } from '../helpers/helpers.js';
-import { DESCRIPTORS, STRICT_THIS } from '../helpers/constants.js';
+import { DESCRIPTORS, HAS_FALSY_CALLABLE, STRICT_THIS } from '../helpers/constants.js';
 
 import Promise from 'core-js-pure/es/promise';
 import fromAsync from 'core-js-pure/es/array/from-async';
@@ -121,6 +121,12 @@ QUnit.test('Array.fromAsync', assert => {
     assert.same(error, 42, 'rejection on a callback error');
     assert.true(closableIterator.closed, 'closes sync iterator on promise rejection');
   }); */
+});
+
+if (HAS_FALSY_CALLABLE) QUnit.test('Array.fromAsync, document.all as the mapper', assert => {
+  return fromAsync({ 0: 0, length: 1 }, document.all).then(result => {
+    assert.deepEqual(result, [document.all(0, 0)], 'calls document.all on an array-like object');
+  });
 });
 
 QUnit.test('Array.fromAsync, array-like length and mapping', assert => {

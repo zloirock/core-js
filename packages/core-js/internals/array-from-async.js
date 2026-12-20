@@ -51,7 +51,7 @@ module.exports = function fromAsync(items /* , mapfn = undefined, thisArg = unde
 
     var onValue = function (value) {
       try {
-        if (mapfn) Promise.resolve(mapfn(value, index)).then(add, reject);
+        if (mapfn !== undefined) Promise.resolve(mapfn(value, index)).then(add, reject);
         else add(value);
       } catch (error) { reject(error); }
     };

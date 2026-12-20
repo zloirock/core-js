@@ -57,6 +57,9 @@ export const FIREFOX_UNORDERED_INDICES = FIREFOX_VERSION > 0 && FIREFOX_VERSION 
 // Firefox < 40 serializes proxies of arrays as empty arrays.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=895223
 export const FIREFOX_EMPTY_PROXY_ARRAYS = FIREFOX_VERSION > 0 && FIREFOX_VERSION < 40;
+// Native flatMap skips document.all as the mapper in Firefox.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=2108169
+export const FIREFOX_FLAT_MAP_BUG = FIREFOX_VERSION >= 62;
 // Firefox 116-131 ignores the `v` flag when advancing after an empty match and loops on a surrogate pair.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
 export const FIREFOX_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 116 && FIREFOX_VERSION < 132;

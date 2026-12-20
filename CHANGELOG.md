@@ -1,6 +1,7 @@
 # Changelog
 ### Unreleased
 - Fixed polyfills rejecting `document.all` from other documents and treating it as non-callable or nullish after minification with Terser or SWC
+- Fixed the `Array.prototype.flatMap` and `Array.fromAsync` polyfills skipping `document.all` as a mapper
 - Fixed handling of `document.all` as the options object in `Iterator.zip`, `Iterator.zipKeyed`, `Uint8Array` Base64 methods and `structuredClone`
 - Fixed `DataView` and typed array constructors returning `-0` for `byteOffset` or `byteLength` and converting the length before rejecting invalid offsets
 - Fixed polyfills calling user-defined `toString` and `Symbol.toPrimitive` methods when formatting `TypeError` messages for invalid arguments and receivers

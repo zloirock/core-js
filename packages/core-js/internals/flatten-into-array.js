@@ -3,7 +3,7 @@ var hasIndex = require('../internals/array-has-index');
 var isArray = require('../internals/is-array');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
-var bind = require('../internals/function-bind-context');
+var call = require('../internals/function-call');
 var createProperty = require('../internals/create-property');
 
 var CYCLE_CHECK_STRIDE = 256;
@@ -11,7 +11,6 @@ var CYCLE_CHECK_STRIDE = 256;
 // `FlattenIntoArray` abstract operation
 // https://tc39.es/ecma262/#sec-flattenintoarray
 module.exports = function (target, source, sourceLen, start, depth, mapper, thisArg) {
-  var mapFn = mapper && bind(mapper, thisArg);
   var frame = { source: source, length: sourceLen, index: 0, level: 0, parent: null };
   var ancestors = depth === Infinity && [source];
 
@@ -26,7 +25,7 @@ module.exports = function (target, source, sourceLen, start, depth, mapper, this
       var index = parent.index++;
       if (!hasIndex(parent.source, index)) continue;
       var element = parent.source[index];
-      if (mapFn && !parent.level) element = mapFn(element, index, source);
+      if (mapper !== undefined && !parent.level) element = call(mapper, thisArg, element, index, source);
       if (parent.level < depth && isArray(element)) {
         var level = parent.level + 1;
         frame = { source: element, length: lengthOfArrayLike(element), index: 0, level: level, parent: parent };
