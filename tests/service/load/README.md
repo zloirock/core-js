@@ -40,11 +40,11 @@ Both `--mode` and `--scenarios` accept comma-separated lists. Each explicit sele
 
 ```sh
 npm run test-service-load -- --mode=releases --scenarios=200 \
-  --manifest=tests/service/load/manifest-216.json --cpus=2 --memory=2g \
+  --manifest=tests/service/load/manifest-three.json --cpus=2 --memory=2g \
   --rates=11000,12000,13000 --duration=30s --repeat=3 --vus=512
 ```
 
-- `--manifest` accepts the container manifest format. The driver validates module names and removes duplicates before building images. The default fixture has 25 modules. The 216-module fixture uses the Three.js demo's module list.
+- `--manifest` accepts the container manifest format. The driver validates module names and removes duplicates before building images. The default fixture has 25 modules. The larger fixture uses the modules from the Three.js demo that are available in core-js v4.
 - `--rates` sets target requests per second. `--duration` accepts whole seconds or minutes. `--vus` limits concurrent requests across workers (default 128). `--repeat` repeats the entire plan (default 1).
 - Run each resource configuration separately. By default the driver requests no CPU quota or memory limit. The HTML report lists requested limits. See `runs[].limits` in `report.json` for the container settings and any visible parent cgroup limits. `--cpus` accepts fractional quotas and pins the service to the rounded-up CPU count unless you supply a wider mask with `--service-cpus`. `--memory` accepts MiB or GiB (`512m`, `2g`) and disables swap.
 - Automatic placement splits physical cores between service and generator, keeping SMT siblings together when possible. Startup alone reserves no generator cores. Use `--service-cpus=0,1` and/or `--load-cpus=2-3` to pin CPU IDs. Check placement warnings and effective limits before comparing results.

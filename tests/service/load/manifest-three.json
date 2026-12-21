@@ -35,8 +35,6 @@
     "es.data-view.constructor",
     "es.data-view.get-float16",
     "es.data-view.set-float16",
-    "es.data-view.set-int8",
-    "es.data-view.set-uint8",
     "es.data-view.to-string-tag",
     "es.date.to-json",
     "es.date.to-primitive",

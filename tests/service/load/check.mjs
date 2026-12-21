@@ -2,6 +2,7 @@ import { deepStrictEqual, fail, match, ok, rejects, strictEqual, throws } from '
 import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { MessageChannel, receiveMessageOnPort } from 'node:worker_threads';
+import { loadManifest } from '@core-js/service-container/manifest.js';
 import { attachResponseChecks, postWorkerResult, prepareRequest, scheduleRequests, summarizeTraffic, waitForWindowEnd } from './generator.mjs';
 import { createContainerSampler, findContainerCgroup, latencyStats } from './metrics.mjs';
 import { bypassLoopbackProxy, collectRequestFixtures } from './clients.mjs';
@@ -10,6 +11,11 @@ import { parseLimits, readCpuTopology, resolveResources, splitConcurrency, verif
 import { highestPassingRates, renderReport } from './report.mjs';
 import { coversBothReleases, observeReadiness, summarizeRolloutWindows } from './rollout.mjs';
 import './check-docker.mjs';
+
+for (const file of ['manifest.json', 'manifest-three.json']) {
+  const modules = await loadManifest(path.join(import.meta.dirname, file));
+  ok(modules.length, `${ file } must exercise a nonempty scope`);
+}
 
 const disk = parseConfig(['--mode=releases', '--scenarios=cold', '--cache=disk']);
 deepStrictEqual(disk.plans[0].starts.map(step => step.scenario), ['cold', 'restart']);
