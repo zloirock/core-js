@@ -20,7 +20,9 @@ $({ target: 'Array', stat: true, forced: ISNT_GENERIC }, {
   of: function of(/* ...args */) {
     var index = 0;
     var argumentsLength = arguments.length;
-    var result = new (isConstructor(this) ? this : $Array)(argumentsLength);
+    // V8 3.19.13 can skip a constructor after repeated calls to Array at the same `new` site
+    // https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6
+    var result = this !== $Array && isConstructor(this) ? new this(argumentsLength) : $Array(argumentsLength);
     while (argumentsLength > index) createProperty(result, index, arguments[index++]);
     setArrayLength(result, argumentsLength);
     return result;

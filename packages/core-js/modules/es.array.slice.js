@@ -115,7 +115,10 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
         && !(getOwnPropertyNames(ObjectPrototype)[0] >= 0))) {
       return nativeSlice(O, k, fin);
     }
-    var result = new Constructor(max(fin - k, 0));
+    var count = max(fin - k, 0);
+    // V8 3.19.13 can skip a constructor after repeated calls to Array at the same `new` site
+    // https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6
+    var result = Constructor === $Array ? $Array(count) : new Constructor(count);
     var n;
     for (n = 0; k < fin; k++, n++) if (hasIndex(O, k)) createProperty(result, n, O[k]);
     setArrayLength(result, n);

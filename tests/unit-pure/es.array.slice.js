@@ -28,6 +28,10 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(slice(string, 1, -1), ['2', '3', '4']);
   assert.deepEqual(slice(string, -2, -1), ['4']);
   assert.deepEqual(slice(string, -2, -3), []);
+  const sparse = slice({ length: 3, 1: 8 });
+  assert.same(sparse.length, 3);
+  assert.same(sparse[1], 8);
+  assert.false(0 in sparse, 'preserves holes in array-like objects');
   const list = GLOBAL.document && document.body && document.body.childNodes;
   if (list) {
     assert.returns(() => isArray(slice(list)), true, 'works with NodeList');

@@ -46,8 +46,13 @@ $({ target: 'Reflect', stat: true, forced: FORCED, sham: FORCED }, {
     if (ARGS_BUG && !NEW_TARGET_BUG) return nativeConstruct(Target, args, newTarget);
     var length = lengthOfArrayLike(args);
     if (Target === newTarget) {
-      // w/o altered newTarget, optimization for 0-4 arguments
-      switch (length) {
+      // w/o altered newTarget, optimization for small number of arguments
+      // V8 3.19.13 can skip a constructor after repeated calls to Array at the same `new` site
+      // https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6
+      if (Target === $Array) switch (length) {
+        case 0: return [];
+        case 1: return $Array(args[0]);
+      } else switch (length) {
         case 0: return new Target();
         case 1: return new Target(args[0]);
         case 2: return new Target(args[0], args[1]);

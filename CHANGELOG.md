@@ -1,6 +1,8 @@
 # Changelog
 ### Unreleased
-- Fixed `Array.prototype.{ concat, filter, filterOut, filterReject, flat, flatMap, map, splice }` polyfills sometimes skipping the `@@species` constructor after repeated calls on ordinary arrays in [V8 3.19.13](https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6) (NodeJS 0.11.3)
+- Worked around a [V8 3.19.13 bug](https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6) in NodeJS 0.11.3 that could skip constructors after repeated calls to `Array`. This affected the following polyfills:
+  - `Array.of`, `Array.prototype.{ concat, filter, filterOut, filterReject, flat, flatMap, map, slice, splice }` and `Reflect.construct`
+  - Typed array copy constructors, `%TypedArray%.fromAsync`, `%TypedArray%.prototype.{ filter, filterOut, filterReject, groupBy, map, toSorted, uniqueBy }` and `Uint8Array.fromBase64`
 - Fixed polyfills rejecting `document.all` from other documents and treating it as non-callable or nullish after minification with Terser or SWC
 - Fixed the `Array.prototype.flatMap` and `Array.fromAsync` polyfills skipping `document.all` as a mapper
 - Fixed handling of `document.all` as the options object in `Iterator.zip`, `Iterator.zipKeyed`, `Uint8Array` Base64 methods and `structuredClone`

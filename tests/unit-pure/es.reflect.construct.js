@@ -65,6 +65,25 @@ QUnit.test('Reflect.construct, built-in targets', assert => {
   const boolean = construct(Boolean, [true]);
   assert.same(Boolean.prototype.valueOf.call(boolean), true, 'Boolean internal slot');
   assert.same(getPrototypeOf(boolean), Boolean.prototype, 'Boolean default prototype');
+  for (const args of [[], ['x'], [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5]]) {
+    assert.deepEqual(construct(Array, args), args, 'Array elements');
+  }
+  assert.throws(() => construct(Array, [-1]), RangeError);
+  if (DESCRIPTORS) {
+    const reads = [];
+    const args = {};
+    defineProperty(args, 'length', { get() {
+      reads.push('length');
+      return reads.length === 1 ? 4 : 0;
+    } });
+    defineProperty(args, 1, { get() {
+      reads.push(1);
+      args[2] = 3;
+      return 2;
+    } });
+    assert.deepEqual(construct(Array, args), [undefined, 2, 3, undefined]);
+    assert.deepEqual(reads, ['length', 1], 'reads the length and arguments once in order');
+  }
   const array = construct(Array, [3]);
   assert.true(isArray(array), 'Array internal slot');
   assert.same(array.length, 3, 'Array length');
