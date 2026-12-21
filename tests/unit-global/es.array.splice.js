@@ -86,7 +86,7 @@ QUnit.test('Array#splice', assert => {
       let beforeShift;
       let result = defineProperty({}, 'length', {
         set(length) {
-          writes.push(length);
+          writes.push([length, this[0]]);
           beforeShift = source.join(',');
         },
       });
@@ -97,11 +97,12 @@ QUnit.test('Array#splice', assert => {
       holder.constructor = { [Symbol.species]: Species };
       if (onPrototype) Object.setPrototypeOf(source, holder);
       splice.call(source, 0, 1);
-      assert.deepEqual(writes, [1], 'sets the result length once');
+      assert.deepEqual(writes, [[1, 1]], 'sets the result length once after copying the deleted element');
       assert.same(beforeShift, '1,2', 'sets the result length before shifting');
       assert.same(source.join(','), '2', 'shifts the source');
       result = defineProperty({}, 'length', { set() { throw new RangeError(); } });
       assert.throws(() => splice.call(source, 0, 1, 3), RangeError, 'result length setter throws on replacement');
+      assert.same(result[0], 2, 'keeps the copied element when the result length setter throws');
       assert.same(source.join(','), '2', 'does not replace on failure');
       assert.throws(() => splice.call(source, 0, 0, 3), RangeError, 'result length setter throws on insertion');
       assert.same(source.join(','), '2', 'does not insert on failure');
