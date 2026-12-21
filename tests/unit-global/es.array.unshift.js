@@ -1,4 +1,4 @@
-import { DESCRIPTORS, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, SAFARI_ARRAY_INDEX_WRITE_BUG, STRICT } from '../helpers/constants.js';
 
 const { defineProperty, preventExtensions } = Object;
 
@@ -60,7 +60,7 @@ QUnit.test('Array#unshift', assert => {
       assert.throws(() => unshift.call(defineProperty([], 'length', { writable: false })), TypeError, 'non-writable length, without arg');
     }
 
-    if (DESCRIPTORS) {
+    if (DESCRIPTORS && !SAFARI_ARRAY_INDEX_WRITE_BUG) {
       assert.throws(() => unshift.call(preventExtensions([1]), 0), TypeError, 'non-extensible array');
       assert.throws(() => unshift.call(defineProperty([1, 2], 1, { writable: false }), 0), TypeError, 'non-writable element');
     }

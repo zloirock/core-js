@@ -254,6 +254,21 @@ export const FREEZING = !function () {
   }
 }();
 
+// Safari 5.1 allows strict writes to read-only elements and new indices on non-extensible arrays.
+export const SAFARI_ARRAY_INDEX_WRITE_BUG = STRICT && DESCRIPTORS && FREEZING && (() => {
+  try {
+    const array = [1];
+    defineProperty(array, 0, { writable: false });
+    // eslint-disable-next-line es/no-object-preventextensions -- guarded by FREEZING
+    Object.preventExtensions(array);
+    array[0] = 2;
+    array[1] = 3;
+    return array[0] === 2 && array[1] === 3;
+  } catch {
+    return false;
+  }
+})();
+
 // Safari 5.1 `Object.freeze([])` leaves `length` writable.
 export const FREEZES_ARRAY_LENGTH = FREEZING && !function () {
   try {
