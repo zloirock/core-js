@@ -296,7 +296,7 @@ async function checkManifestRecovery() {
     const recovery = launch(versionedMode ? undefined : recoveryLink, recoveryPort, {
       CORE_JS_RELEASES_DIR: versionedMode ? recoveryDirectory : undefined,
       CONTAINER_DISAPPEARING_MANIFEST: recoveryLink,
-    }, { script: fixtureEntry, ipc: true });
+    }, { script: fixtureEntry });
     const statusPath = versionedMode ? '/status/retry' : '/status';
     const fault = await until(recoveryPort, response => response.status === 200 && JSON.parse(response.body).state === 'error', 'manifest read failure', recovery.exit, statusPath);
     strictEqual(
@@ -309,7 +309,6 @@ async function checkManifestRecovery() {
       const recovered = await until(recoveryPort, isReady, 'manifest read recovery', recovery.exit, statusPath);
       strictEqual(JSON.parse(recovered.body).errorCode, undefined, 'container-releases-2 #30: the versioned container prepares the same release after recovery');
     }
-    recovery.child.disconnect();
     deepStrictEqual(await stop(recovery), { code: 0, signal: null }, 'container-process-2 #16');
   }
 }
@@ -334,21 +333,20 @@ async function checkLinkedEntry() {
 
 async function checkPlanFailure() {
   const planPort = await freePort();
-  const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry, ipc: true });
+  const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry });
   const planStatus = await until(planPort, response => JSON.parse(response.body).state === 'error', 'plan failure', plan.exit);
   deepStrictEqual(JSON.parse(planStatus.body), { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'plan_failed' }, 'container-process-1 #13');
   const planScript = await get(planPort, '/polyfills.js');
   strictEqual(planScript.status, 503, 'container-process-1 #14');
   strictEqual(planScript.headers['cache-control'], 'no-store', 'container-process-1 #15');
   ok(plan.errors().includes('fixture plan failure'), 'container-process-1 #16');
-  plan.child.disconnect();
   deepStrictEqual(await stop(plan), { code: 0, signal: null }, 'container-process-2 #11');
 }
 
 async function checkRequestFailures() {
   for (const phase of ['before_headers', 'after_headers']) {
     const failurePort = await freePort();
-    const failure = launch(validPath, failurePort, { CONTAINER_REQUEST_FAILURE: phase }, { script: fixtureEntry, ipc: true });
+    const failure = launch(validPath, failurePort, { CONTAINER_REQUEST_FAILURE: phase }, { script: fixtureEntry });
     await until(failurePort, response => JSON.parse(response.body).baselineReady, `${ phase } request failure readiness`, failure.exit);
     if (phase === 'before_headers') {
       const response = await get(failurePort, '/polyfills.js');
