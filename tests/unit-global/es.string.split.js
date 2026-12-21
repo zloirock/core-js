@@ -15,6 +15,11 @@ QUnit.test('String#split regression', assert => {
   assert.arrayEqual('ab'.split(), ['ab'], 'If "separator" is undefined must return Array with one String - "this" string');
   assert.arrayEqual('ab'.split(undefined), ['ab'], 'If "separator" is undefined must return Array with one String - "this" string');
   assert.arrayEqual('ab'.split(undefined, 0), [], 'If "separator" is undefined and "limit" set to 0 must return Array[]');
+  // V8 3.14-3.22 returned the whole string even when the limit converted to zero.
+  assert.arrayEqual('ab'.split(undefined, null), [], 'null limit converts to zero');
+  assert.arrayEqual('ab'.split(undefined, { valueOf() { return 0; } }), [], 'object limit converts to zero');
+  assert.arrayEqual('ab'.split(undefined, 2 ** 32), [], 'limit wraps to zero');
+  assert.arrayEqual('ab'.split(undefined, 2 ** 32 + 1), ['ab'], 'limit wraps to one');
   assert.arrayEqual(''.split(), [''], "''.split() results in ['']");
   assert.arrayEqual(''.split(/./), [''], "''.split(/./) results in ['']");
   assert.arrayEqual(''.split(/.?/), [], "''.split(/.?/) results in []");
