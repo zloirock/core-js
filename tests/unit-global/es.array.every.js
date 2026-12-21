@@ -32,6 +32,20 @@ QUnit.test('Array#every', assert => {
   assert.same(result, '012');
   array = [1, 2, 3];
   assert.true(array.every((value, key, that) => that === array));
+  function stop(value) { throw value; }
+  const negative = { 0: 1, length: -4294967295 };
+  assert.same(every.call(negative, stop), true, 'negative length');
+  let stopped = false;
+  try {
+    every.call({ 0: 1, length: 1 }, stop);
+  } catch (error) {
+    stopped = error === 1;
+  }
+  assert.true(stopped, 'stops when the callback throws');
+  if (stopped) {
+    const large = { 0: 1, length: 4294967296 };
+    assert.throws(() => every.call(large, stop), error => error === 1, 'length of 2 ** 32');
+  }
   if (STRICT) {
     assert.throws(() => every.call(null, () => { /* empty */ }), TypeError);
     assert.throws(() => every.call(undefined, () => { /* empty */ }), TypeError);

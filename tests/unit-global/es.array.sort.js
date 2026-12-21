@@ -1,4 +1,4 @@
-import { STRICT_CALL } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
 import { checkArraySortSingleElement, checkNoArraySpecies } from '../helpers/helpers.js';
 
 QUnit.test('Array#sort', assert => {
@@ -8,6 +8,11 @@ QUnit.test('Array#sort', assert => {
   assert.name(sort, 'sort');
   assert.looksNative(sort);
   assert.nonEnumerable(Array.prototype, 'sort');
+
+  const negative = { 0: 2, 1: 1, length: -4294967294 };
+  if (DESCRIPTORS) Object.defineProperty(negative, 1, { get() { throw new Error(); } });
+  assert.same(sort.call(negative, (x, y) => x - y), negative);
+  assert.same(negative[0], 2, 'negative length');
 
   let array = [2, 1];
   assert.same(array.sort(), array, 'returns the receiver');

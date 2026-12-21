@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, reverse, some }` treating array-like lengths as 32-bit integers in older engines, and `Array.prototype.sort` treating negative lengths as positive in older Firefox
 - Fixed the `Array.prototype.splice` polyfill inserting items after a failed typed array element deletion in [V8 < 4.5](https://github.com/v8/v8/commit/52f44a83533af11d2dae10ce19b80510b4b3c19a) and PhantomJS, and `Reflect.deleteProperty` incorrectly reporting success in V8 < 4.5
 - Fixed [native `Array.prototype.slice` in Safari 10](https://github.com/WebKit/WebKit/commit/d53b2415a1a7dfbe9e4d46b9d12593c499d1c890) passing a large positive length to the `@@species` constructor instead of zero when the end precedes the start
 - Fixed native `Array.prototype.splice` setting the `length` of the `@@species` result before copying the deleted elements in [V8 5.1-7.0](https://github.com/v8/v8/blob/7.0-lkgr/src/js/array.js#L511-L526), after modifying the source in [ChakraCore](https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L7822-L7869) and skipping that assignment in [Safari 10-13](https://bugs.webkit.org/show_bug.cgi?id=212285)
@@ -32,6 +33,10 @@
 - Fixed `String.prototype.matchAll` and `RegExp.prototype[@@matchAll]` advancing incorrectly after an empty match before a surrogate pair with the `v` flag. [Safari 17 and Bun 0.6.0-1.1.4](https://bugs.webkit.org/show_bug.cgi?id=272274) split the pair and [Firefox 116-131](https://bugzilla.mozilla.org/show_bug.cgi?id=1899413) repeated the match indefinitely. In [Firefox 132-147](https://bugzilla.mozilla.org/show_bug.cgi?id=2008866), the loop can also occur with `RegExp` subclasses, with instances that have own properties or after a temporary change to `RegExp.prototype`. To preserve optimizations for other regular expression methods, this workaround fixes `String.prototype.matchAll` but leaves direct calls to `RegExp.prototype[@@matchAll]` affected
 - Fixed the pure `String.prototype.matchAll` polyfill ignoring `RegExp.prototype[@@matchAll]` for string patterns. In Rhino 1.8.0-1.8.1 this caused string and regexp patterns to return iterators with different prototypes
 - Compat data improvements:
+  - Marked `Array.prototype.{ every, forEach, some }` as properly supported from Chrome 48, Edge 15, Firefox 50, Safari and iOS 9.0 and Rhino 1.7.14
+  - Marked `Array.prototype.{ reduce, reduceRight }` as properly supported from Firefox 50, NodeJS 6.0, Safari and iOS 9.0 and Rhino 1.7.14
+  - Marked `Array.prototype.reverse` as properly supported from Chrome 48, Edge 15, [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058), [Safari and iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205) and Rhino 1.7.14
+  - These six array methods are no longer marked as supported in IE
   - Marked `Array.from` as properly supported from Chrome 84 and Deno 1.1.1 because earlier versions could lose the mapper error when closing an iterator
   - Marked `Array.prototype.join` as properly supported from Chrome 51 because earlier versions could read the first element twice
   - Marked `String.prototype.split` as properly supported from Safari and iOS 27.0 and Bun 1.4.0

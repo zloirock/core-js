@@ -449,6 +449,39 @@ function createStringTrimMethodTest(METHOD_NAME) {
   };
 }
 
+function createArrayIterationTest(METHOD_NAME) {
+  return function () {
+    var method = Array.prototype[METHOD_NAME];
+    if (!method) return false;
+    try {
+      method.call(null, function () { /* empty */ }, 1);
+      return false;
+    } catch (error) { /* empty */ }
+    // The element is the first argument of an iteration callback and the second of a reducer with initial value 0.
+    function stop(first, second) { throw first || second; }
+    // Check that the callback stops the method before trying a length that wraps to zero with ToUint32.
+    try {
+      method.call({ 0: stop, length: 1 }, stop, 0);
+      return false;
+    } catch (error) {
+      if (error !== stop) return false;
+    }
+    try {
+      var object = { 0: stop, length: 4294967296 };
+      if (METHOD_NAME === 'reduceRight') {
+        // Stop immediately at the usual 32-bit limits. Bound the backward scan even for other clamps.
+        object[4294967295] = stop;
+        object[4294967294] = object[2147483647] = object[2147483646] = object[1073741822] = 1;
+        for (var i = 0; i < object.length; i += 0x400000) object[i] = 1;
+      }
+      method.call(object, stop, 0);
+    } catch (error) {
+      return error === stop;
+    }
+    return false;
+  };
+}
+
 function createArrayMethodSpeciesTest(METHOD_NAME, args) {
   return function () {
     var array = [1];
@@ -787,13 +820,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       // https://github.com/mozilla/rhino/issues/2655
       && 1 in Array.prototype.copyWithin.call({ 0: undefined, length: 2 }, 1, 0);
   },
-  'es.array.every': function () {
-    try {
-      Array.prototype.every.call(null, function () { /* empty */ });
-      return false;
-    } catch (error) { /* empty */ }
-    return Array.prototype.every;
-  },
+  'es.array.every': createArrayIterationTest('every'),
   'es.array.fill': function () {
     try {
       Array.prototype.fill.call(Object.defineProperty({ length: 1 }, 0, { writable: false }));
@@ -826,13 +853,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // eslint-disable-next-line no-sparse-arrays -- testing
     return [1].flatMap(function () { return [, 1]; }).length === 1;
   }],
-  'es.array.for-each': function () {
-    try {
-      Array.prototype.forEach.call(null, function () { /* empty */ });
-      return false;
-    } catch (error) { /* empty */ }
-    return Array.prototype.forEach;
-  },
+  'es.array.for-each': createArrayIterationTest('forEach'),
   'es.array.from': [SAFE_ITERATION_CLOSING_SUPPORT, ITERATOR_RESULT_CHECK_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
     Array.from(iterable);
   }), createNextReadOnceTest(function (iterable) {
@@ -954,23 +975,37 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
     return false;
   },
-  'es.array.reduce': function () {
-    try {
-      Array.prototype.reduce.call(null, function () { /* empty */ }, 1);
-    } catch (error) {
-      return Array.prototype.reduce;
-    }
-  },
-  'es.array.reduce-right': function () {
-    try {
-      Array.prototype.reduceRight.call(null, function () { /* empty */ }, 1);
-    } catch (error) {
-      return Array.prototype.reduceRight;
-    }
-  },
+  'es.array.reduce': createArrayIterationTest('reduce'),
+  'es.array.reduce-right': createArrayIterationTest('reduceRight'),
   'es.array.reverse': function () {
     var test = [1, 2];
-    return String(test) !== String(test.reverse());
+    if (String(test) === String(test.reverse())) return false;
+    var object;
+    var reverse = Array.prototype.reverse;
+    if (!DESCRIPTORS) {
+      object = { 0: 1, 1: 2, length: -4294967294 };
+      reverse.call(object);
+      return object[0] === 1;
+    }
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
+    // https://bugs.webkit.org/show_bug.cgi?id=211205
+    object = Object.defineProperty({ length: 2 }, 1, { get: function () { throw object; } });
+    try {
+      reverse.call(object);
+      return false;
+    } catch (error) {
+      if (error !== object) return false;
+    }
+    object.length = -4294967294;
+    reverse.call(object);
+    object.length = 4294967297;
+    Object.defineProperty(object, 4294967296, { get: function () { throw test; } });
+    try {
+      reverse.call(object);
+      return false;
+    } catch (error) {
+      return error === test;
+    }
   },
   'es.array.slice': [
     createArrayMethodSpeciesTest('slice'),
@@ -986,13 +1021,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return result[0] === 1 && result[1] === 2;
     }
   ],
-  'es.array.some': function () {
-    try {
-      Array.prototype.some.call(null, function () { /* empty */ });
-    } catch (error) {
-      return Array.prototype.some;
-    }
-  },
+  'es.array.some': createArrayIterationTest('some'),
   'es.array.sort': function () {
     function noop() { return 0; }
     var sort = Array.prototype.sort;
@@ -1027,6 +1056,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
           sort.call(singleObject);
           sort.call(singleObject, noop);
         }
+
+        var negative = { 0: 2, 1: 1, length: -4294967294 };
+        if (DESCRIPTORS) Object.defineProperty(negative, 1, { get: function () { throw negative; } });
+        sort.call(negative, function (x, y) { return x - y; });
+        if (negative[0] !== 2) return false;
 
         // stable sort
         var array = [];

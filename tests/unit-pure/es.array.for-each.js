@@ -40,6 +40,20 @@ QUnit.test('Array#forEach', assert => {
     result += key;
   });
   assert.same(result, '5');
+  function stop(value) { throw value; }
+  const negative = { 0: 1, length: -4294967295 };
+  assert.same(forEach(negative, stop), undefined, 'negative length');
+  let stopped = false;
+  try {
+    forEach({ 0: 1, length: 1 }, stop);
+  } catch (error) {
+    stopped = error === 1;
+  }
+  assert.true(stopped, 'stops when the callback throws');
+  if (stopped) {
+    const large = { 0: 1, length: 4294967296 };
+    assert.throws(() => forEach(large, stop), error => error === 1, 'length of 2 ** 32');
+  }
   if (STRICT) {
     assert.throws(() => forEach(null, () => { /* empty */ }), TypeError);
     assert.throws(() => forEach(undefined, () => { /* empty */ }), TypeError);

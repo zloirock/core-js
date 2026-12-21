@@ -39,6 +39,21 @@ QUnit.test('Array#reduce', assert => {
   assert.throws(() => reduce([], () => { /* empty */ }), TypeError);
   assert.same(reduce([], () => assert.avoid(), undefined), undefined, 'explicit undefined is an initial value');
   assert.throws(() => reduce(Array(5), () => { /* empty */ }), TypeError);
+  function stop(memo, value) { throw value; }
+  const negative = { 0: 1, length: -4294967295 };
+  assert.same(reduce(negative, stop, 7), 7, 'negative length');
+  assert.throws(() => reduce(negative, stop), TypeError, 'negative length without an initial value');
+  let stopped = false;
+  try {
+    reduce({ 0: 1, length: 1 }, stop, 0);
+  } catch (error) {
+    stopped = error === 1;
+  }
+  assert.true(stopped, 'stops when the callback throws');
+  if (stopped) {
+    const large = { 0: 1, length: 4294967296 };
+    assert.throws(() => reduce(large, stop, 0), error => error === 1, 'length of 2 ** 32');
+  }
   if (STRICT) {
     assert.throws(() => reduce(null, () => { /* empty */ }, 1), TypeError);
     assert.throws(() => reduce(undefined, () => { /* empty */ }, 1), TypeError);

@@ -272,13 +272,14 @@ export const data = {
     safari: '9.0',
   },
   'es.array.every': {
-    chrome: '26',
-    firefox: '4',
+    // Older engines truncate array-like lengths to 32 bits
+    chrome: '48',
+    edge: '15',
+    firefox: '50',
     hermes: '0.1',
-    ie: '9',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
-    safari: '7.1',
+    rhino: '1.7.14',
+    safari: '9.0',
   },
   'es.array.fill': {
     chrome: '48', // '45',
@@ -343,13 +344,14 @@ export const data = {
     safari: '12.0',
   },
   'es.array.for-each': {
-    chrome: '26',
-    firefox: '4',
+    // Older engines truncate array-like lengths to 32 bits
+    chrome: '48',
+    edge: '15',
+    firefox: '50',
     hermes: '0.1',
-    ie: '9',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
-    safari: '7.1',
+    rhino: '1.7.14',
+    safari: '9.0',
   },
   'es.array.from': {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
@@ -476,37 +478,36 @@ export const data = {
     safari: '16.0',
   },
   'es.array.reduce': {
+    // Older engines truncate array-like lengths to 32 bits
     chrome: '83', // https://issues.chromium.org/issues/40672866
-    firefox: '4',
+    firefox: '50',
     hermes: '0.1',
-    ie: '9',
     ladybird: '2026.47.7',
-    node: '0.11.0', // the Chrome 80-82 regression does not affect NodeJS
-    rhino: '1.7.13',
-    safari: '7.1',
+    node: '6.0', // the Chrome 80-82 regression does not affect NodeJS
+    rhino: '1.7.14',
+    safari: '9.0',
   },
   'es.array.reduce-right': {
+    // Older engines truncate array-like lengths to 32 bits
     chrome: '83', // https://issues.chromium.org/issues/40672866
-    firefox: '4',
+    firefox: '50',
     hermes: '0.1',
-    ie: '9',
     ladybird: '2026.47.7',
-    node: '0.11.0', // the Chrome 80-82 regression does not affect NodeJS
-    rhino: '1.7.13',
-    safari: '7.1',
+    node: '6.0', // the Chrome 80-82 regression does not affect NodeJS
+    rhino: '1.7.14',
+    safari: '9.0',
   },
   'es.array.reverse': {
-    chrome: '1',
-    firefox: '1',
+    // Older engines wrap or clamp array-like lengths to 32 bits
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
+    // https://bugs.webkit.org/show_bug.cgi?id=211205
+    chrome: '48',
+    edge: '15',
+    firefox: '55',
     hermes: '0.1',
-    ie: '5.5',
-    // Safari 12.0 / iOS 12.0 has a serious bug, fixed in Safari 12.0.1 / iOS 12.1
-    // https://bugs.webkit.org/show_bug.cgi?id=188794
-    ios: '12.1',
     ladybird: '2026.47.7',
-    opera: '10.50',
-    rhino: '1.7.13',
-    safari: '12.0.1',
+    rhino: '1.7.14',
+    safari: '14.0',
   },
   'es.array.slice': {
     // V8 < 8.2 keeps -0 from an end that truncates to -0
@@ -525,13 +526,14 @@ export const data = {
     safari: '14.0',
   },
   'es.array.some': {
-    chrome: '26',
-    firefox: '4',
+    // Older engines truncate array-like lengths to 32 bits
+    chrome: '48',
+    edge: '15',
+    firefox: '50',
     hermes: '0.1',
-    ie: '9',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
-    safari: '7.1',
+    rhino: '1.7.14',
+    safari: '9.0',
   },
   'es.array.sort': {
     // V8 < 7.6, Safari < 14.1 and Hermes change the array when the comparator throws

@@ -97,7 +97,16 @@ var ACCESSES_SINGLE_ELEMENT = USE_NATIVE_SORT && DESCRIPTORS && fails(function (
   nativeSort(object, noop);
 });
 
-var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !USE_NATIVE_SORT || ACCESSES_SINGLE_ELEMENT;
+// Firefox 21-41 uses ToUint32 on array-likes. The negative length wraps to just two elements.
+var INCORRECT_TO_LENGTH = USE_NATIVE_SORT && fails(function () {
+  var object = { 0: 2, 1: 1, length: -4294967294 };
+  if (DESCRIPTORS) defineProperty(object, 1, { get: function () { throw object; } });
+  nativeSort(object, function (x, y) { return x - y; });
+  return object[0] !== 2;
+});
+
+var NATIVE_ARRAYS_ONLY = ACCESSES_SINGLE_ELEMENT || INCORRECT_TO_LENGTH;
+var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !USE_NATIVE_SORT || NATIVE_ARRAYS_ONLY;
 
 var getSortCompare = function (comparefn) {
   return function (x, y) {
@@ -119,13 +128,13 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     var array = toObject(this);
 
     var arrayLength;
-    if (!USE_NATIVE_SORT || ACCESSES_SINGLE_ELEMENT) {
+    if (!USE_NATIVE_SORT || NATIVE_ARRAYS_ONLY) {
       arrayLength = lengthOfArrayLike(array);
       // https://github.com/tc39/ecma262/pull/4103
       if (arrayLength < 2) return array;
     }
 
-    if (USE_NATIVE_SORT && (!ACCESSES_SINGLE_ELEMENT || isArray(array))) {
+    if (USE_NATIVE_SORT && (!NATIVE_ARRAYS_ONLY || isArray(array))) {
       return comparefn === undefined ? nativeSort(array) : nativeSort(array, comparefn);
     }
 

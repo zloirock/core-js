@@ -1,14 +1,20 @@
-import { STRICT_CALL } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
 import { checkArraySortSingleElement, checkNoArraySpecies } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import sort from 'core-js-pure/es/array/sort';
+import defineProperty from 'core-js-pure/es/object/define-property';
 
 QUnit.test('Array#sort', assert => {
   assert.isFunction(sort);
   assert.returns(() => sort([1, 2, 3], undefined).length, 3, 'works with undefined');
   assert.throws(() => sort([1, 2, 3], null), TypeError, 'throws on null');
   assert.throws(() => sort([1, 2, 3], {}), TypeError, 'throws on {}');
+
+  const negative = { 0: 2, 1: 1, length: -4294967294 };
+  if (DESCRIPTORS) defineProperty(negative, 1, { get() { throw new Error(); } });
+  assert.same(sort(negative, (x, y) => x - y), negative);
+  assert.same(negative[0], 2, 'negative length');
 
   let array = [2, 1];
   assert.same(sort(array), array, 'returns the receiver');
