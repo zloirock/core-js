@@ -20,7 +20,7 @@ export interface Options {
    * Explicit core-js 4 versions require a minor component.
    */
   version?: string | null;
-  /** Path for Browserslist config and usage statistics. */
+  /** Directory for project Browserslist config. Explicit queries resolve from the working directory. */
   configPath?: string | null;
   /** Browserslist environment. */
   browserslistEnv?: string | null;

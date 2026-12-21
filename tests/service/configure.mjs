@@ -74,8 +74,7 @@ strictEqual(resolved.config.minify, true, 'configure-2 #2');
 ok(Object.isFrozen(resolved.config.scope), 'configure-2 #3');
 strictEqual(resolved.config.targets, null, 'configure-2 #4');
 
-// a declaration in any shape comes out as one object the compat parser can read, carrying the
-// browserslist lookup with it - a query string loses `configPath` otherwise
+// Pass all forms of targets to the compat parser together with the Browserslist options.
 deepStrictEqual(
   resolve({ scope: [], targets: { chrome: '110' }, configPath: '/app' }).config.targets,
   { chrome: '110', configPath: '/app', ignoreBrowserslistConfig: false },
@@ -132,7 +131,7 @@ try {
 
   const project = await mkdtemp(join(directory, 'project-'));
   await writeFile(join(project, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
-  await writeFile(join(project, '.browserslistrc'), 'chrome 100\n[mobile]\nop_mini all\n');
+  await writeFile(join(project, '.browserslistrc'), 'chrome 100\n[mobile]\nop_mini all\n[stats]\n> 1% in my stats\n');
 
   deepStrictEqual(resolve({ scope: [], configPath: project }).config.targets, { chrome: '100' }, 'configure-2 #23');
   strictEqual(resolve({ scope: [], configPath: project, ignoreBrowserslistConfig: true }).config.targets, null, 'configure-2 #24');
@@ -143,12 +142,13 @@ try {
   for (const [options, expected] of [
     [{}, { chrome: '100' }],
     [{ targets: {} }, { chrome: '100' }],
-    [{ targets: '' }, null],
+    [{ targets: '' }, { chrome: '100' }],
+    [{ targets: [] }, null],
     [{ targets: {}, ignoreBrowserslistConfig: true }, null],
     [{ targets: {}, configPath: directory }, null],
     [{ targets: { chrome: '110' } }, { chrome: '110' }],
-    [{ targets: '> 1% in my stats' }, { chrome: '110' }],
-    [{ targets: { browsers: ['> 1% in my stats'], configPath: project }, configPath: undefined }, { chrome: '110' }],
+    [{ browserslistEnv: 'stats' }, { chrome: '110' }],
+    [{ targets: { browserslistEnv: 'stats', configPath: project }, configPath: undefined }, { chrome: '110' }],
   ]) {
     const warnings = [];
     const service = await createServiceWithPlanner({ scope: [], configPath: project, ...options, warn: message => warnings.push(message) }, planWithDifferentEnvironment);
@@ -182,6 +182,15 @@ try {
   const cwd = process.cwd();
   try {
     process.chdir(project);
+    // Explicit queries use statistics from the working directory.
+    for (const options of [
+      { targets: '> 1% in my stats', configPath: project },
+      { targets: { browsers: ['> 1% in my stats'], configPath: project } },
+    ]) {
+      const plannedService = await createServiceWithPlanner({ scope: [], ...options }, planWithDifferentEnvironment);
+      deepStrictEqual(plannedService.plan.baseline.targets, { chrome: '110' }, 'configure-2: explicit usage query');
+    }
+
     const pending = createServiceWithPlanner(child, createBuildPlan);
     process.chdir(directory);
     const service = await pending;

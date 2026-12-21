@@ -82,8 +82,8 @@ Creating the service computes the bundle plan synchronously. The baseline covers
 | Option | Default | Effect |
 | --- | --- | --- |
 | `scope` | Required | Array of core-js module names the application may use. |
-| `targets` | Project Browserslist config, otherwise the full core-js range | Supported browsers as a Browserslist query or a core-js compat target object. A query with no supported browsers builds only the full-range baseline. |
-| `configPath`, `browserslistEnv` | Browserslist defaults | Set the project path for config and usage statistics, and select the Browserslist environment. Top-level values override the corresponding fields in `targets`. |
+| `targets` | Project Browserslist config, otherwise the full core-js range | Supported browsers as a Browserslist query or a core-js compat target object. An empty string falls back to project config. A query with no supported browsers builds only the full-range baseline. |
+| `configPath`, `browserslistEnv` | Browserslist defaults | Set the project config directory and select the Browserslist environment. Top-level values override the corresponding fields in `targets`. For explicit queries, Browserslist looks up usage statistics and shared configs (`extends`) from the working directory. |
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
 | `version` | `'node_modules'` | `'node_modules'` or `null` selects the core-js version installed for `@core-js/builder`. `'package.json'` reads the project's declared dependency. An explicit core-js 4 version must include the minor component. |

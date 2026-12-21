@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import browserslist from 'browserslist';
 import { compare } from './helpers.js';
 import external from './external.json' with { type: 'json' };
@@ -67,14 +66,9 @@ function normalizeVersion(engine, version) {
   return str;
 }
 
-export default function (targets, options = {}) {
+export default function (targets) {
   if (typeof targets != 'object' || isArray(targets)) targets = { browsers: targets };
-  const {
-    configPath = options.configPath,
-    ignoreBrowserslistConfig = options.ignoreBrowserslistConfig,
-    browserslistEnv,
-    ...targetsWithoutConfig
-  } = targets;
+  const { configPath, ignoreBrowserslistConfig, browserslistEnv, ...targetsWithoutConfig } = targets;
   const { browsers, esmodules, node, ...rest } = toLowerKeys(targetsWithoutConfig);
 
   const hasNode = node || node === 0;
@@ -82,17 +76,15 @@ export default function (targets, options = {}) {
 
   const normalizedESModules = esmodules === 'intersect' ? 'intersect' : !!esmodules;
 
-  if ((browsers || browsers === '') && normalizedESModules !== true) {
+  if (browsers && normalizedESModules !== true) {
     if (typeof browsers == 'string' || isArray(browsers)) {
-      const path = configPath ? resolve(configPath) : undefined;
-      const resolved = browserslist(browsers, { path, env: browserslistEnv, mobileToDesktop: true });
-      list.push(...resolved.map(it => it.split(' ')));
+      list.push(...browserslist(browsers, { env: browserslistEnv, mobileToDesktop: true }).map(it => it.split(' ')));
     } else {
       list.push(...entries(toLowerKeys(browsers)));
     }
   } else if (!list.length && !hasNode && !normalizedESModules && !ignoreBrowserslistConfig) {
     // Without explicit targets, use Browserslist only when configured.
-    const path = resolve(configPath || '.');
+    const path = configPath || '.';
     if (process.env.BROWSERSLIST || process.env.BROWSERSLIST_CONFIG || browserslist.findConfig(path)) {
       list.push(...browserslist(undefined, { path, env: browserslistEnv, mobileToDesktop: true }).map(it => it.split(' ')));
     }
