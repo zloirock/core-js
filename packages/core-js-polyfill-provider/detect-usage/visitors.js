@@ -25,11 +25,10 @@ import {
   resolveNestedReceiverNode,
   staticContainerReceiverName,
 } from './destructure.js';
-import { agreeingTernaryArm, resolveObjectName } from './resolve.js';
+import { agreeingTernaryArm, isLocalMemberReceiver, resolveObjectName } from './resolve.js';
 import { buildMemberMeta, handleBinaryIn, handleMemberExpressionNode, readsOwnIterator, tagSymbolSourcedMeta } from './members.js';
 import {
   assignmentValueDiscarded,
-  bindingPolyfillHint,
   canonQuestionScope,
   CENSUS_KEY_NAMES,
   destructureReceiverNode,
@@ -42,12 +41,10 @@ import {
   isTypeAnnotationNodeType,
   isUndefinedNode,
   pathValueSlot,
-  PARAMETER_STATIC_SOURCES,
   patternSlotTarget,
   PRIMITIVE_LITERAL_TYPES,
   SKIPPABLE_WRAPPER_TYPES,
   rootProgramOf,
-  sourceCensusFact,
   staticMemberKeyName,
   thisBindingOwner,
   typeDeclarationUnreferencedInFile,
@@ -180,14 +177,7 @@ export function createUsageHandlerCore({
         const ctx = { scope: path.scope, adapter, path };
         const { name } = receiver;
         const binding = adapter.getBinding({ scope: path.scope, path, name, read: receiver });
-        const parameter = binding?.kind === 'param' && (binding.path ?? binding.declarationPath);
-        // Only caller facts or an existing alias hint can give an unchanged plain parameter
-        // a constructor. Defaults, patterns and writes have other sources.
-        if (parameter?.listKey === 'params' && parameter.node.type === 'Identifier'
-          && binding.constantViolations?.length === 0 && !binding.guardedAliasHint && !binding.guardedAliasHints?.length
-          && !bindingPolyfillHint({ binding, scope: path.scope, name, adapter })
-          && !sourceCensusFact(PARAMETER_STATIC_SOURCES, parameter.node, path)
-          && !adapter.parameterStaticSources?.get(parameter.node)) return null;
+        if (isLocalMemberReceiver(binding, name, path, adapter)) return null;
         const candidates = [];
         const object = resolveObjectName({ objectNode: receiver, ...ctx, readNode: receiver, resolveStaticKey })
           ?? staticContainerReceiverName({

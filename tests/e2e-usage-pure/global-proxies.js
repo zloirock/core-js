@@ -4547,17 +4547,15 @@ QUnit.test('realm selection: every branch the realm binds the polyfill on either
 
 // ... and what lands is the PONYFILL, not the realm's own static. On a host carrying the native -
 // every browser this rule exists for, where no strip makes the value question sharp - a
-// single-branch swap is visible by identity alone. The realm's own static is read through a key
-// nothing folds; a member spelling would resolve through the ponyfill and compare against itself.
+// single-branch swap is visible by identity alone. Read the native method through Reflect.get:
+// a closed call with literal keys can itself resolve to the ponyfill.
 testUnlessDetectLowered('realm selection: the collapsed read binds the ponyfill, not the realm static', assert => {
-  function liveStatic(ctor, key) {
-    return globalThis[ctor] && globalThis[ctor][key];
-  }
   function viaProbeHopValue() {
     const { Map: { groupBy } } = globalThis.window ?? globalThis;
     return groupBy;
   }
-  const liveGroupBy = liveStatic('Map', 'groupBy');
+  const NativeMap = Reflect.get(globalThis, 'Map');
+  const liveGroupBy = NativeMap && Reflect.get(NativeMap, 'groupBy');
   if (typeof liveGroupBy !== 'function') return assert.same(typeof viaProbeHopValue(), 'function');
   assert.notSame(viaProbeHopValue(), liveGroupBy);
   withWindowWithoutSelf(() => {

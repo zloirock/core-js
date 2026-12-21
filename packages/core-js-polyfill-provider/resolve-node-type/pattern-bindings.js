@@ -220,8 +220,6 @@ export function createPatternBindings({
   findAllEnumDeclarations,
   resolveEnumMemberType,
   findTypeMember,
-  substituteTypeParams,
-  followTypeAliasChain,
   iterationProtocol,
   peelAwaitedArgument,
   declaredAsyncElement,
@@ -900,13 +898,7 @@ export function createPatternBindings({
     }
     const memberType = findRuntimeTypeMember({ objectType: unwrapped, key: keyName, scope });
     if (!memberType) return null;
-    // key the subst by the CHAIN's terminal alias (capture-avoiding), not the top alias: a
-    // destructured member of `Outer<string>` where `type Outer<A> = Inner<A>` belongs to Inner, so
-    // its default must resolve in Inner's scope instead of being captured by Outer's `A` binding
-    const { subst } = followTypeAliasChain(unwrapped, scope);
-    return withTypeReferenceScope(memberType, scope, at => subst
-      ? substituteTypeParams(memberType, subst, at, depth + 1)
-      : resolveTypeAnnotation(memberType, at, depth + 1));
+    return withTypeReferenceScope(memberType, scope, at => resolveTypeAnnotation(memberType, at, depth + 1));
   }
 
   // walk an annotation down a destructure key path, member by member, and stop at the annotation.

@@ -945,6 +945,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     getContainerSlotIndex: () => containerSlotIndex,
     getMutationRoots: () => mutationRoots,
     getPackages: () => packages,
+    resolveStaticKey: typeResolvers.resolveClaimableComputedKeyName,
     parameterCallSites: typeResolvers.parameterCallSites,
     collectBindingReferences: typeResolvers.collectBindingReferences,
     returnedObjectStaysLocal: typeResolvers.returnedObjectStaysLocal,

@@ -19300,4 +19300,85 @@ for (const [name, source, expected] of [
   );
 }
 
+// The caller owns explicit arguments, while defaults refer to earlier alias parameters.
+for (const [label, code, expected] of [
+  [
+    'swapped arguments in a property',
+    'type Pair<A, B> = { x: A, y: B }; function read<A extends string, B extends number[]>(p: Pair<B, A>) { p.x.at(0); }',
+    { ctor: 'Array' },
+  ],
+  [
+    'a method returns the other swapped argument',
+    'type Pair<A, B> = { read(): B }; function use<A extends string, B extends number[]>(p: Pair<B, A>) { p.read().at(0); }',
+    { primitive: true, kind: 'string' },
+  ],
+  [
+    'the caller shadows an external declaration',
+    'type T = string; type Box<T> = { x: T }; function read<T extends number[]>(p: Box<T>) { p.x.at(0); }',
+    { ctor: 'Array' },
+  ],
+  [
+    'destructuring after two dependent defaults',
+    'type Box<A, B = A, C = B> = { x: C }; function read<B extends number[]>(p: Box<B>) { const { x } = p; x.at(0); }',
+    { ctor: 'Array' },
+  ],
+  [
+    'optional field keeps the fallback',
+    'type Box<T> = { x?: T }; function read<T extends string>(p: Box<T>) { (p.x ?? [1]).at(0); }',
+    null,
+  ],
+  ['explicit string', 'declare function pick<T>(v: T): typeof v; pick<string>("a").at(0);', { primitive: true, kind: 'string' }],
+  ['explicit array', 'declare function pick<T>(v: T): typeof v; pick<string[]>(["a"]).at(0);', { ctor: 'Array' }],
+  ['optional value', 'declare function pick<T>(v?: T): typeof v; (pick<string>() ?? [1]).at(0);', null],
+  ['rest value', 'declare function pick<T>(...v: T[]): typeof v; pick<string>("a").at(0);', { ctor: 'Array' }],
+  [
+    'second overload',
+    'declare function pick<T>(v: T): typeof v; declare function pick<T>(v: T, k: 1): T[]; pick<string>("a", 1).at(0);',
+    { ctor: 'Array' },
+  ],
+  [
+    'an extracted string without a body',
+    'declare function pick<T>(v: Extract<T, string>): typeof v; declare const x: string; pick<string | number>(x).at(0);',
+    { primitive: true, kind: 'string' },
+  ],
+  [
+    'a union parameter without a body',
+    'declare function pick<T>(v: string | string[]): typeof v; declare const x: string; pick<string | number>(x).at(0);',
+    null,
+  ],
+  [
+    'predicate binds the argument',
+    'declare function pick<T = number[]>(p: (v: unknown) => v is T): T; declare const p: (v: unknown) => v is string; pick(p).at(0);',
+    null,
+  ],
+  [
+    'query with type arguments',
+    'declare function id<T>(v: T): T; declare function pick<T = number[]>(v: ReturnType<typeof id<T>>): T; pick("a").at(0);',
+    null,
+  ],
+  [
+    'a value sharing the type parameter name does not bind it',
+    'declare const T: number[]; declare function pick<T = string>(v: typeof T): T; pick([1]).at(0);',
+    { primitive: true, kind: 'string' },
+  ],
+]) {
+  checkReceiverType(`generic member or return: ${ label }`, code, expected);
+}
+
+for (const [label, code, expected] of [
+  [
+    'a method-local type shadows a class parameter',
+    'class C<A extends number[]> { read() { type A = string; type Box<A, B> = { y: B }; return (p: Box<boolean, A>) => p.y.at(0); } }',
+    { primitive: true, kind: 'string' },
+  ],
+  [
+    'an inner interface shadows an outer function parameter',
+    'function f<A extends number[]>() { function g() { interface A { x: string } type Box<A, B> = { v: B };'
+    + ' return (p: Box<boolean, A>) => p.v.x.at(0); } return g; }',
+    { primitive: true, kind: 'string' },
+  ],
+]) {
+  checkReceiverType(`generic member scope: ${ label }`, code, expected);
+}
+
 finish();

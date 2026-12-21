@@ -176,7 +176,7 @@ function blankPatternInterior(node) {
     param = param.type === 'AssignmentPattern' ? param.left : param.parameter;
   }
   switch (param?.type) {
-    case 'RestElement': return { ...param, argument: null };
+    case 'RestElement': return { ...param, argument: null, name: param.argument?.name };
     case 'ArrayPattern': return { ...param, elements: [] };
     case 'ObjectPattern': return { ...param, properties: [] };
     default: return param;
@@ -500,6 +500,7 @@ export default function createPlugin(options) {
     getMutationRoots: () => currentMutationRoots,
     // lazy: `packages` is destructured from the resolver below; transforms run after
     getPackages: () => packages,
+    resolveStaticKey: (...args) => typeResolvers.resolveClaimableComputedKeyName(...args),
     parameterCallSites: (...args) => typeResolvers.parameterCallSites(...args),
     collectBindingReferences: (...args) => typeResolvers.collectBindingReferences(...args),
     returnedObjectStaysLocal: (...args) => typeResolvers.returnedObjectStaysLocal(...args),

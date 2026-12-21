@@ -9,7 +9,7 @@
 //   AST substitution - `applyAliasSubstDeep` walks an AST tree, splicing in subst values at
 //     every `TSTypeReference` whose name appears in the subst Map. shape-preserving (same
 //     node identity when nothing substituted) so callers can detect "no-op" via reference
-//     equality. memoized per (node, subst) identity. `substMemberAnnotations` / `substMembers`
+//     equality. `substMemberAnnotations` / `substMembers`
 //     batch-apply over member arrays; `dropTypeParamSubst` is the alpha-rename guard for
 //     signature-local `<T>`.
 //
@@ -21,7 +21,7 @@
 // Public surface:
 //   followTypeAliasChain(node, scope)          - alias chain walker; { node, subst, modifiers }
 //   swapAliasToTSTypeQueryWithSubst(ann, scope) - terminal TSTypeQuery + subst, or pass-through
-//   applyAliasSubstDeep(node, subst, depth?, visited?) - core AST walker (cached + cycle-safe)
+//   applyAliasSubstDeep(node, subst, depth?) - depth-bounded AST walker
 //   applySubst(node, subst)                     - predicate-style helper
 //   substMembers(members, subst)                - batch-apply over a member list
 // (`substMemberAnnotations` / `dropTypeParamSubst` stay cluster-internal - used by the
@@ -57,31 +57,27 @@ export function createTypeSubst({
 }) {
   // --- AST substitution ---
 
-  // substitute type-param references through `followTypeAliasChain`'s subst map.
-  // recurses into refs/args/arrays/tuples/unions so interface-extends args reach
-  // inherited members after getTypeMembers flattens them. `visited` is the cycle-guard
-  // Set built by TSTypeReference's self-ref protection - threading it through every
-  // nested call short-circuits F-bounded shapes (`type A<T> = ContainerOf<T>` with
-  // subst `{T: ContainerOf<T>}`) before depth exhaustion
-  function substSlot(node, slot, subst, depth, visited) {
-    const next = applyAliasSubstDeep(node[slot], subst, depth + 1, visited);
+  // Substitute simultaneously. Each argument belongs to the caller, so applying
+  // the same map to it again would capture names in e.g. Pair<B, A>.
+  function substSlot(node, slot, subst, depth) {
+    const next = applyAliasSubstDeep(node[slot], subst, depth + 1);
     return next === node[slot] ? node : { ...node, [slot]: next };
   }
 
-  function substList(node, slot, subst, depth, visited) {
+  function substList(node, slot, subst, depth) {
     const list = node[slot];
     if (!list?.length) return node;
-    const next = list.map(el => applyAliasSubstDeep(el, subst, depth + 1, visited));
+    const next = list.map(el => applyAliasSubstDeep(el, subst, depth + 1));
     return next.every((el, i) => el === list[i]) ? node : { ...node, [slot]: next };
   }
 
   // substList variant for tuple AST (TS uses `elementTypes`, Flow uses `types`) - probes
   // the right slot via `tupleElements` / `rebuildTupleElements` so the substitution path
   // doesn't duplicate the dialect dispatch
-  function substTupleAlist(node, subst, depth, visited) {
+  function substTupleAlist(node, subst, depth) {
     const elements = tupleElements(node);
     if (!elements?.length) return node;
-    const next = elements.map(e => applyAliasSubstDeep(e, subst, depth + 1, visited));
+    const next = elements.map(e => applyAliasSubstDeep(e, subst, depth + 1));
     if (next.every((e, i) => e === elements[i])) return node;
     return rebuildTupleElements(node, (_, i) => next[i]);
   }
@@ -89,10 +85,10 @@ export function createTypeSubst({
   // rebuild a reference-shape node with substituted typeArguments. `base` is the spread base;
   // when `base === node` (no substitute swap happened), preserves identity if all args
   // resolve to themselves so caller sees `===` against the input
-  function withSubstitutedTypeArgs(node, base, subst, depth, visited) {
+  function withSubstitutedTypeArgs(node, base, subst, depth) {
     const args = getTypeArgs(node);
     if (!args?.params?.length) return base;
-    const next = args.params.map(p => applyAliasSubstDeep(p, subst, depth + 1, visited));
+    const next = args.params.map(p => applyAliasSubstDeep(p, subst, depth + 1));
     if (base === node && next.every((p, i) => p === args.params[i])) return node;
     return withTypeArgParams(node, next, base);
   }
@@ -102,52 +98,38 @@ export function createTypeSubst({
   // do NOT pass a Type-object-valued binding map (built by `resolveTypeArgs`) - the
   // recursion would treat resolved Type Objects as AST nodes and produce nonsense.
   // for Type-object-valued maps use `substituteTypeParams` instead
-  // NOT memoized. a `(node, subst)` memo used to sit here for the deep-nested mapped passthroughs,
-  // but a `visited` Set is allocated at the FIRST substitution (`substTypeReference`) and every call
-  // below it has to bypass a memo whose result depends on that set - so the memo only ever served
-  // the walk's prefix. removing it measured identical on nested mapped shapes (depth 3-5, width 3-5)
-  // and on the perf gate; `MAX_DEPTH` is what bounds the class here, not the cache
-  function applyAliasSubstDeep(node, subst, depth = 0, visited = null) {
+  function applyAliasSubstDeep(node, subst, depth = 0) {
     if (depth > MAX_DEPTH || !subst || !node || typeof node !== 'object') return node;
-    return applyAliasSubstDeepInner(node, subst, depth, visited);
+    const handler = SUBST_DISPATCH[node.type];
+    return handler ? handler(node, subst, depth) : node;
   }
 
-  function substTypeReference(node, subst, depth, visited) {
+  function substTypeReference(node, subst, depth) {
     const name = typeRefName(node);
-    if (name && subst.has(name)) {
-      const seen = visited ?? new Set();
-      if (seen.has(name)) return node;
-      seen.add(name);
-      try {
-        const replaced = applyAliasSubstDeep(subst.get(name), subst, depth + 1, seen);
-        if (!isTypeReferenceNode(replaced)) return replaced;
-        if (getTypeArgs(replaced)?.params?.length) return replaced;
-        return withSubstitutedTypeArgs(node, replaced, subst, depth, seen);
-      } finally {
-        seen.delete(name);
-      }
-    }
-    return withSubstitutedTypeArgs(node, node, subst, depth, visited);
+    const replaced = name && subst.get(name);
+    if (!replaced) return withSubstitutedTypeArgs(node, node, subst, depth);
+    if (!isTypeReferenceNode(replaced) || getTypeArgs(replaced)?.params?.length) return replaced;
+    return withSubstitutedTypeArgs(node, replaced, subst, depth);
   }
 
-  function substTypeLiteral(node, subst, depth, visited) {
+  function substTypeLiteral(node, subst, depth) {
     const slot = node.type === 'ObjectTypeAnnotation' ? 'properties' : 'members';
     if (!node[slot]?.length) return node;
     let changed = false;
     const members = node[slot].map(m => {
-      const next = substMemberAnnotations({ member: m, subst, depth: depth + 1, visited });
+      const next = substMemberAnnotations({ member: m, subst, depth: depth + 1 });
       if (next !== m) changed = true;
       return next;
     });
     return changed ? { ...node, [slot]: members } : node;
   }
 
-  function substConditional(node, subst, depth, visited) {
-    const ck = applyAliasSubstDeep(node.checkType, subst, depth + 1, visited);
+  function substConditional(node, subst, depth) {
+    const ck = applyAliasSubstDeep(node.checkType, subst, depth + 1);
     const localSubst = trueBranchSubst(node.extendsType, subst);
-    const ex = applyAliasSubstDeep(node.extendsType, localSubst, depth + 1, visited);
-    const tr = applyAliasSubstDeep(node.trueType, localSubst, depth + 1, visited);
-    const fl = applyAliasSubstDeep(node.falseType, subst, depth + 1, visited);
+    const ex = applyAliasSubstDeep(node.extendsType, localSubst, depth + 1);
+    const tr = applyAliasSubstDeep(node.trueType, localSubst, depth + 1);
+    const fl = applyAliasSubstDeep(node.falseType, subst, depth + 1);
     return ck === node.checkType && ex === node.extendsType && tr === node.trueType && fl === node.falseType
       ? node : {
         ...node,
@@ -159,15 +141,15 @@ export function createTypeSubst({
       };
   }
 
-  function substFunctionType(node, subst, depth, visited) {
+  function substFunctionType(node, subst, depth) {
     const returnSlot = node.returnType ? 'returnType' : 'typeAnnotation';
     const innerSubst = dropTypeParamSubst(node.typeParameters, subst);
-    const rt = node[returnSlot] ? applyAliasSubstDeep(node[returnSlot], innerSubst, depth + 1, visited) : node[returnSlot];
+    const rt = node[returnSlot] ? applyAliasSubstDeep(node[returnSlot], innerSubst, depth + 1) : node[returnSlot];
     const paramsSlot = 'parameters' in node ? 'parameters' : 'params';
-    const params = node[paramsSlot]?.map(p => substSlot(p, 'typeAnnotation', innerSubst, depth, visited));
+    const params = node[paramsSlot]?.map(p => substSlot(p, 'typeAnnotation', innerSubst, depth));
     const paramsChanged = params?.some((p, i) => p !== node[paramsSlot][i]);
     // Flow keeps the rest parameter outside the ordinary parameter list.
-    const rest = node.rest && substSlot(node.rest, 'typeAnnotation', innerSubst, depth, visited);
+    const rest = node.rest && substSlot(node.rest, 'typeAnnotation', innerSubst, depth);
     if (rt === node[returnSlot] && !paramsChanged && rest === node.rest) return node;
     return { ...node, [returnSlot]: rt, ...paramsChanged && { [paramsSlot]: params }, ...rest !== node.rest && { rest } };
   }
@@ -178,25 +160,25 @@ export function createTypeSubst({
   // method unchanged for ESTree-parsed sources, and indexed-access / class-chain peels lose the
   // outer type-param substitution by the time downstream `functionTypeReturnAnnotation` reads the
   // slots. an absent `.value` needs no guard of its own - `substSlot` returns the node unchanged
-  function substValueSlot(node, subst, depth, visited) {
-    return substSlot(node, 'value', subst, depth, visited);
+  function substValueSlot(node, subst, depth) {
+    return substSlot(node, 'value', subst, depth);
   }
 
-  function substIndexedAccess(node, subst, depth, visited) {
-    const obj = applyAliasSubstDeep(node.objectType, subst, depth + 1, visited);
-    const idx = applyAliasSubstDeep(node.indexType, subst, depth + 1, visited);
+  function substIndexedAccess(node, subst, depth) {
+    const obj = applyAliasSubstDeep(node.objectType, subst, depth + 1);
+    const idx = applyAliasSubstDeep(node.indexType, subst, depth + 1);
     return obj === node.objectType && idx === node.indexType
       ? node : { ...node, objectType: obj, indexType: idx };
   }
 
-  function substMappedType(node, subst, depth, visited) {
+  function substMappedType(node, subst, depth) {
     const tp = node.typeParameter;
     const innerName = mappedTypeKeyName(node);
     const innerSubst = innerName ? dropMapKeys(subst, new Set([innerName])) : subst;
 
     function recurseSlot(parent, slot, map) {
       return parent?.[slot]
-        ? applyAliasSubstDeep(parent[slot], map, depth + 1, visited) : parent?.[slot];
+        ? applyAliasSubstDeep(parent[slot], map, depth + 1) : parent?.[slot];
     }
 
     const tpConstraint = recurseSlot(tp, 'constraint', subst);
@@ -214,9 +196,9 @@ export function createTypeSubst({
     };
   }
 
-  function substLiteralType(node, subst, depth, visited) {
+  function substLiteralType(node, subst, depth) {
     if (node.literal?.type !== 'TemplateLiteral') return node;
-    const inner = substList(node.literal, 'expressions', subst, depth, visited);
+    const inner = substList(node.literal, 'expressions', subst, depth);
     return inner === node.literal ? node : { ...node, literal: inner };
   }
 
@@ -226,22 +208,22 @@ export function createTypeSubst({
   const SUBST_DISPATCH = {
     TSTypeReference: substTypeReference,
     GenericTypeAnnotation: substTypeReference,
-    TSTypeAnnotation: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    TypeAnnotation: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    TSParenthesizedType: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    TSOptionalType: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    NullableTypeAnnotation: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    TSTypeOperator: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    TSRestType: (n, s, d, v) => substSlot(n, 'typeAnnotation', s, d, v),
-    TSNamedTupleMember: (n, s, d, v) => substSlot(n, 'elementType', s, d, v),
-    TSArrayType: (n, s, d, v) => substSlot(n, 'elementType', s, d, v),
-    ArrayTypeAnnotation: (n, s, d, v) => substSlot(n, 'elementType', s, d, v),
+    TSTypeAnnotation: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    TypeAnnotation: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    TSParenthesizedType: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    TSOptionalType: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    NullableTypeAnnotation: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    TSTypeOperator: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    TSRestType: (n, s, d) => substSlot(n, 'typeAnnotation', s, d),
+    TSNamedTupleMember: (n, s, d) => substSlot(n, 'elementType', s, d),
+    TSArrayType: (n, s, d) => substSlot(n, 'elementType', s, d),
+    ArrayTypeAnnotation: (n, s, d) => substSlot(n, 'elementType', s, d),
     TSTupleType: substTupleAlist,
     TupleTypeAnnotation: substTupleAlist,
-    TSUnionType: (n, s, d, v) => substList(n, 'types', s, d, v),
-    UnionTypeAnnotation: (n, s, d, v) => substList(n, 'types', s, d, v),
-    TSIntersectionType: (n, s, d, v) => substList(n, 'types', s, d, v),
-    IntersectionTypeAnnotation: (n, s, d, v) => substList(n, 'types', s, d, v),
+    TSUnionType: (n, s, d) => substList(n, 'types', s, d),
+    UnionTypeAnnotation: (n, s, d) => substList(n, 'types', s, d),
+    TSIntersectionType: (n, s, d) => substList(n, 'types', s, d),
+    IntersectionTypeAnnotation: (n, s, d) => substList(n, 'types', s, d),
     TSTypeLiteral: substTypeLiteral,
     ObjectTypeAnnotation: substTypeLiteral,
     TSConditionalType: substConditional,
@@ -274,18 +256,13 @@ export function createTypeSubst({
     // route it through the same per-member walk so its return / param type-params get
     // substituted instead of silently dropped (an interface peels via member-iteration, so
     // only the type-alias indexed-access path exposes the direct dispatch)
-    TSMethodSignature: (n, s, d, v) => substMemberAnnotations({ member: n, subst: s, depth: d, visited: v }),
+    TSMethodSignature: (n, s, d) => substMemberAnnotations({ member: n, subst: s, depth: d }),
     TSIndexedAccessType: substIndexedAccess,
     TSMappedType: substMappedType,
-    TSTypeQuery: (n, s, d, v) => withSubstitutedTypeArgs(n, n, s, d, v),
-    TSTemplateLiteralType: (n, s, d, v) => substList(n, 'types', s, d, v),
+    TSTypeQuery: (n, s, d) => withSubstitutedTypeArgs(n, n, s, d),
+    TSTemplateLiteralType: (n, s, d) => substList(n, 'types', s, d),
     TSLiteralType: substLiteralType,
   };
-
-  function applyAliasSubstDeepInner(node, subst, depth, visited) {
-    const handler = SUBST_DISPATCH[node.type];
-    return handler ? handler(node, subst, depth, visited) : node;
-  }
 
   // small predicate-style helper for the `subst ? applyAliasSubstDeep(node, subst) : node`
   // idiom that appears across alias-chain consumers. extracting keeps the conditional out
@@ -297,10 +274,8 @@ export function createTypeSubst({
 
   // clone member with deep-substituted annotation slots; `key`/`computed` stay as-is.
   // covers TS `TSPropertySignature`/`TSIndexSignature`/`TSMethodSignature` and Flow
-  // `ObjectTypeProperty`. depth / visited are forwarded to `applyAliasSubstDeep` so callers
-  // inside cycle-active walks don't reset the cycle guard - `applyAliasSubstDeepInner`'s
-  // object-literal type cases route through here to share the member walk.
-  function substMemberAnnotations({ member, subst, depth = 0, visited = null }) {
+  // `ObjectTypeProperty`. Keep the depth of the enclosing type literal.
+  function substMemberAnnotations({ member, subst, depth = 0 }) {
     if (!member || typeof member !== 'object') return member;
     // a method-like member's signature-local typeParameters (`bar<T>(): T`) shadow the outer subst.
     // for the return / value annotation, remap them to `unknown` (not just drop): a dropped `T`
@@ -311,7 +286,7 @@ export function createTypeSubst({
     let cloned = null;
     for (const slot of MEMBER_ANNOTATION_SLOTS) {
       if (!member[slot]) continue;
-      const next = applyAliasSubstDeep(member[slot], returnSubst, depth, visited);
+      const next = applyAliasSubstDeep(member[slot], returnSubst, depth);
       if (next === member[slot]) continue;
       cloned ??= { ...member };
       cloned[slot] = next;
@@ -329,7 +304,7 @@ export function createTypeSubst({
       let paramsChanged = false;
       const nextParams = memberParamsList.map(p => {
         if (!p?.typeAnnotation) return p;
-        const next = applyAliasSubstDeep(p.typeAnnotation, innerSubst, depth, visited);
+        const next = applyAliasSubstDeep(p.typeAnnotation, innerSubst, depth);
         if (next === p.typeAnnotation) return p;
         paramsChanged = true;
         return { ...p, typeAnnotation: next };

@@ -1,6 +1,7 @@
 import { restoreProperty } from '../helpers/restore-property.cjs';
 import './mutation-cases/loop-body-before-update.js';
 import './mutation-cases/repeated-global-reads.js';
+import './mutation-cases/saved-realm-constructor.js';
 import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 // SLOT mutations live in their OWN module: once a module writes global slot X, reads that may

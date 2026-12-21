@@ -660,8 +660,12 @@ function createResolveNodeType(babelNodeType, t, {
     return getterFreshLiterals.has(node);
   }
 
-  // A polyfill claim needs the enum slot's value at this read, including a proven replacement.
+  // Use only closed parameter values and enum slots proven at this read.
   function resolveClaimableComputedKeyName(key, scope, path) {
+    if (key.type === 'Identifier' && path && getScopeBinding({ scope, name: key.name, path, read: key })?.kind === 'param') {
+      const name = resolveComputedKeyName(key, scope, literalExactValue, false, path);
+      return isKnownGlobalName(name) ? name : null;
+    }
     const memberName = getMemberProperty(key);
     if (!path || memberName === null || key.object.type !== 'Identifier') return null;
     return memberResolveCluster.enumKeyAfterWrites(path, key, memberName, resolveComputedKeyName(key, scope), literalKeyValue);
@@ -710,7 +714,8 @@ function createResolveNodeType(babelNodeType, t, {
       if (pairing.argsUnknown || (callPath.node.type === 'TaggedTemplateExpression' && argIndex === 0)) return null;
       const argument = resolveCallArgument(pairing.args ?? [], argIndex, isMutatedStatic);
       const argumentPath = argument && pathOfNode(callPath, argument);
-      if (!argumentPath) return null;
+      const disabled = getDecisionAdapter()?.isOptedOut;
+      if (!argumentPath || disabled?.(argument, true) && !disabled(callPath.node)) return null;
       // Positional pairing can flatten inline spreads; their iterator may change
       // the scalar the call supplies. Retain the ordinary undecided selection there.
       for (let cur = argumentPath; cur && cur.node !== callPath.node; cur = cur.parentPath) {
@@ -2867,8 +2872,6 @@ function createResolveNodeType(babelNodeType, t, {
     findAllEnumDeclarations,
     resolveEnumMemberType,
     findTypeMember: (...args) => findTypeMember(...args),
-    substituteTypeParams: (...args) => substituteTypeParams(...args),
-    followTypeAliasChain,
     iterationProtocol: elementTypesCluster.iterationProtocol,
     peelAwaitedArgument: awaitedCluster.peelAwaitedArgument,
     declaredAsyncElement: elementTypesCluster.declaredAsyncElement,
@@ -3275,7 +3278,6 @@ function createResolveNodeType(babelNodeType, t, {
     findPatternKeyPath,
     resolveClassMember,
     resolveAnnotatedMember,
-    substituteTypeParams: (...args) => substituteTypeParams(...args),
     resolveTypeAnnotation,
     findTypeMember,
     findTypeDeclaration,

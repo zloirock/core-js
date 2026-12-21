@@ -24,7 +24,7 @@
 // runtime `member-dispatch` and typed `member-resolution` share one closure, so the dispatch
 // consumes `resolveTypedMember` / `resolveIndexSignatureMember` directly without a thunk.
 //
-// `findExpressionAnnotation` / `substituteTypeParams` / `applySubst` / `applyAliasSubstDeep` /
+// `findExpressionAnnotation` / `applySubst` / `applyAliasSubstDeep` /
 // `functionTypeReturnAnnotation` thunk through forward-decl `let` bindings
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import {
@@ -215,7 +215,6 @@ export function createMemberResolve({
   findPatternKeyPath,
   resolveClassMember,
   resolveAnnotatedMember,
-  substituteTypeParams,
   resolveTypeAnnotation,
   findTypeMember,
   findAnnotationGuard,
@@ -485,15 +484,12 @@ export function createMemberResolve({
   }
 
   // Each union alternative must support the call. Its own overloads are selected together.
-  // `chain` is the caller's already-walked result for the TOP annotation, when it has one - the
-  // walk is pure in (annotation, scope) and unmemoized, so re-running it here can only reproduce
-  // it. only depth 0 can be handed one; every recursion peels a different branch and walks its own
-  function resolveMemberCallReturn({ annotation, name, scope, resolve, depth = 0, callPath, chain = null }) {
+  function resolveMemberCallReturn({ annotation, name, scope, resolve, depth = 0, callPath }) {
     if (depth > MAX_DEPTH) return null;
     // peel a leading TSParenthesizedType (`(A | B).m()`) so followTypeAliasChain sees the raw
     // union / intersection instead of bailing on the wrapper (branch-level peel is peelBranch)
     annotation = peelTSParenthesized(annotation);
-    const { node: aliased, subst } = chain?.() ?? followTypeAliasChain(annotation, scope);
+    const { node: aliased, subst } = followTypeAliasChain(annotation, scope);
     // peel TSParenthesizedType so a method call on a parenthesized union / intersection branch
     // (`(A | B).m()`, `A & (B)`) resolves through the branch instead of bailing on the wrapper
     function peelBranch(branch) {
@@ -679,22 +675,9 @@ export function createMemberResolve({
         if (result) return result;
       }
     }
-    // lazily resolve the type-param subst for a generic receiver used without explicit args. follow
-    // the alias CHAIN (not just the top alias): a member of `Outer<string>` where `type Outer<A> =
-    // Inner<A>` belongs to Inner, so the map must key Inner's params (`{X:string}`), not Outer's
-    // (`{A:string}`). keying the top alias lets Outer's `A` binding capture an inner default that
-    // lexically references an unrelated outer `type A` - the chain builder is capture-avoiding and
-    // gates defaults, so the member type's own default resolves in its decl scope instead
-    // ONE walk for both readers: the call lane's first act is this same walk on this same
-    // (annotation, scope). still a thunk, because the property lane below resolves nothing when
-    // the member lookup misses, and the walk rebuilds a subst map per generic hop
-    let chain;
-    function aliasChain() {
-      return chain ??= followTypeAliasChain(peelTSParenthesized(annotation), scope);
-    }
+    // Member lookup has already substituted the alias arguments in the annotation.
     function resolve(p) {
-      const { subst } = aliasChain();
-      return withTypeReferenceScope(p, scope, at => subst ? substituteTypeParams(p, subst, at, 0) : resolveTypeAnnotation(p, at));
+      return withTypeReferenceScope(p, scope, at => resolveTypeAnnotation(p, at));
     }
     // A value read also accounts for a missing runtime index.
     if (!callPath) {
@@ -702,7 +685,7 @@ export function createMemberResolve({
       return memberType && resolve(memberType);
     }
     // method call: merge return types across overloads, recursing into union branches
-    return resolveMemberCallReturn({ annotation, name, scope, resolve, callPath, chain: aliasChain });
+    return resolveMemberCallReturn({ annotation, name, scope, resolve, callPath });
   }
 
   // recover a class NodePath from a type-declaration scan: locates the decl by name (bare) or

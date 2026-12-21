@@ -61,6 +61,8 @@ import {
   subtreeContainsNode,
   propertyKeyName,
   provablyPrecedes,
+  positionDisposition,
+  POSITION_CONSUMES,
   staticMemberKeyName,
   staticStringKey,
   stepOverChainWrappers,
@@ -2126,9 +2128,8 @@ export function planGuardedStaticNarrow({
     : readerPattern?.type === 'ObjectPattern'
       ? readerPattern.properties.map(item => item.type === 'RestElement' ? null : propertyKeyName(item)) : [];
   for (const name of [meta.guardedAliasHint, ...meta.guardedAliasHints ?? [], ...meta.guardedWriteObjects ?? []]) {
-    if (!name) continue;
     // Do not ask the type/target resolver about a candidate with no static or realm entry.
-    const definition = resolveBuiltIn({ kind: 'property', object: name, key: meta.key, placement: 'static' });
+    const definition = name && resolveBuiltIn({ kind: 'property', object: name, key: meta.key, placement: 'static' });
     if (definition?.kind !== 'static' && definition?.kind !== 'global') continue;
     // every realm proxy (`window`, `self`, `globalThis`) names the ONE realm object, so they share
     // one comparator, spelled as the realm root: a bare `window` / `self` would throw where the
@@ -2137,7 +2138,11 @@ export function planGuardedStaticNarrow({
     if (candidates.some(candidate => candidate.ctorName === ctorName)) continue;
     const readsStatic = POSSIBLE_GLOBAL_OBJECTS.has(name) ? readKeys.find(key => typeof key === 'string'
       && resolvePure({ kind: 'property', object: meta.key, key, placement: 'static' }, null)?.kind === 'static') : undefined;
-    const lookup = { kind: 'property', object: name, key: meta.key, placement: 'static', ...readsStatic ? { readsStatic } : {} };
+    const carriesStatics = definition.kind === 'global' && memberNode.computed && !staticMemberKeyName(memberNode) && path
+      && (parent?.operator === 'in' && unwrapRuntimeExpr(parent.right) === memberNode
+        || isMemberAccessNode(parent) && unwrapRuntimeExpr(parent.object) === memberNode
+        || positionDisposition(parent, memberNode, climbTransparentWrapperPath(path).parentPath) !== POSITION_CONSUMES);
+    const lookup = { kind: 'property', object: name, key: meta.key, placement: 'static', readsStatic, carriesStatics };
     let pure = resolvePure(lookup, path);
     const fallback = {};
     const realmWriter = definition.kind === 'global' && path && adapter?.repeatedGlobalWriter?.(meta.key, path);

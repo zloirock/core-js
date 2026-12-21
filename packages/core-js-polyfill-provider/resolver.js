@@ -392,15 +392,11 @@ export function createPolyfillResolver(options, {
     let entry = resolvePureEntry({ kind, desc, meta: effectiveMeta, path });
     // ... and a caller swapping this constructor in to read a STATIC off it (`readsStatic`) where the
     // targets keep the bare constructor native needs the entry that carries the static - the family the
-    // bare `*/constructor` widens to - but only where they lack that static itself. a constructor the
-    // targets need answers as before: the census already widens the one a static is read through
+    // bare `*/constructor` widens to - but only where they lack that static itself.
     if (!entry && kind === 'global' && typeof meta.readsStatic === 'string') {
       const narrow = getDependencies(desc)?.[0];
       const family = typeof narrow === 'string' && NARROW_ENTRY.test(narrow) ? ctorFamilyEntry(narrow) : null;
-      if (family && ctx.isEntryNeeded(family)
-        && resolvePure({ kind: 'property', object: resolved.name, key: meta.readsStatic, placement: 'static' }, null)?.kind === 'static') {
-        entry = family;
-      }
+      if (family && ctx.isEntryNeeded(family)) entry = family;
     }
     if (!entry) return null;
     // a bare global-ctor reference whose value ESCAPES the tracked-read positions (the
@@ -419,7 +415,7 @@ export function createPolyfillResolver(options, {
     // comparison that passes only because the two modules happen to export the same object, which
     // nothing about them guarantees. the file-wide reading costs no module either: what a split file
     // imported was the namespace entry AND its own subset
-    if (NARROW_ENTRY.test(entry) && ctorNameIsOpaque(resolved.name, true)) entry = ctorFamilyEntry(entry);
+    if (NARROW_ENTRY.test(entry) && (meta.carriesStatics || ctorNameIsOpaque(resolved.name, true))) entry = ctorFamilyEntry(entry);
     return {
       entry,
       kind,
