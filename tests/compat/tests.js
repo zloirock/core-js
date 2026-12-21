@@ -783,7 +783,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return array1.concat()[0] === array1 && result.foo === 1 && result.length === 0;
   },
   'es.array.copy-within': function () {
-    return Array.prototype.copyWithin && Array.prototype[Symbol.unscopables].copyWithin;
+    return Array.prototype.copyWithin && Array.prototype[Symbol.unscopables].copyWithin
+      // https://github.com/mozilla/rhino/issues/2655
+      && 1 in Array.prototype.copyWithin.call({ 0: undefined, length: 2 }, 1, 0);
   },
   'es.array.every': function () {
     try {

@@ -1,6 +1,7 @@
 import { DESCRIPTORS, RHINO, STRICT } from '../helpers/constants.js';
 
 import copyWithin from 'core-js-pure/es/array/copy-within';
+import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 
 QUnit.test('Array#copyWithin', assert => {
@@ -26,6 +27,21 @@ QUnit.test('Array#copyWithin', assert => {
   assert.same(sparse[1], 3, 'sparse array, copied element');
   copyWithin(sparse, 1, 0, 1);
   assert.false(1 in sparse, 'copying a hole deletes an existing element');
+
+  const object = create({ 1: 'inherited' });
+  object.length = 2;
+  object[0] = undefined;
+  copyWithin(object, 1, 0);
+  assert.true(Object.prototype.hasOwnProperty.call(object, 1), 'explicit undefined shadows an inherited element');
+  assert.same(object[1], undefined);
+
+  if (DESCRIPTORS) {
+    const source = [undefined, 1];
+    defineProperty(source, 0, { value: undefined, writable: true, enumerable: true, configurable: true });
+    copyWithin(source, 1, 0);
+    assert.true(Object.prototype.hasOwnProperty.call(source, 1), 'explicit undefined replaces an own element');
+    assert.same(source[1], undefined);
+  }
   // Rhino's native copyWithin ignores a failed delete in callbacks called from the non-strict QUnit code
   if (DESCRIPTORS && !RHINO) {
     assert.throws(() => copyWithin(defineProperty(Array(2), 0, { value: 1 }), 0, 1), TypeError, 'non-configurable element');

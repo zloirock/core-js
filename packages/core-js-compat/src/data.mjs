@@ -266,7 +266,9 @@ export const data = {
     edge: '12',
     firefox: '48',
     ladybird: '2026.47.7',
-    rhino: '1.8.0',
+    // Rhino treats an explicit `undefined` as a hole
+    // https://github.com/mozilla/rhino/issues/2655
+    // rhino: '1.8.0',
     safari: '9.0',
   },
   'es.array.every': {

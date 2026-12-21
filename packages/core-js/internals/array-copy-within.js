@@ -4,13 +4,21 @@ var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var deletePropertyOrThrow = require('../internals/delete-property-or-throw');
+var fails = require('../internals/fails');
 
 var min = Math.min;
+// eslint-disable-next-line es/no-array-prototype-copywithin -- safe
+var nativeCopyWithin = [].copyWithin;
+
+// Rhino 1.7.11-1.9.3 treats an explicit `undefined` as a hole on array-likes and sparse arrays
+// https://github.com/mozilla/rhino/issues/2655
+var CORRECT_NATIVE = nativeCopyWithin && !fails(function () {
+  return !(1 in nativeCopyWithin.call({ 0: undefined, length: 2 }, 1, 0));
+});
 
 // `Array.prototype.copyWithin` method implementation
 // https://tc39.es/ecma262/#sec-array.prototype.copywithin
-// eslint-disable-next-line es/no-array-prototype-copywithin -- safe
-module.exports = [].copyWithin || function copyWithin(target /* = 0 */, start /* = 0, end = @length */) {
+module.exports = CORRECT_NATIVE ? nativeCopyWithin : function copyWithin(target /* = 0 */, start /* = 0, end = @length */) {
   var O = toObject(this);
   var len = lengthOfArrayLike(O);
   var to = toAbsoluteIndex(target, len);

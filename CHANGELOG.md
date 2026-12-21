@@ -13,6 +13,7 @@
 - Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
 - Fixed `Array.prototype.includes`, `Map` and `Set` treating some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), and `Map` and `Set` also in [Safari < 13](https://bugs.webkit.org/show_bug.cgi?id=197362) and on x86 in [Hermes 0.13 / React Native < 0.79](https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5)
 - Fixed the `Array.prototype.{ copyWithin, sort, splice, unshift }`, `Reflect.deleteProperty` and `JSON.parse` polyfills failing on missing array elements in Safari <= 5.1
+- Fixed [native `Array.prototype.copyWithin` in Rhino 1.7.11-1.9.3](https://github.com/mozilla/rhino/issues/2655) deleting the target property when copying an explicit `undefined`
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result
 - Fixed native `Array.prototype.sort` changing the array when the comparator throws in V8 < 7.6, Safari < 14.1 and Hermes
 - Fixed unstable sorting in `Array.prototype.sort` and `Array.prototype.toSorted` in older JavaScriptCore versions without `navigator.userAgent`
@@ -30,6 +31,7 @@
   - Marked `Array.prototype.join` as properly supported from Chrome 51 because earlier versions could read the first element twice
   - Marked `String.prototype.matchAll` as properly supported from Firefox 132, Safari and iOS 18.0 and Bun 1.1.5
   - Marked `String.prototype.replaceAll` as properly supported from Safari and iOS 18.0 and Bun 1.1.1
+  - `Array.prototype.copyWithin` is no longer marked as supported in Rhino because it treats an explicit `undefined` as a hole
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
   - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result
