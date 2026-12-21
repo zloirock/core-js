@@ -2393,7 +2393,9 @@ export const data = {
     chrome: '80', // '73', does not throw on non-global regexps
     // Firefox 116-131 repeats empty matches with `v` indefinitely.
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
-    firefox: '132', // '73', '67' does not throw on non-global regexps
+    // Firefox 132-147 still repeats them on the slow path.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=2008866
+    firefox: '148', // '132', '73', '67' does not throw on non-global regexps
     // Hermes ignores RegExp species and drops named groups when cloning the matcher.
     // hermes: '0.6',
     ladybird: '2026.47.7',

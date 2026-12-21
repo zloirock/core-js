@@ -2211,6 +2211,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
         re = RegExp('(?:)', 'gv');
       } catch (error3) { return true; }
       var iterator = '\uD83D\uDE00'.matchAll(re);
+      if (iterator.next().done || iterator.next().value.index !== 2) return false;
+      // Firefox 132-147 ignores `v` on the slow path. https://bugzilla.mozilla.org/show_bug.cgi?id=2008866
+      re.exec = null;
+      iterator = '\uD83D\uDE00'.matchAll(re);
       return !iterator.next().done && iterator.next().value.index === 2;
     }
   },

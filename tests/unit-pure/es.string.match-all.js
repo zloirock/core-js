@@ -5,10 +5,12 @@ import from from 'core-js-pure/es/array/from';
 import assign from 'core-js-pure/es/object/assign';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
+import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 import matchAll from 'core-js-pure/es/string/match-all';
 
 QUnit.test('String#matchAll', assert => {
   assert.isFunction(matchAll);
+  assert.same(getPrototypeOf(matchAll('a', /a/g)), getPrototypeOf(matchAll('a', 'a')), 'same iterator prototype for regexp and string patterns');
   let data = ['aabc', { toString() {
     return 'aabc';
   } }];
@@ -102,17 +104,21 @@ QUnit.test('String#matchAll', assert => {
     done: true,
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
-  // Check a bounded number of steps since Firefox 116-131 can repeat the first match forever.
+  // Check a bounded number of steps since Firefox 116-147 can repeat the first match forever.
   let unicodeSetsRe;
   try {
     // eslint-disable-next-line es/no-regexp-v-flag, regexp/no-empty-group -- testing native support for the v flag
     unicodeSetsRe = RegExp('(?:)', 'gv');
   } catch { /* no native v flag */ }
   if (unicodeSetsRe) {
-    iterator = matchAll('\uD83D\uDE00', unicodeSetsRe);
-    assert.same(iterator.next().value.index, 0);
-    assert.same(iterator.next().value.index, 2, 'advances past a surrogate pair with unicodeSets');
-    assert.true(iterator.next().done);
+    for (const ownExec of [false, true]) {
+      // An own property takes Firefox off the fast path even with an untouched RegExp prototype.
+      if (ownExec) unicodeSetsRe.exec = null;
+      iterator = matchAll('\uD83D\uDE00', unicodeSetsRe);
+      assert.same(iterator.next().value.index, 0);
+      assert.same(iterator.next().value.index, 2, 'advances past a surrogate pair with unicodeSets');
+      assert.true(iterator.next().done);
+    }
   }
   /* IE8- issue
   iterator = matchAll('abc', /\B/g);
@@ -200,4 +206,18 @@ QUnit.test('String#matchAll copies the original RegExp pattern', assert => {
     },
   };
   assert.same(matchAll('ab', re).next().value?.[0], 'a');
+});
+
+if (typeof RegExp.prototype[Symbol.matchAll] == 'function') QUnit.test('String#matchAll delegates string patterns to @@matchAll', assert => {
+  const original = RegExp.prototype[Symbol.matchAll];
+  try {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype[Symbol.matchAll] = function (string) {
+      return [this.source, this.global, string];
+    };
+    assert.deepEqual(matchAll('abc', 'b'), ['b', true, 'abc']);
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype[Symbol.matchAll] = original;
+  }
 });

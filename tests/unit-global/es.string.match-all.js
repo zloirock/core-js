@@ -8,6 +8,7 @@ QUnit.test('String#matchAll', assert => {
   assert.name(matchAll, 'matchAll');
   assert.looksNative(matchAll);
   assert.nonEnumerable(String.prototype, 'matchAll');
+  assert.same(Object.getPrototypeOf('a'.matchAll(/a/g)), Object.getPrototypeOf('a'.matchAll('a')), 'same iterator prototype for regexp and string patterns');
   let data = ['aabc', { toString() { return 'aabc'; } }];
   for (const target of data) {
     const iterator = matchAll.call(target, /[ac]/g);
@@ -100,17 +101,21 @@ QUnit.test('String#matchAll', assert => {
     done: true,
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
-  // Check a bounded number of steps since Firefox 116-131 can repeat the first match forever.
+  // Check a bounded number of steps since Firefox 116-147 can repeat the first match forever.
   let unicodeSetsRe;
   try {
     // eslint-disable-next-line regexp/no-empty-group -- required for testing
     unicodeSetsRe = RegExp('(?:)', 'gv');
   } catch { /* no native v flag */ }
   if (unicodeSetsRe) {
-    iterator = '\uD83D\uDE00'.matchAll(unicodeSetsRe);
-    assert.same(iterator.next().value.index, 0);
-    assert.same(iterator.next().value.index, 2, 'advances past a surrogate pair with unicodeSets');
-    assert.true(iterator.next().done);
+    for (const ownExec of [false, true]) {
+      // An own property takes Firefox off the fast path even with an untouched RegExp prototype.
+      if (ownExec) unicodeSetsRe.exec = null;
+      iterator = '\uD83D\uDE00'.matchAll(unicodeSetsRe);
+      assert.same(iterator.next().value.index, 0);
+      assert.same(iterator.next().value.index, 2, 'advances past a surrogate pair with unicodeSets');
+      assert.true(iterator.next().done);
+    }
   }
   /* IE8- issue
   iterator = 'abc'.matchAll(/\B/g);

@@ -40,6 +40,7 @@ var $TypeError = TypeError;
 var stringIndexOf = uncurryThis(''.indexOf);
 var nativeMatchAll = uncurryThis(''.matchAll);
 var nativeRegExpMatchAll = RegExpPrototype[MATCH_ALL];
+var BROKEN_SLOW_PATH = false;
 
 // Hermes clones the native matcher directly, losing emulated groups and ignoring species.
 // core-js < 3.49 repeats an empty Unicode match at the end of the string.
@@ -61,7 +62,12 @@ var BROKEN_REGEXP_MATCH_ALL = nativeRegExpMatchAll && fails(function () {
     re = $RegExp('(?:)', 'gv');
   } catch (error) { return false; }
   iterator = call(nativeRegExpMatchAll, re, '\uD83D\uDE00');
-  return iterator.next().done || iterator.next().value.index !== 2;
+  if (iterator.next().done || iterator.next().value.index !== 2) return true;
+  // Firefox 132-147 still ignores `v` on the slow path. Trigger it without changing RegExp.prototype.
+  // https://bugzilla.mozilla.org/show_bug.cgi?id=2008866
+  re.exec = null;
+  iterator = call(nativeRegExpMatchAll, re, '\uD83D\uDE00');
+  BROKEN_SLOW_PATH = iterator.next().done || iterator.next().value.index !== 2;
 });
 
 // ES5 constructors reject flags when the pattern is a RegExp.
@@ -83,7 +89,9 @@ var DELEGATES_TO_MATCH_ALL = !!nativeMatchAll && !fails(function () {
 var WORKS_WITH_NON_GLOBAL_REGEX = DELEGATES_TO_MATCH_ALL && !fails(function () {
   nativeMatchAll('a', /./);
 });
-var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !(IS_PURE && BROKEN_REGEXP_MATCH_ALL);
+// Replacing @@matchAll in Firefox would disable optimizations for other RegExp methods.
+var REPLACE_NATIVE_MATCHER = BROKEN_SLOW_PATH || IS_PURE && BROKEN_REGEXP_MATCH_ALL;
+var USE_NATIVE = WORKS_WITH_NON_GLOBAL_REGEX && !REPLACE_NATIVE_MATCHER;
 
 // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
 var IGNORES_REGEX_LIKE = DELEGATES_TO_MATCH_ALL && !WORKS_WITH_NON_GLOBAL_REGEX && !fails(function () {
@@ -134,7 +142,7 @@ var $matchAll = function (string) {
   return new $RegExpStringIterator(matcher, S, $global, fullUnicode);
 };
 
-var FORCED = !DELEGATES_TO_MATCH_ALL || WORKS_WITH_NON_GLOBAL_REGEX || IGNORES_REGEX_LIKE || IS_PURE && BROKEN_REGEXP_MATCH_ALL;
+var FORCED = !DELEGATES_TO_MATCH_ALL || WORKS_WITH_NON_GLOBAL_REGEX || IGNORES_REGEX_LIKE || REPLACE_NATIVE_MATCHER;
 
 // `String.prototype.matchAll` method
 // https://tc39.es/ecma262/#sec-string.prototype.matchall
@@ -149,14 +157,16 @@ $({ target: 'String', proto: true, forced: FORCED }, {
       }
       if (USE_NATIVE) return nativeMatchAll(O, regexp);
       matcher = getMethod(regexp, MATCH_ALL);
-      // Pure does not install `@@matchAll`. Only supply it if the key is absent.
-      if (IS_PURE && (matcher === undefined && classof(regexp) === 'RegExp' && !(MATCH_ALL in regexp)
-        || BROKEN_REGEXP_MATCH_ALL && matcher === nativeRegExpMatchAll)) matcher = $matchAll;
+      // Respect custom matchers and explicitly disabled methods.
+      if (IS_PURE && matcher === undefined && classof(regexp) === 'RegExp' && !(MATCH_ALL in regexp)
+        || REPLACE_NATIVE_MATCHER && matcher === nativeRegExpMatchAll) matcher = $matchAll;
       if (matcher !== undefined) return call(matcher, regexp, O);
     } else if (USE_NATIVE) return nativeMatchAll(O, regexp);
     S = toString(O);
     rx = new RegExp(normalizeStringArgument(regexp), 'g');
-    return IS_PURE ? call($matchAll, rx, S) : rx[MATCH_ALL](S);
+    if (IS_PURE && !(MATCH_ALL in rx)) return call($matchAll, rx, S);
+    matcher = rx[MATCH_ALL];
+    return call(REPLACE_NATIVE_MATCHER && matcher === nativeRegExpMatchAll ? $matchAll : matcher, rx, S);
   }
 });
 

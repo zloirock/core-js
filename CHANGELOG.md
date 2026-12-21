@@ -25,11 +25,12 @@
 - Fixed `Array.prototype.push` writing items to array-like objects in [ChakraCore](https://github.com/chakra-core/ChakraCore/blob/97e68c9174209413f621deb2f963941550ef6f22/lib/Runtime/Library/JavascriptArray.cpp#L5287-L5393) when the new length would exceed `2 ** 53 - 1`
 - Fixed `Array.from` losing the mapper error when the iterator's `return` getter throws in [V8](https://issues.chromium.org/issues/42200403) and [WebKit](https://bugs.webkit.org/show_bug.cgi?id=212378)
 - Fixed `String.prototype.replace` and `String.prototype.replaceAll` splitting surrogate pairs when [deleting matches of a `gu` regexp](https://bugs.webkit.org/show_bug.cgi?id=267011) after an empty match in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
-- Fixed `String.prototype.matchAll` and `RegExp.prototype[@@matchAll]` splitting surrogate pairs in [Safari 17 and Bun 0.6.0-1.1.4](https://bugs.webkit.org/show_bug.cgi?id=272274) or repeating the first match indefinitely in [Firefox 116-131](https://bugzilla.mozilla.org/show_bug.cgi?id=1899413) after an empty match with the `v` flag
+- Fixed `String.prototype.matchAll` and `RegExp.prototype[@@matchAll]` advancing incorrectly after an empty match before a surrogate pair with the `v` flag. [Safari 17 and Bun 0.6.0-1.1.4](https://bugs.webkit.org/show_bug.cgi?id=272274) split the pair and [Firefox 116-131](https://bugzilla.mozilla.org/show_bug.cgi?id=1899413) repeated the match indefinitely. In [Firefox 132-147](https://bugzilla.mozilla.org/show_bug.cgi?id=2008866), the loop can also occur with `RegExp` subclasses, with instances that have own properties or after a temporary change to `RegExp.prototype`. To preserve optimizations for other regular expression methods, this workaround fixes `String.prototype.matchAll` but leaves direct calls to `RegExp.prototype[@@matchAll]` affected
+- Fixed the pure `String.prototype.matchAll` polyfill ignoring `RegExp.prototype[@@matchAll]` for string patterns. In Rhino 1.8.0-1.8.1 this caused string and regexp patterns to return iterators with different prototypes
 - Compat data improvements:
   - Marked `Array.from` as properly supported from Chrome 84 and Deno 1.1.1 because earlier versions could lose the mapper error when closing an iterator
   - Marked `Array.prototype.join` as properly supported from Chrome 51 because earlier versions could read the first element twice
-  - Marked `String.prototype.matchAll` as properly supported from Firefox 132, Safari and iOS 18.0 and Bun 1.1.5
+  - Marked `String.prototype.matchAll` as properly supported from Firefox 148, Safari and iOS 18.0 and Bun 1.1.5
   - Marked `String.prototype.replaceAll` as properly supported from Safari and iOS 18.0 and Bun 1.1.1
   - `Array.prototype.copyWithin` is no longer marked as supported in Rhino because it treats an explicit `undefined` as a hole
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
