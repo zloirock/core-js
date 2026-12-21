@@ -4,8 +4,7 @@ import polyfillService from '@core-js/service/express';
 
 const { DELIVERY, HOST, PORT, CORE_JS_CACHE_DIR, CORE_JS_MANIFEST_PATH } = process.env;
 const { default: { modules: scope } } = await import(CORE_JS_MANIFEST_PATH, { with: { type: 'json' } });
-const polyfills = polyfillService({ scope, delivery: DELIVERY, directory: CORE_JS_CACHE_DIR,
-  ignoreBrowserslistConfig: true });
+const polyfills = polyfillService({ scope, delivery: DELIVERY, directory: CORE_JS_CACHE_DIR, ignoreBrowserslistConfig: true });
 const app = express();
 const pageStart = '<!doctype html><html><head><meta charset="utf-8"><title>Load test</title></head><body>';
 const content = '<p>Polyfill service load test fixture.</p>'.repeat(200);

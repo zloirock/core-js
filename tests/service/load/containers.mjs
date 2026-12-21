@@ -113,6 +113,7 @@ async function withServiceMetrics({ resources, runtimeImageId, signal }, id, pid
   const args = ['--interactive', '--user', 'node', ...affinity, '--pid', namespace, '--network', namespace, '--cgroupns', 'host'];
   args.push('--volume', `${ fixtureDir }:/fixture:ro`, '--entrypoint', 'node', runtimeImageId, '/fixture/probe.mjs', id);
   return withTemporaryContainer(args, signal, probeId => {
+    // eslint-disable-next-line node/require-child-process-timeout -- withMetricsProbe handles cancellation and bounds cleanup after draining the pipes.
     const child = spawn('docker', ['start', '--attach', '--interactive', probeId]);
     return withMetricsProbe(child, signal, run);
   });
@@ -170,8 +171,7 @@ export async function withCacheVolume({ cache, signal, runtimeImageId }, run) {
   const volume = `core-js-load-${ randomUUID() }`;
   await runDocker(signal, 'volume', 'create', volume);
   return withCleanup(async () => {
-    await runDocker(signal, 'run', '--rm', '--network', 'none', '--user', 'root', '--volume', `${ volume }:${ cacheDir }`,
-      runtimeImageId, 'chown', 'node:node', cacheDir);
+    await runDocker(signal, 'run', '--rm', '--network', 'none', '--user', 'root', '--volume', `${ volume }:${ cacheDir }`, runtimeImageId, 'chown', 'node:node', cacheDir);
     signal.throwIfAborted();
     return run(volume);
   }, () => runDocker(undefined, 'volume', 'rm', volume));
@@ -190,8 +190,22 @@ function generatorArgs({ vus, resources, input, duration, runtimeImageId }, { id
   args.push('--volume', `${ fixtureDir }:/fixture:ro`, '--volume', `${ directory }:/results`);
   if (scenario.startsWith('rollout')) args.push('--volume', `${ input }/releases:/releases`);
   return [
-    ...args, '--env', `BASE_URL=${ baseUrl }`, '--env', `SUMMARY=${ label }.json`, '--env', `SCENARIO=${ scenario }`,
-    '--env', `VUS=${ vus }`, '--env', `RATE=${ rate }`, '--env', `DURATION=${ duration }`, runtimeImageId, 'node', '/fixture/node-traffic.mjs',
+    ...args,
+    '--env',
+    `BASE_URL=${ baseUrl }`,
+    '--env',
+    `SUMMARY=${ label }.json`,
+    '--env',
+    `SCENARIO=${ scenario }`,
+    '--env',
+    `VUS=${ vus }`,
+    '--env',
+    `RATE=${ rate }`,
+    '--env',
+    `DURATION=${ duration }`,
+    runtimeImageId,
+    'node',
+    '/fixture/node-traffic.mjs',
   ];
 }
 
@@ -208,7 +222,10 @@ export async function runGenerator(benchmark, step, spawnClient = spawn) {
   async function startGenerator(id) {
     const timeout = generatorTimeout(duration, scenario.startsWith('rollout'));
     const child = spawnClient('docker', ['start', '--attach', id], {
-      signal, timeout, killSignal: 'SIGKILL', stdio: ['ignore', 'ignore', 'pipe'],
+      signal,
+      timeout,
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';
     let failure;

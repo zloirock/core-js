@@ -48,7 +48,8 @@ try {
   const startedRequests = requests.callCount();
   controller.abort();
   await rejects(pending, { name: 'AbortError' });
-  ok(startedRequests && requests.calls.every(call => ['/', '/stream'].includes(call.arguments[0])), 'start only adapter pages');
+  ok(startedRequests, 'start requesting adapter pages');
+  ok(requests.calls.every(call => ['/', '/stream'].includes(call.arguments[0])), 'start only adapter pages');
   strictEqual(requests.callCount(), startedRequests, 'stop requesting fixtures after cancellation');
 
   requests.mockImplementation(() => new Response('x', { headers: { etag: 'v', 'content-encoding': 'gzip' } }));
@@ -62,8 +63,11 @@ for (const group of ['0::/', '0::/../docker/service', '0::/docker/service-old', 
   strictEqual(await findContainerCgroup(1, 'service', () => group), undefined);
 }
 const mask = 'Cpus_allowed_list: 0,2,4';
-deepStrictEqual(await readCpuTopology(path => path === '/proc/self/status' ? mask : path.includes('cpu2/') ? '2,6' : '0,4'),
-  { cores: [[0, 4], [2]] }, 'group only SMT threads allowed to Docker');
+deepStrictEqual(
+  await readCpuTopology(path => path === '/proc/self/status' ? mask : path.includes('cpu2/') ? '2,6' : '0,4'),
+  { cores: [[0, 4], [2]] },
+  'group only SMT threads allowed to Docker',
+);
 
 const host = { cores: [[0, 4], [1, 5], [2, 6], [3, 7]] };
 const single = resolveResources(parseLimits({}), { cores: [[0, 4]] });
@@ -147,8 +151,7 @@ const sharedRequestLimit = new BigInt64Array(new SharedArrayBuffer(8));
 Atomics.store(sharedRequestLimit, 0, 20n);
 const delayed = schedule({ index: 0, workerCount: 1, rate: 1000, rollout: true, sharedRequestLimit }, 23);
 delayed.setRequestLimit(20);
-deepStrictEqual([delayed.sent.length, delayed.sent.at(-1)[0], delayed.finishes], [20, 19, 1],
-  'observe the published limit before a late wake-up message and finish once');
+deepStrictEqual([delayed.sent.length, delayed.sent.at(-1)[0], delayed.finishes], [20, 19, 1], 'observe the published limit before a late wake-up message and finish once');
 const overrun = schedule({ index: 0, workerCount: 1, rate: 1000, rollout: true }, 23);
 overrun.setRequestLimit(20);
 throws(() => summarizeTraffic({ results: [overrun], scheduled: 20 }), /exceeded the rollout schedule/, 'diagnose a late publication limit');
@@ -157,11 +160,9 @@ await waitForWindowEnd(started + 10);
 ok(performance.now() >= started + 10, 'wait until the whole offered interval has elapsed');
 
 const samples = new Float64Array([10, 1]);
-deepStrictEqual(latencyStats(samples, [], [2, 3]), { avg: 4, med: 2, 'p(95)': 10, 'p(99)': 10, max: 10 },
-  'use nearest-rank percentiles for Node response times');
+deepStrictEqual(latencyStats(samples, [], [2, 3]), { avg: 4, med: 2, 'p(95)': 10, 'p(99)': 10, max: 10 }, 'use nearest-rank percentiles for Node response times');
 deepStrictEqual([...samples], [10, 1], 'keep samples aligned with their request numbers');
-deepStrictEqual(latencyStats([]), { avg: undefined, med: undefined, 'p(95)': undefined, 'p(99)': undefined, max: undefined },
-  'leave empty phases without latency values');
+deepStrictEqual(latencyStats([]), { avg: undefined, med: undefined, 'p(95)': undefined, 'p(99)': undefined, max: undefined }, 'leave empty phases without latency values');
 
 const clients = [{ path: '/polyfills/first.js' }, { path: '/polyfills/second.js' }];
 const publication = { publishedMs: 300, readyMs: 700, statusMs: 100, workerMs: 12, baselineMs: 220, warmedMs: 400 };
@@ -172,16 +173,29 @@ for (const batch of [
   { requestIndices: [0, 6, 8], missedDeadlines: [2], failedRequests: [], latency: [4, 1, 2], scheduledLatency: [5, 2, 3], concurrencyMiss: 1 },
   { requestIndices: [3, 1, 5, 7, 9], missedDeadlines: [], failedRequests: [5], latency: [7, 8, 15, 3, 4], scheduledLatency: [8, 9, 22, 4, 5], concurrencyMiss: 0 },
 ]) {
-  postWorkerResult(port1, { ...batch, correct: batch.requestIndices.length - batch.failedRequests.length, schedulerMiss: batch.missedDeadlines.length,
-    dispatch: batch.latency.map((ms, i) => batch.scheduledLatency[i] - ms), lastCompletedAt: 950, receivedBytes: 0,
-    errors: new Set(batch.failedRequests.length ? ['timeout'] : []) });
+  postWorkerResult(port1, {
+    ...batch,
+    correct: batch.requestIndices.length - batch.failedRequests.length,
+    schedulerMiss: batch.missedDeadlines.length,
+    dispatch: batch.latency.map((ms, i) => batch.scheduledLatency[i] - ms),
+    lastCompletedAt: 950,
+    receivedBytes: 0,
+    errors: new Set(batch.failedRequests.length ? ['timeout'] : []),
+  });
   batches.push(receiveMessageOnPort(port2).message);
 }
 port1.close();
 port2.close();
 const measurement = {
-  results: batches, rate: 10, start: 0, scheduled: 10, windowMs: 1000, publication, clients,
-  cpu: { user: 900_000, system: 200_000 }, cpuElapsedMs: 1100,
+  results: batches,
+  rate: 10,
+  start: 0,
+  scheduled: 10,
+  windowMs: 1000,
+  publication,
+  clients,
+  cpu: { user: 900_000, system: 200_000 },
+  cpuElapsedMs: 1100,
 };
 const summary = summarizeTraffic(measurement);
 strictEqual(summary.generator.workers, 2, 'report the number of workers that generated traffic');
@@ -193,19 +207,20 @@ const drained = summarizeTraffic({ ...measurement, results: [batches[0], { ...ba
 strictEqual(drained.correctRate, 7 / 1.25, 'include responses after the offered window in the overall rate');
 strictEqual(drained.finishedAtMs, performance.timeOrigin + 1250, 'end the measurement at the last late response');
 deepStrictEqual(summary.errors, ['timeout'], 'preserve worker errors in the JSON summary');
-deepStrictEqual([summary.correct, summary.scriptMs.max, summary.scheduledMs.max, summary.dispatchMs.max],
-  [7, 15, 22, 7], 'combine transferred samples from all workers');
+deepStrictEqual([summary.correct, summary.scriptMs.max, summary.scheduledMs.max, summary.dispatchMs.max], [7, 15, 22, 7], 'combine transferred samples from all workers');
 const phases = summary.windows;
-deepStrictEqual(Object.values(phases).map(step => [step.scheduled, step.correct, step.schedulerMiss, step.concurrencyMiss]),
-  [[3, 2, 1, 0], [4, 2, 0, 1], [3, 3, 0, 0]], 'charge each failure and drop to its scheduled phase');
+deepStrictEqual(
+  Object.values(phases).map(step => [step.scheduled, step.correct, step.schedulerMiss, step.concurrencyMiss]),
+  [[3, 2, 1, 0], [4, 2, 0, 1], [3, 3, 0, 0]],
+  'charge each failure and drop to its scheduled phase',
+);
 strictEqual(phases.before.scriptMs.max, 8, 'a delayed response still belongs to the first phase');
 strictEqual(phases.during.scheduledMs['p(99)'], 22, 'include failed responses and dispatch delay');
 strictEqual(phases.after.scriptMs.max, 4, 'include the first request due at readiness in recovery');
 strictEqual(coversBothReleases({ mode: 'releases', scenario: 'rollout', windows: phases }), true, 'both old releases are exercised throughout the rollout');
 
 for (const number of [-1, 10, 0.5, NaN]) {
-  throws(() => summarizeRolloutWindows([{ requestIndices: [], missedDeadlines: [number], failedRequests: [] }], 10, publication, 10, clients),
-    /outside the rollout schedule/, 'never assign an out-of-range request to the first or last phase');
+  throws(() => summarizeRolloutWindows([{ requestIndices: [], missedDeadlines: [number], failedRequests: [] }], 10, publication, 10, clients), /outside the rollout schedule/, 'never assign an out-of-range request to the first or last phase');
 }
 
 const short = summarizeRolloutWindows([
@@ -217,17 +232,32 @@ strictEqual(coversBothReleases({ mode: 'releases', scenario: 'rollout', windows:
 // Rank only complete trials, with throughput over the whole run and latency in every phase.
 const deployment = parseConfig(['--scenarios=rollout', '--rates=10', '--repeat=2']);
 const windows = summarizeRolloutWindows([{
-  requestIndices: Array.from({ length: 10 }, (_, i) => i), missedDeadlines: [], failedRequests: [],
-  latency: Array(10).fill(50), scheduledLatency: Array(10).fill(51),
+  requestIndices: Array.from({ length: 10 }, (_, i) => i),
+  missedDeadlines: [],
+  failedRequests: [],
+  latency: Array(10).fill(50),
+  scheduledLatency: Array(10).fill(51),
 }], 10, publication, 10, clients);
 const rollout = {
-  mode: 'releases', scenario: 'rollout', trial: 1, rate: 10, correctRate: 9.9,
-  scheduled: 10, iterations: 10, correct: 10, dropped: 0, fullDelivery: true,
-  publication, windows,
+  mode: 'releases',
+  scenario: 'rollout',
+  trial: 1,
+  rate: 10,
+  correctRate: 9.9,
+  scheduled: 10,
+  iterations: 10,
+  correct: 10,
+  dropped: 0,
+  fullDelivery: true,
+  publication,
+  windows,
 };
 const second = { ...rollout, trial: 2 };
-deepStrictEqual(highestPassingRates([second, rollout], deployment), [{ group: 'releases/rollout', highest: 10 }],
-  'accept complete trials at the 99% throughput and 50 ms p99 boundaries');
+deepStrictEqual(
+  highestPassingRates([second, rollout], deployment),
+  [{ group: 'releases/rollout', highest: 10 }],
+  'accept complete trials at the 99% throughput and 50 ms p99 boundaries',
+);
 throws(() => highestPassingRates([rollout, rollout], deployment), /Duplicate/);
 throws(() => highestPassingRates([rollout], deployment), /Missing/);
 throws(() => highestPassingRates([rollout, second, { ...rollout, rate: 20 }], deployment), /Unexpected/);
@@ -257,7 +287,10 @@ deepStrictEqual(highestPassingRates(pageRuns, pages), [
 ], 'one slow HTML trial lowers only the adapter rate');
 
 const html = renderReport({
-  methodVersion: 2, commit: 'test', config: deployment.config, manifest: { modules: 2 },
+  methodVersion: 2,
+  commit: 'test',
+  config: deployment.config,
+  manifest: { modules: 2 },
   host: { platform: 'linux', arch: 'x64' },
   architectures: { runtime: 'amd64' },
   resources: { ...single, dockerMemoryBytes: 2 ** 32 },
@@ -306,6 +339,5 @@ for (const status of [200, 304]) {
   match(simulateResponse(identity, chunks, status, { etag: 'v', 'content-encoding': 'gzip' })[0], /unexpected/, 'reject compressed identity responses');
   const gzip = { ...identity, contentEncoding: 'gzip' };
   match(simulateResponse(gzip, chunks, status, { etag: 'v' })[0], /unexpected/, 'require the calibrated script encoding');
-  strictEqual(simulateResponse(gzip, chunks, status, { etag: 'v', 'content-encoding': 'gzip' })[0], undefined,
-    'accept a matching compressed representation');
+  strictEqual(simulateResponse(gzip, chunks, status, { etag: 'v', 'content-encoding': 'gzip' })[0], undefined, 'accept a matching compressed representation');
 }

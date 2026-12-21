@@ -1,8 +1,5 @@
 import { deepStrictEqual, notStrictEqual, strictEqual } from 'node:assert/strict';
-import fs, { mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { mock } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import createService from '@core-js/service';
@@ -11,6 +8,10 @@ import createLifecycle from '../../packages/core-js-service-container/lifecycle.
 import { loadManifest } from '../../packages/core-js-service-container/manifest.js';
 import createReleases from '../../packages/core-js-service-container/releases.js';
 import createServer from '../../packages/core-js-service-container/server.js';
+
+const { mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const EMPTY_MANIFEST = JSON.stringify({ modules: [] });
 
@@ -89,10 +90,8 @@ async function checkBaselinePriority(path) {
     await catalog.start();
     await until(() => warmingBuckets.length > 0);
     for (const release of ['first', 'second']) {
-      deepStrictEqual(catalog.get(release).status(), { state: 'ready', baselineReady: true, fullyWarmed: false },
-        `container-releases-5 #1: ${ release } has a baseline before the first full warm-up completes`);
-      strictEqual((await app.inject({ url: `/polyfills/${ release }.js` })).statusCode, 200,
-        `container-releases-5 #2: ${ release } serves its baseline`);
+      deepStrictEqual(catalog.get(release).status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, `container-releases-5 #1: ${ release } has a baseline before the first full warm-up completes`);
+      strictEqual((await app.inject({ url: `/polyfills/${ release }.js` })).statusCode, 200, `container-releases-5 #2: ${ release } serves its baseline`);
     }
 
     await writeFile(join(path, 'third.json'), manifests);
@@ -100,10 +99,8 @@ async function checkBaselinePriority(path) {
     strictEqual(warmingBuckets.length, 1, 'container-releases-5 #3: only one release warms buckets at a time');
     pauses[0].resolve();
     await until(() => warmingBuckets.length > 1);
-    deepStrictEqual(warmingBuckets.slice(0, 2).toSorted(), ['first', 'second'],
-      'container-releases-5 #13: both earlier releases warm their buckets before the new arrival');
-    strictEqual(catalog.get('third').status().baselineReady, true,
-      'container-releases-5 #4: a new baseline takes priority over the next full warm-up');
+    deepStrictEqual(warmingBuckets.slice(0, 2).toSorted(), ['first', 'second'], 'container-releases-5 #13: both earlier releases warm their buckets before the new arrival');
+    strictEqual(catalog.get('third').status().baselineReady, true, 'container-releases-5 #4: a new baseline takes priority over the next full warm-up');
     pauses[1].resolve();
     await until(() => ['first', 'second', 'third'].every(release => catalog.get(release).status().fullyWarmed));
     strictEqual(warmingBuckets.length, 3, 'container-releases-5 #5: every release completes full warm-up');
@@ -206,8 +203,7 @@ async function checkBaselineRecovery(path) {
     await catalog.scan();
     active.resolve();
     await until(() => buckets.includes('later'));
-    strictEqual(catalog.get('recovering').status().baselineReady, true,
-      'container-releases-5 #8: a recovered manifest can serve while more releases warm up');
+    strictEqual(catalog.get('recovering').status().baselineReady, true, 'container-releases-5 #8: a recovered manifest can serve while more releases warm up');
     strictEqual(reads, 2, 'container-releases-5 #9: the recovered manifest was read once more');
   } finally {
     catalog.stop();
@@ -247,8 +243,7 @@ async function checkBaselineBatch(path) {
     strictEqual(order[1], 'buckets:first', 'container-releases-5 #10: a new arrival cannot extend the current batch');
     second.resolve();
     await until(() => order.length >= 4);
-    deepStrictEqual(order.slice(2), ['baseline:second', 'buckets:second'],
-      'container-releases-5 #11: an arrival during baseline preparation goes in the next batch');
+    deepStrictEqual(order.slice(2), ['baseline:second', 'buckets:second'], 'container-releases-5 #11: an arrival during baseline preparation goes in the next batch');
   } finally {
     catalog.stop();
     first.resolve();
@@ -337,8 +332,11 @@ async function checkExpiredBucketTurn(path) {
     clock = 160000;
     batch.resolve();
     await until(() => order.length >= 5);
-    deepStrictEqual(order.slice(2), [['buckets', available], ['baseline', 'later'], ['buckets', 'later']],
-      'container-releases-5 #14: an expired release leaves the turn to the next prepared release');
+    deepStrictEqual(
+      order.slice(2),
+      [['buckets', available], ['baseline', 'later'], ['buckets', 'later']],
+      'container-releases-5 #14: an expired release leaves the turn to the next prepared release',
+    );
   } finally {
     catalog.stop();
     batch.resolve();
@@ -372,8 +370,7 @@ try {
     await writeFile(join(releases, 'previous.retired.100'), '');
   }
   await registry.start();
-  deepStrictEqual(registry.status(), { state: 'ready' },
-    'container-releases-2 #16: invalid links do not block a scan');
+  deepStrictEqual(registry.status(), { state: 'ready' }, 'container-releases-2 #16: invalid links do not block a scan');
   strictEqual(registry.get('cycle'), undefined, 'container-releases-2 #17: a link cycle cannot publish a release');
   notStrictEqual(registry.get('current'), undefined, 'container-releases-2 #8: a directory cannot retire a release');
   strictEqual(registry.get('directory'), undefined, 'container-releases-2 #9: directories are not manifests');
@@ -392,7 +389,7 @@ try {
     const lifecycle = registry.get('linked');
     const failure = Object.assign(new Error('manifest target unavailable'), { code: 'EIO' });
     const realStat = stat;
-    const unreadable = mock.method(fs, 'stat', async (path, ...options) => {
+    const unreadable = mock.method(fs.promises, 'stat', async (path, ...options) => {
       if (path !== linkPath) return realStat(path, ...options);
       throw failure;
     });
@@ -400,10 +397,8 @@ try {
     try {
       await writeFile(join(releases, 'independent.json'), EMPTY_MANIFEST);
       await registry.scan();
-      notStrictEqual(registry.get('independent'), undefined,
-        'container-releases-2 #18: unreadable input cannot block an independent release');
-      deepStrictEqual(registry.status(), { state: 'error', errorCode: 'releases_unavailable' },
-        'container-releases-2 #13: a failed metadata read makes the catalog unavailable');
+      notStrictEqual(registry.get('independent'), undefined, 'container-releases-2 #18: unreadable input cannot block an independent release');
+      deepStrictEqual(registry.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #13: a failed metadata read makes the catalog unavailable');
       strictEqual(registry.get('linked'), lifecycle, 'container-releases-2 #14: keep the active release');
       deepStrictEqual(incidents, [['releases_unavailable', failure]], 'container-releases-2 #15');
     } finally {
@@ -412,24 +407,20 @@ try {
     }
 
     await registry.scan();
-    strictEqual(registry.status().state, 'ready',
-      'container-releases-2 #31: the catalog recovers when metadata is readable');
+    strictEqual(registry.status().state, 'ready', 'container-releases-2 #31: the catalog recovers when metadata is readable');
     await rm(join(releases, 'withdrawn.json'));
     await rename(join(releases, 'current.json'), join(releases, 'current.hidden'));
     await writeFile(join(releases, 'published.json'), EMPTY_MANIFEST);
     await registry.scan();
     notStrictEqual(registry.get('published'), undefined, 'container-releases-2 #20: other releases still load');
-    strictEqual(registry.status().state, 'error',
-      'container-releases-2 #32: a lost symlink target makes the catalog unavailable');
+    strictEqual(registry.status().state, 'error', 'container-releases-2 #32: a lost symlink target makes the catalog unavailable');
     strictEqual(registry.get('linked'), lifecycle, 'container-releases-2 #19: a listed link lost its target');
     strictEqual(registry.get('previous'), undefined, 'container-releases-3 #12: a lost target cannot undo expiry');
-    strictEqual(registry.get('withdrawn'), undefined,
-      'container-releases-2 #21: a missing manifest withdraws its release even while an existing marker cannot be read');
+    strictEqual(registry.get('withdrawn'), undefined, 'container-releases-2 #21: a missing manifest withdraws its release even while an existing marker cannot be read');
 
     await writeFile(join(releases, 'linked.retired.100'), '');
     await registry.scan();
-    strictEqual(registry.get('linked'), undefined,
-      'container-releases-3 #13: a readable retirement marker still applies when the manifest target is unavailable');
+    strictEqual(registry.get('linked'), undefined, 'container-releases-3 #13: a readable retirement marker still applies when the manifest target is unavailable');
 
     const queue = join(directory, 'queue');
     const target = join(queue, 'queued.target');
@@ -461,13 +452,11 @@ try {
       await writeFile(target, EMPTY_MANIFEST);
       await symlink('queued.target', join(queue, 'queued.json'));
       await queued.scan();
-      notStrictEqual(queued.get('queued'), undefined,
-        'container-releases-2 #33: the catalog registers the release before its target disappears');
+      notStrictEqual(queued.get('queued'), undefined, 'container-releases-2 #33: the catalog registers the release before its target disappears');
       await rename(target, hidden);
       await writeFile(join(queue, 'healthy.json'), EMPTY_MANIFEST);
       await queued.scan();
-      strictEqual(queued.status().state, 'error',
-        'container-releases-2 #34: the catalog reports the missing queued target');
+      strictEqual(queued.status().state, 'error', 'container-releases-2 #34: the catalog reports the missing queued target');
       warmed.resolve();
       await until(() => stages.includes('buckets:healthy'));
       const accessible = ['baseline:warming', 'buckets:warming', 'baseline:healthy', 'buckets:healthy'];
@@ -475,8 +464,7 @@ try {
       await rename(hidden, target);
       await queued.scan();
       await until(() => stages.includes('buckets:queued'));
-      deepStrictEqual(stages, [...accessible, 'baseline:queued', 'buckets:queued'],
-        'container-releases-2 #23: run both stages once when the target returns');
+      deepStrictEqual(stages, [...accessible, 'baseline:queued', 'buckets:queued'], 'container-releases-2 #23: run both stages once when the target returns');
     } finally {
       queued.stop();
       warmed.resolve();
@@ -505,21 +493,17 @@ try {
       await previous.start();
       await rename(markerTarget, markerHidden);
       await beforeDeadline.start();
-      notStrictEqual(beforeDeadline.get('retired'), undefined,
-        'container-releases-3 #17: a missing marker target allows the remaining retention period');
+      notStrictEqual(beforeDeadline.get('retired'), undefined, 'container-releases-3 #17: a missing marker target allows the remaining retention period');
       clock = 160000;
       strictEqual(previous.get('retired'), undefined, 'container-releases-3 #14: retire before restarting');
-      strictEqual(beforeDeadline.get('retired'), undefined,
-        'container-releases-3 #18: honor the deadline while a marker target is unavailable');
+      strictEqual(beforeDeadline.get('retired'), undefined, 'container-releases-3 #18: honor the deadline while a marker target is unavailable');
       await restarted.start();
       strictEqual(restarted.get('retired'), undefined, 'container-releases-3 #15: an expired release stays unavailable on restart');
-      deepStrictEqual(restarted.status(), { state: 'error', errorCode: 'releases_unavailable' },
-        'container-releases-2 #24: report the unreadable marker');
+      deepStrictEqual(restarted.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #24: report the unreadable marker');
       notStrictEqual(restarted.get('active'), undefined, 'container-releases-2 #25: publish an unaffected release on restart');
       await rename(markerHidden, markerTarget);
       await restarted.scan();
-      strictEqual(restarted.status().state, 'ready',
-        'container-releases-2 #35: the restored marker clears the catalog error');
+      strictEqual(restarted.status().state, 'ready', 'container-releases-2 #35: the restored marker clears the catalog error');
       strictEqual(restarted.get('retired'), undefined, 'container-releases-3 #16: confirming the marker preserves expiry');
     } finally {
       previous.stop();
@@ -560,17 +544,26 @@ try {
       await retrying.start();
       const readLifecycle = retrying.get('retry');
       await until(() => errors.length > 0);
-      deepStrictEqual(readLifecycle.status(), { state: 'error', baselineReady: false, fullyWarmed: false,
-        errorCode: 'manifest_unavailable' }, 'container-releases-2 #26: distinguish a filesystem read failure');
+      deepStrictEqual(
+        readLifecycle.status(),
+        { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'manifest_unavailable' },
+        'container-releases-2 #26: distinguish a filesystem read failure',
+      );
       // A projected volume can publish a different target under the same manifest name.
       await rm(published);
       await symlink('manifest.hidden', published);
       await retrying.scan();
       await until(() => readLifecycle.status().fullyWarmed);
-      deepStrictEqual(statusAtPlanning, { state: 'started', baselineReady: false, fullyWarmed: false },
-        'container-lifecycle-1 #14: planning resumes after a successful manifest read');
-      deepStrictEqual(readLifecycle.status(), { state: 'ready', baselineReady: true, fullyWarmed: true },
-        'container-releases-2 #27: a later scan retries the manifest read on the same lifecycle');
+      deepStrictEqual(
+        statusAtPlanning,
+        { state: 'started', baselineReady: false, fullyWarmed: false },
+        'container-lifecycle-1 #14: planning resumes after a successful manifest read',
+      );
+      deepStrictEqual(
+        readLifecycle.status(),
+        { state: 'ready', baselineReady: true, fullyWarmed: true },
+        'container-releases-2 #27: a later scan retries the manifest read on the same lifecycle',
+      );
       strictEqual(reads, 2, 'container-releases-2 #28: only the failed manifest read is retried');
     } finally {
       retrying.stop();
@@ -589,8 +582,7 @@ const unavailable = createReleases({
 });
 try {
   await unavailable.start();
-  deepStrictEqual(unavailable.status(), { state: 'error', errorCode: 'releases_unavailable' },
-    'container-releases-2 #11: failed logging cannot hide a directory error');
+  deepStrictEqual(unavailable.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #11: failed logging cannot hide a directory error');
 } finally {
   unavailable.stop();
 }

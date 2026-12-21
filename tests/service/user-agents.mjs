@@ -24,8 +24,7 @@ for (const [index, row] of corpus.entries()) {
   const label = `user-agents-1 #${ index + 3 }: ${ row.browser }`;
 
   if (row.engine === null) strictEqual(target, null, label);
-  else deepStrictEqual(target && { engine: target.engine, version: target.version },
-    { engine: row.engine, version: row.version }, label);
+  else deepStrictEqual(target && { engine: target.engine, version: target.version }, { engine: row.engine, version: row.version }, label);
 
   // on iOS every browser is WKWebView, whatever it calls itself - and a Mac string is a Mac string,
   // even when an iPad sent it. The baseline is an answer there too, for a string with no version
@@ -60,9 +59,8 @@ for (const [index, row] of corpus.entries()) {
 
   // compared as versions, not as strings: the parser spells IE 11 `11.0` and the token maps to `11`
   if (trident !== undefined && TRIDENT_IE[trident] !== undefined) {
-    ok(target?.engine === 'ie' && compare(target.version, '==', TRIDENT_IE[trident]),
-      `user-agents-2 #5: ${ row.browser } answered ${ target ? `${ target.engine } ${ target.version }` : 'baseline'
-      } on Trident/${ trident }`);
+    strictEqual(target?.engine, 'ie', `user-agents-2 #5: ${ row.browser } on Trident/${ trident }`);
+    ok(compare(target.version, '==', TRIDENT_IE[trident]), `user-agents-2 #5: ${ row.browser } answered IE ${ target.version } on Trident/${ trident }`);
   }
 
   // the second candidate is another row the same visitor could be on: the Chromium a named build
@@ -80,8 +78,7 @@ for (const [index, row] of corpus.entries()) {
   // and a MAC string always carries it, because nothing in the string tells a Mac from an iPad -
   // while a console that reports Safari is a console, and the row for iPhones says nothing about it
   if (target?.engine === 'safari' && /Macintosh/.test(userAgent)) {
-    deepStrictEqual(target.alternate, { engine: 'ios', version: '11.1' },
-      `user-agents-2 #6: ${ row.browser }`);
+    deepStrictEqual(target.alternate, { engine: 'ios', version: '11.1' }, `user-agents-2 #6: ${ row.browser }`);
   }
 }
 

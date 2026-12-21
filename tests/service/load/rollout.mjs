@@ -43,8 +43,7 @@ export async function publishRelease(url, start, durationMs, signal) {
   const readiness = await observeReadiness(url, [path], publishedAt, signal);
   // Status milestones start at publication. The phase boundaries start at the first traffic window.
   const warmedAt = performance.now();
-  return { ...readiness[path], publishedAtMs: performance.timeOrigin + publishedAt,
-    publishedMs: publishedAt - start, readyMs: warmedAt - start };
+  return { ...readiness[path], publishedAtMs: performance.timeOrigin + publishedAt, publishedMs: publishedAt - start, readyMs: warmedAt - start };
 }
 
 // Assign even late or failed requests to the window in which they were due.
@@ -87,9 +86,19 @@ function summarizePhase({ byPath, latency, scheduledLatency, schedulerMiss, fail
   const correct = iterations - failed;
   const dropped = count - iterations;
   if (dropped < schedulerMiss || correct < 0) throw new Error('Inconsistent rollout counts');
-  return { durationMs, byPath, scheduled: count, iterations, correct, dropped, schedulerMiss,
-    concurrencyMiss: dropped - schedulerMiss, correctRate: correct * 1000 / durationMs,
-    scriptMs: latencyStats(latency), scheduledMs: latencyStats(scheduledLatency) };
+  return {
+    durationMs,
+    byPath,
+    scheduled: count,
+    iterations,
+    correct,
+    dropped,
+    schedulerMiss,
+    concurrencyMiss: dropped - schedulerMiss,
+    correctRate: correct * 1000 / durationMs,
+    scriptMs: latencyStats(latency),
+    scheduledMs: latencyStats(scheduledLatency),
+  };
 }
 
 export function countRequestsByPath(results) {

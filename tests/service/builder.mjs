@@ -30,6 +30,5 @@ const empty = await build({ modules: [], targets: { ie: '11' } });
 ok(empty.length, 'buckets-2 #8: an empty bucket has a bundle');
 for (const [bucket, script] of [['Chrome 120', modern], ['empty scope', empty]]) {
   const context = loadBundle(script);
-  ok(runInContext('Array.prototype.at === undefined && Object.groupBy === undefined', context),
-    `builder-1 #3: ${ bucket }`);
+  ok(runInContext('Array.prototype.at === undefined && Object.groupBy === undefined', context), `builder-1 #3: ${ bucket }`);
 }

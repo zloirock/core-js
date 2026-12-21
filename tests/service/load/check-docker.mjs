@@ -17,7 +17,12 @@ const { join } = path;
 const directory = await mkdtemp(join(os.tmpdir(), 'core-js-load-'));
 const { signal } = new AbortController();
 const benchmark = {
-  signal, mode: 'container', runtimeImageId: 'runtime', cache: 'disk', duration: '1s', vus: 1,
+  signal,
+  mode: 'container',
+  runtimeImageId: 'runtime',
+  cache: 'disk',
+  duration: '1s',
+  vus: 1,
   resources: { portable: true, loadCpus: [1], limits: [] },
 };
 const { mock: shell } = mock.method(globalThis, '$', fail);
@@ -81,7 +86,9 @@ async function checkObserver() {
   for (const cancel of [false, true]) {
     const controller = new AbortController();
     const child = Object.assign(new PassThrough(), {
-      stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
     });
     child.stdin.once('data', () => child.stdout.write('{"cpuset":"0"}\n'));
     child.kill = mock.fn(() => child.emit('close'));
@@ -134,7 +141,8 @@ async function checkCleanup() {
       }
       if (command[1] === 'ls') {
         const { values } = parseArgs({
-          args: command.slice(2), strict: false,
+          args: command.slice(2),
+          strict: false,
           options: { filter: { type: 'string', short: 'f', multiple: true }, all: { type: 'boolean', short: 'a' } },
         });
         deepStrictEqual(values.filter, [`label=${ label }`], 'only look up resources from this run');
@@ -195,8 +203,11 @@ async function checkStartup() {
     const result = runPlan(instance, startupPlan, 1, fail);
     await rejects(result, cancelAt ? { name: 'AbortError' } : /localhost port.*exited.*137.*OOM killed: true/);
     const releaseVolume = ['volume', 'rm', volume];
-    deepStrictEqual(cleanup, cancelAt === 'volume' ? [releaseVolume] : [['rm', '--force', 'service'], releaseVolume],
-      'only remove resources after cancellation, service before volume');
+    deepStrictEqual(
+      cleanup,
+      cancelAt === 'volume' ? [releaseVolume] : [['rm', '--force', 'service'], releaseVolume],
+      'only remove resources after cancellation, service before volume',
+    );
   }
 
   const status = mock.method(globalThis, 'fetch', () => Response.json({ fullyWarmed: true }));
@@ -212,8 +223,7 @@ async function checkStartup() {
       if (command === 'inspect') return { stdout: JSON.stringify(states.shift()) };
       return { ok: true, stdout: command === 'port' ? '127.0.0.1:3000' : '' };
     });
-    await rejects(runWithReadyService(benchmark, fail), /Probe failed.*exited.*137.*OOM killed: true/,
-      'report a service crash after warm-up before removing the container');
+    await rejects(runWithReadyService(benchmark, fail), /Probe failed.*exited.*137.*OOM killed: true/, 'report a service crash after warm-up before removing the container');
   } finally {
     status.mock.restore();
   }
@@ -288,8 +298,18 @@ async function checkReport() {
   const json = join(directory, 'report.json');
   const html = join(directory, 'report.html');
   const run = {
-    mode: 'container', scenario: '200', trial: 1, rate: 10, iterations: 9, correct: 9, correctRate: 9,
-    scheduled: 10, dropped: 1, unexpectedRate: 0, fullDelivery: false, scriptMs: {},
+    mode: 'container',
+    scenario: '200',
+    trial: 1,
+    rate: 10,
+    iterations: 9,
+    correct: 9,
+    correctRate: 9,
+    scheduled: 10,
+    dropped: 1,
+    unexpectedRate: 0,
+    fullDelivery: false,
+    scriptMs: {},
   };
   const args = ['--mode=container', '--scenarios=200', '--rates=10'];
   const controller = new AbortController();

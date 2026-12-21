@@ -10,8 +10,7 @@ deepEqual(targetsParser('ie 11, chrome 56, ios 12.2'), new Map([
 const configPath = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-compat-stats-'));
 try {
   await fs.writeFile(path.join(configPath, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
-  deepEqual(targetsParser({ browsers: '> 1% in my stats', configPath }), new Map([['chrome', '110']]),
-    'explicit query uses statistics from configPath');
+  deepEqual(targetsParser({ browsers: '> 1% in my stats', configPath }), new Map([['chrome', '110']]), 'explicit query uses statistics from configPath');
 
   const projects = [['first', 'chrome', '110'], ['second', 'firefox', '100']];
   const query = 'extends browserslist-config-fixture';
@@ -26,8 +25,7 @@ try {
       process.chdir(path.join(configPath, project));
       deepEqual(targetsParser(''), new Map(), 'an empty query selects no browsers even with a project config');
       for (const browsers of [query, undefined]) {
-        deepEqual(targetsParser({ browsers, configPath: '.' }), new Map([[engine, version]]),
-          `relative configPath resolves the shared config from ${ project }`);
+        deepEqual(targetsParser({ browsers, configPath: '.' }), new Map([[engine, version]]), `relative configPath resolves the shared config from ${ project }`);
       }
     }
   } finally {

@@ -101,8 +101,7 @@ strictEqual(resolveWith(IOS_FIREFOX, `zstd, ${ 'x'.repeat(2000) }`), 'ios 15.0',
 // a version the string carries: a stated OS, or Safari's own `Version/`
 strictEqual(resolveWith(IOS_SAFARI.replace('Version/26.1 ', ''), 'gzip, deflate, br, zstd'), 'ios 26.2', 'resolver-4 #12');
 strictEqual(resolveWith(IOS_SAFARI.replace('Version/26.1 ', ''), 'gzip, deflate, br'), 'ios 18.7', 'resolver-4 #13');
-strictEqual(resolveWith(IOS_FIREFOX.replace('18_7', '16_7_10').replace('147.0', '146.1'), 'gzip, deflate, br, zstd'),
-  'ios 16.7.10', 'resolver-4 #11');
+strictEqual(resolveWith(IOS_FIREFOX.replace('18_7', '16_7_10').replace('147.0', '146.1'), 'gzip, deflate, br, zstd'), 'ios 16.7.10', 'resolver-4 #11');
 strictEqual(resolveWith(IOS_IN_APP, 'gzip, deflate, br, zstd'), 'ios 13.3.1', 'resolver-4 #14');
 strictEqual(resolveWith(IOS_SAFARI.replace('Version/26.1', 'Version/26.0'), 'gzip, deflate, br, zstd'), 'ios 26.0', 'resolver-4 #15');
 
@@ -110,15 +109,13 @@ strictEqual(resolveWith(IOS_SAFARI.replace('Version/26.1', 'Version/26.0'), 'gzi
 // token - and that is the OS itself, so the lower bound is not the answer there. Both strings are
 // built on the Safari one: the real ones found are published under no license
 const IOS_IN_APP_FROZEN = IOS_SAFARI.replace('Version/26.1 ', '');
-const IOS_INSTAGRAM = IOS_IN_APP_FROZEN.replace('Safari/604.1',
-  'Instagram 400.0.0.0.0 (iPhone14,2; iOS 26_6_1; en_US; en-US; scale=3.00) Safari/604.1');
+const IOS_INSTAGRAM = IOS_IN_APP_FROZEN.replace('Safari/604.1', 'Instagram 400.0.0.0.0 (iPhone14,2; iOS 26_6_1; en_US; en-US; scale=3.00) Safari/604.1');
 const IOS_FACEBOOK = IOS_IN_APP_FROZEN.replace('Safari/604.1', 'Safari/604.1 [FBAN/FBIOS;FBAV/500.0.0.0.0;FBSV/18.7.3]');
 
 strictEqual(resolveUA(IOS_INSTAGRAM), 'ios 26.6.1', 'resolver-6 #3');
 strictEqual(resolveUA(IOS_FACEBOOK), 'ios 18.7.3', 'resolver-6 #4');
 // the same segment on an iPad, whose model the app writes the same way
-strictEqual(resolveUA(IOS_INSTAGRAM.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').replace('iPhone14,2', 'iPad13,4')),
-  'ios 26.6.1', 'resolver-6 #5');
+strictEqual(resolveUA(IOS_INSTAGRAM.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').replace('iPhone14,2', 'iPad13,4')), 'ios 26.6.1', 'resolver-6 #5');
 // and a report is an upper bound as much as an answer: where the string says two things about the
 // OS, the lower one is the answer, because only the lower one cannot be above the truth
 strictEqual(resolveUA(IOS_SAFARI.replace('Safari/604.1', 'Safari/604.1 [FBAN/FBIOS;FBSV/18.7.3]')), 'ios 18.7.3', 'resolver-6 #6');
@@ -160,8 +157,7 @@ strictEqual(resolveUA(`Citizen/10.0 ${ tizenTV.replace('Tizen 10.0', 'Tizen 2') 
 strictEqual(resolveUA(CHROME), 'chrome 143.0.0.0', 'identify desktop Chrome');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'identify Chrome on Android');
-strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0'),
-  'firefox-android 140.0', 'identify Firefox on Android');
+strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0'), 'firefox-android 140.0', 'identify Firefox on Android');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/140.0.0.0 Mobile Safari/537.36 OPR/95.0.0.0'), 'opera-android 95.0.0.0', 'identify Opera on Android');
 // and with no Chromium token at all, on the WebKit of an old Android, its own token is the version
@@ -170,8 +166,7 @@ strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 4.2.2) AppleWebKit/534.30 (KH
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'edge 143.0.0.0', 'identify desktop Edge');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S928B) AppleWebKit/537.36 '
-  + '(KHTML, like Gecko) SamsungBrowser/28.0 Chrome/136.0.0.0 Mobile Safari/537.36'),
-'samsung 28.0', 'identify Samsung Internet');
+  + '(KHTML, like Gecko) SamsungBrowser/28.0 Chrome/136.0.0.0 Mobile Safari/537.36'), 'samsung 28.0', 'identify Samsung Internet');
 // a name with no version behind it is a name the parser read out of a device: `Razer Edge 5G` is a
 // phone, not Microsoft Edge, and what the string still carries is its Chromium
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Razer Edge 5G) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -185,14 +180,12 @@ strictEqual(resolveUA(IE), 'ie 11.0', 'resolver-6 #26');
 // the Quest UA ends in `SamsungBrowser/4.0`, which a parser that does not know the headset reads
 // as Samsung Internet 4.0 - a decade-old engine for a current device
 strictEqual(resolveUA('Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'OculusBrowser/39.0.0.0.0 SamsungBrowser/4.0 Chrome/136.0.0.0 VR Safari/537.36'),
-'quest 39.0.0.0.0', 'resolver-6 #27');
+  + 'OculusBrowser/39.0.0.0.0 SamsungBrowser/4.0 Chrome/136.0.0.0 VR Safari/537.36'), 'quest 39.0.0.0.0', 'resolver-6 #27');
 
 // a Chromium build under a name of its own - an in-app Android WebView, a derivative browser. the
 // `Chrome/` token is the engine's own version, so it outweighs the name we did not recognize
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SM-A155F Build/UP1A) AppleWebKit/537.36 '
-  + '(KHTML, like Gecko) Version/4.0 Chrome/139.0.7258.158 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/500.0.0.42.76;]'),
-'chrome-android 139.0.7258.158', 'resolver-6 #28');
+  + '(KHTML, like Gecko) Version/4.0 Chrome/139.0.7258.158 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/500.0.0.42.76;]'), 'chrome-android 139.0.7258.158', 'resolver-6 #28');
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/128.0.0.0 YaBrowser/24.10.0 Safari/537.36'), 'chrome 128.0.0.0', 'resolver-6 #29');
 // LG spells the token `Chr0me/` on its televisions, and it is the Chromium the set runs all the same
@@ -203,8 +196,7 @@ const LG_WEBOS = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, 
   + 'LG NetCast.TV-2013 Compatible (LGE, 49UJ634V-ZD, wired)';
 
 strictEqual(resolveUA(LG_WEBOS), 'chrome 38.0.2125.122', 'resolver-6 #30');
-strictEqual(resolveUA(LG_WEBOS.replace('Chr0me/38.0.2125.122', 'QtWebEngine/5.2.1 Chr0me/53.0.2785.34')),
-  'chrome 53.0.2785.34', 'resolver-6 #31');
+strictEqual(resolveUA(LG_WEBOS.replace('Chr0me/38.0.2125.122', 'QtWebEngine/5.2.1 Chr0me/53.0.2785.34')), 'chrome 53.0.2785.34', 'resolver-6 #31');
 // and only that spelling: a token that merely ends in the word is not the engine's
 strictEqual(resolveUA(LG_WEBOS.replace('Chr0me/', 'XChr0me/')), null, 'resolver-6 #32');
 
@@ -228,8 +220,7 @@ strictEqual(resolveUA(CHROME.replace('Chrome/', 'Ladybird/1.0 Chrome/')), null, 
 strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Servo/1.0 Firefox/140.0'), null, 'resolver-6 #19');
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/SpecialBrowsers.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
-strictEqual(resolveUA('Mozilla/5.0 () EkiohFlow/6.1.0.37151 Flow/6.1.0 (like Gecko Firefox/89.0 rv:89.0)'),
-  null, 'resolver-6 #20');
+strictEqual(resolveUA('Mozilla/5.0 () EkiohFlow/6.1.0.37151 Flow/6.1.0 (like Gecko Firefox/89.0 rv:89.0)'), null, 'resolver-6 #20');
 // a Gecko browser under a name nothing knows still carries the engine's own version in `rv:`, the
 // way a Chromium carries its token - and on Android the row is the mobile one
 // - though before Firefox 4 Gecko counted on its own, and `rv:2.0` is Firefox 4, so that one reads low
@@ -239,13 +230,11 @@ const ICECAT = 'Mozilla/5.0 (X11; Linux x86_64; rv:2.0) Gecko/20110417 IceCat/4.
 
 strictEqual(resolveUA(ICECAT), 'firefox 2.0', 'resolver-6 #13');
 strictEqual(resolveUA(ICECAT.replace('rv:2.0', 'rv:140.0').replace('IceCat/4.0', 'IceCat/140.0')), 'firefox 140.0', 'resolver-6 #21');
-strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile VR; rv:140.0) Gecko/140.0 Wolvic/1.8'),
-  'firefox-android 140.0', 'resolver-6 #14');
+strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile VR; rv:140.0) Gecko/140.0 Wolvic/1.8'), 'firefox-android 140.0', 'resolver-6 #14');
 // SeaMonkey controls both the rv: and Firefox/ compatibility versions.
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Additional-Tests.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
-strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:60.0) Gecko/20100101 Firefox/60.0 SeaMonkey/2.53.9'),
-  null, 'resolver-6 #15');
+strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:60.0) Gecko/20100101 Firefox/60.0 SeaMonkey/2.53.9'), null, 'resolver-6 #15');
 // but only beside a `Gecko/` token Gecko could have written - its build date or its version.
 // `Gecko/2000000000` is neither, and the `rv:12.3` in front of it sits on an Iceape 1.1.5, a Gecko
 // 1.8 - the string was rewritten, and nothing in it says which engine is underneath
@@ -267,13 +256,14 @@ strictEqual(resolveUA(GOANNA.replace(' Goanna/4.5', '').replace(' Mypal/28.9.1',
 // License: https://unpkg.com/top-user-agents@2.1.134/LICENSE.md
 const MAC_WEBVIEW = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
 
-deepStrictEqual(resolve({ 'user-agent': MAC_WEBVIEW }),
-  { engine: 'safari', version: '11.1', alternate: { engine: 'ios', version: '11.1' } }, 'resolver-8 #1');
+deepStrictEqual(resolve({ 'user-agent': MAC_WEBVIEW }), { engine: 'safari', version: '11.1', alternate: { engine: 'ios', version: '11.1' } }, 'resolver-8 #1');
 const macSafari = `${ MAC_WEBVIEW } Version/26.4 Safari/605.1.15`;
-deepStrictEqual(resolve({ 'user-agent': macSafari, 'accept-encoding': 'gzip, zstd' }),
-  { engine: 'safari', version: '26.4', alternate: { engine: 'ios', version: '26.2' } }, 'matcher-3 #3');
-strictEqual(resolveUA(macSafari.replaceAll('605.1.15', '604.4.7').replace('Version/26.4', 'Version/11.0.2')),
-  null, 'matcher-3 #4');
+deepStrictEqual(
+  resolve({ 'user-agent': macSafari, 'accept-encoding': 'gzip, zstd' }),
+  { engine: 'safari', version: '26.4', alternate: { engine: 'ios', version: '26.2' } },
+  'matcher-3 #3',
+);
+strictEqual(resolveUA(macSafari.replaceAll('605.1.15', '604.4.7').replace('Version/26.4', 'Version/11.0.2')), null, 'matcher-3 #4');
 strictEqual(resolveUA(`${ MAC_WEBVIEW } MailMaster/4.17.24.1344`), 'safari 11.1', 'resolver-8 #2');
 // a `Version/` Safari wrote is still the answer, and one an app wrote below the floor is not
 strictEqual(resolveUA(`${ MAC_WEBVIEW } Version/26.2 Safari/605.1.15`), 'safari 26.2', 'resolver-8 #3');
@@ -285,8 +275,7 @@ strictEqual(resolveUA(MAC_WEBVIEW.replace('605.1.15', '604.4.7')), null, 'resolv
 // missing module; "I do not know" costs a few kilobytes
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Robot-Imitators.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
-strictEqual(resolveUA('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'),
-  null, 'resolver-1 #1');
+strictEqual(resolveUA('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'), null, 'resolver-1 #1');
 strictEqual(resolveUA('x'), null, 'resolver-1 #2');
 // bowser throws on an empty user agent, which is a visitor, not an incident
 strictEqual(resolveUA(''), null, 'resolver-1 #3');
@@ -301,15 +290,21 @@ const onKaiOS = createResolver({
 
 // https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_device.yaml
 // License: https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE
-deepStrictEqual(onKaiOS({ 'user-agent': 'Mozilla/5.0 (Mobile; ALCATEL40440; rv:37.0) Gecko/37.0 Firefox/37.0 KaiOS/1.0' }),
-  { engine: 'firefox', version: '37.0' }, 'resolver-6 #1');
+deepStrictEqual(
+  onKaiOS({ 'user-agent': 'Mozilla/5.0 (Mobile; ALCATEL40440; rv:37.0) Gecko/37.0 Firefox/37.0 KaiOS/1.0' }),
+  { engine: 'firefox', version: '37.0' },
+  'resolver-6 #1',
+);
 // and a real iOS string still resolves through the same branch
 const onIOS = createResolver({
   parseUserAgent: () => ({ browser: { name: 'Safari', version: null }, os: { name: 'iOS', version: null } }),
 });
 
-deepStrictEqual(onIOS({ 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 13.3.1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)' }),
-  { engine: 'ios', version: '13.3.1' }, 'resolver-6 #2');
+deepStrictEqual(
+  onIOS({ 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 13.3.1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)' }),
+  { engine: 'ios', version: '13.3.1' },
+  'resolver-6 #2',
+);
 
 strictEqual(resolve(undefined), null, 'resolver-1 #5');
 

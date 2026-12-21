@@ -1,14 +1,15 @@
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
 import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
 import createServe, { createServeScript, negotiate } from '../../packages/core-js-service/internals/ui/serve.js';
+
+const { mkdir, mkdtemp, readdir, rm, utimes, writeFile } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const STORED = ['identity', 'gzip'];
 const WITH_BROTLI = ['identity', 'gzip', 'br'];
@@ -34,8 +35,7 @@ strictEqual(negotiate('gzip;q=0, identity;q=0', STORED), null, 'serve-2 #28');
 // that is acceptable by default
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, STORED), 'identity', 'serve-2 #1');
 // a header of an ordinary size is still read in full, however many entries it holds
-strictEqual(negotiate(`${ Array.from({ length: 40 }, (unused, index) => `x${ index }`).join(', ') }, gzip`,
-  STORED), 'gzip', 'serve-2 #2');
+strictEqual(negotiate(`${ Array.from({ length: 40 }, (unused, index) => `x${ index }`).join(', ') }, gzip`, STORED), 'gzip', 'serve-2 #2');
 // and `identity` is not a given: a store told to keep only compressed forms still has to answer an
 // unreadable header with something it holds, rather than name a representation it does not have
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, ['gzip']), 'gzip', 'serve-2 #6');
@@ -397,8 +397,7 @@ for (const [header, bundleId] of [
   const { request, response } = answer({ 'user-agent': iosUA, 'accept-encoding': header });
   await iosService.serveScript(request, response);
   strictEqual(response.headers['content-encoding'], 'gzip', 'serve-4: negotiate the stored encoding');
-  strictEqual(Buffer.compare(response.body, await iosService.bundles.get(bundleId, 'gzip')), 0,
-    'resolver-4: only explicit zstd raises the iOS floor');
+  strictEqual(Buffer.compare(response.body, await iosService.bundles.get(bundleId, 'gzip')), 0, 'resolver-4: only explicit zstd raises the iOS floor');
 }
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-deployments-'));
@@ -529,12 +528,10 @@ try {
   const rollbackResponse = answer({ 'accept-encoding': 'identity' });
   await after.serve(rollbackResponse.request, rollbackResponse.response, initial.plan.baseline.bundleId);
   strictEqual(rollbackResponse.response.statusCode, 200, 'bundles-4 #24');
-  deepStrictEqual((await readdir(join(overlap.directory, 'core-js-service'))).toSorted(),
-    [after.plan.generation, initial.plan.generation].toSorted(), 'bundles-4 #25');
+  deepStrictEqual((await readdir(join(overlap.directory, 'core-js-service'))).toSorted(), [after.plan.generation, initial.plan.generation].toSorted(), 'bundles-4 #25');
 
   // Recreate a pre-migration disk layout from its public hash inputs.
-  const migration = { directory: join(directory, 'migration'), scope: ['es.array.at'],
-    compression: { identity: true }, ignoreBrowserslistConfig: true, retain: 0 };
+  const migration = { directory: join(directory, 'migration'), scope: ['es.array.at'], compression: { identity: true }, ignoreBrowserslistConfig: true, retain: 0 };
   const { coreJS, compat, builder } = createService(migration).config.versions;
   const versions = `core-js ${ coreJS }\n@core-js/compat ${ compat }\n@core-js/builder ${ builder }\nminify true\n`;
   function legacyId(input) {

@@ -130,8 +130,7 @@ try {
   await fs.writeJson(path.join(configPath, 'browserslist-stats.json'), { chrome: { 110: 90 } });
   const query = '> 1% in my stats';
   for (const targets of [query, [query], { browsers: query }]) {
-    deepEqual(compat({ ...options, targets }), compat({ ...options, targets: { chrome: '110' } }),
-      'explicit targets use statistics from configPath');
+    deepEqual(compat({ ...options, targets }), compat({ ...options, targets: { chrome: '110' } }), 'explicit targets use statistics from configPath');
   }
 
   process.env.BROWSERSLIST = 'chrome 100';

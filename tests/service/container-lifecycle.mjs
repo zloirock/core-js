@@ -41,8 +41,11 @@ const planning = deferred();
 const asynchronous = fixture({ createService: () => planning.promise });
 asynchronous.lifecycle.start();
 await settled();
-deepStrictEqual(asynchronous.lifecycle.status(), { state: 'started', baselineReady: false, fullyWarmed: false },
-  'container-lifecycle-1 #8: a pending plan has not started the baseline');
+deepStrictEqual(
+  asynchronous.lifecycle.status(),
+  { state: 'started', baselineReady: false, fullyWarmed: false },
+  'container-lifecycle-1 #8: a pending plan has not started the baseline',
+);
 deepStrictEqual(asynchronous.calls, ['load', ['create', ['es.array.at']]], 'container-lifecycle-1 #9');
 planning.resolve(asynchronous.service);
 await settled();
@@ -76,8 +79,7 @@ shutdown.abort();
 await settled();
 strictEqual(hasResumed, true, 'container-lifecycle-1 #13: shutdown releases the parked warm-up');
 await paused.start();
-deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false },
-  'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
+deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, 'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
 
 const normal = fixture();
 deepStrictEqual(normal.lifecycle.status(), { state: 'started', baselineReady: false, fullyWarmed: false }, 'container-lifecycle-1 #1');
@@ -162,8 +164,7 @@ try {
   });
   const started = failure.start();
   await doesNotReject(started, 'container-lifecycle-4 #9');
-  deepStrictEqual(failure.status(), { state: 'error', baselineReady: false, fullyWarmed: false,
-    errorCode: 'manifest_invalid' }, 'container-lifecycle-3 #8');
+  deepStrictEqual(failure.status(), { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'manifest_invalid' }, 'container-lifecycle-3 #8');
   strictEqual(failure.start(), started, 'container-lifecycle-4 #10');
   strictEqual(fallbackLogs.length, 1, 'container-lifecycle-4 #11');
   strictEqual(fallbackLogs[0].includes('logging unavailable'), true, 'container-lifecycle-4 #12');
@@ -177,8 +178,7 @@ try {
     log() { throw loggerError; },
   });
   await doesNotReject(noOutput.start(), 'container-lifecycle-4 #15');
-  deepStrictEqual(noOutput.status(), { state: 'error', baselineReady: false, fullyWarmed: false,
-    errorCode: 'manifest_invalid' }, 'container-lifecycle-3 #9');
+  deepStrictEqual(noOutput.status(), { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'manifest_invalid' }, 'container-lifecycle-3 #9');
 } finally {
   process.stderr.write = originalStderrWrite;
 }

@@ -1,6 +1,7 @@
 import { deepStrictEqual, throws } from 'node:assert/strict';
-import { join } from 'node:path';
 import { configFromEnv } from '../../packages/core-js-service-container/config.js';
+
+const { join } = path;
 
 deepStrictEqual(configFromEnv({ CORE_JS_MANIFEST_PATH: '/app/manifest.json' }), {
   manifestPath: '/app/manifest.json',
@@ -50,14 +51,10 @@ deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ diges
   port: 3000,
 }, 'container-config-3 #1');
 throws(() => configFromEnv(cache), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #2');
-throws(() => configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:../${ digest }` }),
-  /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #3');
-throws(() => configFromEnv({ ...cache, CORE_JS_CACHE_DIR: '', CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }),
-  /CORE_JS_CACHE_DIR/, 'container-config-3 #4');
-deepStrictEqual(configFromEnv(cache, `sha256:${ digest }`).cacheDirectory,
-  join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #6');
-deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` },
-  `sha256:${ 'b'.repeat(64) }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #7');
+throws(() => configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:../${ digest }` }), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #3');
+throws(() => configFromEnv({ ...cache, CORE_JS_CACHE_DIR: '', CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }), /CORE_JS_CACHE_DIR/, 'container-config-3 #4');
+deepStrictEqual(configFromEnv(cache, `sha256:${ digest }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #6');
+deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }, `sha256:${ 'b'.repeat(64) }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #7');
 throws(() => configFromEnv(cache, `sha256:../${ digest }`), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #8');
 
 const versioned = { CORE_JS_RELEASES_DIR: 'deploy/releases' };
@@ -67,14 +64,11 @@ deepStrictEqual(configFromEnv(versioned), {
   host: '0.0.0.0',
   port: 3000,
 }, 'container-releases-1 #1');
-deepStrictEqual(configFromEnv({ ...versioned, CORE_JS_RELEASE_RETENTION_SECONDS: '1' }).releases,
-  { directory: 'deploy/releases', retentionSeconds: 1 }, 'container-releases-1 #2');
+deepStrictEqual(configFromEnv({ ...versioned, CORE_JS_RELEASE_RETENTION_SECONDS: '1' }).releases, { directory: 'deploy/releases', retentionSeconds: 1 }, 'container-releases-1 #2');
 throws(() => configFromEnv({ ...versioned, ...cache }), /CORE_JS_MANIFEST_PATH/, 'container-releases-1 #3');
 throws(() => configFromEnv({ CORE_JS_RELEASES_DIR: '' }), /CORE_JS_RELEASES_DIR/, 'container-releases-1 #4');
-throws(() => configFromEnv({ ...cache, CORE_JS_RELEASE_RETENTION_SECONDS: '1' }),
-  /CORE_JS_RELEASES_DIR/, 'container-releases-1 #5');
+throws(() => configFromEnv({ ...cache, CORE_JS_RELEASE_RETENTION_SECONDS: '1' }), /CORE_JS_RELEASES_DIR/, 'container-releases-1 #5');
 
 for (const value of ['', '0', '-1', '01', '1e3', ' 60', '9007199254740992', 60]) {
-  throws(() => configFromEnv({ ...versioned, CORE_JS_RELEASE_RETENTION_SECONDS: value }),
-    /CORE_JS_RELEASE_RETENTION_SECONDS/, `container-releases-1 #6: ${ value }`);
+  throws(() => configFromEnv({ ...versioned, CORE_JS_RELEASE_RETENTION_SECONDS: value }), /CORE_JS_RELEASE_RETENTION_SECONDS/, `container-releases-1 #6: ${ value }`);
 }

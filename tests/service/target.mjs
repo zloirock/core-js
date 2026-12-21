@@ -29,8 +29,7 @@ strictEqual(toTarget('safari', 'tp'), null, 'target-1 #13');
 
 // versions are compared as semver. `parseFloat` orders 26.10 before 26.2, and the bundle a visitor
 // gets would then be older than the one they need
-deepStrictEqual(['26.10', '26.2', '26.9'].toSorted(compareVersions), ['26.2', '26.9', '26.10'],
-  'target-2 #1');
+deepStrictEqual(['26.10', '26.2', '26.9'].toSorted(compareVersions), ['26.2', '26.9', '26.10'], 'target-2 #1');
 strictEqual(compareVersions('12', '12.0'), 0, 'target-2 #2');
 strictEqual(compareVersions('12.0.1', '12'), 1, 'target-2 #3');
 
@@ -50,5 +49,4 @@ strictEqual(nearestNotAbove([], '12'), null, 'target-3 #6');
 // the parse it would go through throws on what it cannot read
 strictEqual(nearestNotAbove([], 'tp'), null, 'target-3 #8');
 // and it reads the version off whatever the caller keeps in the list
-deepStrictEqual(nearestNotAbove([{ v: '11' }, { v: '12' }], '11.5', it => it.v), { v: '11' },
-  'target-3 #7');
+deepStrictEqual(nearestNotAbove([{ v: '11' }, { v: '12' }], '11.5', it => it.v), { v: '11' }, 'target-3 #7');

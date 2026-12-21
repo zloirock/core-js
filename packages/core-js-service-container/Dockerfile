@@ -9,7 +9,8 @@ RUN cp packages/core-js/package.tpl.json packages/core-js/package.json \
  && npm ci --no-audit --no-fund
 
 FROM build AS dependencies
-RUN npm ci --omit=dev --workspace=@core-js/service-container --ignore-scripts --no-audit --no-fund
+RUN rm -rf node_modules \
+ && npm ci --omit=dev --workspace=@core-js/service-container --ignore-scripts --no-audit --no-fund
 
 FROM base
 ENV NODE_ENV=production

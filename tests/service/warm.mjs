@@ -1,6 +1,7 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
-import { availableParallelism } from 'node:os';
 import createWarm, { CONCURRENCY, concurrencyFor } from '../../packages/core-js-service/internals/application/warm.js';
+
+const { availableParallelism } = os;
 
 const plan = {
   baseline: { bundleId: 'baseline', modules: ['es.a', 'es.b'], targets: null },
@@ -49,8 +50,7 @@ const first = fake();
 
 strictEqual(await first.warm.baseline(), true, 'warm-1 #1');
 deepStrictEqual(first.order, ['null'], 'warm-1 #2');
-deepStrictEqual(first.store.get('baseline'), { modules: ['es.a', 'es.b'], script: 'built es.a,es.b' },
-  'warm-1 #3');
+deepStrictEqual(first.store.get('baseline'), { modules: ['es.a', 'es.b'], script: 'built es.a,es.b' }, 'warm-1 #3');
 await rejects(fake({ fails: ['null'] }).warm.baseline(), /rolldown said no/, 'warm-1 #4');
 
 // then by descending share of traffic, and the order matters: most of it sits in a handful of
@@ -78,8 +78,7 @@ const outcome = await broken.warm.buckets();
 
 deepStrictEqual(outcome.built, ['busy'], 'warm-1 #13');
 deepStrictEqual(outcome.failed.toSorted(), ['middling', 'rare'], 'warm-1 #14');
-deepStrictEqual(broken.reported.map(([condition]) => condition),
-  ['warm:failed:middling', 'warm:failed:rare'], 'warm-1 #15');
+deepStrictEqual(broken.reported.map(([condition]) => condition), ['warm:failed:middling', 'warm:failed:rare'], 'warm-1 #15');
 ok(broken.reported.every(([, message]) => message.includes('rolldown said no')), 'bucket warnings include the builder error');
 
 // as many at a time as it was told, and no more
@@ -96,7 +95,8 @@ strictEqual(concurrencyFor(1), 1, 'warm-3 #1');
 strictEqual(concurrencyFor(2), 1, 'warm-3 #2');
 strictEqual(concurrencyFor(8), 4, 'warm-3 #3');
 strictEqual(concurrencyFor(64), 32, 'warm-3 #4');
-ok(CONCURRENCY >= 1 && CONCURRENCY <= availableParallelism(), 'warm-3 #5');
+ok(CONCURRENCY >= 1, 'warm-3 #5: use at least one worker');
+ok(CONCURRENCY <= availableParallelism(), 'warm-3 #5: stay within available parallelism');
 
 const byDefault = fake({ concurrency: null });
 

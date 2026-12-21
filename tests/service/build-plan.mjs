@@ -1,7 +1,4 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import createService from '@core-js/service';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import buildPlan from '../../packages/core-js-service/internals/application/build-plan.js';
@@ -9,6 +6,10 @@ import createMatcher from '../../packages/core-js-service/internals/domain/match
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
 import parseUserAgent from '../../packages/core-js-service/internals/infrastructure/ua-bowser.js';
 import { CHROME, IE } from './user-agent-fixtures.mjs';
+
+const { mkdir, mkdtemp, readdir, rm, utimes } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const data = {
   'es.a': { chrome: '80', safari: '15.4' },
@@ -45,8 +46,7 @@ const currentChrome = createService({ scope: ['es.array.at'], targets: { chrome:
 deepStrictEqual(createBuildPlan({ ...currentChrome.config, targets: { ie: '11' } }, noop), legacy.plan, 'build-plan-1 #1');
 deepStrictEqual(legacy.plan.baseline.modules, modern.plan.baseline.modules, 'buckets-3 #6');
 notStrictEqual(legacy.plan.baseline.bundleId, modern.plan.baseline.bundleId, 'buckets-3 #7');
-notStrictEqual(legacy.plan.byEngine.get('ie')[0].bundleId, modern.plan.byEngine.get('chrome')[0].bundleId,
-  'buckets-3 #8');
+notStrictEqual(legacy.plan.byEngine.get('ie')[0].bundleId, modern.plan.byEngine.get('chrome')[0].bundleId, 'buckets-3 #8');
 
 // The baseline stays available while the first caller's hook holds the warm-up.
 const gate = Promise.withResolvers();
@@ -110,11 +110,9 @@ ok(built.has(match(resolve({ 'user-agent': CHROME }))), 'build-plan-1 #10');
 
 // who the service takes the visitor for is public, and it is the same answer the bundle choice is
 // made on: a page that shows one and is served by the other would be a lie with no way to notice
-deepStrictEqual(service.identify({ 'user-agent': CHROME }), { engine: 'chrome', version: '143.0.0.0' },
-  'identify returns the desktop Chrome engine and version');
+deepStrictEqual(service.identify({ 'user-agent': CHROME }), { engine: 'chrome', version: '143.0.0.0' }, 'identify returns the desktop Chrome engine and version');
 strictEqual(service.identify({ 'user-agent': 'x' }), null, 'resolver-1 #9');
-strictEqual(match(service.identify({ 'user-agent': CHROME })), service.chooseBundle({ 'user-agent': CHROME }),
-  'build-plan-1 #11');
+strictEqual(match(service.identify({ 'user-agent': CHROME })), service.chooseBundle({ 'user-agent': CHROME }), 'build-plan-1 #11');
 strictEqual(service.chooseBundle({ 'user-agent': 'x' }), service.plan.baseline.bundleId, 'resolver-1 #10');
 
 const mixedCaseHeaders = Object.freeze({ host: 'example.org', 'UsEr-AgEnT': CHROME });
@@ -149,8 +147,7 @@ const tv = 'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 Samsung
 strictEqual(samsung.chooseBundle({ 'user-agent': tv }), samsung.plan.baseline.bundleId, 'resolver-6 #44');
 const phone = tv.replace('SMART-TV; ', '').replace(' TV ', ' Mobile ');
 strictEqual(samsung.chooseBundle({ 'user-agent': phone }), samsung.plan.baseline.bundleId, 'resolver-6 #45');
-notStrictEqual(samsung.chooseBundle({ 'user-agent': phone.replace('Tizen 2.4.0', 'Android 4.2') }),
-  samsung.plan.baseline.bundleId, 'resolver-6 #49');
+notStrictEqual(samsung.chooseBundle({ 'user-agent': phone.replace('Tizen 2.4.0', 'Android 4.2') }), samsung.plan.baseline.bundleId, 'resolver-6 #49');
 
 const webViewUA = 'Mozilla/5.0 (Linux; Android 12; Mobile; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Version/4.0 Chrome/100.0.0.0 Mobile Safari/537.36';
@@ -169,8 +166,7 @@ for (const [targets, required] of [
 const legacyAndroid = createService({ targets: { 'chrome-android': '30' }, scope: ['es.object.set-prototype-of'] });
 const legacyBrowser = webViewUA.replace('Version/4.0 Chrome/100.0.0.0', 'Version/36.0');
 strictEqual(legacyAndroid.chooseBundle({ 'user-agent': legacyBrowser }), legacyAndroid.plan.baseline.bundleId, 'matcher-1 #13');
-notStrictEqual(legacyAndroid.chooseBundle({ 'user-agent': webViewUA.replace('Chrome/100', 'Chrome/37') }),
-  legacyAndroid.plan.baseline.bundleId, 'matcher-1 #14');
+notStrictEqual(legacyAndroid.chooseBundle({ 'user-agent': webViewUA.replace('Chrome/100', 'Chrome/37') }), legacyAndroid.plan.baseline.bundleId, 'matcher-1 #14');
 
 const webkit = createService({ targets: { ios: '16', safari: '16' }, scope: ['es.promise.with-resolvers'] });
 deepStrictEqual(webkit.plan.baseline.modules, ['es.promise.with-resolvers'], 'matcher-3 #1');
@@ -181,8 +177,7 @@ for (const [platform, suffix] of [
   const userAgent = `Mozilla/5.0 (${ platform }) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 ${ suffix }`;
   const headers = { 'user-agent': userAgent };
   strictEqual(webkit.chooseBundle(headers), webkit.plan.baseline.bundleId, `matcher-3 #2: ${ platform }`);
-  notStrictEqual(webkit.chooseBundle({ ...headers, 'accept-encoding': 'br, zstd' }), webkit.plan.baseline.bundleId,
-    `matcher-3 #5: ${ platform }`);
+  notStrictEqual(webkit.chooseBundle({ ...headers, 'accept-encoding': 'br, zstd' }), webkit.plan.baseline.bundleId, `matcher-3 #5: ${ platform }`);
 }
 
 // the address that goes into the tag, at the edge form of the route: one slash, never two
@@ -212,8 +207,11 @@ interrupted.bundles.has = async id => {
 const partial = interrupted.start();
 await partial.ready;
 ok((await partial.warmed).failed.length > 0, 'bundles-4 #1: a later bucket failed');
-deepStrictEqual((await readdir(kept)).toSorted(),
-  [interrupted.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(), 'bundles-4 #2: failed warm-up preserves older generations');
+deepStrictEqual(
+  (await readdir(kept)).toSorted(),
+  [interrupted.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(),
+  'bundles-4 #2: failed warm-up preserves older generations',
+);
 
 const cancelled = createService(diskOptions);
 const controller = new AbortController();
@@ -222,9 +220,11 @@ const { warmed: cancelledWarmup } = cancelled.start({
   beforeBuckets: () => controller.abort(),
 });
 deepStrictEqual(await cancelledWarmup, { built: [], failed: [] }, 'warm-1 #18: skip unclaimed buckets');
-deepStrictEqual((await readdir(kept)).toSorted(),
+deepStrictEqual(
+  (await readdir(kept)).toSorted(),
   [cancelled.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(),
-  'bundles-4 #58: cancelled warm-up preserves older generations');
+  'bundles-4 #58: cancelled warm-up preserves older generations',
+);
 
 // and the whole of it once more with the bundles actually built: the identifier a request resolves
 // to is one the warm-up has put bytes behind
@@ -251,8 +251,7 @@ strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 // the generations left behind are pruned once the new one is warm, and never before it: a prune
 // that ran first would take the only bundles anything could be served from if this build failed. one
 // stays - the page of the deploy just replaced is in a browser already
-deepStrictEqual((await readdir(kept)).toSorted(),
-  [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'bundles-4 #50');
+deepStrictEqual((await readdir(kept)).toSorted(), [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'bundles-4 #50');
 
 try {
   await rm(directory, { force: true, recursive: true });

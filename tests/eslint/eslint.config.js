@@ -2955,8 +2955,7 @@ export default [
     files: [
       '**/*.mjs',
       nodePackageFiles,
-      'packages/core-js-service/**',
-      'packages/core-js-service-container/**',
+      `packages/core-js-service?(-container)/**/${ jsFile }`,
       `tests/eslint/**/${ jsFile }`,
     ],
     languageOptions: {
@@ -3203,6 +3202,8 @@ export default [
       'tests/e2e-libs/exercises/**/*.mjs',
       'tests/karma/e2e-libs-diagnostics.mjs',
       'tests/saucelabs/@(close-sessions|webdriver).mjs',
+      'tests/service/container-process-fixture.mjs',
+      'tests/service/load/@(metrics|node-traffic|probe|resources|rollout).mjs',
       'tests/transpiler-differential/@(global-leg-worker|native-error-brand|rig-aliases|serialize|strip-builtins|strip-manifest|stripped-worker).mjs',
       'tests/unit-node/stripped-realm.mjs',
       'website/vite.config.mjs',

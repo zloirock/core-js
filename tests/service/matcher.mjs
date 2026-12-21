@@ -65,23 +65,17 @@ deepStrictEqual(plan.byEngine.get('chrome').map(it => it.version), ['80', '110',
 // a named Chromium browser arrives as two candidates: its own row, and the Chromium it runs on. the
 // answer is the bundle that covers BOTH - the derivative rows say where a build lags its base, and
 // the base says what it cannot have less than
-strictEqual(matcher({ engine: 'opera', version: '60', alternate: { engine: 'chrome', version: '110' } }),
-  'opera-60', 'matcher-2 #1');
+strictEqual(matcher({ engine: 'opera', version: '60', alternate: { engine: 'chrome', version: '110' } }), 'opera-60', 'matcher-2 #1');
 // the row claims a Chromium newer than the one the string says it runs: the base wins, and this is
 // the whole point - a fork that lags its version number would otherwise be served short
-strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '80' } }),
-  'chrome-80', 'matcher-2 #2');
+strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '80' } }), 'chrome-80', 'matcher-2 #2');
 // neither covers the other and the plan holds no union of them: the baseline covers everything
-strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '110' } }),
-  'baseline', 'matcher-2 #3');
+strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '110' } }), 'baseline', 'matcher-2 #3');
 // and one candidate is still one answer
 strictEqual(matcher({ engine: 'opera', version: '70' }), 'opera-70', 'matcher-2 #4');
-strictEqual(matcher({ engine: 'opera', version: '90', alternate: { engine: 'chrome', version: '110' } }),
-  'chrome-110', 'matcher-2 #5');
-strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '120' } }),
-  'opera-70', 'matcher-2 #6');
-strictEqual(matcher({ engine: 'opera', version: '90', alternate: { engine: 'chrome', version: '120' } }),
-  'empty', 'matcher-2 #7');
+strictEqual(matcher({ engine: 'opera', version: '90', alternate: { engine: 'chrome', version: '110' } }), 'chrome-110', 'matcher-2 #5');
+strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '120' } }), 'opera-70', 'matcher-2 #6');
+strictEqual(matcher({ engine: 'opera', version: '90', alternate: { engine: 'chrome', version: '120' } }), 'empty', 'matcher-2 #7');
 
 // the nearest threshold below always needs a SUPERSET of what the visitor needs. this is the one
 // place where a miss costs a broken page instead of a few kilobytes, and it stands on the shape of
@@ -117,8 +111,7 @@ ok(hasAdjacentThresholds, 'matcher-1 #2: no adjacent thresholds');
 // WebView and Chrome Android share Chromium version numbers from 37.
 for (const version of new Set(['37', ...byEngine.get('android'), ...byEngine.get('chrome-android')])) {
   if (Number.parseInt(version, 10) < 37) continue;
-  deepStrictEqual(compat({ targets: { android: version } }).list, compat({ targets: { 'chrome-android': version } }).list,
-    `matcher-1 #12: Android WebView and Chrome Android ${ version }`);
+  deepStrictEqual(compat({ targets: { android: version } }).list, compat({ targets: { 'chrome-android': version } }).list, `matcher-1 #12: Android WebView and Chrome Android ${ version }`);
 }
 
 // and the same promise through the WHOLE pipeline rather than over the data alone: a real plan, and
@@ -150,7 +143,8 @@ for (const row of Object.values(data)) {
   }
 }
 
-ok(scope.length && asked.size, 'matcher-1 #4: no modules or visitors to check');
+ok(scope.length, 'matcher-1 #4: no modules to check');
+ok(asked.size, 'matcher-1 #4: no visitors to check');
 
 for (const [engine, versions] of asked) {
   for (const version of versions) {

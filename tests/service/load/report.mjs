@@ -161,9 +161,7 @@ function trafficSection(traffic) {
   const rows = [];
   for (const run of traffic) {
     for (const [phase, step] of Object.entries({ ...run.windows, all: run })) {
-      rows.push([run.mode, run.scenario, run.trial, run.rate, phase, step.correctRate.toFixed(1),
-        `${ step.correct }/${ step.scheduled }`, step.dropped, step.iterations - step.correct,
-        p99(step)?.toFixed(2), step.scheduledMs?.['p(99)']?.toFixed(2)]);
+      rows.push([run.mode, run.scenario, run.trial, run.rate, phase, step.correctRate.toFixed(1), `${ step.correct }/${ step.scheduled }`, step.dropped, step.iterations - step.correct, p99(step)?.toFixed(2), step.scheduledMs?.['p(99)']?.toFixed(2)]);
     }
   }
   return `<h2>Traffic</h2>

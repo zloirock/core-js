@@ -1,7 +1,4 @@
 import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { constants as zlib } from 'node:zlib';
@@ -9,6 +6,10 @@ import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import configure from '../../packages/core-js-service/internals/application/configure.js';
+
+const { mkdtemp, rm, writeFile } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const versions = { coreJS: '4.0.0', compat: '4.0.0' };
 
@@ -40,8 +41,7 @@ function planWithDifferentEnvironment(config, warn) {
 // tell "not set" from "set, spelled wrong" after the fact
 const misspelled = resolve({ scope: ['es.array.at'], targests: 'defaults' });
 
-deepStrictEqual(misspelled.warned.map(([condition]) => condition), ['configure:unknown:targests'],
-  'configure-1 #1');
+deepStrictEqual(misspelled.warned.map(([condition]) => condition), ['configure:unknown:targests'], 'configure-1 #1');
 strictEqual(resolve({ scope: [], targets: 'defaults', version: '4.1', exclude: [], minify: false })
   .warned.length, 0, 'configure-1 #2');
 
@@ -76,16 +76,28 @@ strictEqual(resolved.config.targets, null, 'configure-2 #4');
 
 // a declaration in any shape comes out as one object the compat parser can read, carrying the
 // browserslist lookup with it - a query string loses `configPath` otherwise
-deepStrictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: '/app' }).config.targets,
-  { chrome: '110', configPath: '/app', ignoreBrowserslistConfig: false }, 'configure-2 #19');
-deepStrictEqual(resolve({ scope: [], targets: 'last 2 versions', browserslistEnv: 'production' }).config.targets,
-  { browsers: 'last 2 versions', browserslistEnv: 'production', ignoreBrowserslistConfig: false }, 'configure-2 #20');
-deepStrictEqual(resolve({ scope: [], targets: ['chrome 110', 'firefox 100'] }).config.targets,
-  { browsers: ['chrome 110', 'firefox 100'], ignoreBrowserslistConfig: false }, 'configure-2 #13');
+deepStrictEqual(
+  resolve({ scope: [], targets: { chrome: '110' }, configPath: '/app' }).config.targets,
+  { chrome: '110', configPath: '/app', ignoreBrowserslistConfig: false },
+  'configure-2 #19',
+);
+deepStrictEqual(
+  resolve({ scope: [], targets: 'last 2 versions', browserslistEnv: 'production' }).config.targets,
+  { browsers: 'last 2 versions', browserslistEnv: 'production', ignoreBrowserslistConfig: false },
+  'configure-2 #20',
+);
+deepStrictEqual(
+  resolve({ scope: [], targets: ['chrome 110', 'firefox 100'] }).config.targets,
+  { browsers: ['chrome 110', 'firefox 100'], ignoreBrowserslistConfig: false },
+  'configure-2 #13',
+);
 
 const explicitTargets = Object.freeze({ browsers: ['chrome 110', 'firefox 100'], configPath: '/app', browserslistEnv: 'development' });
-deepStrictEqual(resolve({ scope: [], targets: explicitTargets, browserslistEnv: 'production' }).config.targets,
-  { ...explicitTargets, browserslistEnv: 'production', ignoreBrowserslistConfig: false }, 'configure-2 #5');
+deepStrictEqual(
+  resolve({ scope: [], targets: explicitTargets, browserslistEnv: 'production' }).config.targets,
+  { ...explicitTargets, browserslistEnv: 'production', ignoreBrowserslistConfig: false },
+  'configure-2 #5',
+);
 
 // the route is pasted in front of `/<id>.js`, so trailing slashes are stripped down to the empty
 // string: a route of `'/'` would otherwise produce `//<id>.js`, a protocol-relative URL that sends
@@ -122,13 +134,10 @@ try {
   await writeFile(join(project, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
   await writeFile(join(project, '.browserslistrc'), 'chrome 100\n[mobile]\nop_mini all\n');
 
-  deepStrictEqual(resolve({ scope: [], configPath: project }).config.targets, { chrome: '100' },
-    'configure-2 #23');
-  strictEqual(resolve({ scope: [], configPath: project, ignoreBrowserslistConfig: true }).config.targets,
-    null, 'configure-2 #24');
+  deepStrictEqual(resolve({ scope: [], configPath: project }).config.targets, { chrome: '100' }, 'configure-2 #23');
+  strictEqual(resolve({ scope: [], configPath: project, ignoreBrowserslistConfig: true }).config.targets, null, 'configure-2 #24');
   // an explicit declaration wins over the config, and says so by carrying the lookup along
-  strictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: project }).config.targets.chrome,
-    '110', 'configure-2 #25');
+  strictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: project }).config.targets.chrome, '110', 'configure-2 #25');
 
   // A planner can run later, with a different Browserslist environment.
   for (const [options, expected] of [
@@ -142,8 +151,7 @@ try {
     [{ targets: { browsers: ['> 1% in my stats'], configPath: project }, configPath: undefined }, { chrome: '110' }],
   ]) {
     const warnings = [];
-    const service = await createServiceWithPlanner({ scope: [], configPath: project, ...options, warn: message => warnings.push(message) },
-      planWithDifferentEnvironment);
+    const service = await createServiceWithPlanner({ scope: [], configPath: project, ...options, warn: message => warnings.push(message) }, planWithDifferentEnvironment);
     deepStrictEqual(service.plan.baseline.targets, expected, 'configure-2 #6');
     deepStrictEqual(service.plan.byEngine.keys().toArray(), Object.keys(expected ?? {}), 'configure-2 #7');
     strictEqual(warnings.length, expected === null ? 1 : 0, 'configure-2 #8');
@@ -178,11 +186,9 @@ try {
     process.chdir(directory);
     const service = await pending;
     await service.start().warmed;
-    strictEqual(await createService(parent).bundles.has(owner.plan.baseline.bundleId), true,
-      'bundles-4 #73: pruning the project cache preserves the parent cache');
+    strictEqual(await createService(parent).bundles.has(owner.plan.baseline.bundleId), true, 'bundles-4 #73: pruning the project cache preserves the parent cache');
     const reopened = createService({ ...child, directory: join(project, 'cache') });
-    strictEqual(await reopened.bundles.has(service.plan.baseline.bundleId), true,
-      'bundles-4 #74: the project can reuse its own cache');
+    strictEqual(await reopened.bundles.has(service.plan.baseline.bundleId), true, 'bundles-4 #74: the project can reuse its own cache');
   } finally {
     process.chdir(cwd);
   }
@@ -200,11 +206,13 @@ try {
 // the store writes, what `bundles.encodings` reports and what a client can be answered with. every
 // encoding is resolved to the same shape - its compressor options - so nothing downstream branches
 deepStrictEqual(resolve({ scope: [] }).config.compression, { identity: {}, gzip: {} }, 'configure-4 #1');
-deepStrictEqual(resolve({ scope: [], compression: { identity: true, gzip: { level: 9 }, br: true } }).config.compression,
-  { identity: {}, gzip: { level: 9 }, br: {} }, 'configure-4 #2');
+deepStrictEqual(
+  resolve({ scope: [], compression: { identity: true, gzip: { level: 9 }, br: true } }).config.compression,
+  { identity: {}, gzip: { level: 9 }, br: {} },
+  'configure-4 #2',
+);
 // `false` drops an encoding rather than storing it disabled
-deepStrictEqual(resolve({ scope: [], compression: { identity: true, gzip: false } }).config.compression,
-  { identity: {} }, 'configure-4 #3');
+deepStrictEqual(resolve({ scope: [], compression: { identity: true, gzip: false } }).config.compression, { identity: {} }, 'configure-4 #3');
 // the settings are frozen, like the rest of what the plan is built from
 ok(Object.isFrozen(resolve({ scope: [] }).config.compression), 'configure-4 #4');
 
@@ -233,11 +241,9 @@ throws(() => resolve({ scope: [], compression: [] }), /`compression`/, 'configur
 throws(() => resolve({ scope: [], compression: null }), /`compression`/, 'configure-4 #7');
 // nothing to store is one 406 per request, so it is refused at startup
 throws(() => resolve({ scope: [], compression: {} }), /at least one encoding/, 'configure-4 #8');
-throws(() => resolve({ scope: [], compression: { identity: false, gzip: false } }), /at least one encoding/,
-  'configure-4 #9');
+throws(() => resolve({ scope: [], compression: { identity: false, gzip: false } }), /at least one encoding/, 'configure-4 #9');
 // the uncompressed form is the bytes themselves - there is nothing to configure about it
-throws(() => resolve({ scope: [], compression: { identity: { level: 9 } } }), /`compression.identity`/,
-  'configure-4 #10');
+throws(() => resolve({ scope: [], compression: { identity: { level: 9 } } }), /`compression.identity`/, 'configure-4 #10');
 throws(() => resolve({ scope: [], compression: { gzip: 9 } }), /`compression.gzip`/, 'configure-4 #11');
 
 for (const [encoding, finishFlush, error] of [
@@ -246,13 +252,10 @@ for (const [encoding, finishFlush, error] of [
 ]) {
   throws(() => createService({ scope: [], compression: { [encoding]: { finishFlush } } }), error, 'configure-4 #16');
 }
-throws(() => createService({ scope: [], compression: { br: { flush: zlib.BROTLI_OPERATION_EMIT_METADATA } } }),
-  /compression\.br\.flush.*BROTLI_OPERATION_EMIT_METADATA/, 'configure-4 #20');
-throws(() => createService({ scope: [], compression: { br: { dictionary: Uint8Array.of(1) } } }),
-  /compression\.br\.dictionary/, 'configure-4 #17');
+throws(() => createService({ scope: [], compression: { br: { flush: zlib.BROTLI_OPERATION_EMIT_METADATA } } }), /compression\.br\.flush.*BROTLI_OPERATION_EMIT_METADATA/, 'configure-4 #20');
+throws(() => createService({ scope: [], compression: { br: { dictionary: Uint8Array.of(1) } } }), /compression\.br\.dictionary/, 'configure-4 #17');
 for (const largeWindow of [{ [zlib.BROTLI_PARAM_LARGE_WINDOW]: true }, { '06': 1 }]) {
-  throws(() => createService({ scope: [], compression: { br: { params: largeWindow } } }),
-    /compression\.br\.params.*BROTLI_PARAM_LARGE_WINDOW/, 'configure-4 #18');
+  throws(() => createService({ scope: [], compression: { br: { params: largeWindow } } }), /compression\.br\.params.*BROTLI_PARAM_LARGE_WINDOW/, 'configure-4 #18');
 }
 const wireOptions = {
   gzip: { finishFlush: zlib.Z_FINISH },

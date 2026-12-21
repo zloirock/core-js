@@ -17,7 +17,11 @@ const all = collect({});
 
 // no declaration: the lower bound is the floor of core-js itself, so every threshold is an entry
 deepStrictEqual(all.list.map(it => `${ it.engine } ${ it.version }`), [
-  'chrome 80', 'chrome 95', 'chrome 110', 'safari 14.1', 'safari 15.4',
+  'chrome 80',
+  'chrome 95',
+  'chrome 110',
+  'safari 14.1',
+  'safari 15.4',
 ], 'targets-1 #16');
 // node is in the fixture data and must not be in the plan: it never asks us for a page
 strictEqual(all.range, null, 'targets-1 #17');
@@ -28,16 +32,12 @@ strictEqual(all.range, null, 'targets-1 #17');
 const declared = collect({ declaredTargets: { chrome: '90', wkwebview: '5', node: '20' } });
 
 deepStrictEqual(declared.range, { chrome: '90' }, 'targets-1 #9');
-deepStrictEqual(declared.list.map(it => `${ it.engine } ${ it.version }`),
-  ['chrome 90', 'chrome 95', 'chrome 110'], 'targets-1 #1');
-deepStrictEqual(declared.warned.map(([condition]) => condition),
-  ['targets:unknown:wkwebview', 'targets:server:node'], 'targets-1 #2');
+deepStrictEqual(declared.list.map(it => `${ it.engine } ${ it.version }`), ['chrome 90', 'chrome 95', 'chrome 110'], 'targets-1 #1');
+deepStrictEqual(declared.warned.map(([condition]) => condition), ['targets:unknown:wkwebview', 'targets:server:node'], 'targets-1 #2');
 const nested = collect({ declaredTargets: { browsers: { chrome: '90', wkwebview: '5', node: '20' } } });
 deepStrictEqual(nested, declared, 'targets-1 #11');
-deepStrictEqual(collect({ declaredTargets: { ESModules: true } }),
-  collect({ declaredTargets: { esmodules: true } }), 'targets-1 #12');
-deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition),
-  ['targets:unknown:ConfigPath'], 'targets-1 #13');
+deepStrictEqual(collect({ declaredTargets: { ESModules: true } }), collect({ declaredTargets: { esmodules: true } }), 'targets-1 #12');
+deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition), ['targets:unknown:ConfigPath'], 'targets-1 #13');
 
 // the same failure seen whole: the dropped keys are reported one by one, but a declaration from
 // which NOTHING survived reports as nothing at all - the plan comes out empty and the service
@@ -46,10 +46,8 @@ const nothing = collect({ declaredTargets: { wkwebview: '5' } });
 
 deepStrictEqual(nothing.range, {}, 'targets-1 #10');
 deepStrictEqual(nothing.list, [], 'targets-1 #4');
-deepStrictEqual(nothing.warned.map(([condition]) => condition),
-  ['targets:unknown:wkwebview', 'targets:empty'], 'targets-1 #5');
-deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'],
-  'targets-1 #6');
+deepStrictEqual(nothing.warned.map(([condition]) => condition), ['targets:unknown:wkwebview', 'targets:empty'], 'targets-1 #5');
+deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'], 'targets-1 #6');
 deepStrictEqual(all.warned, [], 'targets-1 #7');
 
 // shares are folded onto the entries by the same nearest-lower rule the matcher uses, so that the
@@ -58,5 +56,4 @@ const shares = collect({
   shares: engine => engine === 'chrome' ? [['80', 1], ['94', 2], ['95', 4], ['120', 8], ['79', 16]] : [],
 });
 
-deepStrictEqual(shares.list.filter(it => it.engine === 'chrome').map(it => [it.version, it.share]),
-  [['80', 3], ['95', 4], ['110', 8]], 'target-3 #9');
+deepStrictEqual(shares.list.filter(it => it.engine === 'chrome').map(it => [it.version, it.share]), [['80', 3], ['95', 4], ['110', 8]], 'target-3 #9');

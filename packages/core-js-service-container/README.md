@@ -80,7 +80,7 @@ On `SIGTERM` or `SIGINT`, the container stops scheduling background bundles. Bui
 
 Make `/polyfills.js` on your application's origin forward to the container's `/polyfills.js`. For example, if NGINX runs on the same host as the container above, add this location to the application's server block:
 
-```nginx
+```plaintext
 location = /polyfills.js {
     proxy_pass http://127.0.0.1:3000/polyfills.js;
     proxy_set_header User-Agent $http_user_agent;

@@ -1,9 +1,10 @@
 import { deepStrictEqual, match, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+
+const { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
   const directory = await mkdtemp(join(tmpdir(), 'core-js-container-image-'));
@@ -63,8 +64,7 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
 
     const dockerfile = await readFile('packages/core-js-service-container/Dockerfile', 'utf8');
     const modulesCopy = 'COPY --from=dependencies /app/packages/core-js/modules ./packages/core-js/modules\n';
-    const changedDockerfile = dockerfile.replace(modulesCopy,
-      `${ modulesCopy }RUN echo >> ./packages/core-js/modules/es.array.from.js\n`);
+    const changedDockerfile = dockerfile.replace(modulesCopy, `${ modulesCopy }RUN echo >> ./packages/core-js/modules/es.array.from.js\n`);
     notStrictEqual(changedDockerfile, dockerfile, 'container-config-3 #9: change a packaged polyfill');
     await $({ input: changedDockerfile })`docker build -f - -t ${ changedImage } .`;
     const keyPath = '/app/packages/core-js-service-container/cache-key';
@@ -78,8 +78,7 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
         const client = request({ host: '127.0.0.1', port, path, headers }, response => {
           const chunks = [];
           response.on('data', chunk => chunks.push(chunk));
-          response.on('end', () => resolve({ status: response.statusCode, headers: response.headers,
-            body: Buffer.concat(chunks) }));
+          response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
           response.on('error', reject);
         });
         client.on('error', reject);
@@ -108,7 +107,10 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     }
 
     async function start({
-      source = manifestPath, mount = '/manifest.json', setting = 'CORE_JS_MANIFEST_PATH', status = '/status',
+      source = manifestPath,
+      mount = '/manifest.json',
+      setting = 'CORE_JS_MANIFEST_PATH',
+      status = '/status',
     } = {}) {
       const started = await $`docker run -d --rm -p 127.0.0.1::3000 \
         -e ${ `${ setting }=${ mount }` } -e ${ `CORE_JS_CACHE_DIR=${ cacheRoot }` } \
@@ -171,7 +173,8 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     deepStrictEqual(Object.keys(repairedFiles).toSorted(), Object.keys(originalFiles).toSorted(), 'container-cache-1 #6');
     const changed = Object.keys(repairedFiles).filter(file => repairedFiles[file] !== originalFiles[file]);
     const stem = missing.slice(0, -'.js.gz'.length);
-    ok(changed.includes(missing) && changed.every(file => file.startsWith(`${ stem }.`)), 'container-cache-1 #7');
+    ok(changed.includes(missing), 'container-cache-1 #7: rebuild the missing representation');
+    ok(changed.every(file => file.startsWith(`${ stem }.`)), 'container-cache-1 #7: leave other bundles untouched');
     await stop();
 
     const releases = join(directory, 'releases');
@@ -179,7 +182,10 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     await chmod(releases, 0o755);
     await writeManifest(join(releases, 'release-1.json'), manifest);
     const versioned = await start({
-      source: releases, mount: '/releases', setting: 'CORE_JS_RELEASES_DIR', status: '/status/release-1',
+      source: releases,
+      mount: '/releases',
+      setting: 'CORE_JS_RELEASES_DIR',
+      status: '/status/release-1',
     });
     const first = await get(versioned, '/polyfills/release-1.js', headers);
     strictEqual(first.status, 200, 'container-releases-4 #8');
@@ -190,12 +196,14 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     await rename(pending, join(releases, 'release-2.json'));
     await waitForWarm(versioned, '/status/release-2');
     const second = await get(versioned, '/polyfills/release-2.js', {
-      ...headers, 'if-none-match': first.headers.etag,
+      ...headers,
+      'if-none-match': first.headers.etag,
     });
     strictEqual(second.status, 200, 'container-releases-4 #10');
     ok(!second.body.equals(first.body), 'container-releases-4 #11');
     const previous = await get(versioned, '/polyfills/release-1.js', {
-      ...headers, 'if-none-match': first.headers.etag,
+      ...headers,
+      'if-none-match': first.headers.etag,
     });
     strictEqual(previous.status, 304, 'container-releases-4 #12');
     const releaseFiles = Object.keys(await cachedFiles());

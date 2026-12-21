@@ -1,14 +1,15 @@
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
-import fs, { mkdir, mkdtemp, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { mock } from 'node:test';
 import { promisify } from 'node:util';
 import { brotliDecompress, gunzip } from 'node:zlib';
 import createService from '@core-js/service';
 import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
+
+const { mkdir, mkdtemp, readdir, readFile, rename, rm, utimes, writeFile } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const decompress = promisify(gunzip);
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -43,8 +44,7 @@ deepStrictEqual(memory.encodings, ['identity', 'gzip'], 'bundles-1 #14');
 strictEqual((await decompress(await memory.get('abc', 'gzip'))).toString('utf8'), SCRIPT, 'the gzip representation decodes to the source script');
 strictEqual(await memory.get('abc', 'br'), null, 'bundles-1 #12');
 
-const withBrotli = createBundles({ generation: GENERATION,
-  compression: { ...COMPRESSION_DEFAULT, br: {} }, warn: warnings().warn });
+const withBrotli = createBundles({ generation: GENERATION, compression: { ...COMPRESSION_DEFAULT, br: {} }, warn: warnings().warn });
 
 const compressedOnly = createBundles({ generation: GENERATION, compression: { gzip: {} }, warn: warnings().warn });
 
@@ -109,8 +109,7 @@ async function checkRestartAndRetention() {
   await disk.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
   deepStrictEqual(await readdir(generations), [GENERATION], 'bundles-4 #1');
-  deepStrictEqual((await readdir(join(generations, GENERATION))).toSorted(),
-    ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #1');
+  deepStrictEqual((await readdir(join(generations, GENERATION))).toSorted(), ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #1');
 
   const restarted = store();
 
@@ -118,8 +117,7 @@ async function checkRestartAndRetention() {
   strictEqual(decoder.decode(await restarted.get('abc', 'identity')), SCRIPT, 'bundles-2 #1');
   deepStrictEqual(await restarted.modules('abc'), ['es.array.at'], 'bundles-2 #2');
   for (const encoding of disk.encodings) {
-    deepStrictEqual((await restarted.getRepresentations('abc')).get(encoding), (await disk.getRepresentations('abc')).get(encoding),
-      'bundles-5 #1');
+    deepStrictEqual((await restarted.getRepresentations('abc')).get(encoding), (await disk.getRepresentations('abc')).get(encoding), 'bundles-5 #1');
   }
   strictEqual(await restarted.has('missing'), false, 'bundles-4 #54');
 
@@ -136,8 +134,7 @@ async function checkRestartAndRetention() {
   await next.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
   strictEqual(await next.has('abc'), true, 'bundles-4 #5');
-  deepStrictEqual((await readdir(join(generations, NEXT))).toSorted(),
-    ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-4 #6');
+  deepStrictEqual((await readdir(join(generations, NEXT))).toSorted(), ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-4 #6');
 
   // A missing or invalid module list must trigger a rebuild.
   for (const metadata of ['{', '{"written":"by something else"}', '{"modules":[{}]}']) {
@@ -156,8 +153,7 @@ async function checkRestartAndRetention() {
   await utimes(join(generations, 'somebody-elses-directory'), older, older);
 
   deepStrictEqual(await store({ generation: NEXT }).prune(), [THIRD], 'bundles-4 #7');
-  deepStrictEqual((await readdir(generations)).toSorted(),
-    [GENERATION, NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #8');
+  deepStrictEqual((await readdir(generations)).toSorted(), [GENERATION, NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #8');
 
   deepStrictEqual(await store({ generation: NEXT, retain: null }).prune(), [], 'bundles-4 #9');
 
@@ -222,8 +218,7 @@ async function checkCompressedBundles() {
     const reloaded = store({ directory: compressedDirectory, compression });
     strictEqual(await reloaded.has('abc'), true, 'bundles-4 #15');
     for (const encoding of compressed.encodings) {
-      deepStrictEqual((await reloaded.getRepresentations('abc')).get(encoding),
-        (await compressed.getRepresentations('abc')).get(encoding), 'bundles-5 #2');
+      deepStrictEqual((await reloaded.getRepresentations('abc')).get(encoding), (await compressed.getRepresentations('abc')).get(encoding), 'bundles-5 #2');
     }
   }
 }
@@ -291,8 +286,7 @@ async function checkConcurrentWrites() {
   const bundle = { modules: ['es.array.at'], script: SCRIPT };
   await Promise.all([store(shared).put('abc', bundle), store(shared).put('abc', bundle)]);
   deepStrictEqual(sharedWarn.reported, [], 'bundles-3 #2');
-  deepStrictEqual((await readdir(join(sharedDirectory, 'core-js-service', GENERATION))).toSorted(),
-    ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #3');
+  deepStrictEqual((await readdir(join(sharedDirectory, 'core-js-service', GENERATION))).toSorted(), ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #3');
   strictEqual(decoder.decode(await store(shared).get('abc', 'identity')), SCRIPT, 'bundles-3 #4');
 
   const writer = store(shared);
@@ -312,7 +306,10 @@ async function checkDiskFailure() {
   await writeFile(parentFile, '');
   const readOnly = warnings();
   const blocked = createBundles({
-    directory: join(parentFile, 'nested'), generation: GENERATION, compression: COMPRESSION_DEFAULT, warn: readOnly.warn,
+    directory: join(parentFile, 'nested'),
+    generation: GENERATION,
+    compression: COMPRESSION_DEFAULT,
+    warn: readOnly.warn,
   });
 
   await blocked.put('def', { modules: [], script: SCRIPT });
@@ -365,7 +362,7 @@ async function checkPruneRace() {
   // Change this store's directory immediately after the first listing resolves.
   const realReaddir = readdir;
   let changed = false;
-  const listed = mock.method(fs, 'readdir', async (path, ...options) => {
+  const listed = mock.method(fs.promises, 'readdir', async (path, ...options) => {
     const entries = await realReaddir(path, ...options);
     if (path !== race || changed) return entries;
     changed = true;

@@ -62,7 +62,9 @@ function insertionPoint(prefix, src, parseHTML) {
   const pending = [document];
   while (pending.length) {
     const node = pending.pop();
-    for (const child of node.childNodes ?? []) pending.push(child);
+    if (node.childNodes) {
+      for (const child of node.childNodes) pending.push(child);
+    }
 
     const location = node.sourceCodeLocation;
     if (node.nodeName === '#documentType') doctypeEnd = location.endOffset;

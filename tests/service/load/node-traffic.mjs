@@ -83,8 +83,15 @@ async function runWorker() {
   let scheduleFinished = false;
   let inFlight = 0;
   const result = {
-    correct: 0, receivedBytes: 0, schedulerMiss: 0, concurrencyMiss: 0, lastCompletedAt: 0,
-    latency: [], dispatch: [], scheduledLatency: [], errors: new Set(),
+    correct: 0,
+    receivedBytes: 0,
+    schedulerMiss: 0,
+    concurrencyMiss: 0,
+    lastCompletedAt: 0,
+    latency: [],
+    dispatch: [],
+    scheduledLatency: [],
+    errors: new Set(),
   };
 
   if (rollout) Object.assign(result, { requestIndices: [], missedDeadlines: [], failedRequests: [] });

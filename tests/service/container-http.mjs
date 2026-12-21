@@ -1,14 +1,15 @@
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import fastify from 'fastify';
 import createService from '@core-js/service';
 import createLifecycle from '../../packages/core-js-service-container/lifecycle.js';
 import createServer from '../../packages/core-js-service-container/server.js';
+
+const { mkdtemp, rm } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const decompress = promisify(gunzip);
 
@@ -23,8 +24,7 @@ async function listen(lifecycle) {
         const client = request({ host: '127.0.0.1', port, path, headers, method }, response => {
           const chunks = [];
           response.on('data', chunk => chunks.push(chunk));
-          response.on('end', () => resolve({ status: response.statusCode, headers: response.headers,
-            body: Buffer.concat(chunks) }));
+          response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
           response.on('error', reject);
         });
         client.on('error', reject);
@@ -166,8 +166,7 @@ const partial = await listen({
 partial.app.log.error = error => logs.push(error);
 try {
   await new Promise((resolve, reject) => {
-    const client = request({ host: '127.0.0.1', port: partial.app.server.address().port,
-      path: '/polyfills.js' }, response => {
+    const client = request({ host: '127.0.0.1', port: partial.app.server.address().port, path: '/polyfills.js' }, response => {
       response.on('aborted', resolve);
       response.on('error', error => error.code === 'ECONNRESET' ? resolve() : reject(error));
       response.on('end', () => reject(new Error('partial response completed')));
@@ -200,8 +199,7 @@ for (const sent of [false, true]) {
   try {
     if (sent) {
       await new Promise((resolve, reject) => {
-        const client = request({ host: '127.0.0.1', port: brokenLogger.app.server.address().port,
-          path: '/polyfills.js' }, response => {
+        const client = request({ host: '127.0.0.1', port: brokenLogger.app.server.address().port, path: '/polyfills.js' }, response => {
           response.on('aborted', resolve);
           response.on('error', error => error.code === 'ECONNRESET' ? resolve() : reject(error));
           response.on('end', () => reject(new Error('partial response completed')));
@@ -233,8 +231,15 @@ let service;
 const real = createLifecycle({
   load: () => ['es.array.at', 'es.object.group-by'],
   createService(scope) {
-    service = createService({ scope, delivery: 'fixed', route: '/', ignoreBrowserslistConfig: true,
-      directory, targets: ['chrome 92', 'ie 11'], compression: { identity: true, gzip: true, br: false } });
+    service = createService({
+      scope,
+      delivery: 'fixed',
+      route: '/',
+      ignoreBrowserslistConfig: true,
+      directory,
+      targets: ['chrome 92', 'ie 11'],
+      compression: { identity: true, gzip: true, br: false },
+    });
     return service;
   },
   log(error, detail) { throw new Error(`${ error }: ${ detail }`); },
@@ -255,8 +260,7 @@ try {
   strictEqual(script.headers['content-encoding'], 'gzip', 'container-http-2 #16');
   strictEqual(script.body[0], 0x1F, 'container-http-2 #17');
   ok(script.headers.etag, 'container-http-2 #18');
-  strictEqual(Buffer.compare(script.body, await service.bundles.get(service.plan.baseline.bundleId, 'gzip')), 0,
-    'container-http-2 #31');
+  strictEqual(Buffer.compare(script.body, await service.bundles.get(service.plan.baseline.bundleId, 'gzip')), 0, 'container-http-2 #31');
   const cached = await live.get('/polyfills.js', { ...headers, 'if-none-match': script.headers.etag });
   strictEqual(cached.status, 304, 'container-http-2 #19');
   strictEqual(cached.body.length, 0, 'container-http-2 #20');
@@ -284,12 +288,17 @@ try {
     strictEqual(afterEdit.headers.etag, expectedETag, `bundles-5 #4: ${ encoding }`);
   }
   strictEqual(JSON.parse((await live.get('/status')).body).fullyWarmed, true, 'container-http-1 #14');
-  const nextService = createService({ scope: ['es.array.at', 'es.object.group-by', 'es.promise.all'],
-    delivery: 'fixed', route: '/', ignoreBrowserslistConfig: true, directory,
-    targets: ['chrome 92', 'ie 11'], compression: { identity: true, gzip: true, br: false } });
+  const nextService = createService({
+    scope: ['es.array.at', 'es.object.group-by', 'es.promise.all'],
+    delivery: 'fixed',
+    route: '/',
+    ignoreBrowserslistConfig: true,
+    directory,
+    targets: ['chrome 92', 'ie 11'],
+    compression: { identity: true, gzip: true, br: false },
+  });
   await nextService.start().warmed;
-  const replacement = await listen({ status: () => ({ state: 'ready', baselineReady: true, fullyWarmed: true }),
-    serveScript: nextService.serveScript });
+  const replacement = await listen({ status: () => ({ state: 'ready', baselineReady: true, fullyWarmed: true }), serveScript: nextService.serveScript });
   try {
     const switched = await replacement.get('/polyfills.js', { ...headers, 'if-none-match': warm.headers.etag });
     strictEqual(switched.status, 200, 'container-http-2 #29');

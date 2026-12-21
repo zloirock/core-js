@@ -56,7 +56,10 @@ strictEqual(plan.byEngine.get('chrome').at(-1).bundleId, plan.byEngine.get('edge
 // and the same set in another order is still the same name - the list is sorted where it is
 // hashed, not where it is built
 const shuffled = buildBuckets({
-  targets, versions, minify: true, scope: SCOPE,
+  targets,
+  versions,
+  minify: true,
+  scope: SCOPE,
   listModules: spec => [...listModules(spec)].reverse(),
 });
 
@@ -77,8 +80,7 @@ deepStrictEqual(plan.buckets.map(it => it.share).toSorted(), [1, 7, 8], 'buckets
 // the bucket carries the whole target set, because that is what the builder decides the syntax
 // downleveling from. where an engine lands in it twice the LOWEST version wins - taking the last
 // one would let the strongest engine decide, and hand the weakest the syntax it cannot read
-deepStrictEqual(plan.buckets.find(it => it.share === 7).targets, { chrome: '110', edge: '110' },
-  'buckets-2 #3');
+deepStrictEqual(plan.buckets.find(it => it.share === 7).targets, { chrome: '110', edge: '110' }, 'buckets-2 #3');
 
 // A lower version can join an existing bucket after its higher threshold.
 const reversedTargets = { ...targets, list: targets.list.toReversed() };
@@ -123,63 +125,61 @@ strictEqual(plan.baseline.targets, null, 'targets-1 #15');
 // the deploy that replaced it
 const other = { ...versions, coreJS: '4.1.0' };
 
-strictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: [...SCOPE].reverse() }).generation,
-  plan.generation, 'buckets-4 #1');
-notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: ['es.array.at'] }).generation,
-  plan.generation, 'buckets-4 #2');
+strictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: [...SCOPE].reverse() }).generation, plan.generation, 'buckets-4 #1');
+notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: ['es.array.at'] }).generation, plan.generation, 'buckets-4 #2');
 notStrictEqual(unminified.generation, plan.generation, 'buckets-4 #3');
-notStrictEqual(buildBuckets({ targets, listModules, versions: other, minify: true, scope: SCOPE }).generation,
-  plan.generation, 'buckets-4 #4');
+notStrictEqual(buildBuckets({ targets, listModules, versions: other, minify: true, scope: SCOPE }).generation, plan.generation, 'buckets-4 #4');
 
 // and it covers the declared targets as well: the same scope under another declaration is another
 // plan, sharing only the buckets that happened to come out the same
 const declared = { ...targets, range: { chrome: '80' } };
 
-notStrictEqual(buildBuckets({ targets: declared, listModules, versions, minify: true, scope: SCOPE }).generation,
-  plan.generation, 'buckets-4 #5');
+notStrictEqual(buildBuckets({ targets: declared, listModules, versions, minify: true, scope: SCOPE }).generation, plan.generation, 'buckets-4 #5');
 
 // and so does compression: the generation names what is ON DISK, so a level raised and not renamed
 // would leave the files built at the old one in place for ever, their bundles being present already
-notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression: { gzip: { level: 1 } } }).generation,
+notStrictEqual(
+  buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression: { gzip: { level: 1 } } }).generation,
   buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression: { gzip: { level: 9 } } }).generation,
-  'buckets-4 #5e');
+  'buckets-4 #5e',
+);
 
 const gzipOptions = { level: 9, strategy: 0 };
 const reorderedOptions = { strategy: 0, level: 9 };
 function generationWithCompression(compression) {
   return buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression }).generation;
 }
-strictEqual(generationWithCompression({ identity: {}, gzip: gzipOptions }),
-  generationWithCompression({ gzip: reorderedOptions, identity: {} }), 'buckets-4 #10');
+strictEqual(generationWithCompression({ identity: {}, gzip: gzipOptions }), generationWithCompression({ gzip: reorderedOptions, identity: {} }), 'buckets-4 #10');
 
 const bytes = Uint8Array.of(0, 17, 42, 255);
 const dictionaryGeneration = generationWithCompression({ gzip: { dictionary: Buffer.from([17, 42]) } });
 for (const dictionary of [bytes.subarray(1, 3), new DataView(bytes.buffer, 1, 2), bytes.buffer.slice(1, 3)]) {
   strictEqual(generationWithCompression({ gzip: { dictionary } }), dictionaryGeneration, 'buckets-4 #14: hash dictionary bytes');
 }
-notStrictEqual(generationWithCompression({ gzip: { dictionary: Uint8Array.of(17, 43) } }),
-  dictionaryGeneration, 'buckets-4 #15: different dictionary bytes get distinct generations');
+notStrictEqual(
+  generationWithCompression({ gzip: { dictionary: Uint8Array.of(17, 43) } }),
+  dictionaryGeneration,
+  'buckets-4 #15: different dictionary bytes get distinct generations',
+);
 
 // `exclude` decides the module list of every bucket, so it decides the plan - two deployments that
 // differ only by it must not share a generation, or `retain` can never tell them apart and the
 // directory they share grows with every deploy
-notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: [SCOPE[0]] }).generation,
-  plan.generation, 'buckets-4 #5a');
+notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: [SCOPE[0]] }).generation, plan.generation, 'buckets-4 #5a');
 // and a pattern is not always a string: two different regular expressions are two different plans
-notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: [/at/] }).generation,
-  buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: [/group/] }).generation,
-  'buckets-4 #5b');
+notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: [/at/] }).generation, buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: [/group/] }).generation, 'buckets-4 #5b');
 // order is not a plan
-strictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: ['a', 'b'] }).generation,
+strictEqual(
+  buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: ['a', 'b'] }).generation,
   buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude: ['b', 'a'] }).generation,
-  'buckets-4 #5c');
+  'buckets-4 #5c',
+);
 // and the same declaration written with its keys in another order is the same plan: two spellings
 // of one thing must not each get a generation of their own
 function ordered(range) {
   return buildBuckets({ targets: { ...targets, range }, listModules, versions, minify: true, scope: SCOPE });
 }
 
-strictEqual(ordered({ chrome: '80', edge: '110' }).generation, ordered({ edge: '110', chrome: '80' }).generation,
-  'buckets-4 #6');
+strictEqual(ordered({ chrome: '80', edge: '110' }).generation, ordered({ edge: '110', chrome: '80' }).generation, 'buckets-4 #6');
 
 strictEqual(plan.byEngine.get('chrome')[0].bundleId, plan.baseline.bundleId, 'buckets-2 #4');

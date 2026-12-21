@@ -48,7 +48,10 @@ export default async function startContainer({ createService: serviceFactory = c
       signal,
       createService(scope) {
         const options = {
-          scope, directory, delivery: 'fixed', route: '/',
+          scope,
+          directory,
+          delivery: 'fixed',
+          route: '/',
           ignoreBrowserslistConfig: true,
           warn: warning => log('warning', warning),
         };

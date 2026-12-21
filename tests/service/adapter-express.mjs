@@ -3,9 +3,6 @@ import { createHash } from 'node:crypto';
 import { brotliCompress } from 'node:zlib';
 import { get, ServerResponse } from 'node:http';
 import { buffer } from 'node:stream/consumers';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 import compression from 'compression';
 import express from 'express';
@@ -13,6 +10,10 @@ import { parseFragment } from 'parse5';
 import polyfillService from '@core-js/service/express';
 import createAdapter from '../../packages/core-js-service/internals/ui/adapter/express/index.js';
 import { CHROME, IE } from './user-agent-fixtures.mjs';
+
+const { mkdtemp, rm, writeFile } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
 
 const BUNDLE_OPTIONS = { scope: ['es.array.at', 'es.object.group-by'], targets: { chrome: '100', ie: '11' } };
 const EMPTY_BUNDLE_OPTIONS = { scope: [], targets: { ie: '11' } };
@@ -362,8 +363,7 @@ async function checkStreamedPages() {
   const long = await site.get('/long', { 'user-agent': CHROME });
   const longMarkup = await long.text();
   ok(srcOf(longMarkup), 'adapter-3 #18');
-  strictEqual(longMarkup.replace(/<script src="\/__core-js\/[\da-f]+\.js"><\/script>/, ''), LONG_PAGE,
-    'adapter-3 #51');
+  strictEqual(longMarkup.replace(/<script src="\/__core-js\/[\da-f]+\.js"><\/script>/, ''), LONG_PAGE, 'adapter-3 #51');
   ok(longMarkup.includes('\u044F</head>'), 'adapter-3 #52');
 }
 
@@ -1119,8 +1119,7 @@ const serving = createAdapter({
   async serve() { throw new Error('the disk went away'); },
 });
 
-await serving({ headers: {}, path: '/__core-js/abc0000000000001.js', url: '/__core-js/abc0000000000001.js' },
-  quiet, error => forwarded.push(error));
+await serving({ headers: {}, path: '/__core-js/abc0000000000001.js', url: '/__core-js/abc0000000000001.js' }, quiet, error => forwarded.push(error));
 
 strictEqual(forwarded.at(-1).message, 'the disk went away', 'adapter-4 #8');
 deepStrictEqual(failures, ['adapter:failed', 'adapter:failed'], 'adapter-4 #9');
@@ -1129,8 +1128,7 @@ deepStrictEqual(failures, ['adapter:failed', 'adapter:failed'], 'adapter-4 #9');
 const carrier = polyfillService(BUNDLE_OPTIONS);
 
 strictEqual(typeof carrier.service.chooseBundle({ 'user-agent': CHROME }), 'string', 'middleware exposes the service bundle selector');
-strictEqual(carrier.service.urlOf(carrier.service.plan.baseline.bundleId),
-  `/__core-js/${ carrier.service.plan.baseline.bundleId }.js`, 'adapter-5 #14');
+strictEqual(carrier.service.urlOf(carrier.service.plan.baseline.bundleId), `/__core-js/${ carrier.service.plan.baseline.bundleId }.js`, 'adapter-5 #14');
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-static-'));
 await writeFile(join(directory, 'index.html'), PAGE);

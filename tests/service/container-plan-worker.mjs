@@ -1,17 +1,17 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createReleasePlanner, { PLANNER_CLOSED } from '../../packages/core-js-service-container/release-planner.js';
 
+const { mkdtemp, rm } = fs.promises;
+const { join } = path;
+const { tmpdir } = os;
+
 function within(promise) {
   const timeout = new Promise((resolve, reject) => {
-    AbortSignal.timeout(10000).addEventListener('abort',
-      () => reject(new Error('release planner test timed out')), { once: true });
+    AbortSignal.timeout(10000).addEventListener('abort', () => reject(new Error('release planner test timed out')), { once: true });
   });
   return Promise.race([promise, timeout]);
 }
@@ -25,7 +25,8 @@ try {
     const workerWarnings = [];
     const synchronous = createService({ ...options, warn: warning => synchronousWarnings.push(warning) });
     const versioned = await within(createServiceWithPlanner({
-      ...options, warn: warning => workerWarnings.push(warning),
+      ...options,
+      warn: warning => workerWarnings.push(warning),
     }, planner.plan));
     deepStrictEqual(versioned.plan, synchronous.plan, 'container-plan-worker-1 #1: identical identities and engine index');
     ok(synchronousWarnings.length, 'container-plan-worker-1 #2: fixture produces a planning warning');
@@ -58,8 +59,7 @@ try {
   await direct.start().warmed;
   const script = await direct.bundles.get(id, 'identity');
   const gzipBytes = promisify(compress);
-  strictEqual(Buffer.compare(await direct.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 0 })), 0,
-    'configure-4 #12');
+  strictEqual(Buffer.compare(await direct.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 0 })), 0, 'configure-4 #12');
 
   const gzipPrototype = {
     get level() { return settings.level; },
@@ -73,8 +73,7 @@ try {
   strictEqual(delegated.plan.generation, plain.plan.generation, 'buckets-4 #16: hash inherited compressor options');
   notStrictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #17: changing the level starts a generation');
   await delegated.start().warmed;
-  strictEqual(Buffer.compare(await delegated.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 9 })), 0,
-    'configure-4 #13');
+  strictEqual(Buffer.compare(await delegated.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 9 })), 0, 'configure-4 #13');
 } finally {
   await planner.close();
   await rm(directory, { recursive: true, force: true });
@@ -101,12 +100,10 @@ try {
   notStrictEqual(replacement, first, 'container-plan-worker-2 #4: replace a crashed worker');
   await rejects(within(faulty.plan('exit', warn)), /exited with code 0/, 'container-plan-worker-2 #5');
   notStrictEqual(await within(faulty.plan('read', warn)), replacement, 'container-plan-worker-2 #6: recover from exit without a reply');
-  const cancelled = rejects(within(faulty.plan('wait', warn)), error => error === PLANNER_CLOSED,
-    'container-plan-worker-2 #7: shutdown settles the pending plan');
+  const cancelled = rejects(within(faulty.plan('wait', warn)), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #7: shutdown settles the pending plan');
   await faulty.close();
   await cancelled;
-  await rejects(within(faulty.plan('read', warn)), error => error === PLANNER_CLOSED,
-    'container-plan-worker-2 #8: shutdown prevents a new worker');
+  await rejects(within(faulty.plan('read', warn)), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #8: shutdown prevents a new worker');
 } finally {
   await faulty.close();
 }
