@@ -836,17 +836,27 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }), createNextReadOnceTest(function (iterable) {
     Array.from(iterable);
   }), function () {
-    // V8 ~ Chrome < 66 and Firefox < 77 lose an error of the callback when the iterator `return` is not callable
+    // A non-callable `return` or a throwing getter must not replace the mapper error.
+    // https://issues.chromium.org/issues/42200403
+    // https://bugs.webkit.org/show_bug.cgi?id=212378
     var marker = {};
-    var iterable = {};
-    iterable[Symbol.iterator] = function () {
-      return { next: function () { return { done: false, value: 1 }; }, 'return': 1 };
+    var called;
+    var iterator = {
+      next: function () { return { done: !!called++ }; },
+      'return': 1
     };
-    try {
-      Array.from(iterable, function () { throw marker; });
-    } catch (error) {
-      return error === marker;
+    iterator[Symbol.iterator] = function () { return this; };
+    for (var i = 0; i < (DESCRIPTORS ? 2 : 1); i++) {
+      called = 0;
+      if (i) Object.defineProperty(iterator, 'return', { get: function () { throw iterator; } });
+      try {
+        Array.from(iterator, function () { throw marker; });
+        return false;
+      } catch (error) {
+        if (error !== marker) return false;
+      }
     }
+    return true;
   }],
   'es.array.includes': function () {
     // eslint-disable-next-line math/no-static-nan-calculations -- feature detection

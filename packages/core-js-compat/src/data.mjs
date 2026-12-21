@@ -353,7 +353,11 @@ export const data = {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
     // V8 ~ Chrome < 66 and Firefox < 77 lose an error of the callback when the iterator `return` is not callable.
     // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
-    chrome: '66', // '51',
+    // V8 ~ Chrome < 84, Firefox < 77 and Safari < 14 lose the mapper error when getting `return` throws.
+    // https://issues.chromium.org/issues/42200403
+    // https://bugs.webkit.org/show_bug.cgi?id=212378
+    chrome: '84', // '51',
+    deno: '1.1.1', // Deno 1.0 - 1.1.0 use V8 8.4.300 without the fix
     // edge: '15',
     firefox: '77', // '53',
     hermes: '0.13',

@@ -19,7 +19,9 @@
 - Fixed `Array.prototype.sort` and `Array.prototype.toSorted` misordering elements when the comparator returns `-0` or `NaN` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/issues/2626)
 - Fixed `Array.prototype.join` reading the first element twice with a non-empty separator in [V8 < 5.1](https://github.com/v8/v8/commit/c4f39389ea2dad857a2415a783bc7fbc4bdf0f6b)
 - Fixed `Array.prototype.push` writing items to array-like objects in [ChakraCore](https://github.com/chakra-core/ChakraCore/blob/97e68c9174209413f621deb2f963941550ef6f22/lib/Runtime/Library/JavascriptArray.cpp#L5287-L5393) when the new length would exceed `2 ** 53 - 1`
+- Fixed `Array.from` losing the mapper error when the iterator's `return` getter throws in [V8](https://issues.chromium.org/issues/42200403) and [WebKit](https://bugs.webkit.org/show_bug.cgi?id=212378)
 - Compat data improvements:
+  - Marked `Array.from` as properly supported from Chrome 84 and Deno 1.1.1 because earlier versions could lose the mapper error when closing an iterator
   - Marked `Array.prototype.join` as properly supported from Chrome 51 because earlier versions could read the first element twice
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
   - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes

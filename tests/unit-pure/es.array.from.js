@@ -231,4 +231,16 @@ QUnit.test('Array.from, iterator protocol', assert => {
   assert.throws(() => from(createIterable([1], { return: 1 }), () => {
     throw error;
   }), it => it === error, 'keeps an error of the callback when `return` is not callable');
+  if (DESCRIPTORS) {
+    const iterator = createIterator([1]);
+    let reads = 0;
+    defineProperty(iterator, 'return', { get() {
+      reads++;
+      throw new Error();
+    } });
+    assert.throws(() => from({ [Symbol.iterator]: () => iterator }, () => {
+      throw error;
+    }), it => it === error, 'preserves the mapper error when reading `return` throws');
+    assert.same(reads, 1, 'reads `return` once');
+  }
 });
