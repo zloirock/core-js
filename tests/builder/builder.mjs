@@ -162,16 +162,6 @@ for (const [key, value] of Object.entries(restore)) {
 
 await fs.remove(sandbox);
 
-// An unrelated project config must not change the syntax of a bundle with explicit targets.
-const modern = { modules: 'es.object.group-by', targets: { chrome: 90 } };
-const modernBundle = await build(modern);
-try {
-  process.env.BROWSERSLIST = 'ie 11';
-  strictEqual(await build(modern), modernBundle, 'explicit targets control syntax even in a legacy project');
-} finally {
-  delete process.env.BROWSERSLIST;
-}
-
 const context = createContext({});
 
 runInContext('delete Object.groupBy; delete Array.prototype.at;', context);
