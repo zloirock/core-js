@@ -2201,7 +2201,15 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
         return re;
       };
       'a'.matchAll(re);
-      return called;
+      if (!called) return false;
+      // https://bugs.webkit.org/show_bug.cgi?id=272274
+      // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
+      try {
+        // eslint-disable-next-line regexp/no-empty-group -- required for testing
+        re = RegExp('(?:)', 'gv');
+      } catch (error3) { return true; }
+      var iterator = '\uD83D\uDE00'.matchAll(re);
+      return !iterator.next().done && iterator.next().value.index === 2;
     }
   },
   'es.string.pad-end': function () {
@@ -2236,7 +2244,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
 
     // ChakraCore and JSC before Safari 16.5 / Bun 0.7.1 can split surrogate pairs after empty Unicode matches.
-    // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
     var unicodeRe, stickyRe, globalStickyRe;
     try {
       // eslint-disable-next-line regexp/no-empty-group -- required for testing
@@ -2257,8 +2264,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
       && 'a'.replace(/./, '$0') === '$0'
       && /./[Symbol.replace]('a', '$0') === '$0'
-      // https://commits.webkit.org/264365@main
-      && (!unicodeRe || '\uD83D\uDE00'.replace(unicodeRe, '-') === '-\uD83D\uDE00-')
+      // https://github.com/WebKit/WebKit/pull/14123
+      && (!unicodeRe || (
+        '\uD83D\uDE00'.replace(unicodeRe, '-') === '-\uD83D\uDE00-'
+        // https://bugs.webkit.org/show_bug.cgi?id=267011
+        // eslint-disable-next-line unicorn/prefer-string-replace-all -- testing replace
+        && '\uD83D\uDE00'.replace(RegExp('^|.', 'gu'), '') === '\uD83D\uDE00'
+      ))
       // Safari and Bun < 1.4.0 ignore lastIndex on non-global sticky replacements.
       // https://bugs.webkit.org/show_bug.cgi?id=297193
       && (!stickyRe || 'aa'.replace(stickyRe, 'b') === 'ab' && stickyRe.lastIndex === 2)
@@ -2276,14 +2288,15 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // eslint-disable-next-line regexp/no-missing-g-flag -- `@@match` is false
     if ('a/a//a/'.replaceAll(re, '') !== 'a') return false;
     // JSC before Safari 16.5 / Bun 0.7.1 splits surrogate pairs after empty Unicode matches.
-    // Empty replacements use a separate JSC path, still broken in Safari 16.5-17.6 and Bun 0.7.1-1.1.0.
-    // https://commits.webkit.org/264365@main
+    // https://github.com/WebKit/WebKit/pull/14123
     var unicodeRe;
     try {
       // eslint-disable-next-line regexp/no-empty-group -- required for testing
       unicodeRe = RegExp('(?:)', 'gu');
     } catch (error) { return true; }
-    return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') === '-\uD83D\uDE00-';
+    return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') === '-\uD83D\uDE00-'
+      // https://bugs.webkit.org/show_bug.cgi?id=267011
+      && '\uD83D\uDE00'.replaceAll(RegExp('^|.', 'gu'), '') === '\uD83D\uDE00';
   },
   'es.string.search': function () {
     var O = {};

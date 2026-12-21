@@ -2385,14 +2385,18 @@ export const data = {
     safari: '10.0',
   },
   'es.string.match-all': {
-    // Early implementations does not throw an error on non-global regex
-    chrome: '80',   // '73',
-    firefox: '73',  // '67',
+    // Empty matches with `v` split surrogate pairs in Safari 17 and Bun 0.6.0-1.1.4.
+    // https://bugs.webkit.org/show_bug.cgi?id=272274
+    bun: '1.1.5',
+    chrome: '80', // '73', does not throw on non-global regexps
+    // Firefox 116-131 repeats empty matches with `v` indefinitely.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
+    firefox: '132', // '73', '67' does not throw on non-global regexps
     // Hermes ignores RegExp species and drops named groups when cloning the matcher.
     // hermes: '0.6',
     ladybird: '2026.47.7',
     rhino: '1.9.0', // '1.8.0', ignores `Symbol.match` on ordinary objects, https://github.com/mozilla/rhino/pull/1870
-    safari: '13.1', // '13',
+    safari: '18.0', // '13.1', '13',
   },
   'es.string.pad-end': {
     chrome: '70', // '57',
@@ -2442,15 +2446,17 @@ export const data = {
     // Rhino 1.9.1-1.9.3 does not reset lastIndex before a global sticky replacement.
     // rhino: '1.9.0',
     // Safari < 16.5 and Bun < 0.7.1 split surrogate pairs with non-empty and functional replacements.
-    // https://commits.webkit.org/264365@main
-    // Empty replacements still split pairs in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
+    // https://github.com/WebKit/WebKit/pull/14123
+    // Empty replacements split pairs until Safari 18.0 and Bun 1.1.1.
+    // https://bugs.webkit.org/show_bug.cgi?id=267011
     // Safari and Bun < 1.4.0 ignore lastIndex for non-global sticky replacements.
     // https://bugs.webkit.org/show_bug.cgi?id=297193
     // https://github.com/WebKit/WebKit/pull/49197
     // safari: '16.5', // '14.0',
   },
   'es.string.replace-all': {
-    bun: '0.7.1', // see Safari below
+    // see Safari below
+    bun: '1.1.1', // '0.7.1',
     chrome: '85',
     firefox: '77',
     hermes: '0.7',
@@ -2458,9 +2464,10 @@ export const data = {
     // Rhino 1.7.15-1.8.1 ignores `@@replace` on a RegExp (including null) and `@@match` and `@@replace` on ordinary objects
     rhino: '1.9.0', // '1.7.15', https://github.com/mozilla/rhino/pull/1870
     // Safari < 16.5 and Bun < 0.7.1 split surrogate pairs with non-empty and functional replacements.
-    // https://commits.webkit.org/264365@main
-    // Empty replacements still split pairs in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
-    safari: '16.5', // '14.0', '13.1' calls a null `@@replace` instead of treating it as `undefined`
+    // https://github.com/WebKit/WebKit/pull/14123
+    // Empty replacements split pairs until Safari 18.0 and Bun 1.1.1.
+    // https://bugs.webkit.org/show_bug.cgi?id=267011
+    safari: '18.0', // '16.5', '14.0', '13.1' calls a null `@@replace` instead of treating it as `undefined`
   },
   'es.string.search': {
     bun: '1.2.18', // see Safari below

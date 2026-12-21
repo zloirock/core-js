@@ -54,8 +54,7 @@ var REGEXP_REPLACE_SUBSTITUTES_UNDEFINED_CAPTURE = (function () {
 })();
 
 // ChakraCore ignores the `u` flag in `AdvanceStringIndex` in both `String#replace` and `RegExp#@@replace`;
-// JSC ignores it in `String#replace` before Safari 16.5 / Bun 0.7.1 (https://commits.webkit.org/264365@main).
-// This probe misses empty replacements in Safari 16.5-17.6 and Bun 0.7.1-1.1.0 (WebKit 276031@main).
+// JSC ignores it in `String#replace` before Safari 16.5 / Bun 0.7.1 (https://github.com/WebKit/WebKit/pull/14123).
 // Avoid an empty match at the end of the string. Older core-js polyfills can loop there.
 var unicodeRe;
 try {
@@ -63,6 +62,11 @@ try {
 } catch (error) { /* no native u flag */ }
 var UNICODE_STRING_BUG = unicodeRe && fails(function () {
   return '\uD83D\uDE00'.replace(unicodeRe, '-') !== '-\uD83D\uDE00';
+});
+// JSC uses a separate path for empty replacements, fixed in Safari 18.0 and Bun 1.1.1.
+// https://bugs.webkit.org/show_bug.cgi?id=267011
+var UNICODE_REMOVAL_BUG = unicodeRe && !UNICODE_STRING_BUG && fails(function () {
+  return '\uD83D\uDE00'.replace($RegExp('^|.', 'gu'), '') !== '\uD83D\uDE00';
 });
 var UNICODE_REPLACE_BUG = UNICODE_STRING_BUG && fails(function () {
   return unicodeRe[REPLACE]('\uD83D\uDE00', '-') !== '-\uD83D\uDE00';
@@ -121,6 +125,7 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
   var toSource = RegExpPrototype.toSource;
   var $nativeReplace = uncurryThis(nativeReplace);
   var getGlobal = uncurryThisAccessor(RegExpPrototype, 'global', 'get');
+  var getUnicode = UNICODE_REMOVAL_BUG && uncurryThisAccessor(RegExpPrototype, 'unicode', 'get');
   var getSticky = uncurryThisAccessor(RegExpPrototype, 'sticky', 'get');
 
   return [
@@ -134,7 +139,11 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
         var buggy = false;
         if (isObjectSearch) try {
           // Avoid throwing on plain objects, but include RegExp subclasses.
-          buggy = getPrototypeOf(searchValue) !== ObjectPrototype && getSticky(searchValue) && !getGlobal(searchValue);
+          buggy = getPrototypeOf(searchValue) !== ObjectPrototype && (
+            getUnicode && (replaceValue === '' || isObject(replaceValue) && !isCallable(replaceValue)) && getGlobal(searchValue)
+              ? getUnicode(searchValue)
+              : getSticky(searchValue) && !getGlobal(searchValue)
+          );
         } catch (error) { /* non-RegExp or Proxy without internal slot */ }
         if (!buggy) return $nativeReplace(this, searchValue, replaceValue);
       }
@@ -237,4 +246,4 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
       return accumulatedResult + stringSlice(S, nextSourcePosition);
     }
   ];
-}, REPLACE_BUGS, UNICODE_STRING_BUG || STICKY_STRING_BUG, STICKY_REPLACE_BUG);
+}, REPLACE_BUGS, UNICODE_STRING_BUG || UNICODE_REMOVAL_BUG || STICKY_STRING_BUG, STICKY_REPLACE_BUG);

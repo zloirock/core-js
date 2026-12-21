@@ -1,6 +1,7 @@
 /* eslint-disable regexp/no-unused-capturing-group, unicorn/prefer-string-replace-all -- required for testing */
 import {
   DESCRIPTORS,
+  FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
   FIREFOX_REPLACE_UNICODE_SETS_BUG,
   GLOBAL,
   NATIVE,
@@ -357,6 +358,18 @@ QUnit.test('RegExp#@@replace global+unicode empty match at string end', assert =
   if (unicodeRe) {
     assert.same('\uD83D\uDE00'.replace(unicodeRe, '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on string replacement');
     assert.same('\uD83D\uDE00'.replace(unicodeRe, () => '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on functional replacement');
+    // JSC has a separate path for empty replacements, fixed in Safari 18.0 and Bun 1.1.1.
+    const pair = '\uD83D\uDE00';
+    const removal = RegExp('^|.', 'gu');
+    let conversions = 0;
+    const empty = { toString() {
+      conversions++;
+      return '';
+    } };
+    assert.same(pair.replace(removal, ''), pair, 'removal after an empty match');
+    assert.same(pair.replace(removal, empty), pair, 'replacement coerced to an empty string');
+    assert.same(conversions, 1, 'replacement converted once');
+    assert.same(pair.replace(removal, () => ''), pair, 'functional removal');
   }
 });
 
@@ -401,8 +414,12 @@ QUnit.test('String#replace with emulated RegExp features', assert => {
     if (gvyRe && !V8_REPLACE_UNICODE_SETS_BUG && !FIREFOX_REPLACE_UNICODE_SETS_BUG
       && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
       assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'global unicodeSets preserves surrogate pair');
+      assert.same('\uD83D\uDE00'.replace(gvRe, { toString() { return '-'; } }), '-\uD83D\uDE00-', 'unicodeSets with an object replacement');
+      if (!FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG) {
+        assert.same('\uD83D\uDE00'.replace(gvRe, () => '-'), '-\uD83D\uDE00-', 'unicodeSets with a functional replacement');
+      }
       assert.same('\uD83D\uDE00'.replace(gvyRe, '-'), '-\uD83D\uDE00-', 'global sticky unicodeSets preserves surrogate pair');
-      // Safari 17-18.3 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
+      // Safari 17-18.6 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
       Object.setPrototypeOf(gvRe, Object.create(RegExp.prototype));
       assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'unicodeSets with a different prototype');
     }

@@ -20,9 +20,13 @@
 - Fixed `Array.prototype.join` reading the first element twice with a non-empty separator in [V8 < 5.1](https://github.com/v8/v8/commit/c4f39389ea2dad857a2415a783bc7fbc4bdf0f6b)
 - Fixed `Array.prototype.push` writing items to array-like objects in [ChakraCore](https://github.com/chakra-core/ChakraCore/blob/97e68c9174209413f621deb2f963941550ef6f22/lib/Runtime/Library/JavascriptArray.cpp#L5287-L5393) when the new length would exceed `2 ** 53 - 1`
 - Fixed `Array.from` losing the mapper error when the iterator's `return` getter throws in [V8](https://issues.chromium.org/issues/42200403) and [WebKit](https://bugs.webkit.org/show_bug.cgi?id=212378)
+- Fixed `String.prototype.replace` and `String.prototype.replaceAll` splitting surrogate pairs when [deleting matches of a `gu` regexp](https://bugs.webkit.org/show_bug.cgi?id=267011) after an empty match in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
+- Fixed `String.prototype.matchAll` and `RegExp.prototype[@@matchAll]` splitting surrogate pairs in [Safari 17 and Bun 0.6.0-1.1.4](https://bugs.webkit.org/show_bug.cgi?id=272274) or repeating the first match indefinitely in [Firefox 116-131](https://bugzilla.mozilla.org/show_bug.cgi?id=1899413) after an empty match with the `v` flag
 - Compat data improvements:
   - Marked `Array.from` as properly supported from Chrome 84 and Deno 1.1.1 because earlier versions could lose the mapper error when closing an iterator
   - Marked `Array.prototype.join` as properly supported from Chrome 51 because earlier versions could read the first element twice
+  - Marked `String.prototype.matchAll` as properly supported from Firefox 132, Safari and iOS 18.0 and Bun 1.1.5
+  - Marked `String.prototype.replaceAll` as properly supported from Safari and iOS 18.0 and Bun 1.1.1
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
   - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result
@@ -288,7 +292,7 @@
   - Fixed the pure version of `String.prototype.replaceAll` treating regexps with `@@match` set to `false` as strings in engines without native `RegExp.prototype[@@replace]`, including IE, NodeJS < 6 and Rhino < 1.9
   - Replaced broken third-party `String.prototype.replaceAll` polyfills that [require a global regexp even with `@@match` set to `false`](https://github.com/es-shims/String.prototype.replaceAll/issues/14) or replace only the first literal match when `@@replace` is `null`
   - Added workarounds for `match`, `split`, `replace` and the global version of `replaceAll` splitting surrogate pairs after empty matches with the `u` flag in EdgeHTML / ChakraCore
-  - Added workarounds for `replace` and `replaceAll` splitting surrogate pairs after empty `u` matches in [WebKit](https://commits.webkit.org/264365@main) before Safari 16.5 and in Bun before 0.7.1. Empty string replacements remain affected in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
+  - Added workarounds for `replace` and `replaceAll` splitting surrogate pairs after empty `u` matches in [WebKit](https://github.com/WebKit/WebKit/pull/14123) before Safari 16.5 and in Bun before 0.7.1. Empty string replacements remain affected in Safari 16.5-17.6 and Bun 0.7.1-1.1.0
   - Fixed `String.prototype.{ match, replace }` hanging on empty matches with `gu` regexps when an older version of `core-js` was loaded first
   - Fixed `String.prototype.matchAll` repeating empty matches indefinitely when an older version of `core-js` was loaded first
   - Added a workaround for `String.prototype.replace` ignoring `lastIndex` on non-global sticky regular expressions in [Safari](https://bugs.webkit.org/show_bug.cgi?id=297193) and [Bun before 1.4.0](https://github.com/oven-sh/WebKit/pull/299)
@@ -553,7 +557,7 @@
     - `String.prototype.{ match, search }` marked as properly supported from Chrome 64 instead of 51 and NodeJS 10.0 instead of 6.5 because earlier versions try to call `null` values of `@@match` and `@@search`
     - `String.prototype.matchAll` no longer marked as supported in Hermes / React Native because it loses named groups and ignores `RegExp[@@species]`
     - `String.prototype.replace` marked as properly supported from Bun 1.4.0 instead of 0.1.1 and no longer marked as supported in Safari and iOS because affected versions ignore `lastIndex` on non-global sticky regexps
-    - `String.prototype.replaceAll` marked as properly supported from Safari 16.5 instead of 13.1, iOS 16.5 instead of 13.4 and Bun 0.7.1 instead of 0.1.1 because [empty `u` matches could split surrogate pairs](https://commits.webkit.org/264365@main) with non-empty string or functional replacements. The fix for empty string replacements shipped later
+    - `String.prototype.replaceAll` marked as properly supported from Safari 16.5 instead of 13.1, iOS 16.5 instead of 13.4 and Bun 0.7.1 instead of 0.1.1 because [empty `u` matches could split surrogate pairs](https://github.com/WebKit/WebKit/pull/14123) with non-empty string or functional replacements. The fix for empty string replacements shipped later
     - `String.prototype.search` marked as properly supported from Safari and iOS 26.0 and Bun 1.2.18 because earlier versions fail to throw on a read-only `lastIndex` of `-0`. No longer marked as supported in Hermes / React Native because it writes `lastIndex` even when it is already `+0`
     - `String.prototype.split` marked as properly supported from Chrome 60 instead of 54, NodeJS 8.3 instead of 7.0 and FF50 instead of FF49 because earlier versions try to call a `null` `@@split`, and from Safari 11.1 and iOS 11.3 instead of 10.0 because sticky matches could search past `lastIndex` with a patched `exec`
     - `String.fromCodePoint` marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29 because earlier versions have incorrect arity

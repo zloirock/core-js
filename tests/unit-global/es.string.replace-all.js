@@ -1,4 +1,11 @@
-import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
+import {
+  BUN_VERSION,
+  DESCRIPTORS,
+  FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
+  FIREFOX_REPLACE_UNICODE_SETS_BUG,
+  STRICT_CALL,
+  V8_REPLACE_UNICODE_SETS_BUG,
+} from '../helpers/constants.js';
 
 QUnit.test('String#replaceAll', assert => {
   const { replaceAll } = String.prototype;
@@ -84,6 +91,36 @@ QUnit.test('String#replaceAll', assert => {
   if (unicodeRe) {
     assert.same('\uD83D\uDE00'.replaceAll(unicodeRe, '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on string replacement');
     assert.same('\uD83D\uDE00'.replaceAll(unicodeRe, () => '-'), '-\uD83D\uDE00-', 'advances past surrogate pair on functional replacement');
+    // JSC has a separate path for empty replacements, fixed in Safari 18.0 and Bun 1.1.1.
+    const pair = '\uD83D\uDE00';
+    const removal = RegExp('^|.', 'gu');
+    let conversions = 0;
+    const empty = { toString() {
+      conversions++;
+      return '';
+    } };
+    assert.same(pair.replaceAll(removal, ''), pair, 'removal after an empty match');
+    assert.same(pair.replaceAll(removal, empty), pair, 'replacement coerced to an empty string');
+    assert.same(conversions, 1, 'replacement converted once');
+    assert.same(pair.replaceAll(removal, () => ''), pair, 'functional removal');
+  }
+  // In Safari 17 and Bun 0.7.1-1.1.0, delegating to @@replace would split the pair.
+  // Older V8 and Firefox can loop here. Bun before 0.7.1 also splits pairs in replaceAll.
+  if (!V8_REPLACE_UNICODE_SETS_BUG && !FIREFOX_REPLACE_UNICODE_SETS_BUG && (!BUN_VERSION || BUN_VERSION >= 7001)) {
+    let gvRe;
+    try {
+      // eslint-disable-next-line regexp/no-empty-group -- testing native support for the v flag
+      gvRe = RegExp('(?:)', 'gv');
+    } catch { /* no native v flag */ }
+    if (gvRe) {
+      const pair = '\uD83D\uDE00';
+      const expected = '-\uD83D\uDE00-';
+      assert.same(pair.replaceAll(gvRe, '-'), expected, 'unicodeSets with a string replacement');
+      assert.same(pair.replaceAll(gvRe, { toString() { return '-'; } }), expected, 'unicodeSets with an object replacement');
+      if (!FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG) {
+        assert.same(pair.replaceAll(gvRe, () => '-'), expected, 'unicodeSets with a functional replacement');
+      }
+    }
   }
   const object = {};
   assert.same('[object Object]'.replaceAll(object, 'a'), 'a');

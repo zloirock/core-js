@@ -102,6 +102,18 @@ QUnit.test('String#matchAll', assert => {
     done: true,
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
+  // Check a bounded number of steps since Firefox 116-131 can repeat the first match forever.
+  let unicodeSetsRe;
+  try {
+    // eslint-disable-next-line es/no-regexp-v-flag, regexp/no-empty-group -- testing native support for the v flag
+    unicodeSetsRe = RegExp('(?:)', 'gv');
+  } catch { /* no native v flag */ }
+  if (unicodeSetsRe) {
+    iterator = matchAll('\uD83D\uDE00', unicodeSetsRe);
+    assert.same(iterator.next().value.index, 0);
+    assert.same(iterator.next().value.index, 2, 'advances past a surrogate pair with unicodeSets');
+    assert.true(iterator.next().done);
+  }
   /* IE8- issue
   iterator = matchAll('abc', /\B/g);
   assert.isIterator(iterator);

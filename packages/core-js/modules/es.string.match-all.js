@@ -1,6 +1,7 @@
 'use strict';
 /* eslint-disable es/no-string-prototype-matchall -- safe */
 var $ = require('../internals/export');
+var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
 var createIteratorConstructor = require('../internals/iterator-create-constructor');
@@ -32,7 +33,9 @@ var REGEXP_STRING = 'RegExp String';
 var REGEXP_STRING_ITERATOR = REGEXP_STRING + ' Iterator';
 var setInternalState = InternalStateModule.set;
 var getInternalState = InternalStateModule.getterFor(REGEXP_STRING_ITERATOR);
-var RegExpPrototype = RegExp.prototype;
+// Keep minifiers from emitting a regexp literal with the `v` flag.
+var $RegExp = globalThis.RegExp;
+var RegExpPrototype = $RegExp.prototype;
 var $TypeError = TypeError;
 var stringIndexOf = uncurryThis(''.indexOf);
 var nativeMatchAll = uncurryThis(''.matchAll);
@@ -49,7 +52,16 @@ var BROKEN_REGEXP_MATCH_ALL = nativeRegExpMatchAll && fails(function () {
     return /^/g;
   };
   var iterator = call(nativeRegExpMatchAll, receiver, '');
-  return !called || iterator.next().done || !iterator.next().done;
+  if (!called || iterator.next().done || !iterator.next().done) return true;
+  // Safari 17 and Bun 0.6.0-1.1.4 split surrogate pairs with `v`. Firefox 116-131 repeats the first match.
+  // https://bugs.webkit.org/show_bug.cgi?id=272274
+  // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
+  var re;
+  try {
+    re = $RegExp('(?:)', 'gv');
+  } catch (error) { return false; }
+  iterator = call(nativeRegExpMatchAll, re, '\uD83D\uDE00');
+  return iterator.next().done || iterator.next().value.index !== 2;
 });
 
 // ES5 constructors reject flags when the pattern is a RegExp.
