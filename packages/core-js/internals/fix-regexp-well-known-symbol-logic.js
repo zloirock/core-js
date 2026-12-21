@@ -43,6 +43,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
   var DELEGATES_TO_EXEC = DELEGATES_TO_SYMBOL && !fails(function () {
     // Symbol-named RegExp methods call .exec
     var execCalled = false;
+    var lengthReads = 0;
     var re = /a/;
 
     if (KEY === 'split') {
@@ -61,10 +62,17 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
 
     re.exec = function () {
       execCalled = true;
+      if (KEY === 'split') {
+        re.lastIndex = 1;
+        return { length: { valueOf: function () { return ++lengthReads === 1 ? 2 : 1; } } };
+      }
       return null;
     };
 
-    re[SYMBOL]('');
+    re[SYMBOL](KEY === 'split' ? 'a' : '');
+    // JavaScriptCore can read or convert the length of a custom split match twice.
+    // https://bugs.webkit.org/show_bug.cgi?id=305277
+    if (lengthReads > 1) REGEXP_FORCED = true;
     return !execCalled;
   });
 
@@ -86,7 +94,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
 
   if (REPLACE_STRING || REPLACE_REGEXP) {
     var nativeRegExpMethod = /./[SYMBOL];
-    var methods = exec(SYMBOL, ''[KEY], function (nativeMethod, regexp, str, arg2) {
+    var maybeCallNative = function (nativeMethod, regexp, str, arg2) {
       var $exec = regexp.exec;
       if (DELEGATES_TO_EXEC) {
         // The native String method would delegate back to this polyfill.
@@ -106,7 +114,16 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
         return { done: true, value: value };
       }
       return { done: false };
-    }, !DELEGATES_TO_SYMBOL, !REPLACE_REGEXP && !NULL_METHOD_BUG && !SYMBOL_FALLBACK_BUG, DELEGATES_TO_EXEC);
+    };
+    // Split checks the species constructor and the splitter's exec instead of the original regexp's exec.
+    var methods = exec(
+      SYMBOL,
+      ''[KEY],
+      KEY === 'split' ? !FORCED && REGEXP_FORCED && nativeRegExpMethod : maybeCallNative,
+      !DELEGATES_TO_SYMBOL,
+      !REPLACE_REGEXP && !NULL_METHOD_BUG && !SYMBOL_FALLBACK_BUG,
+      DELEGATES_TO_EXEC
+    );
 
     // Keep the working half of the protocol when only one method is broken.
     if (REPLACE_STRING) defineBuiltIn(String.prototype, KEY, methods[0]);

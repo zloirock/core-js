@@ -2,6 +2,7 @@
 var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
+var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
 var anObject = require('../internals/an-object');
 var classof = require('../internals/classof-raw');
@@ -13,6 +14,9 @@ var advanceStringIndex = require('../internals/advance-string-index');
 var toLength = require('../internals/to-length');
 var toString = require('../internals/to-string');
 var getMethod = require('../internals/get-method');
+var getPrototypeOf = require('../internals/object-get-prototype-of');
+var hasOwn = require('../internals/has-own-property');
+var wellKnownSymbol = require('../internals/well-known-symbol');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
@@ -70,7 +74,7 @@ if (!SKIPS_LAST_INDEX) try {
 } catch (error) { /* empty */ }
 
 // @@split logic
-fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDelegating) {
+fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegExpSplit, nonDelegating) {
   // IE, EdgeHTML, V8 < 5.0, Firefox < 49 and Safari < 10 handle RegExp
   // without `@@split`, even when an older core-js adds symbol delegation.
   var FALLBACK_TO_REGEXP = nonDelegating || !fails(function () {
@@ -80,6 +84,10 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
   });
   var DefaultRegExp = RegExp;
   var RegExpPrototype = DefaultRegExp.prototype;
+  var SPECIES = wellKnownSymbol('species');
+  var speciesGetter = nativeRegExpSplit && !SKIPS_LAST_INDEX && (getOwnPropertyDescriptor(DefaultRegExp, SPECIES) || {}).get;
+  var getGlobal = speciesGetter && uncurryThisAccessor(RegExpPrototype, 'global', 'get');
+  var $nativeRegExpSplit = getGlobal && uncurryThis(nativeRegExpSplit);
   var legacySplit = nonDelegating && !BUGGY && nativeSplit;
   var isDefaultRegExp = function (C) {
     if (C === DefaultRegExp) return true;
@@ -115,6 +123,15 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
     function (string, limit) {
       var rx = anObject(this);
       var S = toString(string);
+      // In JavaScriptCore, use the global getter to check for a RegExp without building its source string.
+      // An object limit can change exec during coercion.
+      if (
+        getGlobal && !isObject(limit) && !fails(function () { return getGlobal(rx) === undefined; }) &&
+        getPrototypeOf(rx) === RegExpPrototype && !hasOwn(rx, 'constructor') &&
+        (getOwnPropertyDescriptor(RegExpPrototype, 'constructor') || {}).value === DefaultRegExp &&
+        (getOwnPropertyDescriptor(DefaultRegExp, SPECIES) || {}).get === speciesGetter &&
+        hasDefaultProtoExec()
+      ) return $nativeRegExpSplit(rx, S, limit);
       var C = speciesConstructor(rx, RegExp);
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
@@ -178,7 +195,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
           // Rhino 1.8 loses these indices if they are updated after collecting the captures.
           q = p = e;
           if (A.length === lim) return A;
-          for (var i = 1; i <= z.length - 1; i++) {
+          for (var i = 1, resultLength = toLength(z.length); i < resultLength; i++) {
             push(A, z[i]);
             if (A.length === lim) return A;
           }

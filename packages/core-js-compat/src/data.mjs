@@ -2498,11 +2498,14 @@ export const data = {
     safari: '26.0', // '10.0'
   },
   'es.string.split': {
+    // JavaScriptCore can read or convert the length of a custom exec result twice.
+    // https://bugs.webkit.org/show_bug.cgi?id=305277
+    bun: '1.4.0', // '0.1.1'
     chrome: '60', // '54', V8 5.0-5.9 calls `null` `@@split` instead of treating it as `undefined`
     firefox: '50', // '49', calls `null` `@@split` instead of treating it as `undefined`
     ladybird: '2026.47.7',
     rhino: '1.9.0',
-    safari: '11.1', // '10.0', sticky alternatives can search ahead with a patched exec
+    safari: '27.0', // '11.1', '10.0', sticky alternatives can search ahead with a patched exec
   },
   'es.string.starts-with': {
     chrome: '51',

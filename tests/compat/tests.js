@@ -2356,15 +2356,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var O = {};
     O[Symbol.split] = function () { return 7; };
 
-    var execCalled = false;
+    // JavaScriptCore can read or convert the match length twice.
+    // https://bugs.webkit.org/show_bug.cgi?id=305277
+    var lengthReads = 0;
     var re = /a/;
     re.exec = function () {
-      execCalled = true;
-      return null;
+      re.lastIndex = 1;
+      return { length: { valueOf: function () { return ++lengthReads === 1 ? 2 : 1; } } };
     };
     re.constructor = {};
     re.constructor[Symbol.species] = function () { return re; };
-    re[Symbol.split]('');
+    re[Symbol.split]('a');
 
     // eslint-disable-next-line regexp/no-empty-group -- required for testing
     var re2 = /(?:)/;
@@ -2381,7 +2383,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
 
     var sticky = RegExp('a|bc', 'y');
     return ''.split(O) === 7
-      && execCalled
+      && lengthReads === 1
       && result.length === 2
       && result[0] === 'a'
       && result[1] === 'b'

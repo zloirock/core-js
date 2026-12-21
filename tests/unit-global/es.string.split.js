@@ -892,6 +892,36 @@ if (DESCRIPTORS) QUnit.test('RegExp#@@split preserves named groups in the splitt
   assert.deepEqual(re[Symbol.split]('a,b'), ['a', ',', 'b']);
 });
 
+if (DESCRIPTORS) QUnit.test('RegExp#@@split reads and converts the length of a custom match once', assert => {
+  const re = /a/;
+  const first = {};
+  const reads = [];
+  const match = { 0: 'a', 1: first, 2: 'second', 3: 'extra', index: 0 };
+  Object.defineProperty(match, 'length', {
+    get() {
+      reads.push('length');
+      return {
+        valueOf() {
+          reads.push('valueOf');
+          return reads.length === 2 ? 3.5 : 1;
+        },
+      };
+    },
+  });
+  re.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function () { return re; },
+  };
+  re.exec = () => {
+    re.lastIndex = 1;
+    return match;
+  };
+  assert.arrayEqual('a'.split(re, 1), ['']);
+  assert.arrayEqual(reads, [], 'the limit is reached before reading the length');
+  assert.arrayEqual('a'.split(re), ['', first, 'second', '']);
+  assert.arrayEqual(reads, ['length', 'valueOf']);
+});
+
 QUnit.test('RegExp#@@split applies the limit to captures returned by the splitter', assert => {
   const re = /(,)/;
   let calls = 0;
