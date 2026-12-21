@@ -928,9 +928,19 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     if ([].push.call({ length: 0x100000000 }, 1) !== 4294967297) return false;
     try {
       Object.defineProperty([], 'length', { writable: false }).push();
+      return false;
     } catch (error) {
-      return error instanceof TypeError;
+      if (!(error instanceof TypeError)) return false;
     }
+    // https://github.com/chakra-core/ChakraCore/blob/97e68c9174209413f621deb2f963941550ef6f22/lib/Runtime/Library/JavascriptArray.cpp#L5287-L5393
+    var length = 0x1FFFFFFFFFFFFE;
+    var object = { length: length };
+    try {
+      [].push.call(object, 1, 2);
+    } catch (error) {
+      return error instanceof TypeError && object.length === length && !(length in object) && !(length + 1 in object);
+    }
+    return false;
   },
   'es.array.reduce': function () {
     try {

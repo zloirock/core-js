@@ -23,7 +23,19 @@ var properErrorOnNonWritableLength = function () {
   }
 };
 
-var FORCED = INCORRECT_TO_LENGTH || !properErrorOnNonWritableLength();
+// ChakraCore writes the items even when the new length exceeds the safe integer limit.
+// https://github.com/chakra-core/ChakraCore/blob/97e68c9174209413f621deb2f963941550ef6f22/lib/Runtime/Library/JavascriptArray.cpp#L5287-L5393
+var properErrorOnOverflow = function () {
+  var length = 0x1FFFFFFFFFFFFE;
+  var object = { length: length };
+  try {
+    [].push.call(object, 1, 2);
+  } catch (error) {
+    return error instanceof TypeError && object.length === length && !(length in object) && !(length + 1 in object);
+  }
+};
+
+var FORCED = INCORRECT_TO_LENGTH || !properErrorOnNonWritableLength() || !properErrorOnOverflow();
 
 // `Array.prototype.push` method
 // https://tc39.es/ecma262/#sec-array.prototype.push

@@ -26,6 +26,18 @@ QUnit.test('Array#splice', assert => {
   array = [1, 2, 3, 4, 5];
   assert.deepEqual(array.splice(2, 2, 6, 7), [3, 4]);
   assert.deepEqual(array, [1, 2, 6, 7, 5]);
+  array = [1, 2];
+  assert.deepEqual(splice.call(array), [], 'no arguments');
+  assert.deepEqual(array, [1, 2], 'keeps the array intact');
+  assert.deepEqual(splice.call(array, undefined), [1, 2], 'explicit undefined starts at zero');
+  assert.deepEqual(array, [], 'empties the array');
+
+  const arrayLike = { 0: 1, 1: 2, length: 2 };
+  assert.deepEqual(splice.call(arrayLike), [], 'no arguments on an array-like');
+  assert.deepEqual(arrayLike, { 0: 1, 1: 2, length: 2 }, 'keeps the array-like intact');
+  assert.deepEqual(splice.call(arrayLike, undefined), [1, 2], 'explicit undefined on an array-like');
+  assert.deepEqual(arrayLike, { length: 0 }, 'deletes the indexed properties');
+
   // ES6 semantics
   array = [0, 1, 2];
   assert.deepEqual(array.splice(0), [0, 1, 2]);

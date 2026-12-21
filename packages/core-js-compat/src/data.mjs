@@ -462,7 +462,7 @@ export const data = {
   'es.array.push': {
     // bug with setting length
     chrome: '122', // '103',
-    // edge: '15',
+    // edge: '15', // ChakraCore allows the length to exceed the safe integer limit
     firefox: '55',
     hermes: '0.2',
     ladybird: '2026.47.7',
