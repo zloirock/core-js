@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed [native `Array.prototype.splice` in Safari 10-13](https://bugs.webkit.org/show_bug.cgi?id=212285) skipping the `length` assignment on results created via `@@species`
 - Worked around a [V8 3.19.13 bug](https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6) in NodeJS 0.11.3 that could skip constructors after repeated calls to `Array`. This affected the following polyfills:
   - `Array.of`, `Array.prototype.{ concat, filter, filterOut, filterReject, flat, flatMap, map, slice, splice }` and `Reflect.construct`
   - Typed array copy constructors, `%TypedArray%.fromAsync`, `%TypedArray%.prototype.{ filter, filterOut, filterReject, groupBy, map, toSorted, uniqueBy }` and `Uint8Array.fromBase64`

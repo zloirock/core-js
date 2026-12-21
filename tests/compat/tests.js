@@ -1059,6 +1059,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }],
   // Test a nonzero deletion count. With no arguments, Rhino 1.9.0 - 1.9.3 also discards the species result.
   // https://github.com/mozilla/rhino/issues/2589
+  // The -0 test also catches Safari 10 - 13 skipping the species result's length.
+  // https://bugs.webkit.org/show_bug.cgi?id=212285
   'es.array.splice': [createArrayMethodSpeciesTest('splice', [Boolean]), createArrayMethodNegativeZeroTest('splice'), function () {
     // https://issues.chromium.org/issues/42210878#comment18
     var O = createSpliceTestObject();

@@ -119,6 +119,12 @@ export const NODE = !BUN && Object.prototype.toString.call(GLOBAL.process) === '
 // NodeJS on ChakraCore: `global`, which core-js takes as the global object, is a wrapper over the global object of the engine
 export const NODE_CHAKRACORE_GLOBAL_WRAPPER = NODE && GLOBAL.process.jsEngine === 'chakracore';
 
+// ChakraCore sets the species result's length after shifting the source array.
+// https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L7822-L7869
+export const CHAKRA_SPLICE_BUG = NODE_CHAKRACORE_GLOBAL_WRAPPER
+  || typeof GLOBAL.WScript?.LoadScript == 'function'
+  || /Edge\/1[3-8]\./.test(GLOBAL.navigator?.userAgent);
+
 const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 // NodeJS 0.11.0-0.11.14 and 7.0-8.6 can format the stack header before DOMException sets the error name.
 // https://github.com/nodejs/node/blob/v0.11.15/deps/v8/src/messages.js#L1126

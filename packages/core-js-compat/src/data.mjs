@@ -568,7 +568,9 @@ export const data = {
     // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
     firefox: '55',
     ladybird: '2026.47.7',
+    // Safari < 14 misses the length limit. Safari 10 - 13 also skip setting the species result's length.
     // https://bugs.webkit.org/show_bug.cgi?id=211205
+    // https://bugs.webkit.org/show_bug.cgi?id=212285
     safari: '14.0',
   },
   'es.array.to-reversed': {

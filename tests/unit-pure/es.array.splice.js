@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+import { CHAKRA_SPLICE_BUG, DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -76,6 +76,33 @@ QUnit.test('Array#splice', assert => {
   array[0] = 1;
   assert.same(splice(array, 0).foo, 1, 'species receives the deletion count');
   if (DESCRIPTORS) {
+    for (const onPrototype of PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
+      const source = [1, 2];
+      const writes = [];
+      let beforeShift;
+      let result = defineProperty({}, 'length', {
+        set(length) {
+          writes.push(length);
+          beforeShift = source.join(',');
+        },
+      });
+      function Species() {
+        return result;
+      }
+      const holder = onPrototype ? create(Array.prototype) : source;
+      holder.constructor = { [Symbol.species]: Species };
+      if (onPrototype) setPrototypeOf(source, holder);
+      splice(source, 0, 1);
+      assert.deepEqual(writes, [1], 'sets the result length once');
+      if (!CHAKRA_SPLICE_BUG) assert.same(beforeShift, '1,2', 'sets the result length before shifting');
+      assert.same(source.join(','), '2', 'shifts the source');
+      if (STRICT) {
+        result = defineProperty({}, 'length', { value: 0, writable: false });
+        assert.throws(() => splice(source, 0, 1), TypeError, 'non-writable result length');
+        if (!CHAKRA_SPLICE_BUG) assert.same(source.join(','), '2', 'does not shift the source on failure');
+      }
+    }
+
     let speciesReads = 0;
     function Constructor() { /* empty */ }
     defineProperty(Constructor, Symbol.species, { get() {
@@ -127,6 +154,7 @@ QUnit.test('Array#splice, zero-length species', assert => {
   // V8 7.1 - 8.1 keep -0 only while elements follow the start
   for (const args of [[0, -0], [1, -0], [0, -0.5], [0, '-0'], [0, -0, 3], [0, -0, 3, 4]]) check([1, 2], args);
   if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
+    check([1, 2], [0, 0, 3], true);
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }

@@ -21,11 +21,13 @@ var createSpliceTestObject = require('../internals/array-splice-test-object');
 
 var ArrayPrototype = Array.prototype;
 var nativeSplice = ArrayPrototype.splice;
+var floor = Math.floor;
 var max = Math.max;
 var min = Math.min;
 var NATIVE_ON_ARRAYS;
 var NATIVE_WITH_FEW_ITEMS;
 var NEGATIVE_ZERO_COUNT;
+var SKIPS_SPECIES_LENGTH;
 
 var rejectsOverflow = function () {
   var O = createSpliceTestObject(nativeSplice, 1);
@@ -50,6 +52,9 @@ var FORCED = function () {
   // https://github.com/v8/v8/commit/fd334b3216488011b368ec4652819e08c38d0d36
   // https://issues.chromium.org/issues/42200281
   NEGATIVE_ZERO_COUNT = !arrayMethodSetsPositiveLength(nativeSplice, [0, -0]);
+  // Safari 10 - 13 also fails the -0 probe: it skips setting the species result's length even for a positive count.
+  // https://bugs.webkit.org/show_bug.cgi?id=212285
+  SKIPS_SPECIES_LENGTH = NEGATIVE_ZERO_COUNT && !arrayMethodSetsPositiveLength(nativeSplice, [0, 0]);
   if (keepsLimit && !NEGATIVE_ZERO_COUNT) return false;
   NATIVE_WITH_FEW_ITEMS = keepsLimit || rejectsOverflow(-1, 0, 0);
   NATIVE_ON_ARRAYS = true;
@@ -61,11 +66,11 @@ var FORCED = function () {
 $({ target: 'Array', proto: true, forced: FORCED }, {
   splice: function splice(start, deleteCount /* , ...items */) {
     var argumentsLength = arguments.length;
-    // Keep native species lookup on arrays, unless the native keeps -0 from the deletion count on an array with
-    // another prototype or an own `constructor` (unless `Array.prototype` or `Array` is changed); the check calls no
-    // `constructor` getter, a proxy sees its traps. An array proxy can still report a length above 2^32 - 1.
+    // Only arrays with another prototype or an own `constructor` can expose a skipped length or -0 on a species
+    // result (unless `Array.prototype` or `Array` is changed). The check calls no `constructor` getter, but a proxy
+    // sees its traps. An array proxy can still report a length above 2^32 - 1.
     if ((NATIVE_WITH_FEW_ITEMS && (argumentsLength < 4 || deleteCount === 0) || NATIVE_ON_ARRAYS && isArray(this))
-      && !(NEGATIVE_ZERO_COUNT && mayTruncateToNegativeZero(deleteCount) && isArray(this)
+      && !((SKIPS_SPECIES_LENGTH || NEGATIVE_ZERO_COUNT && mayTruncateToNegativeZero(deleteCount)) && isArray(this)
         && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))) {
       return apply(nativeSplice, this, arguments);
     }
@@ -83,6 +88,10 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       actualDeleteCount = min(max(toIntegerOrInfinity(deleteCount), 0), len - actualStart);
     }
     newLen = doesNotExceedSafeInteger(len - actualDeleteCount + insertCount);
+    // These are already integers. In Safari 10 - 13, floor keeps the shift loops fast without truncating large indices.
+    len = floor(len);
+    actualStart = floor(actualStart);
+    actualDeleteCount = floor(actualDeleteCount);
     A = arraySpeciesCreate(O, actualDeleteCount);
     for (k = 0; k < actualDeleteCount; k++) {
       from = actualStart + k;
