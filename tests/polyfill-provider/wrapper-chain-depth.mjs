@@ -4,6 +4,7 @@
 // emitters in both usage methods - within the ceiling, just past it and far past it - and the read off the chain's
 // end owes the written constructor whichever way: usage-global loads its static, usage-pure leaves the read
 // unserved and the constructor on the entry that carries its statics. A chain no record moves along stays named
+import assert from 'node:assert/strict';
 import { transformAsync, transformSync } from '@babel/core';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
@@ -93,7 +94,8 @@ function slotLookups(source, filename = 'chain.mjs', emitter = 'unplugin') {
   /* eslint-disable no-extend-native -- observe only this synchronous transform's qualified slot reads */
   try {
     Map.prototype.get = function (key) {
-      if (typeof key === 'string' && /^c\d+#\d+\./.test(key)) lookups++;
+      // Abort a runaway transform before it exhausts the heap.
+      if (typeof key === 'string' && /^c\d+#\d+\./.test(key)) assert.ok(++lookups <= 250_000, 'Unbounded wrapper propagation');
       return get.call(this, key);
     };
     const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
@@ -286,6 +288,306 @@ const nested = await transformBoth(`
 `, 'usage-global');
 for (const [emitter, code] of Object.entries(nested)) {
   check(`${ emitter }: a write to an inner slot keeps the earlier Math`, code.includes('core-js/modules/es.math.f16round'), true);
+}
+
+// A descriptor or path can be replaced by one of its own children. Count
+// lookups even when the only effect below the repeated field is an escape.
+for (const [label, source] of Object.entries({
+  descriptor: `
+    const c0 = { get: { get: {}, set: {} }, set: { get: {}, set: {} } };
+    const value = flag ? c0.get : c0.set;
+    c0.get = value.get;
+    c0.set = value.set;
+    c0.get.label = Map;
+    c0.get.label = Set;
+  `,
+  path: `
+    const c0 = { path: input };
+    c0.path = c0.path.file_path || c0.path.path || c0.path.directory || c0.path.filename;
+  `,
+  mixed: `
+    const c0 = { a: {}, x: { y: { z: { x: { y: {}, w: {} } } } } };
+    c0.a = c0.x.y.z;
+    c0.x.y.z.x = flag ? c0.a.x.y : c0.a.x.w;
+    consume(c0.a.x.k);
+  `,
+  escape: `
+    let c0 = { x: { p: { k: 1 }, q: { k: 1 } } };
+    const value = flag ? c0.x.p : c0.x.q;
+    c0 = { x: value };
+    consume(c0.x.k);
+  `,
+})) {
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(source, 'chain.mjs', emitter);
+    check(`${ emitter }: bounded ${ label } propagation (${ lookups })`, lookups > 0 && lookups < 1000, true);
+  }
+}
+
+// A shallow copy can preserve the entire tail of a growing path.
+const throughCopy = `
+  const c0 = [{ x: { left: {}, right: {} } }];
+  const c1 = c0.slice();
+  c0[0].x = flag ? c1[0].x.left : c1[0].x.right;
+  c0[0].x.k = Map;
+`;
+for (const emitter of ['babel', 'unplugin']) {
+  const lookups = slotLookups(throughCopy, 'chain.mjs', emitter);
+  check(`${ emitter }: bounded copy propagation (${ lookups })`, lookups > 0 && lookups < 2000, true);
+}
+
+// Ending a cycle before the depth limit must still carry the statics
+// of a constructor captured before the write, without losing a sibling.
+const captured = await transformBoth(`
+  const desc = { get: { get: { label: Map } }, set: { get: { label: Map } }, safe: Object };
+  const value = flag ? desc.get : desc.set;
+  const previous = value.get;
+  const early = previous.label;
+  desc.get = value.get;
+  export const result = [early.groupBy(list, pick), desc.safe.values(data)];
+`, 'usage-pure');
+for (const [emitter, code] of Object.entries(captured)) {
+  check(`${ emitter }: captured Map keeps groupBy`, code.includes('"@core-js/pure/actual/map"'), true);
+  check(`${ emitter }: a cycle leaves the sibling named`, code.includes('@core-js/pure/actual/object/values'), true);
+}
+
+// Revisiting a field can also consume a path segment on each trip.
+const shorter = await transformBoth(`
+  const row = { nested: { deep: { sub: { sub: {} } } }, safe: Map };
+  const holder = { ref: row.nested.deep };
+  row.nested.deep.sub = holder.ref;
+  holder.ref.sub.sub.x = 42;
+  export const name = row.safe.name;
+`, 'usage-pure');
+for (const [emitter, code] of Object.entries(shorter)) {
+  check(`${ emitter }: a shrinking path keeps the constructor entry`, code.includes('@core-js/pure/actual/map/constructor'), true);
+}
+
+// A single write can reach two paths of different lengths without a cycle.
+for (const path of ['flag ? h.ref.p : h.ref.q.sub', 'flag ? h.ref.q.sub : h.ref.p']) {
+  const source = `
+    const row = { x: { z: { T: Object, p: {}, q: { sub: {} } } } };
+    const z = row.x.z;
+    const h = { ref: z };
+    const alias = ${ path };
+    alias.Y = Map;
+  `;
+  const pure = await transformBoth(`${ source } row.x.z.T.values(data);`, 'usage-pure');
+  const global = await transformBoth(`${ source } row.x.z.T.groupBy(list, pick);`, 'usage-global');
+  for (const [emitter, code] of Object.entries(pure)) {
+    check(`${ emitter }: ${ path } keeps the adjacent static`, code.includes('@core-js/pure/actual/object/values'), true);
+  }
+  for (const [emitter, code] of Object.entries(global)) {
+    check(`${ emitter }: ${ path } keeps Object.groupBy`, code.includes('es.object.group-by'), true);
+    check(`${ emitter }: ${ path } does not write Map to T`, code.includes('es.map.group-by'), false);
+  }
+}
+
+// The constructor can be held by the other end of the cycle, even
+// when the last step back to it does not extend the path.
+for (const links of [
+  'c0.a = c0.x.b; c0.x = value.b;',
+  'c0.a = c1.x.b; c1.x = value.b;',
+  'c0.a = c1.x.y; c1.x.y = value.b;',
+  'c0.a = c1.x; c1.x = c2.p.q; c2.p.q = value.b;',
+]) {
+  const outputs = await transformBoth(`
+    const c0 = { a: { b: { label: Map } }, c: { d: { label: Map } }, x: {} };
+    const c1 = { x: {} }, c2 = { p: {} };
+    const value = flag ? c0.a : c0.c;
+    const prev = flag ? value.b : value.d;
+    const early = prev.label;
+    ${ links }
+    export const result = early.groupBy(list, pick);
+  `, 'usage-pure');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ links } retains Map.groupBy`, code.includes('"@core-js/pure/actual/map"'), true);
+  }
+}
+
+// A computed path already ends in a wildcard. Adding another one
+// would put the written constructor beyond the reach of a named read.
+const computed = await transformBoth(`
+  const c0 = { ref: null, a: { b: [{ p: {} }], c: {} }, u: {} };
+  c0.ref = flag ? c0.a.b[k] : c0.a.c;
+  c0.a.c = c0.ref.p;
+  c0.u = c0.a.c;
+  c0.ref.m = 1;
+  c0.u.m = Map;
+  export const result = c0.a.b[0].p.m.groupBy(list, pick);
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(computed)) {
+  check(`${ emitter }: an unknown index keeps Map.groupBy`, code.includes('es.map.group-by'), true);
+}
+
+// Reaching a cycle must neither extend an unknown key a second time
+// nor merge a direct write to a different property of the same object.
+const cyclic = `
+  const c0 = { get: { get: {} }, set: { get: {} }, a: { b: [{ p: {} }] }, x: { y: { T: Object } } };
+  const value = flag ? c0.get : c0.set;
+  c0.get = value.get;
+`;
+for (const [source, expected] of [
+  [
+    'c0.ref = c0.a.b[k]; const w = { r: c0.ref.p }; w.r.m = Map; c0.a.b[0].p.m.groupBy(list, pick);',
+    true,
+  ],
+  [
+    'c0.h = c0.x.y; c0.h.Y = Map; c0.x.y.T.groupBy(list, pick);',
+    false,
+  ],
+]) {
+  const outputs = await transformBoth(cyclic + source, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: Map.groupBy after ${ source }`, code.includes('es.map.group-by'), expected);
+    if (!expected) check(`${ emitter }: direct write keeps Object.groupBy`, code.includes('es.object.group-by'), true);
+  }
+}
+
+// A holder outside the cycle still needs the original method when the
+// conditional assignment is skipped.
+const conditional = await transformBoth(`
+  const c1 = { get: { get: { get: { Y: Array } } } };
+  const c0 = { r: { get: { get: { Y: Array } } } };
+  if (flag) c0.r = c1.get;
+  for (let i = 0; i < 2; i++) c1.get = c1.get.get;
+  c1.get.Y = 1;
+  export const result = c0.r.get.get.Y.from([7]);
+`, 'usage-pure');
+for (const [emitter, code] of Object.entries(conditional)) {
+  check(`${ emitter }: conditional holder keeps Array.from`, code.includes('@core-js/pure/actual/array/from'), true);
+}
+
+// Returning through a wider path after consuming part of the old one
+// is finite, even if both paths start with the same child.
+const finite = await transformBoth(`
+  const c0 = {
+    a: { t: { d: {}, e: { f: { g: {} } } } },
+    b: { c: { t: { d: {}, e: { f: { g: {} } } } } },
+    x: { z: { T: Object, p: {} } },
+  };
+  c0.b.c.t.d = c0.a.t.e.f.g;
+  c0.a = c0.b.c;
+  c0.a.t.d.k = 1;
+  const z = c0.x.z;
+  const h = { ref: z };
+  const p = h.ref.p;
+  const g = { ref: p };
+  g.ref.Y = Map;
+  export const result = c0.x.z.T.values({ a: 7 });
+`, 'usage-pure');
+for (const [emitter, code] of Object.entries(finite)) {
+  check(`${ emitter }: a finite rewrite needs no fallback`, code.includes('@core-js/pure/actual/instance/values'), false);
+  check(`${ emitter }: a finite rewrite keeps Object.values`, code.includes('@core-js/pure/actual/object/values'), true);
+}
+
+const sibling = await transformBoth(`
+  const c0 = { b: { c: { t: { d: {}, e: { f: {} } } } }, safe: Object };
+  const h = { ref: c0.b.c };
+  c0.b.c.t.d = h.ref.t.e.f;
+  h.ref.t.d.x = Map;
+  export const result = c0.safe.groupBy(list, pick);
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(sibling)) {
+  check(`${ emitter }: a finite rewrite keeps Object.groupBy`, code.includes('es.object.group-by'), true);
+  check(`${ emitter }: a finite rewrite leaves Map in x`, code.includes('es.map.group-by'), false);
+}
+
+// Copies can consume a path segment. An empty property name leaves
+// a zero-length tail, which still belongs to the matched prefix.
+for (const [label, source] of Object.entries({
+  copy: `
+    const c0 = { b: { c: { d: [{ x: 1 }], T: Object } }, safe2: Map };
+    const h = { p: { d: [{ x: 1 }], e: { f: c0.b.c.d.slice() } } };
+    if (flag) h.p = c0.b.c;
+    h.p.d[0].x = `,
+  emptyKey: `
+    const c0 = { b: { c: { d: {}, e: { f: {} }, T: Object } }, safe2: Map };
+    const h = { ref: c0.b.c };
+    c0.b.c.d = h.ref.e.f;
+    h.ref.d[''] = `,
+})) {
+  const pure = await transformBoth(`${ source }1; export const result = c0.safe2.name;`, 'usage-pure');
+  const global = await transformBoth(`${ source }Map; export const result = c0.b.c.T.groupBy(list, pick);`, 'usage-global');
+  for (const [emitter, code] of Object.entries(pure)) {
+    check(`${ emitter }: ${ label } keeps the constructor entry`, code.includes('@core-js/pure/actual/map/constructor'), true);
+  }
+  for (const [emitter, code] of Object.entries(global)) {
+    check(`${ emitter }: ${ label } keeps Object.groupBy`, code.includes('es.object.group-by'), true);
+    check(`${ emitter }: ${ label } leaves Map in the written field`, code.includes('es.map.group-by'), false);
+  }
+}
+
+// slice(1) changes index 1 to 0 without changing the tail length.
+const shifted = await transformBoth(`
+  const c0 = { b: { c: [{}, {}] }, safe: Map };
+  const h = { p: [{ f: c0.b.c.slice(1) }, {}] };
+  if (flag) h.p = c0.b.c;
+  h.p[1].x = 1;
+  export const result = new c0.safe();
+`, 'usage-pure');
+for (const [emitter, code] of Object.entries(shifted)) {
+  check(`${ emitter }: a shifted index keeps the constructor entry`, code.includes('@core-js/pure/actual/map/constructor'), true);
+}
+
+// Without a constructor entry, pure must guard the static method itself.
+for (const [owner, method, entry] of [
+  ['Array', 'from', 'array/from'],
+  ['Object', 'values', 'object/values'],
+  ['Object', 'groupBy', 'object/group-by'],
+  ['Math', 'f16round', 'math/f16round'],
+]) {
+  const outputs = await transformBoth(`
+    const c0 = { get: { get: { label: ${ owner } } } };
+    const c1 = { get: { get: {} } };
+    const prev = c0.get.get;
+    const early = prev.label;
+    c0.get = c1.get.get;
+    c1.get = c0.get;
+    export const result = early.${ method }(data, pick);
+  `, 'usage-pure');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: reverse link keeps ${ owner }.${ method }`, code.includes(`@core-js/pure/actual/${ entry }`), true);
+  }
+}
+
+// Overflow on an unknown key must not hide a new, named write even
+// after an intermediate wrapper has already lengthened its path.
+for (const count of [64, 65]) for (const ref of ['h.inner.ref', 'g.ref']) {
+  const keys = Array.from({ length: count }, (_, i) => `k${ i }`);
+  const outputs = await transformBoth(`
+    const row = { x: { z: { w: { T: Object } } } };
+    const h = { inner: { ref: row.x.z.w } };
+    const g = { ref: h.inner.ref };
+    export function fill(${ keys.join(', ') }) {
+      ${ keys.map(key => `row.x.z.w[${ key }] = Object;`).join('\n') }
+    }
+    ${ ref }.Y = Map;
+    export const picked = row.x.z.w.T.groupBy;
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ count } writes via ${ ref } keep Object.groupBy`, code.includes('es.object.group-by'), true);
+    check(`${ emitter }: ${ count } writes via ${ ref } leave Map in Y`, code.includes('es.map.group-by'), false);
+  }
+}
+
+// Repeating a write past the site limit must not reopen a cycle.
+const dense = `
+  const c0 = { a: {}, b: {}, c: {}, d: {}, e: {} };
+  const v = a ? c0.a : b ? c0.b : c ? c0.c : d ? c0.d : c0.e;
+  if (v) {
+    c0.a = v.a;
+    c0.b = v.b;
+    c0.c = v.c;
+    c0.d = v.d;
+    c0.e = v.e;
+  }
+  ${ 'c0.a.label = Map;'.repeat(65) }
+  c0.a.label = Set;
+`;
+for (const emitter of ['babel', 'unplugin']) {
+  const lookups = slotLookups(dense, 'chain.mjs', emitter);
+  check(`${ emitter }: propagation past the write ceiling (${ lookups })`, lookups > 0 && lookups < 160_000, true);
 }
 
 // Re-reading a written slot must not expand the same cross-writes at every visit.

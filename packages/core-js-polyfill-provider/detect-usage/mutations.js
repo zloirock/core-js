@@ -11584,7 +11584,7 @@ function propagateWrapperWrites({
         const entry = containers.get(inner);
         return entry?.container || entry?.arrayLiteral;
       }) : [];
-    if (inners.length) slots.push({ name, inners, ...wrapperSlotRecords(name, keyPath, privateRoot) });
+    if (inners.length) slots.push({ name, inners, depth: keyPath.length, ...wrapperSlotRecords(name, keyPath, privateRoot) });
     // A named write through a shared array also reaches the field that holds it.
     for (const [inner, innerKeys] of inners) if (innerKeys && inner !== name) {
       slots.push({ name: inner, inners: [[name, keyPath]], back: true, ...wrapperSlotRecords(inner, innerKeys) });
@@ -11906,35 +11906,39 @@ function rehomeWrapperRecords(context) {
   const { slot, byRoot, writtenContainerSlots, writtenSlot, inner, innerKeys, index, state } = context;
   const records = wrapperRecords(byRoot.get(slot.name), slot);
   if (!records) return false;
-  if (slot.back && writesPastCeiling(records)) return mergeOverflow(context, records);
+  const entry = state.containers.get(inner);
+  if (slot.back && (writesPastCeiling(records) || state.containers.get(slot.name)?.cyclic)) return mergeOverflow(context, records);
   let grew = false;
   if (slot.copy && slot.forward && writesPastCeiling(records)) {
     const target = containerSlotKey(inner, [...innerKeys, null]);
     grew = shareCandidates(index.sharedValues, records, target);
     return mergeOverflow(context, records, null, target) || grew;
   }
+  // A return with a longer intact tail proves growth. Fold propagated paths only, keeping direct writes precise.
+  const any = innerKeys?.length > slot.depth && innerKeys.at(-1) !== null && containerSlotKey(inner, [...innerKeys, null]);
   // A self-wrapper can append to this list. Its new records belong to the next visit.
-  const { length } = records;
-  for (let at = 0; at < length; at++) {
+  for (let at = 0, { length } = records; at < length; at++) {
     const record = records[at];
-    const back = slot.back && !index.sharedValues?.has(record);
-    const shared = back && record.endsWith('.*');
-    const wide = shared && (writesPastCeiling(index.writes.get(record)) || undatedSlot(index, record));
-    if (back && !wide && !index.writes.has(record)) continue;
     const matchedPrefix = !slot.copy && wrapperPrefix(slot, record);
-    if (!slot.copy && !matchedPrefix && !(record.endsWith('.*') && slot.wildcards.has(record))) continue;
-    if (matchedPrefix && (state.copies?.has(inner) || slot.back)
+    if (!slot.copy && !matchedPrefix && !slot.wildcards.has(record)) continue;
+    const writes = index.writes.get(record);
+    const back = slot.back && !index.sharedValues?.has(record);
+    const shared = back && record.endsWith('.*') && (writesPastCeiling(writes) || undatedSlot(index, record) ? [null] : writes);
+    if (back && !shared && !writes || matchedPrefix && (state.copies?.has(inner) || slot.back)
       && detachedWrapperWrite(record, slot.prefix.slice(0, -1), index, state)) continue;
+    const values = writtenContainerSlots.get(record);
+    const tail = record.length - (matchedPrefix || slot.prefix).length;
+    if (!slot.back && !slot.copy && !entry.cyclic && (state.containers.get(slot.name)?.cyclic
+      || matchedPrefix && tail > values.via?.get(slot.prefix))) grew = entry.cyclic = true;
     const target = slot.copy ? copiedSlotTarget(slot, record, inner, innerKeys, index, state)
+      : any && values.via?.size && entry.cyclic ? any
       : !matchedPrefix || innerKeys === null ? containerSlotKey(inner, extendSlotPath(innerKeys ?? [], [null]))
       : innerKeys.at(-1) === null ? containerSlotKey(inner, innerKeys)
       : `${ containerSlotKey(inner, innerKeys) }.${ record.slice(matchedPrefix.length) }`;
     if (!target) continue;
-    const values = writtenContainerSlots.get(record);
-    // A shifted row can be held by a different receiver. Forward the
-    // write sites as calls, or an undated witness beyond the ceiling.
+    // Forward a shifted row's writes as calls to other holders, or as an undated witness past the ceiling.
     if (shared) {
-      (wide ? [null] : index.writes.get(record)).forEach(write => {
+      shared.forEach(write => {
         const known = index.writes.get(target);
         if (write ? writesPastCeiling(known) || known?.includes(write) : undatedSlot(index, target)) return;
         if (!writtenContainerSlots.has(target)) pushMultimap(byRoot, inner, target);
@@ -11943,7 +11947,7 @@ function rehomeWrapperRecords(context) {
       });
       continue;
     }
-    if (slot.back && (writesPastCeiling(values) || writesPastCeiling(index.writes.get(record)))) {
+    if (slot.back && (writesPastCeiling(values) || writesPastCeiling(writes))) {
       grew = mergeOverflow(context, records, record) || grew;
       continue;
     }
@@ -11951,25 +11955,26 @@ function rehomeWrapperRecords(context) {
     if (!existed) pushMultimap(byRoot, inner, target);
     const previousLoop = index.iterationSites?.get(target);
     const sink = writtenSlot(target, null, null, index.iterationSites?.get(record));
-    if (previousLoop && !index.iterationSites.has(target)) grew = true;
-    grew = index.sharedValues?.has(record) && shareCandidates(index.sharedValues, [record], target) || grew;
-    if (slot.copy && writesPastCeiling(values)) {
+    if (!existed && (matchedPrefix || slot.copy) && values.via) sink.via = new Map(values.via.entries()
+      .filter(([, size]) => size <= tail && (!slot.copy || target.endsWith(record.slice(-size - 1)))));
+    if (!existed && !slot.back && matchedPrefix) (sink.via ??= new Map()).set(slot.prefix, tail);
+    const added = slot.copy && writesPastCeiling(values) ? null : values.filter(value => !sink.includes(value));
+    grew = index.sharedValues?.has(record) && shareCandidates(index.sharedValues, [record], target)
+      || previousLoop && !index.iterationSites.has(target)
+      || added && (!existed || added.length > 0) || grew;
+    if (!added) {
       grew = mergeOverflow(context, records, record, target) || grew;
       continue;
     }
-    const added = values.filter(value => !sink.includes(value));
-    if (!existed || added.length) grew = true;
     sink.push(...added);
-    if (innerKeys?.at(-1) === null || slot.copy && !slot.forward || !target.endsWith('.*')
-      || record.endsWith('.*') && index.writes.has(record)) {
-      const writes = index.writes.get(record);
-      if (writes) for (const write of writes) {
-        if (target.endsWith('.*') && writesPastCeiling(index.writes.get(target))) break;
-        if (index.writes.get(target)?.includes(write)) continue;
-        writtenSlot(target, write);
-        index.aliasedWrites.add(write);
-        grew = true;
-      }
+    if (writes && (target === any || innerKeys?.at(-1) === null || slot.copy && !slot.forward
+      || !target.endsWith('.*') || record.endsWith('.*'))) for (const write of writes) {
+      const known = index.writes.get(target);
+      if (target.endsWith('.*') && writesPastCeiling(known)) break;
+      if (known?.includes(write)) continue;
+      writtenSlot(target, write);
+      index.aliasedWrites.add(write);
+      grew = true;
     }
   }
   return grew;
@@ -13539,11 +13544,11 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     // an unnamed read. Unknown keys and actual escapes retain their separate obligations.
     const heldNames = HELD_CTOR_NAMES.get(programNode);
     const held = heldNames && { names: heldNames, state: escapeWalkStateFor(heldNames) };
-    for (const [key, { name, literals, container }] of containers) {
+    for (const [key, { name, literals, container, cyclic }] of containers) {
       if (!container) continue;
       for (const { literal: node } of literals) {
-        if (held && writtenContainerSlots.has(`${ key }.*`)
-          && !containerSlotIndex.escapes.get(`${ key }.*`)?.every(escape => escape?.iteration)) {
+        if (held && (cyclic || writtenContainerSlots.has(`${ key }.*`)
+          && !containerSlotIndex.escapes.get(`${ key }.*`)?.every(escape => escape?.iteration))) {
           stampEscapesFrom(programNode, node, held);
         }
         if (held && CLASS_NODE_TYPES.has(node.type) && readsInheritedStaticOf(node, name)) {
