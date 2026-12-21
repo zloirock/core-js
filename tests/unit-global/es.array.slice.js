@@ -197,6 +197,9 @@ QUnit.test('Array#slice, zero-length species', assert => {
   if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
+    // Safari 10 passes the unsigned difference to the species constructor when the end precedes the start
+    check([1, 2], [1, 0], true);
+    check([1, 2], [2, 0], true);
   }
   assert.same([1, 2].slice(0, -0).length, 0, 'plain array `-0` end gives positive zero length');
   assert.same([1, 2].slice(0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');

@@ -468,7 +468,7 @@ function createArrayMethodSpeciesTest(METHOD_NAME, args) {
 // V8 < 8.2 keeps -0 from a count that truncates to -0 (the deletion count of `splice`, the end of `slice`) for the
 // species constructor or the result `length`; its later builtins only while elements follow the start
 // https://issues.chromium.org/issues/42200281
-function createArrayMethodNegativeZeroTest(METHOD_NAME) {
+function createArrayMethodZeroLengthTest(METHOD_NAME, start, end) {
   return function () {
     var count;
     var array = [1];
@@ -477,8 +477,8 @@ function createArrayMethodNegativeZeroTest(METHOD_NAME) {
       count = length;
       return {};
     };
-    var result = array[METHOD_NAME](0, -0);
-    return 1 / count > 0 && 1 / result.length > 0;
+    var result = array[METHOD_NAME](start, end);
+    return count === 0 && 1 / count > 0 && 1 / result.length > 0;
   };
 }
 
@@ -974,7 +974,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.array.slice': [
     createArrayMethodSpeciesTest('slice'),
-    createArrayMethodNegativeZeroTest('slice'),
+    createArrayMethodZeroLengthTest('slice', 0, -0),
+    // Safari 10 passes 2 ** 32 - 1 to the species constructor instead of 0
+    // https://github.com/WebKit/WebKit/commit/d53b2415a1a7dfbe9e4d46b9d12593c499d1c890
+    createArrayMethodZeroLengthTest('slice', 1, 0),
     function () {
       // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6445-L6446
       // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
@@ -1061,7 +1064,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   // https://github.com/mozilla/rhino/issues/2589
   // The -0 test also catches Safari 10 - 13 skipping the species result's length.
   // https://bugs.webkit.org/show_bug.cgi?id=212285
-  'es.array.splice': [createArrayMethodSpeciesTest('splice', [Boolean]), createArrayMethodNegativeZeroTest('splice'), function () {
+  'es.array.splice': [createArrayMethodSpeciesTest('splice', [Boolean]), createArrayMethodZeroLengthTest('splice', 0, -0), function () {
     // V8 5.1 - 7.0 sets the species result's length before copying the deleted elements.
     // https://github.com/v8/v8/blob/7.0-lkgr/src/js/array.js#L511-L526
     // ChakraCore sets the species result's length after the shift.

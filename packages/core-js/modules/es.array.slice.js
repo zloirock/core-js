@@ -50,7 +50,9 @@ var NEGATIVE_ZERO_END = HAS_SPECIES_SUPPORT && !arrayMethodSetsPositiveLength([]
 // empty one, so it fails the probe above too.
 // https://github.com/v8/v8/commit/b590679496e829fd2f88ba4494072f0196c979de
 // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6451-L6455
-var SKIPS_EMPTY_LENGTH = HAS_SPECIES_SUPPORT && !arrayMethodSetsPositiveLength([].slice, [1, 0]);
+// Safari 10 passes the unsigned difference to the species constructor when the end precedes the start.
+// https://github.com/WebKit/WebKit/commit/d53b2415a1a7dfbe9e4d46b9d12593c499d1c890
+var BROKEN_EMPTY_SLICE = HAS_SPECIES_SUPPORT && !arrayMethodSetsPositiveLength([].slice, [1, 0]);
 
 // ChakraCore copies only up to the current length, so when the bounds conversion or the species lookup shrinks an array
 // with indices on its own prototype, the inherited elements of the dropped range are lost
@@ -74,7 +76,7 @@ var LOSES_LARGE_INDICES = HAS_SPECIES_SUPPORT && fails(function () {
   return result[0] !== 1 || result[1] !== 2;
 });
 
-var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || LOSES_INHERITED_ELEMENTS || LOSES_LARGE_INDICES;
+var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || BROKEN_EMPTY_SLICE || LOSES_INHERITED_ELEMENTS || LOSES_LARGE_INDICES;
 
 // `Array.prototype.slice` method
 // https://tc39.es/ecma262/#sec-array.prototype.slice
@@ -83,11 +85,11 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
     var Species;
     // only an array with another prototype or an own `constructor` gets another species (unless `Array.prototype` or
-    // `Array` is changed), so only there the native may keep -0 or skip writing `length`; the check calls no
+    // `Array` is changed), so only there the native may pass a wrong count or set `length` incorrectly. The check calls no
     // `constructor` getter, a proxy sees its traps; ChakraCore loses inherited elements only of an array with another
     // prototype, large indices - of a non-array
     if (HAS_SPECIES_SUPPORT
-      && !((SKIPS_EMPTY_LENGTH || NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end)) && isArray(this)
+      && !((BROKEN_EMPTY_SLICE || NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end)) && isArray(this)
         && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))
       && (!LOSES_INHERITED_ELEMENTS || !isArray(this) || getPrototypeOf(this) === ArrayPrototype)
       && (!LOSES_LARGE_INDICES || isArray(this))) {
