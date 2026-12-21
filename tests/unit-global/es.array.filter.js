@@ -27,10 +27,11 @@ QUnit.test('Array#filter', assert => {
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
-    return { foo: 1 };
+    return { length: 3 };
   } };
-  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
-  assert.same(array.filter(Boolean).foo, 1, '@@species');
+  assert.deepEqual(array.filter(Boolean), { length: 3 }, '@@species');
+  array[0] = 7;
+  assert.deepEqual(array.filter(Boolean), { 0: 7, length: 3 }, 'writes from index 0 without changing the species result length');
   if (DESCRIPTORS && PROTO) {
     assert.deepEqual(createSpeciesShrinkingArray().filter(Boolean), [1, 'inherited'], 'visits inherited elements after species lookup');
   }

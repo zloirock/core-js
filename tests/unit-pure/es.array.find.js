@@ -21,9 +21,10 @@ QUnit.test('Array#find', assert => {
   assert.same(count, 1, 'stops after the first match');
   assert.same(find([1, 3, NaN, 42, {}], it => it === 42), 42);
   assert.same(find([1, 3, NaN, 42, {}], it => it === 43), undefined);
+  assert.throws(() => find([], 0), TypeError);
   if (STRICT) {
-    assert.throws(() => find(null, 0), TypeError);
-    assert.throws(() => find(undefined, 0), TypeError);
+    assert.throws(() => find(null, Boolean), TypeError);
+    assert.throws(() => find(undefined, Boolean), TypeError);
   }
   assert.returns(() => find({ length: -1, 0: 1 }, () => {
     throw new Error();

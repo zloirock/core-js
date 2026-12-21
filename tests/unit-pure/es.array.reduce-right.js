@@ -37,6 +37,7 @@ QUnit.test('Array#reduceRight', assert => {
     length: 2,
   }, (a, b) => a + b), 3, 'generic');
   assert.throws(() => reduceRight([], () => { /* empty */ }), TypeError);
+  assert.same(reduceRight([], () => assert.avoid(), undefined), undefined, 'explicit undefined is an initial value');
   assert.throws(() => reduceRight(Array(5), () => { /* empty */ }), TypeError);
   if (STRICT) {
     assert.throws(() => reduceRight(null, () => { /* empty */ }, 1), TypeError);

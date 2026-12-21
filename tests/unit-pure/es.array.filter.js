@@ -25,9 +25,11 @@ QUnit.test('Array#filter', assert => {
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
-    return { foo: 1 };
+    return { length: 3 };
   } };
-  assert.same(filter(array, Boolean).foo, 1, '@@species');
+  assert.deepEqual(filter(array, Boolean), { length: 3 }, '@@species');
+  array[0] = 7;
+  assert.deepEqual(filter(array, Boolean), { 0: 7, length: 3 }, 'writes from index 0 without changing the species result length');
   if (DESCRIPTORS && PROTO) {
     assert.deepEqual(filter(createSpeciesShrinkingArray(), Boolean), [1, 'inherited'], 'visits inherited elements after species lookup');
   }

@@ -32,9 +32,10 @@ QUnit.test('Array#findLastIndex', assert => {
   });
   assert.same(values, '321');
   assert.same(keys, '210');
+  assert.throws(() => findLastIndex.call([], 0), TypeError);
   if (STRICT) {
-    assert.throws(() => findLastIndex.call(null, 0), TypeError);
-    assert.throws(() => findLastIndex.call(undefined, 0), TypeError);
+    assert.throws(() => findLastIndex.call(null, Boolean), TypeError);
+    assert.throws(() => findLastIndex.call(undefined, Boolean), TypeError);
   }
   assert.returns(() => findLastIndex.call({
     length: -1,

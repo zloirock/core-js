@@ -26,7 +26,9 @@ QUnit.test('Array#filterReject', assert => {
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
-    return { foo: 1 };
+    return { length: 3 };
   } };
-  assert.same(filterReject(array, Boolean).foo, 1, '@@species');
+  assert.deepEqual(filterReject(array, Boolean), { length: 3 }, '@@species');
+  array[0] = 7;
+  assert.deepEqual(filterReject(array, () => false), { 0: 7, length: 3 }, 'writes from index 0 without changing the species result length');
 });

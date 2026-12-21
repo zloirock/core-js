@@ -29,9 +29,10 @@ QUnit.test('Array#findLast', assert => {
   });
   assert.same(values, '321');
   assert.same(keys, '210');
+  assert.throws(() => findLast([], 0), TypeError);
   if (STRICT) {
-    assert.throws(() => findLast(null, 0), TypeError);
-    assert.throws(() => findLast(undefined, 0), TypeError);
+    assert.throws(() => findLast(null, Boolean), TypeError);
+    assert.throws(() => findLast(undefined, Boolean), TypeError);
   }
   assert.returns(() => findLast({
     length: -1,

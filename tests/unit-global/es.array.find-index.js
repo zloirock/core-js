@@ -26,9 +26,10 @@ QUnit.test('Array#findIndex', assert => {
   assert.same([1, 3, NaN, 42, {}].findIndex(it => it === 42), 3);
   // eslint-disable-next-line unicorn/prefer-array-index-of -- ignore
   assert.same([1, 3, NaN, 42, {}].findIndex(it => it === 43), -1);
+  assert.throws(() => findIndex.call([], 0), TypeError);
   if (STRICT) {
-    assert.throws(() => findIndex.call(null, 0), TypeError);
-    assert.throws(() => findIndex.call(undefined, 0), TypeError);
+    assert.throws(() => findIndex.call(null, Boolean), TypeError);
+    assert.throws(() => findIndex.call(undefined, Boolean), TypeError);
   }
   assert.returns(() => findIndex.call({
     length: -1,

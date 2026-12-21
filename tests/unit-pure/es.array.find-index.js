@@ -21,9 +21,10 @@ QUnit.test('Array#findIndex', assert => {
   assert.same(count, 1, 'stops after the first match');
   assert.same(findIndex([1, 3, NaN, 42, {}], it => it === 42), 3);
   assert.same(findIndex([1, 3, NaN, 42, {}], it => it === 43), -1);
+  assert.throws(() => findIndex([], 0), TypeError);
   if (STRICT) {
-    assert.throws(() => findIndex(null, 0), TypeError);
-    assert.throws(() => findIndex(undefined, 0), TypeError);
+    assert.throws(() => findIndex(null, Boolean), TypeError);
+    assert.throws(() => findIndex(undefined, Boolean), TypeError);
   }
   assert.returns(() => findIndex({ length: -1, 0: 1 }, () => {
     throw new Error();
