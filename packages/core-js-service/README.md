@@ -23,8 +23,11 @@ const polyfills = polyfillService({
 app.use(compression());
 app.use(polyfills);
 app.use(express.static('public'));
+await polyfills.service.start().ready;
 app.listen(3000);
 ```
+
+This example waits for the baseline before accepting requests. If the build fails, the app never starts listening. Without the explicit `start()` call, the first request through the middleware waits for the baseline and a build failure leaves pages without the injected tag.
 
 Full HTML responses from `express.static` support insertion. Page handlers own conditional and range requests. The middleware leaves HEAD requests to the page handler and preserves the headers of 304 and partial responses. To validate the final HTML with an ETag, insert the tag with `polyfills.service.scriptTag()` before `res.send()` and set the page's `Vary` for the delivery mode.
 
@@ -51,7 +54,7 @@ Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User
 
 ## Startup
 
-Creating the service computes the bundle plan synchronously. The first Express request calls `start()` and waits for the baseline. To prepare it before accepting traffic, call `await polyfills.service.start().ready` before `app.listen()`.
+Creating the service computes the bundle plan synchronously.
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
