@@ -92,7 +92,7 @@ For HTTP delivery, leave `finishFlush` at its default or set it to `Z_FINISH` fo
 
 The service resolves a relative `directory` against the working directory when you create the service. Changing the working directory later does not move the cache.
 
-Reserve `<directory>/core-js-service/` for this application's cache. Keep other files outside it. After a successful warm-up or when you call `service.bundles.prune()`, the service deletes each generation beyond `retain` **with all its contents**, including incomplete bundles and any files you added.
+Reserve `<directory>/core-js-service/` for this application's cache. Keep other files outside it. After a successful warm-up, the service deletes each generation beyond `retain` **with all its contents**, including incomplete bundles and any files you added.
 
 The service ignores everything alongside `core-js-service/`, including generations stored directly under `directory` by earlier versions. Without migration, the first start rebuilds the current bundles and URLs unique to older generations return `404`.
 
@@ -110,8 +110,18 @@ await service.start().ready;
 - Header names are case-insensitive. If two keys differ only in case, the last value wins. Pass repeated `Accept-Encoding` or `If-None-Match` values as an array and `User-Agent` as a single string.
 - For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route that path to `service.serveScript(request, response)`.
 - For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Vary the HTML by `User-Agent` and `Accept-Encoding`.
-- To insert the tag into an HTML prefix, use `service.scriptTag(prefix, { src, csp })`. For diagnostics, use `identify(headers)`, `chooseBundle(headers)` and `bundles.modules(bundleId)` on the service instance. Express exposes this instance as `polyfills.service`.
+- To insert the tag into an HTML prefix, use `service.scriptTag(prefix, { src, csp })`.
+
+## Diagnostics
+
+Express exposes the service as `polyfills.service`. Use `service.identify(headers)` to inspect the visitor's browser and `service.chooseBundle(headers)` to find the selected bundle ID.
+
+Treat `service.config` and `service.plan` as read-only. They describe the effective settings (including `config.versions`) and the plan used for selection and warm-up. The plan lists the baseline and browser buckets. For each engine, `plan.byEngine` lists thresholds in ascending order. The matcher uses the last entry whose `version` is at or below the browser version, or the baseline if none qualifies.
+
+`service.bundles` exposes the current `generation` ID and configured `encodings`. Use `has(id)` to check completeness in the current generation. `get(id, encoding)` returns a copy of the bytes and `modules(id)` lists the modules. Both can read retained bundles and return `null` for missing data.
 
 ## Standalone container
+
+The `@core-js/service/container` and `@core-js/service/container/build-plan` entry points are for the matching version of the standalone container. They may change together with it.
 
 The container accepts a module manifest and serves a script through a same-origin proxy. The application places the blocking tag in its HTML. Single-manifest deployments use `/polyfills.js`. Versioned deployments use `/polyfills/<release>.js`. For manifest format, Docker commands, readiness checks and rollout, see the [container deployment guide](../core-js-service-container/README.md).

@@ -15,7 +15,7 @@ import createScriptTag from './internals/ui/script-tag.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
-export default function createService(options = {}) {
+export default function createRuntime(options = {}) {
   const { config, warn } = configureService(options);
   return assembleService(config, createBuildPlan(config, warn), warn);
 }
@@ -24,7 +24,7 @@ export async function createServiceWithPlanner(options, preparePlan) {
   const { config, warn } = configureService(options);
   const plannerConfig = preparePlannerConfig(config, warn);
   const plan = await preparePlan(plannerConfig, warn);
-  return assembleService(config, plan, warn);
+  return assembleService(config, plan, warn).service;
 }
 
 function configureService({ warn: warnSink, ...options }) {
@@ -34,7 +34,7 @@ function configureService({ warn: warnSink, ...options }) {
 
 function assembleService(config, plan, warn) {
   const plannedIds = new Set([plan.baseline.bundleId, ...plan.buckets.map(bucket => bucket.bundleId)]);
-  const { activate, getRepresentations, ...bundles } = createBundles({
+  const bundles = createBundles({
     directory: config.directory,
     generation: plan.generation,
     plannedIds,
@@ -47,7 +47,7 @@ function assembleService(config, plan, warn) {
   const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
   const serveOptions = {
-    getBundle: createGetBundle(plannedIds, getRepresentations),
+    getBundle: createGetBundle(plannedIds, bundles.getRepresentations),
     encodings: bundles.encodings,
     baselineId: plan.baseline.bundleId,
     warn,
@@ -74,7 +74,7 @@ function assembleService(config, plan, warn) {
 
   async function startBaseline() {
     const built = await warm.baseline();
-    await activate();
+    await bundles.activate();
     return built;
   }
 
@@ -86,11 +86,11 @@ function assembleService(config, plan, warn) {
     return result;
   }
 
-  return {
+  const { encodings, generation, has, get, modules } = bundles;
+  const service = {
     config,
     plan,
-    bundles,
-    warn,
+    bundles: { encodings, generation, has, get, modules },
     urlOf,
     scriptUrl,
     srcFor(headers) {
@@ -105,6 +105,8 @@ function assembleService(config, plan, warn) {
     serveScript: createServeScript({ ...serveOptions, chooseBundle: chooseFromNormalizedHeaders, generation: plan.generation }),
     start,
   };
+
+  return { service, bundles, warn };
 }
 
 // Mark startup rejections handled even if callers ignore the original promises.

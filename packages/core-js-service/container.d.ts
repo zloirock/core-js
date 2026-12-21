@@ -5,7 +5,7 @@ type Service = ReturnType<typeof createService>;
 /** Resolves browser targets before passing the configuration to the planner. */
 export declare function createServiceWithPlanner(
   options: Parameters<typeof createService>[0],
-  preparePlan: (config: Service["config"], warn: Service["warn"]) => Promise<Service["plan"]>,
+  preparePlan: (config: Service["config"], warn: (condition: string, message: string) => boolean) => Promise<Service["plan"]>,
 ): Promise<Service>;
 
 export { default } from "./index.js";

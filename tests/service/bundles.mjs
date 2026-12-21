@@ -4,6 +4,7 @@ import { mock } from 'node:test';
 import { promisify } from 'node:util';
 import { brotliDecompress, gunzip } from 'node:zlib';
 import createService from '@core-js/service';
+import createRuntime from '../../packages/core-js-service/service.js';
 import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
 
@@ -339,13 +340,13 @@ async function checkActivationFailure() {
   await rm(marker);
   await mkdir(marker);
 
-  const reopened = createService(activationOptions);
+  const { service: reopened, bundles } = createRuntime(activationOptions);
   const { ready, warmed } = reopened.start();
   strictEqual(await ready, false, 'bundles-4 #29');
   strictEqual(messages.length, 1, 'bundles-4 #30');
   ok(messages[0].includes('activation time'), 'bundles-4 #31');
   await warmed;
-  await reopened.bundles.put('def', { modules: [], script: SCRIPT });
+  await bundles.put('def', { modules: [], script: SCRIPT });
   strictEqual(await readFile(join(folder, 'def.js'), 'utf8'), SCRIPT, 'bundles-4 #32');
 }
 

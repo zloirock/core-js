@@ -87,7 +87,7 @@ The **baseline** covers the application scope across all declared targets. A **b
 
 - **builder-1** - Pass every engine in the bucket at its lowest included version to `@core-js/builder`. These targets govern module selection and syntax transforms.
 - **builder-2** - Generated bundles, including bundler wrappers and helpers, must parse on every target in the bucket.
-- **bundles-1** - The store exposes a frozen list of configured encodings. Public reads return representation bytes and a frozen module list. Missing bytes or metadata return `null`. A stored module list must be an array of strings.
+- **bundles-1** - The public bundle API exposes only reads, the generation ID and a frozen list of configured encodings. Public reads return representation bytes and a frozen module list. Missing bytes or metadata return `null`. A stored module list must be an array of strings.
 - **bundles-2** - Store operations are asynchronous in both memory and disk modes. Load retained data once at startup. Serve subsequent hits and misses from memory. If persisting a bundle fails, warn once and keep subsequent bundles in memory only.
 - **bundles-3** - Write each file to a unique temporary path in its destination directory, then rename atomically. Publish the JSON sidecar after all representations. Writes wait for initial discovery.
 - **bundles-4** - Store each generation in its own directory. Before resolving `ready`, attempt to record activation on disk, including when reusing the baseline. A marker write failure warns and startup continues. Use directory mtime when the marker is absent. Load generations with unreadable or invalid markers last. Skip pruning if selecting which generations to retain requires their unknown activation times.

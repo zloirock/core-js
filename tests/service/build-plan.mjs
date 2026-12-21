@@ -1,5 +1,6 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import createService from '@core-js/service';
+import createRuntime from '../../packages/core-js-service/service.js';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import buildPlan from '../../packages/core-js-service/internals/application/build-plan.js';
 import createMatcher from '../../packages/core-js-service/internals/domain/matcher.js';
@@ -208,9 +209,9 @@ await mkdir(previous, { recursive: true });
 await mkdir(older, { recursive: true });
 await utimes(older, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
 
-const interrupted = createService(diskOptions);
-const { has } = interrupted.bundles;
-interrupted.bundles.has = async id => {
+const { service: interrupted, bundles } = createRuntime(diskOptions);
+const { has } = bundles;
+bundles.has = async id => {
   if (id !== interrupted.plan.baseline.bundleId) throw new Error('fixture bucket lookup failed');
   return has(id);
 };

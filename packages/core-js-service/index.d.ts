@@ -6,9 +6,6 @@ type BrowserslistQuery = string | readonly string[];
 type TargetObject = Exclude<CompatOptions["targets"], BrowserslistQuery | undefined>;
 type Targets = BrowserslistQuery | (TargetObject & Pick<Options, "configPath" | "browserslistEnv">) | undefined;
 
-/** Reports a warning once per condition and returns whether it was emitted. */
-type Warn = (condition: string, message: string) => boolean;
-
 // Accept named zlib interfaces as well as open option records without requiring Node declarations.
 type CompressionOptions<Key extends string> = Readonly<Record<string, unknown>>
   | { readonly [option in 'chunkSize' | 'dictionary' | 'flush' | 'finishFlush' | 'info' | 'maxOutputLength' | Key]?: unknown };
@@ -59,48 +56,48 @@ export interface Options {
 }
 
 export interface Configuration {
-  scope: readonly string[];
-  exclude: readonly (string | RegExp)[];
-  targets: Targets | null;
-  minify: boolean;
-  directory: string | null;
-  retain: number | null;
-  compression: Readonly<Record<string, object>>;
-  route: string;
-  delivery: 'bundle' | 'fixed';
-  versions: { coreJS: string, compat: string, builder: string };
+  readonly scope: readonly string[];
+  readonly exclude: readonly (string | RegExp)[];
+  readonly targets: Readonly<Targets> | null;
+  readonly minify: boolean;
+  readonly directory: string | null;
+  readonly retain: number | null;
+  readonly compression: Readonly<Record<string, object>>;
+  readonly route: string;
+  readonly delivery: 'bundle' | 'fixed';
+  readonly versions: Readonly<{ coreJS: string, compat: string, builder: string }>;
 }
 
 export interface Bucket {
-  bundleId: string;
-  modules: readonly string[];
+  readonly bundleId: string;
+  readonly modules: readonly string[];
   /** Compilation floor for each engine in the bucket. */
-  targets: Record<string, string>;
-  share: number;
+  readonly targets: Readonly<Record<string, string>>;
+  readonly share: number;
 }
 
 /** Bundle storage keyed by bundle ID and encoding. */
 export interface Bundles {
-  encodings: readonly string[];
+  readonly encodings: readonly string[];
   /** ID of the active generation. */
-  generation: string;
+  readonly generation: string;
   /** Checks whether the current generation has all configured encodings of this bundle. */
   has(bundleId: string): Promise<boolean>;
   /** Returns a copy of the stored representation, including from retained generations. */
   get(bundleId: string, encoding: string): Promise<Uint8Array | null>;
   modules(bundleId: string): Promise<readonly string[] | null>;
-  /** Reuse a bundle ID only for identical script bytes across all generations. Disk IDs cannot contain path separators. */
-  put(bundleId: string, bundle: { modules: readonly string[], script: string }): Promise<void>;
-  /** Deletes entire generation directories beyond `retain`, including all their contents, and returns their IDs. */
-  prune(): Promise<string[]>;
 }
 
 export interface Plan {
   /** ID of the plan and its stored bundles. */
-  generation: string;
-  baseline: { bundleId: string, modules: readonly string[], targets: Targets | null };
-  byEngine: Map<string, { version: string, bundleId: string }[]>;
-  buckets: Bucket[];
+  readonly generation: string;
+  readonly baseline: {
+    readonly bundleId: string;
+    readonly modules: readonly string[];
+    readonly targets: Readonly<Record<string, string>> | null;
+  };
+  readonly byEngine: ReadonlyMap<string, readonly { readonly version: string, readonly bundleId: string }[]>;
+  readonly buckets: readonly Bucket[];
 }
 
 export interface Target {
@@ -119,10 +116,9 @@ export interface BundleRequest {
 }
 
 export interface Service {
-  config: Configuration;
-  plan: Plan;
-  bundles: Bundles;
-  warn: Warn;
+  readonly config: Configuration;
+  readonly plan: Plan;
+  readonly bundles: Bundles;
   /** Returns the URL path for a bundle ID. */
   urlOf(bundleId: string): string;
   /** Fixed URL path served by `serveScript`. */

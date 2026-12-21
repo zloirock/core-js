@@ -30,7 +30,7 @@ function looksLikeHTML(chunk) {
   return /^\s*<(?:!doctype html|html[\s>])/i.test(start);
 }
 
-export default function interceptHTMLResponse(request, response, baseUrl, { config, srcFor, scriptTag, warn }) {
+export default function interceptHTMLResponse(request, response, baseUrl, { config, srcFor, scriptTag }, warn) {
   if (request.method === 'HEAD') return;
   const { write, end } = response;
   const chunks = [];

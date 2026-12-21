@@ -908,12 +908,11 @@ try {
 const reported = [];
 const broken = createAdapter({
   config: { route: '/__core-js' },
-  warn(condition) { reported.push(condition); return true; },
   start: () => ({ ready: Promise.reject(new Error('rolldown said no')) }),
   srcFor: () => { throw new Error('the tag must not be built at all'); },
   scriptTag: () => { throw new Error('the tag must not be built at all'); },
   async serve() { /* the bundle route is not what this case is about */ },
-});
+}, condition => reported.push(condition));
 
 const untouched = {
   getHeader: () => 'text/html',
@@ -936,12 +935,11 @@ strictEqual(untouched.end, end, 'adapter-4 #4');
 const undeclared = [];
 const bare = createAdapter({
   config: { route: '/__core-js' },
-  warn(condition) { undeclared.push(condition); return true; },
   start: () => ({ ready: Promise.resolve() }),
   srcFor: () => '/__core-js/deadbeef.js',
   scriptTag: () => { throw new Error('nothing is declared HTML, so no tag is ever built'); },
   async serve() { /* the bundle route is not what this case is about */ },
-});
+}, condition => undeclared.push(condition));
 
 const undeclaredResponse = { getHeader: () => undefined, write: () => true, end: () => true };
 
@@ -1066,12 +1064,11 @@ for (const args of [[], ['b'], ['b', 'utf8']]) {
 const said = [];
 const failing = createAdapter({
   config: { route: '/__core-js' },
-  warn(condition) { said.push(condition); return true; },
   start: () => ({ ready: Promise.resolve(true) }),
   srcFor: () => { throw new Error('the plan is gone'); },
   scriptTag: () => { throw new Error('unreachable: the address is chosen first'); },
   async serve() { /* not this case */ },
-});
+}, condition => said.push(condition));
 
 const written = [];
 const streaming = {
@@ -1096,12 +1093,11 @@ deepStrictEqual(said, ['adapter:tag-failed'], 'adapter-4 #6');
 const failures = [];
 const collapsing = createAdapter({
   config: { route: '/__core-js' },
-  warn(condition) { failures.push(condition); return true; },
   start() { throw new Error('the plan never built'); },
   srcFor: () => '/__core-js/abc0000000000001.js',
   scriptTag: beginning => beginning,
   async serve() { throw new Error('the disk went away'); },
-});
+}, condition => failures.push(condition));
 
 const forwarded = [];
 const quiet = { getHeader: () => 'text/html', removeHeader() { /* nothing was inserted */ } };
@@ -1112,12 +1108,11 @@ deepStrictEqual(forwarded, [undefined], 'adapter-4 #7');
 
 const serving = createAdapter({
   config: { route: '/__core-js' },
-  warn(condition) { failures.push(condition); return true; },
   start: () => ({ ready: Promise.resolve(true) }),
   srcFor: () => '/__core-js/abc0000000000001.js',
   scriptTag: beginning => beginning,
   async serve() { throw new Error('the disk went away'); },
-});
+}, condition => failures.push(condition));
 
 await serving({ headers: {}, path: '/__core-js/abc0000000000001.js', url: '/__core-js/abc0000000000001.js' }, quiet, error => forwarded.push(error));
 

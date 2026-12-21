@@ -1,7 +1,7 @@
 import interceptHTMLResponse from './intercept-html-response.js';
 
-export default function createAdapter(service) {
-  const { config, warn } = service;
+export default function createAdapter(service, warn) {
+  const { config } = service;
   const bundleRoute = new RegExp(`^${ config.route.replaceAll(/[$()*+.?[\\\]^{|}]/g, '\\$&') }/(?<bundleId>[\\da-f]{1,64})\\.js$`);
 
   const isFixed = config.delivery === 'fixed';
@@ -43,7 +43,7 @@ export default function createAdapter(service) {
     // Capture the mount path before Express restores it as routing continues.
     const baseUrl = request.baseUrl ?? '';
 
-    interceptHTMLResponse(request, response, baseUrl, service);
+    interceptHTMLResponse(request, response, baseUrl, service, warn);
 
     return next();
   }

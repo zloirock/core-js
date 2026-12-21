@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import fastify from 'fastify';
 import createService from '@core-js/service';
+import createRuntime from '../../packages/core-js-service/service.js';
 import createLifecycle from '../../packages/core-js-service-container/lifecycle.js';
 import createServer from '../../packages/core-js-service-container/server.js';
 
@@ -227,11 +228,11 @@ const directory = await mkdtemp(join(tmpdir(), 'core-js-container-http-'));
 const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Chrome/92.0.0.0 Safari/537.36';
 const headers = { 'user-agent': chrome, 'accept-encoding': 'gzip' };
-let service;
+let runtime;
 const real = createLifecycle({
   load: () => ['es.array.at', 'es.object.group-by'],
   createService(scope) {
-    service = createService({
+    runtime = createRuntime({
       scope,
       delivery: 'fixed',
       route: '/',
@@ -240,7 +241,7 @@ const real = createLifecycle({
       targets: ['chrome 92', 'ie 11'],
       compression: { identity: true, gzip: true, br: false },
     });
-    return service;
+    return runtime.service;
   },
   log(error, detail) { throw new Error(`${ error }: ${ detail }`); },
 });
@@ -250,6 +251,7 @@ try {
   const initial = await live.get('/status');
   strictEqual(JSON.parse(initial.body).state, 'started', 'container-http-1 #12');
   await real.prepareBaseline();
+  const { service, bundles } = runtime;
   const chosen = service.chooseBundle(headers);
   notStrictEqual(chosen, service.plan.baseline.bundleId, 'container-http-2 #25');
   strictEqual(JSON.parse((await live.get('/status')).body).fullyWarmed, false, 'container-http-1 #13');
@@ -308,7 +310,7 @@ try {
   }
   // Rebuilding the same manifest and versions can replace the bytes under the same bundle ID.
   const updatedScript = 'var updated = true;';
-  await service.bundles.put(chosen, { modules: await service.bundles.modules(chosen), script: updatedScript });
+  await bundles.put(chosen, { modules: await service.bundles.modules(chosen), script: updatedScript });
   const updated = await live.get('/polyfills.js', { ...headers, 'if-none-match': warm.headers.etag });
   strictEqual(updated.status, 200, 'serve-3 #10');
   notStrictEqual(updated.headers.etag, warm.headers.etag, 'serve-3 #11');

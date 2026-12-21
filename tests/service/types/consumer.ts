@@ -1,12 +1,7 @@
 import createService from '@core-js/service';
-import { COMPRESSION_DEFAULT, DELIVERY_MODES, ROUTE_DEFAULT } from '@core-js/service/config.js';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import polyfillService from '@core-js/service/express';
-
-for (const delivery of DELIVERY_MODES) {
-  createService({ scope: [], delivery, route: ROUTE_DEFAULT, compression: COMPRESSION_DEFAULT });
-}
 
 interface GzipOptions {
   level?: number;
@@ -45,6 +40,22 @@ const service = createService({
 });
 
 const id: string = service.plan.baseline.bundleId;
+const floor: string | undefined = service.plan.baseline.targets?.chrome;
+const threshold: string | undefined = service.plan.byEngine.get('chrome')?.[0].version;
+
+// @ts-expect-error The service owns its engine index.
+service.plan.byEngine.clear();
+// @ts-expect-error Diagnostics cannot change the warm-up queue.
+service.plan.buckets.pop();
+// @ts-expect-error Configuration is read-only.
+service.config.route = '/other';
+// @ts-expect-error Warning keys belong to the service.
+service.warn('test', 'message');
+// @ts-expect-error Only the service writes bundles.
+service.bundles.put(id, { modules: [], script: '' });
+// @ts-expect-error The service prunes after warm-up.
+service.bundles.prune();
+
 const engine: string = service.plan.buckets[0].targets.chrome;
 const share: number = service.plan.buckets[0].share;
 const url: string = service.urlOf(id);
@@ -69,8 +80,8 @@ async function run(): Promise<void> {
   const { built, failed } = await warmed;
   const bytes = await service.bundles.get(id, 'identity');
   const list = await service.bundles.modules(id);
-  const pruned = await service.bundles.prune();
-  console.log(built.length, failed.length, bytes?.length, list?.length, pruned.length, engine, share, chosen, markup, versions, url);
+  const cached = await service.bundles.has(id);
+  console.log(built.length, failed.length, bytes?.length, list?.length, cached, floor, threshold, engine, share, chosen, markup, versions, url);
   await service.serve({ method: 'HEAD', baseUrl: '/app', headers }, {}, id);
   await service.serveScript({ headers }, {});
   console.log(delivery, fixedUrl, src);

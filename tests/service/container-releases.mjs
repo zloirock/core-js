@@ -2,7 +2,7 @@ import { deepStrictEqual, notStrictEqual, strictEqual } from 'node:assert/strict
 import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import createService from '@core-js/service';
+import createRuntime from '../../packages/core-js-service/service.js';
 import fastify from 'fastify';
 import createLifecycle from '../../packages/core-js-service-container/lifecycle.js';
 import { loadManifest } from '../../packages/core-js-service-container/manifest.js';
@@ -66,9 +66,9 @@ async function checkBaselinePriority(path) {
       return createLifecycle({
         load: () => loadManifest(manifest),
         createService(scope) {
-          const service = createService({ scope, route: '/', delivery: 'fixed', targets: ['chrome 92', 'ie 11'] });
-          const { has } = service.bundles;
-          service.bundles.has = async id => {
+          const { service, bundles } = createRuntime({ scope, route: '/', delivery: 'fixed', targets: ['chrome 92', 'ie 11'] });
+          const { has } = bundles;
+          bundles.has = async id => {
             if (id !== service.plan.baseline.bundleId && !warmingBuckets.includes(release)) {
               warmingBuckets.push(release);
               await pauses[warmingBuckets.length - 1]?.promise;

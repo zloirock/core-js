@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
+import createRuntime from '../../packages/core-js-service/service.js';
 import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
 import createServe, { createServeScript, negotiate } from '../../packages/core-js-service/internals/ui/serve.js';
@@ -402,20 +403,20 @@ for (const [header, bundleId] of [
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-deployments-'));
 async function deploy(module, compression, options) {
-  const service = createService({ directory, targets: { ie: '11' }, scope: [module], compression, ...options });
-  await service.start().warmed;
-  return service;
+  const runtime = createRuntime({ directory, targets: { ie: '11' }, scope: [module], compression, ...options });
+  await runtime.service.start().warmed;
+  return runtime;
 }
 try {
-  const a = await deploy('es.array.at');
+  const { service: a, bundles: firstStore } = await deploy('es.array.at');
   const unplannedId = '0123456789abcdef';
   const unplannedScript = 'console.log(1);';
-  await a.bundles.put(unplannedId, { modules: [], script: unplannedScript });
+  await firstStore.put(unplannedId, { modules: [], script: unplannedScript });
   const gzipFile = join(directory, 'core-js-service', a.plan.generation, `${ unplannedId }.js.gz`);
   await writeFile(gzipFile, 'corrupt');
   for (const isMissing of [false, true]) {
     if (isMissing) await rm(gzipFile);
-    const restarted = await deploy('es.array.at');
+    const { service: restarted } = await deploy('es.array.at');
     strictEqual(await restarted.bundles.has(unplannedId), false, 'bundles-4 #48');
     const identity = answer({ 'accept-encoding': 'identity' });
     await restarted.serve(identity.request, identity.response, unplannedId);
@@ -425,7 +426,7 @@ try {
     await restarted.serve(gzip.request, gzip.response, unplannedId);
     strictEqual(gzip.response.statusCode, 406, 'serve-2 #18');
   }
-  const b = await deploy('es.object.group-by', { br: true, gzip: true, identity: true });
+  const { service: b } = await deploy('es.object.group-by', { br: true, gzip: true, identity: true });
   const oldId = a.plan.baseline.bundleId;
   for (const [header, expected] of [['identity', undefined], ['br, gzip', 'gzip']]) {
     const result = answer({ 'accept-encoding': header });
@@ -444,13 +445,13 @@ try {
   await utimes(join(directory, 'core-js-service', a.plan.generation), earlier, earlier);
   await utimes(join(directory, 'core-js-service', b.plan.generation), later, later);
   await deploy('es.array.at');
-  const c = await deploy('es.string.replace-all');
+  const { service: c } = await deploy('es.string.replace-all');
   strictEqual(Buffer.compare(await c.bundles.get(oldId, 'identity'), await a.bundles.get(oldId, 'identity')), 0, 'bundles-4 #21');
   strictEqual(await c.bundles.get(b.plan.baseline.bundleId, 'identity'), null, 'bundles-4 #22');
 
   const variants = { directory: join(directory, 'variants'), retain: 2 };
-  const identity = await deploy('es.array.at', { identity: true }, variants);
-  const gzip = await deploy('es.array.at', { gzip: true }, variants);
+  const { service: identity } = await deploy('es.array.at', { identity: true }, variants);
+  const { service: gzip } = await deploy('es.array.at', { gzip: true }, variants);
   for (const send of [gzip.serve, gzip.serveScript]) {
     for (const [header, status] of [[[], 200], [[''], 406]]) {
       const { request, response } = answer({ 'accept-encoding': header });
@@ -458,7 +459,7 @@ try {
       strictEqual(response.statusCode, status, 'serve-2 #16');
     }
   }
-  const combined = await deploy('es.string.replace-all', { identity: true }, variants);
+  const { service: combined, bundles: combinedStore } = await deploy('es.string.replace-all', { identity: true }, variants);
   for (const [encoding, source] of [['identity', identity], ['gzip', gzip]]) {
     const result = answer({ 'accept-encoding': encoding });
     await combined.serve(result.request, result.response, oldId);
@@ -469,11 +470,11 @@ try {
 
   const gzipOnly = { 'accept-encoding': 'gzip, identity;q=0' };
   const retainedGzip = await gzip.bundles.get(oldId, 'gzip');
-  await combined.bundles.put(oldId, {
+  await combinedStore.put(oldId, {
     modules: await identity.bundles.modules(oldId),
     script: new TextDecoder().decode(await identity.bundles.get(oldId, 'identity')),
   });
-  const reopened = await deploy('es.string.replace-all', { identity: true }, variants);
+  const { service: reopened } = await deploy('es.string.replace-all', { identity: true }, variants);
   for (const service of [combined, reopened]) {
     const result = answer(gzipOnly);
     await service.serve(result.request, result.response, oldId);
@@ -481,7 +482,7 @@ try {
     strictEqual(result.response.headers['content-encoding'], 'gzip', 'get-bundle-1 #18');
     strictEqual(Buffer.compare(result.response.body, retainedGzip), 0, 'bundles-4 #46');
   }
-  const reopenedGzip = await deploy('es.array.at', { gzip: true }, variants);
+  const { service: reopenedGzip } = await deploy('es.array.at', { gzip: true }, variants);
   for (const service of [gzip, reopenedGzip]) {
     const plannedIdentity = answer({ 'accept-encoding': 'identity' });
     await service.serve(plannedIdentity.request, plannedIdentity.response, oldId);
@@ -493,19 +494,19 @@ try {
   // A different gzip level changes the representation at the same bundle URL.
   const originalGzip = answer({ 'accept-encoding': 'gzip' });
   await gzip.serve(originalGzip.request, originalGzip.response, oldId);
-  const recompressed = await deploy('es.array.at', { gzip: { level: 0 } }, variants);
+  const { service: recompressed } = await deploy('es.array.at', { gzip: { level: 0 } }, variants);
   const updated = answer({ 'accept-encoding': 'gzip', 'if-none-match': originalGzip.response.headers.etag });
   await recompressed.serve(updated.request, updated.response, oldId);
   strictEqual(updated.response.statusCode, 200, 'serve-1 #2');
   strictEqual(Buffer.compare(updated.response.body, await recompressed.bundles.get(oldId, 'gzip')), 0, 'serve-1 #3');
 
   const overlap = { directory: join(directory, 'overlap'), targets: { chrome: '100', ie: '11' }, retain: 1 };
-  const initial = await deploy('es.array.at', undefined, overlap);
-  const slow = createService({ ...overlap, scope: ['es.array.at', 'es.object.group-by'] });
+  const { service: initial } = await deploy('es.array.at', undefined, overlap);
+  const { service: slow, bundles } = createRuntime({ ...overlap, scope: ['es.array.at', 'es.object.group-by'] });
   const writing = Promise.withResolvers();
   const resume = Promise.withResolvers();
-  const { put } = slow.bundles;
-  slow.bundles.put = async (id, bundle) => {
+  const { put } = bundles;
+  bundles.put = async (id, bundle) => {
     if (id !== slow.plan.baseline.bundleId) {
       writing.resolve();
       await resume.promise;
@@ -524,7 +525,7 @@ try {
   // Give the late writes a distinguishable directory mtime even on a coarse filesystem.
   const future = new Date(Date.now() + 60_000);
   await utimes(join(overlap.directory, 'core-js-service', slow.plan.generation), future, future);
-  const after = await deploy('es.string.replace-all', undefined, overlap);
+  const { service: after } = await deploy('es.string.replace-all', undefined, overlap);
   const rollbackResponse = answer({ 'accept-encoding': 'identity' });
   await after.serve(rollbackResponse.request, rollbackResponse.response, initial.plan.baseline.bundleId);
   strictEqual(rollbackResponse.response.statusCode, 200, 'bundles-4 #24');
