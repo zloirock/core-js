@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed the `Array.prototype.splice` polyfill inserting items after a failed typed array element deletion in [V8 < 4.5](https://github.com/v8/v8/commit/52f44a83533af11d2dae10ce19b80510b4b3c19a) and PhantomJS, and `Reflect.deleteProperty` incorrectly reporting success in V8 < 4.5
 - Fixed [native `Array.prototype.slice` in Safari 10](https://github.com/WebKit/WebKit/commit/d53b2415a1a7dfbe9e4d46b9d12593c499d1c890) passing a large positive length to the `@@species` constructor instead of zero when the end precedes the start
 - Fixed native `Array.prototype.splice` setting the `length` of the `@@species` result before copying the deleted elements in [V8 5.1-7.0](https://github.com/v8/v8/blob/7.0-lkgr/src/js/array.js#L511-L526), after modifying the source in [ChakraCore](https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L7822-L7869) and skipping that assignment in [Safari 10-13](https://bugs.webkit.org/show_bug.cgi?id=212285)
 - Worked around a [V8 3.19.13 bug](https://github.com/v8/v8/commit/5b2c1a50d9d04167c8c83855365e86720ee4f3b6) in NodeJS 0.11.3 that could skip constructors after repeated calls to `Array`. This affected the following polyfills:

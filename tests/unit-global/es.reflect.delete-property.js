@@ -14,6 +14,11 @@ QUnit.test('Reflect.deleteProperty', assert => {
   assert.same(keys(object).length, 0);
   assert.true(deleteProperty([], 0), 'missing index');
   assert.true(deleteProperty(Array(1), 0), 'hole');
+  if (typeof Uint8Array == 'function') {
+    const typedArray = new Uint8Array([42]);
+    assert.false(deleteProperty(typedArray, 0), 'typed array element');
+    assert.same(typedArray[0], 42, 'keeps the typed array element');
+  }
   if (DESCRIPTORS) {
     assert.false(deleteProperty(defineProperty({}, 'foo', {
       value: 42,

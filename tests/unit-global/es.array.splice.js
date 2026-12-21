@@ -62,6 +62,14 @@ QUnit.test('Array#splice', assert => {
   assert.false(Object.hasOwn(removed, 1), 'preserves the hole in the removed elements');
   assert.false(0 in sparse, 'moving a hole deletes the destination');
   assert.same(sparse[1], 4, 'moves the element after the hole');
+  if (typeof Uint8Array == 'function') {
+    let typedArray = new Uint8Array([4, 5]);
+    assert.throws(() => splice.call(typedArray, 0, 2, 42), TypeError, 'typed array element');
+    assert.arrayEqual(typedArray, [4, 5], 'does not insert after a failed deletion');
+    typedArray = new Uint8Array([4, 5, 6]);
+    assert.throws(() => splice.call(typedArray, 0, 2, 42), TypeError, 'typed array element after a shift');
+    assert.arrayEqual(typedArray, [4, 6, 6], 'shifts before a failed deletion');
+  }
   if (STRICT) {
     if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
       assert.throws(() => splice.call(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');

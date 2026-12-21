@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -60,6 +60,15 @@ QUnit.test('Array#splice', assert => {
   assert.false(Object.prototype.hasOwnProperty.call(removed, 1), 'preserves the hole in the removed elements');
   assert.false(0 in sparse, 'moving a hole deletes the destination');
   assert.same(sparse[1], 4, 'moves the element after the hole');
+  // `typeof Uint8Array` is 'object' in PhantomJS and old Safari
+  if (GLOBAL.Uint8Array) {
+    let typedArray = new GLOBAL.Uint8Array([4, 5]);
+    assert.throws(() => splice(typedArray, 0, 2, 42), TypeError, 'typed array element');
+    assert.arrayEqual(typedArray, [4, 5], 'does not insert after a failed deletion');
+    typedArray = new GLOBAL.Uint8Array([4, 5, 6]);
+    assert.throws(() => splice(typedArray, 0, 2, 42), TypeError, 'typed array element after a shift');
+    assert.arrayEqual(typedArray, [4, 6, 6], 'shifts before a failed deletion');
+  }
   if (STRICT) {
     if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
       assert.throws(() => splice(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');

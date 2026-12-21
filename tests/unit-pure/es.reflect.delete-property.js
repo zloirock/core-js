@@ -1,4 +1,4 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
 import { createConversionChecker } from '../helpers/helpers.js';
 
 import keys from 'core-js-pure/es/object/keys';
@@ -16,6 +16,12 @@ QUnit.test('Reflect.deleteProperty', assert => {
   assert.same(keys(object).length, 0);
   assert.true(deleteProperty([], 0), 'missing index');
   assert.true(deleteProperty(Array(1), 0), 'hole');
+  // `typeof Uint8Array` is 'object' in PhantomJS and old Safari
+  if (GLOBAL.Uint8Array) {
+    const typedArray = new GLOBAL.Uint8Array([42]);
+    assert.false(deleteProperty(typedArray, 0), 'typed array element');
+    assert.same(typedArray[0], 42, 'keeps the typed array element');
+  }
   if (DESCRIPTORS) {
     assert.false(deleteProperty(defineProperty({}, 'foo', {
       value: 42,
