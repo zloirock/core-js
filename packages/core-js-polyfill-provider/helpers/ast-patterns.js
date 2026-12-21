@@ -15307,9 +15307,8 @@ function bodyHasParamReference(node, paramNames) {
   return false;
 }
 
-// walk a parameter pattern for a value-position read of `name`: AssignmentPattern defaults
-// and computed keys. binding (declaration) positions recurse for nested reads but never
-// self-match the bindings they introduce
+// A pattern reads defaults, computed keys and the receiver and key of a member assignment
+// target. A binding identifier alone never reads the name it introduces.
 export function paramPatternReadsValue(node, name) {
   while (true) {
     if (!node || typeof node.type !== 'string') return false;
@@ -15332,7 +15331,7 @@ export function paramPatternReadsValue(node, name) {
         node = node.parameter;
         continue;
       default:
-        return false;
+        return isMemberAccessNode(unwrapRuntimeExpr(node)) && identifierReferencedInSubtree(node, name);
     }
   }
 }

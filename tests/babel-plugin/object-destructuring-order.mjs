@@ -1777,6 +1777,15 @@ const cases = [
     'usage-global',
   ],
   [
+    'catch key resolves outside the body const before lowering',
+    'const key = "at"; try { throw [3]; } catch ({ [key]: read }) { const key = "caught"; return [key, read.call([7], 0)]; }',
+    'read()',
+    ['caught', 7],
+    '',
+    [],
+    'delete Array.prototype.at;',
+  ],
+  [
     'loop head RHS in TDZ',
     'const rows = [[1]]; try { for (const { at: rows } of rows) return typeof rows; } catch (e) { return e.name; }',
     'read()',
@@ -2250,6 +2259,26 @@ try {
       await fs.writeFile(driver, `${ host === 'native' ? '' : 'delete Array.of;' }
         const { r, effects } = await import(${ JSON.stringify(pathToFileURL(file).href) }); export { r, effects };`);
       check(`typed initializer/${ init }/${ host }`, await runInWorker(driver, { strip: false }), 'OK|["of",0]|[]');
+    }
+  }
+  // A repeated read or an effectful key can move the receiver default into the body.
+  for (const declaration of ['enum', 'const enum']) for (const key of ['at', '[(hits++, "at")]']) {
+    const input = scenarioSource(`const row = [1]; let hits = 0;
+      function read({ at, ${ key }: second } = row) {
+        ${ declaration } row { Zero }
+        return [typeof at, at === second, hits];
+      }
+      export const r = read(); export const effects: string[] = [];`);
+    for (const [host, code] of await outputs(input, 'usage-pure', false, true)) {
+      if (repeatsDefaultPass(host)) continue;
+      const result = await transformAsync(code, { filename: 'parameter.ts', configFile: false, babelrc: false, plugins: [lower] });
+      const file = path.join(directory, `enum-default-${ index++ }.mjs`);
+      await fs.writeFile(file, result.code);
+      check(
+        `parameter default/${ declaration }/${ key }/${ host }`,
+        await runInWorker(file, { strip: false }),
+        `OK|["function",true,${ key === 'at' ? 0 : 1 }]|[]`,
+      );
     }
   }
   for (const name of ['Array', 'key', 'Other']) {

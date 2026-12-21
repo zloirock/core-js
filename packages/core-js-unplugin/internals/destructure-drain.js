@@ -2368,7 +2368,7 @@ export default function createDestructureDrains(ctx) {
       bodyNode: path.node.body,
       scope: path.scope,
       adapter,
-      path,
+      path: path.get('param'),
       resolvePure: m => resolvePure(m, path),
       walkNode: (root, visit) => walkAstNodes({ root, visit }),
     });
@@ -2441,8 +2441,8 @@ export default function createDestructureDrains(ctx) {
     // can name is a receiver whose STATICS are lost: the type stash above answers for instance
     // members alone, and a constructor has no value-type to stash. the babel twin registers the
     // same fact through its own scope
-    // A block-local constructor name moves into the nested original body.
-    if (plan.nativeReceiver && path.scope.getBinding(plan.nativeReceiver)) path.scope.crawl();
+    // Block-local names now belong to the nested body, not the relocated pattern.
+    if (plan.separateBody) path.scope.crawl();
     const [headDeclarator] = path.get('left').get('declarations');
     path.scope?.registerBinding?.(assignment ? 'const' : left.kind, headDeclarator.get('id'), headDeclarator);
     if (!assignment) registerDeclaratorBindings(path.get('body').get('body')[0].get('declarations')[0]);

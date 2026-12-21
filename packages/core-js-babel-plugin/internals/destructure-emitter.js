@@ -5441,7 +5441,7 @@ export default function createDestructureEmitter({
       bodyNode: path.node.body,
       scope: path.scope,
       adapter,
-      path,
+      path: path.get('param'),
       resolvePure: meta => resolvePure(meta, path),
       walkNode: traverseWithParent,
     });
@@ -5457,7 +5457,8 @@ export default function createDestructureEmitter({
     if (originalBody) path.get('body').replaceWith(t.blockStatement([originalBody]));
     path.get('body').unshiftContainer('body', [relocated]);
     path.node.param = estreeToBabel(rendered.head);
-    path.scope.registerBinding('let', path.get('param'), path);
+    if (originalBody) path.scope.crawl();
+    else path.scope.registerBinding('let', path.get('param'), path);
     noteRelocation(path, { slotOwner: path.node, field: 'param', pattern: param, statement: relocated, body: originalBody });
   }
 

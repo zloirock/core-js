@@ -3007,6 +3007,8 @@ export function planParameterInstanceExtraction({
     const staticReads = new Map();
     const claimedProperties = [];
     for (const prop of properties) {
+      const localId = propBindingIdentifier(prop.node.value);
+      if (!qualifiesForParamBodyExtract({ propPath: prop, localId, receiverCapture: true })) return null;
       // Opted-out leaves still move in source order, but cannot earn a capture or a polyfill.
       if (isDisabledProp?.(prop.node)) continue;
       if (isClaimedProp?.(prop)) {
@@ -3027,15 +3029,12 @@ export function planParameterInstanceExtraction({
         && sourceKind === 'static' && prop.parentPath.node === patternPath.node
         && prop.node.value.type === 'Identifier' && patternPath.node.properties.length === 1) {
         const pure = resolvePure(sourceMeta, prop);
-        if (pure?.kind !== 'static'
-          || !qualifiesForParamBodyExtract({ propPath: prop, localId: prop.node.value, receiverCapture: true })) return null;
+        if (pure?.kind !== 'static') return null;
         staticReads.set(prop.node, { meta: sourceMeta, pure });
         claim = true;
         continue;
       }
       if (!sourceMeta || sourceMeta.guardedAliasHint || sourceKind === 'static' || sourceKind === 'global') return null;
-      const localId = propBindingIdentifier(prop.node.value);
-      if (!qualifiesForParamBodyExtract({ propPath: prop, localId, receiverCapture: true })) return null;
       const instance = resolvePure(sourceMeta, prop)?.kind === 'instance';
       // Positional extraction cannot move a leaf default off an unknown array element.
       // Keep the existing caller/default mirror instead of preempting it with a body capture.

@@ -190,6 +190,18 @@ try {
       ['make', 'custom'],
     ],
     [
+      'computed loop key before a body declaration with a replaced invoker',
+      'const key = "from"; function make() { effects.push("make"); return Array; } let result; '
+        + 'for (const { [key]: { name } } of [Reflect.apply(make, null, [])]) { const key = "x"; result = [name, key]; } '
+        + 'globalThis.Reflect = patch ? { apply() { effects.push("custom"); return { from: { name: "installed" } }; } } : original; return result;',
+      [['from', 'x'], ['installed', 'x']],
+      'Array.from',
+      true,
+      { ie: 11 },
+      'const original = Reflect;',
+      ['make', 'custom'],
+    ],
+    [
       'nested instance and static share a captured constructor',
       'const { Array: { prototype: { flat }, of } } = self; const result = [typeof flat, typeof of]; '
         + 'if (patch) globalThis.self = { Array: { prototype: { flat: 17 }, of: null } }; return result;',

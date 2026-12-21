@@ -1893,6 +1893,16 @@ async function checkPhaseSnapshotFlow() {
         true,
       );
     }
+    // The effectful key keeps the head intact. Its static rebindings follow the prologue.
+    {
+      const file = '/retained-parameter.mjs';
+      const source = 'function read([{ of, from, [(effect(), "key")]: other } = Array]) {\n'
+        + '  "use client";\n  "local";\n  return [of(4), from([9]), other];\n}\nread([void 0]);';
+      const once = createPlugin(pureOpts).transform(source, file)?.code ?? source;
+      const twice = createPlugin(pureOpts).transform(once, file)?.code ?? once;
+      check(`parameter rebindings follow directives (${ engine })`, /"use client";\s*"local";\s*of = /.test(once), true);
+      check(`parameter rebindings are emitted once (${ engine })`, twice, once);
+    }
     // a single pass is a fixed point over its own output on the same shapes, members included
     {
       const membersSrc = '// core-js-disable-next-line\nuse(a.at(0)); use(b.flat());\nconst o = {\n  // core-js-disable-next-line\n'
