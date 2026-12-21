@@ -1,17 +1,27 @@
 # @core-js/service
 
-The service runs on Node `^22.18.0 || >=24.11.0` as ESM. `@core-js/builder` compiles the browser bundles for their target engines.
+Node `^22.18.0 || >=24.11.0`, ESM. The service prepares bundles before requests and selects one for each visitor.
 
 ## Architecture
 
-- `index.js` exports the synchronous service factory. `express.js` exports the middleware.
-- `service.js` wires the runtime dependencies. Keep `build-plan.js` independent of the builder and HTTP handlers.
-- Under `internals/`, dependencies point inward from `ui/` to `application/` to `domain/`. Define each port in the layer that consumes it and inject its implementation. `infrastructure/` supplies adapters for compat data, UA parsing, bundle builds and storage.
-- Keep `config.js` limited to environment-independent constants.
+- `index.js` exports the synchronous factory. `express.js` exports the middleware. Compose dependencies in `service.js`.
+- Keep `build-plan.js` usable in a worker without loading the builder or HTTP handlers.
+- Under `internals/`, dependencies point from `ui/` to `application/` to `domain/`. Define each port in its consumer. Inject adapters for compat data, UA parsing, builds and storage from `infrastructure/`.
+- **layers-1** - Keep `config.js` independent of the environment. Read CPU capacity in the warm-up code.
+- The baseline covers the application scope across all declared targets. A bucket groups targets needing the same modules. A generation identifies a plan and its stored bundles. A representation holds one bundle in one content encoding.
 
-## Implementation and tests
+## Read on demand
 
-- Before editing `internals/`, read the relevant section of [INVARIANTS.md](INVARIANTS.md). Document each new invariant and use its identifier in the test assertion.
-- Keep the HTML fast path linear. Check character references for source matching only in script `src` values. Use the HTML parser for ambiguous syntax.
-- Use `Uint8Array` for bundle bytes in public declarations. The TypeScript consumer test compiles with `types: []`.
-- Run `npm run test-service` from the repository root. Follow the [service test conventions](../../tests/service/AGENTS.md).
+For changes, tests and reviews, read the guides for the affected decisions.
+
+- [Planning](agents/planning.md) - configuration, browser floors, buckets, IDs and compilation targets
+- [Browser selection](agents/browser-selection.md) - UA parsing, version bounds, matching and fallback
+- [Warm-up and storage](agents/warm-up-and-storage.md) - startup, compression, cache reuse and pruning
+- [Script delivery](agents/script-delivery.md) - URL modes, headers, negotiation and revalidation
+- [HTML and Express](agents/html-and-express.md) - script placement, CSP and response handling
+- [Standalone container](../core-js-service-container/AGENTS.md) - consumers of the container entry points
+
+## Checks
+
+- Use `Uint8Array` for public bundle bytes. The TypeScript consumer test compiles with `types: []`.
+- Run `npm run test-service` following the [service test conventions](../../tests/service/AGENTS.md).

@@ -50,8 +50,8 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
         'node_modules/eslint', 'node_modules/@babel/core',
         'packages/core-js/AGENTS.md', 'packages/core-js/package.tpl.json',
         'packages/core-js-pure', 'packages/core-js-compat/src',
-        'packages/core-js-builder/README.md', 'packages/core-js-service/INVARIANTS.md',
-        'packages/core-js-service-container/CLAUDE.md']) {
+        'packages/core-js-builder/README.md', 'packages/core-js-service/AGENTS.md', 'packages/core-js-service/agents',
+        'packages/core-js-service-container/AGENTS.md', 'packages/core-js-service-container/agents']) {
         if (fs.existsSync(path.join(root, name))) throw Error('Unexpected image file: ' + name);
       }
       for (const name of ['LICENSE', 'packages/core-js-service-container/LICENSE',
