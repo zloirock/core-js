@@ -54,10 +54,19 @@ Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User
 
 ### Updating an application
 
-Before publishing new HTML, make sure every replica serving a given script URL can answer requests for it. Keep old URLs working for as long as visitors can load cached HTML.
+During a rolling update, a browser can get HTML from one replica and request its script from another. Keep both versions' scripts available for as long as visitors can load either version of the HTML, including from a cache or after a rollback.
 
-- **Bundle URLs.** A replica with an empty cache returns `404` for an ID unique to an older plan. Route old URLs to instances that still serve them or populate each replica's [disk cache](#disk-cache-ownership-and-upgrades) before startup. The service loads retained generations only at startup. If cached pages can span two previous generations, set `retain` to at least `2`. The default keeps only one.
-- **Fixed URL.** Deploy a `scope` covering both versions to every replica first. Remove modules used only by the old version once visitors can no longer load its HTML.
+**Bundle URLs.** An old replica can return `404` for a new bundle ID, and a new replica with an empty cache can return `404` for an old ID. Set up routing for both versions before publishing new HTML.
+
+- **Separate routes.** Set `route` to a different path for each version, such as `/polyfills/v1` and `/polyfills/v2`. Have your proxy forward each prefix to the corresponding replicas.
+- **Shared route with a [disk cache](#disk-cache-ownership-and-upgrades).** Follow these steps even if the replicas share a disk.
+  1. Let the old service finish warming without cancellation. Check that `(await service.start().warmed).failed` is empty. `ready` only guarantees the baseline.
+  2. Copy or mount the required generations before calling `createService()` or `polyfillService()` on each new replica. The service scans the cache once, when you create it. Waiting until `start()` can be too late.
+  3. Verify that each new replica serves both versions' URLs, then switch script traffic to those replicas.
+
+`retain` counts previous generations on disk. The default keeps one. If cached HTML can reference bundles from two previous generations, set `retain` to at least `2` before either generation is pruned.
+
+**Fixed URL.** Every replica serving the URL needs a `scope` covering both versions before you publish new HTML. Remove modules used only by the old version once visitors can no longer load its HTML.
 
 ## Startup
 
