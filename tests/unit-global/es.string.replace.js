@@ -13,8 +13,11 @@ import {
 
 const Symbol = GLOBAL.Symbol || {};
 
+// In IE7 and IE8 document modes, a blank iframe has no RegExp constructor.
+const documentMode = GLOBAL.document?.documentMode;
+
 // In IE11 and Firefox 45 the iframe lacks the parent window's symbol methods.
-if (GLOBAL.document) QUnit.test('String#replace and String#split with a RegExp from another realm', assert => {
+if (GLOBAL.document) QUnit[documentMode === 7 || documentMode === 8 ? 'skip' : 'test']('String#replace and String#split with a RegExp from another realm', assert => {
   const iframe = GLOBAL.document.createElement('iframe');
   GLOBAL.document.documentElement.appendChild(iframe);
   try {
