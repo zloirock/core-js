@@ -61,7 +61,7 @@ Before publishing new HTML, make sure every replica serving a given script URL c
 
 ## Startup
 
-Creating the service computes the bundle plan synchronously.
+Creating the service computes the bundle plan synchronously. The baseline covers all declared browser targets. The service builds separate bundles only for browsers it can identify from request headers.
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.

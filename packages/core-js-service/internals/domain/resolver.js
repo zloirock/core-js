@@ -22,6 +22,9 @@ const ON_ANDROID = new Map([
   ['opera', 'opera-android'],
 ]);
 
+// iOS and Quest are identified by platform and product tokens.
+export const RESOLVABLE_ENGINES = new Set([...ENGINES.values(), ...ON_ANDROID.values(), 'ios', 'quest']);
+
 // A bare iOS version belongs to a platform field. App product names can end in iOS.
 const IOS_SYSTEM_TOKEN = /(?:\bCPU OS|\biPhone OS|[(;]\s*iOS)[ /](?<version>\d+(?:[._]\d+)*)/;
 // Frozen iOS tokens establish a lower bound for WebKit.

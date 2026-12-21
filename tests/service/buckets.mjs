@@ -13,6 +13,8 @@ const targets = {
     { engine: 'chrome', version: '120', share: 1 },
     // the same module list as chrome 110, from another engine: one bucket, one bundle
     { engine: 'edge', version: '110', share: 4 },
+    // A shared compilation target can affect the script even if the resolver never names it.
+    { engine: 'yandex-android', version: '20', share: 0 },
     { engine: 'safari', version: '26', share: 8 },
   ],
 };
@@ -22,6 +24,7 @@ const lists = {
   'chrome 110': ['es.a'],
   'chrome 120': ['es.a'],
   'edge 110': ['es.a'],
+  'yandex-android 20': ['es.a'],
   // a modern engine that needs nothing of the application scope
   'safari 26': [],
 };
@@ -80,7 +83,9 @@ deepStrictEqual(plan.buckets.map(it => it.share).toSorted(), [1, 7, 8], 'buckets
 // the bucket carries the whole target set, because that is what the builder decides the syntax
 // downleveling from. where an engine lands in it twice the LOWEST version wins - taking the last
 // one would let the strongest engine decide, and hand the weakest the syntax it cannot read
-deepStrictEqual(plan.buckets.find(it => it.share === 7).targets, { chrome: '110', edge: '110' }, 'buckets-2 #3');
+const sharedTargets = { chrome: '110', edge: '110', 'yandex-android': '20' };
+deepStrictEqual(plan.buckets.find(it => it.share === 7).targets, sharedTargets, 'buckets-2 #3');
+strictEqual(plan.byEngine.has('yandex-android'), false, 'build-plan-1 #19');
 
 // A lower version can join an existing bucket after its higher threshold.
 const reversedTargets = { ...targets, list: targets.list.toReversed() };
@@ -88,7 +93,7 @@ const reversedPlan = buildBuckets({ targets: reversedTargets, listModules, versi
 deepStrictEqual(reversedPlan.byEngine.get('chrome'), plan.byEngine.get('chrome'), 'buckets-2 #5');
 const edgeBucketId = reversedPlan.byEngine.get('edge')[0].bundleId;
 const sharedBucket = reversedPlan.buckets.find(bucket => bucket.bundleId === edgeBucketId);
-deepStrictEqual(sharedBucket.targets, { chrome: '110', edge: '110' }, 'buckets-1 #4');
+deepStrictEqual(sharedBucket.targets, sharedTargets, 'buckets-1 #4');
 
 // an empty bucket is an ordinary bucket with an empty bundle. a branch for "serve no tag at all"
 // would run once in a while and drift out of step with the main path unnoticed - in two places

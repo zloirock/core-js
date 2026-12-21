@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isAnyArrayBuffer } from 'node:util/types';
+import { RESOLVABLE_ENGINES } from './resolver.js';
 import { compareVersions } from './target.js';
 
 // Bundle IDs are immutable cache keys for generated scripts.
@@ -70,6 +71,9 @@ function groupTargets(targets, listModules) {
     const floor = bucket.targets[engine];
     if (floor === undefined || compareVersions(version, floor) < 0) bucket.targets[engine] = version;
 
+    // Keep compilation targets and IDs of shared bundles stable, but index only possible visitors.
+    if (!RESOLVABLE_ENGINES.has(engine)) continue;
+
     let entries = byEngine.get(engine);
     if (!entries) {
       entries = [];
@@ -96,8 +100,11 @@ export default function buildBuckets({ targets, listModules, versions, minify, s
   baseline.bundleId = toBundleId(baseline, versions, minify);
 
   const baselineModulesKey = serializeSortedModules(baseline.modules);
+  const buckets = [];
   for (const [modulesKey, bucket] of bucketsByModules) {
+    if (Object.keys(bucket.targets).every(engine => !byEngine.has(engine))) continue;
     bucket.bundleId = modulesKey === baselineModulesKey ? baseline.bundleId : toBundleId(bucket, versions, minify);
+    buckets.push(bucket);
   }
 
   finalizeEngineIndex(byEngine);
@@ -106,6 +113,6 @@ export default function buildBuckets({ targets, listModules, versions, minify, s
     generation: toGenerationId({ scope, exclude, targetRange: targets.range, versions, minify, compression }),
     baseline,
     byEngine,
-    buckets: bucketsByModules.values().toArray(),
+    buckets,
   };
 }

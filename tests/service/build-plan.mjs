@@ -6,13 +6,14 @@ import createMatcher from '../../packages/core-js-service/internals/domain/match
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
 import parseUserAgent from '../../packages/core-js-service/internals/infrastructure/ua-bowser.js';
 import { CHROME, IE } from './user-agent-fixtures.mjs';
+import corpus from './user-agents.json' with { type: 'json' };
 
 const { mkdir, mkdtemp, readdir, rm, utimes } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
 const data = {
-  'es.a': { chrome: '80', safari: '15.4' },
+  'es.a': { chrome: '80', safari: '15.4', ladybird: '2026.47.7' },
   'es.b': { chrome: '95' },
 };
 
@@ -39,6 +40,13 @@ deepStrictEqual(plan(null).byEngine.keys().toArray(), ['chrome', 'safari'], 'bui
 
 // the baseline comes from the range as a whole, never from one of the thresholds
 deepStrictEqual(plan(null).baseline.modules, ['es.a', 'es.b'], 'build-plan-1 #8');
+
+// An explicit floor still constrains the baseline when no request can select that engine.
+const mixed = plan({ chrome: '90', ladybird: '2026.47.7' });
+deepStrictEqual(mixed.baseline.targets, { chrome: '90', ladybird: '2026.47.7' }, 'build-plan-1 #14');
+deepStrictEqual(mixed.byEngine, declared.byEngine, 'build-plan-1 #15');
+deepStrictEqual(mixed.buckets, declared.buckets, 'build-plan-1 #16');
+deepStrictEqual(plan({ ladybird: '2026.47.7' }).buckets, [], 'build-plan-1 #17');
 
 const legacy = createService({ scope: ['es.array.at'], targets: { ie: '11' } });
 const modern = createService({ scope: ['es.array.at'], targets: { chrome: '80' } });
@@ -88,6 +96,8 @@ deepStrictEqual(plan({ node: '22', chrome: '90' }).baseline.targets, { chrome: '
 const scope = ['es.array.at', 'es.object.group-by'];
 const service = createService({ scope, ignoreBrowserslistConfig: true, warn: noop });
 
+const engines = new Set(corpus.map(row => row.engine).filter(Boolean));
+deepStrictEqual(new Set(service.plan.byEngine.keys()), engines, 'build-plan-1 #18');
 ok(service.plan.buckets.length > 1, 'the full browser range needs distinct bundles');
 const baselineModules = new Set(service.plan.baseline.modules);
 for (const { bundleId, modules } of service.plan.buckets) {
