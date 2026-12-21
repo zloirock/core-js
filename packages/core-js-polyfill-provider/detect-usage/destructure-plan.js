@@ -1017,9 +1017,10 @@ export function releasedDestructureCaptureTail(init, ctx) {
 
 // A live assignment residual and every extraction share one receiver evaluation. A lifted
 // prefix leaves the tail to these readers. Stable names/this, a proven realm selection, or
-// literal overwrites which keep their own native read require no shared capture. This query
-// runs after consumption and never allocates the ref the binding may need for its answer.
+// literal overwrites which keep their own native read require no shared capture. Check
+// writes before removing properties, then allocate a ref only for the surviving readers.
 export function assignmentNeedsReceiverMemo(assignment, reads, ctx = null) {
+  if (reads.some(read => read.needsMemo)) return true;
   if (reads.every(read => !read.readsReceiver)) return false;
   const whole = peelTransparentExpr(assignment.right);
   const right = reads.some(read => read.seqPrefix?.length) ? peelNestedSequenceExpressions(whole).tail : whole;

@@ -70,6 +70,8 @@ import {
   statementListOf,
   subtreeContainsNode,
   patternFullyConsumed,
+  proxySelectingBranchKey,
+  peelIifeReturnTarget,
   peelNestedSequenceExpressions,
   peelTransparentExpr,
   peelToExpressionStatement,
@@ -133,6 +135,7 @@ import {
   memberTargetTakesExtraction,
   resolveKey,
   resolveStringKey,
+  peelReceiverSequenceTail,
   proxyGlobalRootName,
   proxyReceiverValueCanBeUndefined,
   resolveObjectName,
@@ -1875,41 +1878,64 @@ function planRetainedObjectCaptureShape({
   provenCtorName = null,
   receiverRef = undefined,
   capturedElement = false,
+  selectedSlot = null,
 }) {
   const ctx = { scope: hostPath?.scope, adapter, path: hostPath };
   if (prop && isClaimedProp?.(prop)) return null;
   const capturedResult = assignment && !!hostPath && !assignmentValueDiscarded(hostPath);
-  // The existing identity guard also serves a selecting receiver whose unknown key
-  // prevents a mirror. Its original pattern reads each unclaimed property separately.
-  const guardedFallback = hostPath && resolvedMeta?.fromFallback && pattern?.properties?.includes(prop)
-    && (capturedResult
-      || kind === 'static' && !patternComputedKeysSynthSafe({
-        objectPatternNode: pattern,
-        scope: hostPath.scope,
-        adapter,
-        path: hostPath,
-      }));
-  const fallbackObjects = guardedFallback ? flattenFallbackBranches({
-    node: init,
-    key: resolvedMeta.key,
-    scope: hostPath.scope,
-    adapter,
-    path: hostPath,
-  }).map(meta => meta.object) : [];
+  // The host and the resolution services stay fixed as the capture descends.
+  function planChild(options) {
+    return planRetainedObjectCapture({
+      assignment,
+      prop,
+      hostPath,
+      adapter,
+      resolveNodeType,
+      injectorState,
+      kind,
+      entry,
+      resolvePure,
+      resolveStaticProp,
+      isClaimedProp,
+      ...options,
+    });
+  }
+  // Compare native constructors directly. A missing or replaced constructor needs a realm check.
+  function selectedStatic(slot, object) {
+    if (slot?.value?.type !== 'ObjectPattern') return null;
+    for (const leaf of slot.value.properties) {
+      if (!isPropertyNode(leaf) || adapter?.isOptedOut?.(leaf) || isClaimedProp?.(leaf)) continue;
+      const key = resolveStringKey({ node: leaf.key, computed: leaf.computed, ...ctx });
+      if (key !== null && resolvePure?.({ kind: 'property', object, key, placement: 'static' }, hostPath)?.kind === 'static') {
+        return { leaf, key };
+      }
+    }
+    return null;
+  }
+  const owner = kind === 'static' && NATIVE_STATIC_OWNERS.has(resolvedMeta?.object) && resolvedMeta.object;
+  const realmHop = kind === 'global' && resolvedMeta?.fromFallback && pattern?.properties?.includes(prop)
+    && (pattern.properties.length > 1 || prop.value?.properties?.length > 1) && !!selectedStatic(prop, resolvedMeta.key);
+  const surface = !selectedSlot && (owner || realmHop) && peelIifeReturnTarget(peelReceiverSequenceTail(init));
+  const needsGuard = proxySelectingBranchKey(surface) && !allProxySelectingInit(surface, ctx);
+  const rootPattern = hostPath?.node.id ?? hostPath?.node.left;
+  const selectedOwner = selectedSlot || owner && needsGuard && rootPattern?.properties?.find(item => item.value?.type === 'ObjectPattern'
+    && item.value.properties.includes(prop) && resolveStringKey({ node: item.key, computed: item.computed, ...ctx }) === owner);
+  const guardedFallback = selectedOwner || hostPath && resolvedMeta?.fromFallback && pattern?.properties?.includes(prop)
+    && (capturedResult || kind === 'static' && !patternComputedKeysSynthSafe({ objectPatternNode: pattern, ...ctx }));
+  const fallbackObjects = selectedOwner ? [resolvedMeta.object] : guardedFallback
+    ? flattenFallbackBranches({ node: init, key: resolvedMeta.key, ...ctx }).map(meta => meta.object) : [];
   // A captured result retains the source realm value, including a nullable stored proxy.
   // Its constructor claim uses the same identity guard as a discarded anchor's residual.
   const realmSource = init?.type === 'Identifier' && pattern?.properties?.some(isRestProperty)
     && adapter?.mutatedStatics?.size && adapter.getBinding?.({ ...ctx, name: init.name, read: init });
   const repeatedRealm = adapter?.originalRealmCapture?.(pattern)?.realm || realmSource && adapter.originalRealmBinding?.(realmSource);
+  const selectedRealm = realmHop && needsGuard;
   const guardedRealm = kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(resolvedMeta?.object)
-    && (repeatedRealm || capturedResult && proxyReceiverValueCanBeUndefined(
-      installedWriteValue(init),
-      resolvePure,
-      ctx,
-      { observableRead: true },
-    ));
+    && (selectedRealm || repeatedRealm
+      || capturedResult && proxyReceiverValueCanBeUndefined(installedWriteValue(init), resolvePure, ctx, { observableRead: true }));
   const guardMeta = guardedRealm ? {
     ...resolvedMeta,
+    carriesStatics: selectedRealm,
     guardedAliasHint: resolvedMeta.object,
     guardOnly: true,
   } : fallbackObjects.length ? {
@@ -1926,22 +1952,11 @@ function planRetainedObjectCaptureShape({
     const capture = planNestedKeyedPatternCapture({ pattern, init, allowArray: true, holdsReceiver: true, ctx })
       ?? planNestedKeyedPatternCapture({ pattern, init, force: true, allowArray: true, ctx });
     if (capture && (capture.leafPattern.type === 'ArrayPattern' || capture.leafPattern.properties.includes(prop))) {
-      const innerPlan = planRetainedObjectCapture({
+      const innerPlan = planChild({
         pattern: capture.leafPattern,
         init,
-        assignment,
-        prop,
-        hostPath,
-        adapter,
-        resolveNodeType,
-        injectorState,
-        kind,
-        entry,
         patternPath,
-        resolvePure,
-        resolveStaticProp,
         planGuardedNarrow,
-        isClaimedProp,
         isConsumedProp,
         meta: resolvedMeta,
       });
@@ -2007,22 +2022,11 @@ function planRetainedObjectCaptureShape({
     const elementPlan = elementPattern?.type === 'ObjectPattern'
       && (claimElement || elementPattern.properties.some(isRestProperty)
         || planNestedKeyedPatternCapture({ pattern: elementPattern, init: source, ctx })?.rest)
-      && planRetainedObjectCapture({
+      && planChild({
         pattern: elementPattern,
         init: source,
-        assignment,
-        prop,
-        hostPath,
-        adapter,
-        resolveNodeType,
-        injectorState,
-        kind,
-        entry,
         patternPath,
-        resolvePure,
-        resolveStaticProp,
         planGuardedNarrow,
-        isClaimedProp,
         isConsumedProp,
         meta: resolvedMeta,
         provenCtorName: kind === 'static' && resolvedMeta?.object
@@ -2076,22 +2080,11 @@ function planRetainedObjectCaptureShape({
         source = paired ?? (kind === 'instance' && source && key !== null ? memberFromKeyName(source, key) : null);
         if (!source) break;
       }
-      const innerPlan = source && planRetainedObjectCapture({
+      const innerPlan = source && planChild({
         pattern: capture.leafPattern,
         init: source,
-        assignment,
-        prop,
-        hostPath,
-        adapter,
-        resolveNodeType,
-        injectorState,
-        kind,
-        entry,
         patternPath,
-        resolvePure,
-        resolveStaticProp,
         planGuardedNarrow,
-        isClaimedProp,
         isConsumedProp,
         meta: resolvedMeta,
         capturedElement: kind === 'instance',
@@ -2180,20 +2173,9 @@ function planRetainedObjectCaptureShape({
   // the capture names the constructor its meta proves; a meta the arms of a selection answer
   // (`fromFallback`) names only one of the values the receiver can be
   if (ordered && kind === 'static' && !resolvedMeta?.fromFallback) {
-    const innerPlan = planRetainedObjectCapture({
+    const innerPlan = planChild({
       pattern: ordered.leafPattern,
       init,
-      assignment,
-      prop,
-      hostPath,
-      adapter,
-      resolveNodeType,
-      injectorState,
-      kind,
-      entry,
-      resolvePure,
-      resolveStaticProp,
-      isClaimedProp,
       meta: resolvedMeta.selectedWriter ? resolvedMeta : null,
       provenCtorName: resolvedMeta.object,
       capturedElement: true,
@@ -2220,20 +2202,9 @@ function planRetainedObjectCaptureShape({
     const innerPlan = capture?.leafPattern.properties.includes(prop) && source
       && receiverCtorName(source, ctx) === resolvedMeta.object
       && isReReadableSurfaceNav(source, name => !!injectorState?.getBindingInfo?.(name), { ctx })
-      && planRetainedObjectCapture({
+      && planChild({
         pattern: capture.leafPattern,
         init: source,
-        assignment,
-        prop,
-        hostPath,
-        adapter,
-        resolveNodeType,
-        injectorState,
-        kind,
-        entry,
-        resolvePure,
-        resolveStaticProp,
-        isClaimedProp,
         captureKeyOrder: !assignment && hostPath?.node?.id?.type === 'ObjectPattern',
         provenCtorName: resolvedMeta.object,
       });
@@ -2247,39 +2218,33 @@ function planRetainedObjectCaptureShape({
         ?? resolveStringKey({ node: item.key, computed: item.computed, ...ctx, keepsKeyNode: true }),
     ]));
   }
-  // A single nested static binds before the native rest copy.
-  if (rest && kind === 'static' && !pattern.properties.includes(prop)) {
-    const nested = pattern.properties.find(item => item.value?.type === 'ObjectPattern'
+  // A sibling constructor must still see the selection before the capture replaces it with a name.
+  const nestedSiblingOwner = selectedOwner && pattern === rootPattern
+    && pattern.properties.some(item => item !== selectedOwner && item.value?.type === 'ObjectPattern');
+  if ((rest || nestedSiblingOwner) && kind === 'static' && !pattern.properties.includes(prop)) {
+    const nested = selectedOwner || pattern.properties.find(item => item.value?.type === 'ObjectPattern'
       && item.value.properties.includes(prop));
     const key = nested ? resolveStringKey({ node: nested.key, computed: nested.computed, ...ctx }) : null;
-    if (key !== null && (pattern.properties.length === 2 || resolvedMeta?.selectedWriter || repeatedRealm)) {
+    if (key !== null && (pattern.properties.length === 2 || selectedOwner || resolvedMeta?.selectedWriter || repeatedRealm)) {
       const source = installedWriteValue(init);
       const receiver = memberFromKeyName(source, key);
-      const ctor = receiverCtorName(receiver, ctx)
+      const ctor = selectedOwner ? key : receiverCtorName(receiver, ctx)
         ?? (resolvedMeta?.selectedWriter && resolvedMeta.guardedAliasHint === resolvedMeta.object ? resolvedMeta.object
           : repeatedRealm && resolvedMeta?.object === key ? key
           : resolvedMeta?.selectedWriter && globalProxyMemberName({ node: receiver, ...ctx, compareCapture: true }));
-      const inner = ctor && planRetainedObjectCapture({
+      const inner = ctor && planChild({
         pattern: nested.value,
-        init: receiver,
-        assignment,
-        prop,
-        hostPath,
-        adapter,
-        resolveNodeType,
-        injectorState,
-        kind,
-        entry,
-        resolvePure,
-        resolveStaticProp,
-        isClaimedProp,
-        provenCtorName: ctor,
-        meta: repeatedRealm ? { ...resolvedMeta, inheritedFallbackOwner: receiver } : resolvedMeta?.selectedWriter ? resolvedMeta : null,
+        init: selectedOwner ? init : receiver,
+        selectedSlot: nestedSiblingOwner ? nested : null,
+        planGuardedNarrow,
+        provenCtorName: selectedOwner ? null : ctor,
+        meta: repeatedRealm ? { ...resolvedMeta, inheritedFallbackOwner: receiver }
+          : selectedOwner || resolvedMeta?.selectedWriter ? resolvedMeta : null,
         capturedElement: computedKeyHasSideEffects(nested, ctx) || nested.value.properties.length === 1
           && (allProxySelectingInit(source, ctx) || POSSIBLE_GLOBAL_OBJECTS.has(globalProxyMemberName({ node: source, ...ctx }))),
       });
       if (inner) {
-        const singleStatic = pattern.properties.length === 2 && inner.retainedStatic && !inner.narrow
+        const singleStatic = !!rest && pattern.properties.length === 2 && inner.retainedStatic && !inner.narrow
           && !inner.readStaticSlots && inner.pattern.properties.length === 1;
         const realm = singleStatic && (proxySurfaceIdentifier(source, ctx)
           || isMemberAccessNode(source) && !proxyReceiverValueCanBeUndefined(source, resolvePure, ctx)
@@ -2294,7 +2259,9 @@ function planRetainedObjectCaptureShape({
           provenReceiver,
           rest,
           primaryKey: key,
-          exclusions: repeatedRealm || resolvedMeta?.selectedWriter || pattern.properties.length > 2 ? restExclusions(nested, key) : null,
+          exclusions: rest && (selectedOwner || repeatedRealm || resolvedMeta?.selectedWriter || pattern.properties.length > 2)
+            ? restExclusions(nested, key) : null,
+          siblingStatics: nestedSiblingOwner ? siblingStaticEntries(nested) : null,
           nestedRest: {
             prop: nested,
             plan: inner,
@@ -2313,20 +2280,9 @@ function planRetainedObjectCaptureShape({
       // captures it in place, the rest beside it, and the claim extracts off the captured value
       if (!ctor && resolvedMeta?.object && !resolvedMeta.fromFallback) {
         const capture = planNestedKeyedPatternCapture({ pattern, init, prop, hostRest: true, ctx });
-        const leafPlan = capture?.leafPattern.properties.includes(prop) && planRetainedObjectCapture({
+        const leafPlan = capture?.leafPattern.properties.includes(prop) && planChild({
           pattern: capture.leafPattern,
           init,
-          assignment,
-          prop,
-          hostPath,
-          adapter,
-          resolveNodeType,
-          injectorState,
-          kind,
-          entry,
-          resolvePure,
-          resolveStaticProp,
-          isClaimedProp,
           provenCtorName: resolvedMeta.object,
         });
         if (leafPlan) return { capture, assignment, innerPlan: { ...leafPlan, coerceReceiver: true } };
@@ -2445,8 +2401,8 @@ function planRetainedObjectCaptureShape({
   // captures cannot rely on later visitors to recover every claim from the minted receiver.
   // Rest may also retain a known pristine native static. Only binding targets qualify - and, on an
   // assignment host, a MEMBER target the extraction canon admits: the render writes whatever it is.
-  function siblingStaticEntries() {
-    const ctor = initCtorName();
+  function siblingStaticEntries(primary = prop) {
+    const ctor = primary === prop ? initCtorName() : null;
     // The primary instance key may have no static branch, while a sibling still needs
     // the source alias's constructor guard before the capture hides its provenance.
     const realmSlot = presence && POSSIBLE_GLOBAL_OBJECTS.has(resolvedMeta.object);
@@ -2455,21 +2411,35 @@ function planRetainedObjectCaptureShape({
       || (!guarded && !repeated && (!ctor || !isStaticPlacement(ctor)))) return null;
     const entries = new Map();
     for (const item of pattern.properties) {
-      if (item === prop || !isPropertyNode(item) || !(propBindingIdentifier(item.value)
-        || (assignment && memberTargetTakesExtraction(item.value)))) continue;
+      if (item === primary || !isPropertyNode(item)) continue;
+      const nested = (selectedRealm || primary !== prop) && item.value?.type === 'ObjectPattern'
+        && !adapter.isOptedOut?.(item) && !isClaimedProp?.(item);
+      if (!nested && (primary !== prop || !propBindingIdentifier(item.value)
+        && !(assignment && memberTargetTakesExtraction(item.value)))) continue;
       // the key names its slot through the SCOPE-AWARE canon, effects and all: a sibling spelled
       // `[(eff(), 'of')]` or `[K]` reads the same static as the bare `of` beside it, and named by a
       // literal-only reader it stayed on the memo reading that static raw. the key's own effects are
       // replayed by the render below, which is why nothing bails on them here; an effectful identity
       // CALL still declines, since only a consumer keeping the key node where it stands may fold one
-      const keyName = resolveKey({
-        node: item.key,
-        computed: item.computed,
-        scope: hostPath?.scope,
-        adapter,
-        path: hostPath,
-        keepsKeyNode: true,
-      });
+      const keyName = resolveKey({ node: item.key, computed: item.computed, ...ctx, keepsKeyNode: true });
+      if (nested) {
+        const selected = keyName !== null && selectedStatic(item, keyName);
+        if (!selected) continue;
+        if (NATIVE_STATIC_OWNERS.has(keyName)) {
+          const { leaf, key } = selected;
+          const child = planChild({
+            pattern: item.value,
+            init,
+            prop: leaf,
+            selectedSlot: item,
+            kind: 'static',
+            planGuardedNarrow,
+            meta: { kind: 'property', object: keyName, key, placement: 'static' },
+          });
+          if (child?.narrow) entries.set(item, { key: keyName, plan: child });
+          continue;
+        }
+      }
       if (realmSlot && keyName !== null) {
         const writer = keyName === resolvedMeta.key ? resolvedMeta.selectedWriter : adapter.repeatedGlobalWriter(keyName, hostPath);
         const pure = writer && resolvePure({ kind: 'global', name: keyName }, hostPath);
@@ -2489,7 +2459,9 @@ function planRetainedObjectCaptureShape({
         const siblingNarrow = planGuardedNarrow?.({
           memberNode: memberFromKeyName(identifier(''), keyName),
           parent: null,
-          meta: { ...guardMeta, key: keyName },
+          pattern: nested ? item.value : null,
+          meta: nested ? { key: keyName, guardedAliasHint: 'globalThis', guardOnly: true, carriesStatics: true }
+            : { ...guardMeta, key: keyName },
           path: hostPath,
           resolvePure,
           adapter,
@@ -2633,7 +2605,7 @@ function planRetainedObjectCaptureShape({
       }),
     }) : null;
   if ((consumed || rest) && kind !== 'instance' && !primaryStatic && !narrow) return null;
-  const retainedStatic = !presence && (consumed || rest ? !!primaryStatic : kind === 'static' || kind === 'global')
+  const retainedStatic = !presence && !narrow && (consumed || rest ? !!primaryStatic : kind === 'static' || kind === 'global')
     && (!assignment || target?.type === 'Identifier' || consumed && target?.type === 'ObjectPattern' || ((keyOrderSplit || rest || consumed)
       && !!memberTargetTakesExtraction(prop.value, { hostPattern: hostPath?.node?.left, prop })))
     && pattern.properties.includes(prop)
@@ -2668,7 +2640,8 @@ function planRetainedObjectCaptureShape({
   const trailingRestRider = hasTrailingSibling && pattern.properties.every(
     (item, at) => item === rest || item === prop || siblingStatics?.has(item) || at > lastStatic,
   );
-  const exclusions = (presence || repeatedRealm && guardedPlan || hasTrailingSibling && !trailingRestRider) && rest
+  const exclusions = rest && ((selectedRealm || selectedSlot) && narrow || presence || repeatedRealm && guardedPlan
+    || hasTrailingSibling && !trailingRestRider)
     ? restExclusions(prop, resolvedMeta.key, siblingStatics) : null;
   const restRiders = new Set(rest && !exclusions && (assignment && pattern !== hostPattern || trailingRestRider)
     ? pattern.properties.filter(item => item !== rest && item !== prop && !siblingStatics?.has(item)) : []);
@@ -3038,16 +3011,17 @@ export function renderRetainedObjectCapture(plan, {
       claimProperties?.(residual.properties.filter(item => hostSlotNode(item).type !== 'RestElement'));
       if (plan.assignment) assignments.push(assignmentExpression('=', embed(residual), ref()));
       else declarations.push(variableDeclarator(embed(residual), ref()));
-    } else if (prop === plan.nestedRest?.prop) {
-      const { plan: leaf, key } = plan.nestedRest;
-      if (plan.nestedRest.singleStatic) {
+    } else if (prop === plan.nestedRest?.prop || plan.siblingStatics?.get(prop)?.plan) {
+      const nested = prop === plan.nestedRest?.prop ? plan.nestedRest : plan.siblingStatics.get(prop);
+      const { plan: leaf, key } = nested;
+      if (nested.singleStatic) {
         function put(left, right) {
           if (plan.assignment) assignments.push(assignmentExpression('=', left, right));
           else declarations.push(variableDeclarator(left, right));
         }
         // A pure static can bind before the excluded constructor is read. Keep
         // both keys ahead of the write and the write ahead of the rest getters.
-        const excluded = plan.nestedRest.useSentinel ? identifier(mintUnused(plan.assignment)) : objectPattern([]);
+        const excluded = nested.useSentinel ? identifier(mintUnused(plan.assignment)) : objectPattern([]);
         const slot = objectProperty(prop.computed ? valueLiteral(key) : embed(prop.key), excluded);
         const target = droppedDefaultTarget(leaf.prop);
         if (target.type === 'Identifier') noteStaticAlias?.(target.name, entry);
@@ -3066,13 +3040,21 @@ export function renderRetainedObjectCapture(plan, {
         put(objectPattern([slot, embed(plan.rest)]), ref());
         break;
       }
-      const nestedInit = prop.computed
-        ? memberExpression(ref(), embed(prop.key), { computed: true }) : memberFromKeyName(ref(), plan.nestedRest.key);
+      let nestedInit = prop.computed
+        ? memberExpression(ref(), embed(prop.key), { computed: true }) : memberFromKeyName(ref(), key);
+      if (!plan.assignment && !plan.provenReceiver && !receiverCoerced && computedKeyHasSideEffects(prop, ctx)) {
+        nestedInit = conditionalExpression(
+          nullFirstGuardTest(ref()),
+          memberExpression(ref(), valueLiteral(''), { computed: true }),
+          nestedInit,
+        );
+      }
+      if (!plan.assignment) receiverCoerced = true;
       // the nested plan carries the host's result flag, but only the host's own render yields a result
       const inner = renderNested({
         ...leaf,
-        narrow: plan.nestedRest.repeatedRealm && leaf.narrow
-          ? { ...leaf.narrow, realm: ref(), servesMissingOwner: plan.nestedRest.servesMissingOwner } : leaf.narrow,
+        narrow: nested.repeatedRealm && leaf.narrow
+          ? { ...leaf.narrow, realm: ref(), servesMissingOwner: nested.servesMissingOwner } : leaf.narrow,
         init: nestedInit,
         preserveResult: false,
       }, nestedInit);
@@ -3120,6 +3102,7 @@ export function renderRetainedObjectCapture(plan, {
         read,
         proven: plan.receiverNeverNullish || receiverCoerced,
       }).at(-1) : variableDeclarator(binding(prop, target), read));
+      receiverCoerced = true;
     } else if (plan.assignment && prop === plan.prop) {
       const defaulted = prop.value.type === 'AssignmentPattern';
       const target = plan.retainedStatic && !plan.narrow ? droppedDefaultTarget(prop) : patternSlotTarget(prop.value);
@@ -3181,8 +3164,18 @@ export function renderRetainedObjectCapture(plan, {
         const siblingWrite = assignmentExpression('=', binding(prop, target, siblingKeyEffects), read);
         assignments.push(siblingKeyEffects.length
           ? sequenceExpression([...siblingKeyEffects, siblingWrite]) : siblingWrite);
-      } else declarations.push(variableDeclarator(binding(prop, target, siblingKeyEffects), siblingKeyEffects.length
-        ? sequenceExpression([...siblingKeyEffects, read]) : read));
+      } else {
+        const dest = binding(prop, target, siblingKeyEffects);
+        declarations.push(siblingKeyEffects.length ? renderKeyedDestructureRead({
+          receiverName: refName,
+          receiver: ref(),
+          binding: dest,
+          keys: siblingKeyEffects,
+          read,
+          proven: plan.provenReceiver || receiverCoerced,
+        }).at(-1) : variableDeclarator(dest, read));
+        if (siblingKeyEffects.length || narrow || native) receiverCoerced = true;
+      }
     } else {
       let native = prop;
       if (capturedKey) {

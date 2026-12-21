@@ -209,6 +209,11 @@ for (const [receiver, setup, reusable] of [
     check(`${ label } residual shares the capture`, assignmentNeedsReceiverMemo(host.node, reads.slice(0, 1), ctx), !reusable);
     check(`${ label } multiple extractions share the capture`, assignmentNeedsReceiverMemo(host.node, reads, ctx), !reusable);
     check(`${ label } receiverless extraction`, assignmentNeedsReceiverMemo(host.node, reads.map(read => ({ ...read, readsReceiver: false })), ctx), false);
+    check(
+      `${ label } a queued default can rebind the source even when the name alone looks reusable`,
+      assignmentNeedsReceiverMemo(host.node, [reads[0], { ...reads[1], needsMemo: true }], ctx),
+      true,
+    );
     check(`${ label } speculative capture query`, JSON.stringify(host.node), before);
     host.node.left.properties = [];
     check(`${ label } sole remaining reader`, assignmentNeedsReceiverMemo(host.node, reads.slice(0, 1), ctx), false);

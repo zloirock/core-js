@@ -6815,6 +6815,7 @@ export default function createDestructureEmitter({
     }),
     extractCatchClause,
     extractLoopLeft,
+    insertHostDeclarator,
     installCaptureDeclarators,
     handleObjectPropertyResult,
     unwrapExportedHost,

@@ -181,7 +181,7 @@ import {
   readKeepingAdapter,
 } from './resolve.js';
 import { isOwnSealedBindTagRead, ownEmittedLogicalPatch } from './own-output.js';
-import { planReceiverMemo } from '../render.js';
+import { identifier, memberExpression, planReceiverMemo } from '../render.js';
 
 // A logical patch's implicit read takes an instance dispatcher before its conditional write.
 // Source and prior-output refusals precede resolution; the query never imports or edits.
@@ -867,15 +867,6 @@ export function planGuardedDestructureNarrow({
   // the split at all: a rest gathers what no read names; a computed key must fold without effects.
   // Scalar defaults use the existing single-read default renderer on the guard's raw branch.
   const receiverNode = nested ? { type: 'Identifier', name: '' } : isDeclarator ? hostNode.init : hostNode.right;
-  function memberOf(key) {
-    return {
-      type: 'MemberExpression',
-      object: receiverNode,
-      property: { type: 'Identifier', name: key },
-      computed: false,
-      optional: false,
-    };
-  }
   // A direct host's REST gathers what no read names, so it cannot become a read of its own - but it can stay
   // BEHIND them, reading the same receiver with every consumed key renamed to a sentinel. that is
   // the shape the direct-receiver hosts already print for this pattern, so the guarded twin spells
@@ -902,7 +893,7 @@ export function planGuardedDestructureNarrow({
     if (key === null) return null;
     if (item === propNode) return { key, name: target.name, prop: item, plan: null, self: true, defaultValue: fallback };
     const sibling = planGuardedStaticNarrow({
-      memberNode: memberOf(key),
+      memberNode: memberExpression(receiverNode, identifier(key)),
       parent: null,
       meta: { ...meta, key },
       path,
@@ -922,7 +913,7 @@ export function planGuardedDestructureNarrow({
   // re-spell the whole pattern as a second assignment, which is a shape of its own
   if (restResidual && !isDeclarator) return null;
   const plan = planGuardedStaticNarrow({
-    memberNode: memberOf(meta.key),
+    memberNode: memberExpression(receiverNode, identifier(meta.key)),
     parent: null,
     meta,
     path,
@@ -954,6 +945,13 @@ export function planGuardedDestructureNarrow({
   return {
     plan,
     detach,
+    // The following slots see the captured name. Preserve candidates, never a proof of identity.
+    registerCapture(injector) {
+      if ((!isDeclarator && !hostInStatement) || detach !== 'before') return;
+      for (const hint of [meta.guardedAliasHint, ...meta.guardedAliasHints ?? [], ...meta.guardedWriteObjects ?? []]) {
+        injector.registerGlobalAlias(plan.recvIdent.name, hint, { guarded: true, minted: true });
+      }
+    },
     hasConsumedProps: remainingProps.length !== patternNode.properties.length,
     nested,
     capture: captureCandidate?.leafPattern.properties.includes(propNode) ? planCaptureSiblings(captureCandidate, {
@@ -2138,8 +2136,8 @@ export function planGuardedStaticNarrow({
     if (candidates.some(candidate => candidate.ctorName === ctorName)) continue;
     const readsStatic = POSSIBLE_GLOBAL_OBJECTS.has(name) ? readKeys.find(key => typeof key === 'string'
       && resolvePure({ kind: 'property', object: meta.key, key, placement: 'static' }, null)?.kind === 'static') : undefined;
-    const carriesStatics = definition.kind === 'global' && memberNode.computed && !staticMemberKeyName(memberNode) && path
-      && (parent?.operator === 'in' && unwrapRuntimeExpr(parent.right) === memberNode
+    const carriesStatics = meta.carriesStatics || definition.kind === 'global' && memberNode.computed && !staticMemberKeyName(memberNode)
+      && path && (parent?.operator === 'in' && unwrapRuntimeExpr(parent.right) === memberNode
         || isMemberAccessNode(parent) && unwrapRuntimeExpr(parent.object) === memberNode
         || positionDisposition(parent, memberNode, climbTransparentWrapperPath(path).parentPath) !== POSITION_CONSUMES);
     const lookup = { kind: 'property', object: name, key: meta.key, placement: 'static', readsStatic, carriesStatics };

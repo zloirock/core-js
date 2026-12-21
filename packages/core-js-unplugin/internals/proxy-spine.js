@@ -38,7 +38,7 @@ import {
   dispatchConsumesRun,
   planInnerProxyCollapse,
 } from '@core-js/polyfill-provider/detect-usage/members';
-import { renameSplitPropsToSentinels } from '@core-js/polyfill-provider/detect-usage/destructure';
+import { isReReferenceableAcrossReads, renameSplitPropsToSentinels } from '@core-js/polyfill-provider/detect-usage/destructure';
 import {
   capturedRealmCtorPure,
   renderNestedKeyedPatternCapture,
@@ -392,8 +392,8 @@ export default function createProxySpineChannel(ctx) {
       return true;
     }
     const host = hostPath.node;
-    const pending = admitted.hasConsumedProps
-      ? destructureEmit.queuedJobsFor(hostPath).jobs.find(job => (job.declarator ?? job.assignment) === host) : null;
+    const queued = admitted.hasConsumedProps && destructureEmit.queuedJobsFor(hostPath);
+    const pending = queued && queued.jobs.find(job => (job.declarator ?? job.assignment) === host);
     if (admitted.hasConsumedProps && !pending) return false;
     let bodylessAssign = false;
     if (detach && !pending && hostKind !== 'assignment-value') {
@@ -403,39 +403,36 @@ export default function createProxySpineChannel(ctx) {
         if (!bodylessAssign) return false;
       }
     }
-    // a captured receiver (`const { groupBy } = box.C`) is read once into a ref the guard tests, and
-    // the guard takes the receiver's whole place
-    const captureSource = plan.captureReceiver ? cloneNode(plan.captureReceiver) : null;
-    const captured = plan.captureReceiver;
-    if (captureSource) plan.recvIdent = identifier(injector.generateDeclaredRef(metaPath));
-    function mintDefaultRef() {
-      return injector.generateDeclaredRef(metaPath);
-    }
+    // Capture at the first guard unless the residual or a queued read needs the original receiver earlier.
+    const path = pending?.metaPath;
+    const early = pending && (detach || queued.jobs.length > 1 || !path
+      || !isReReferenceableAcrossReads(plan.captureReceiver, { scope: path.scope, adapter, path, injectorState }));
+    const captureSource = !early && plan.captureReceiver && cloneNode(plan.captureReceiver);
+    const mintDefaultRef = injector.generateDeclaredRef.bind(injector, metaPath);
+    if (captureSource) plan.recvIdent = identifier(mintDefaultRef());
     const live = new Set(captureSource ? [captureSource] : []);
-    const chain = !split && !admitted.hasConsumedProps
-      && guardChainNode(
-        plan,
-        memberExpression(identifier(plan.recvIdent.name), identifier(meta.key)),
-        undefined,
-        detach === 'after' ? null : captureSource,
-        mintDefaultRef,
-        live,
-      );
+    const chain = !split && !pending && guardChainNode(
+      plan,
+      memberExpression(identifier(plan.recvIdent.name), identifier(meta.key)),
+      undefined,
+      detach === 'after' ? null : captureSource,
+      mintDefaultRef,
+      live,
+    );
     if (captureSource && detach) {
+      admitted.registerCapture(injectorState);
       host[hostKind === 'declarator' ? 'init' : 'right'] = detach === 'before' ? identifier(plan.recvIdent.name)
         : renderCapturedReceiver(identifier(plan.recvIdent.name), captureSource, identifier(plan.recvIdent.name));
     }
     if (pending) {
       // Earlier extractions still occupy their source slots. Drain this guard beside them
       // in property order instead of inserting it ahead of the pending writes.
-      const declarationPath = hostKind === 'declarator' ? hostPath.parentPath : stmtUp;
-      const exported = declarationPath.parentPath?.node?.type === 'ExportNamedDeclaration';
       const leaves = split ?? [{ prop, key: meta.key, name: bindingName, plan, defaultValue: plan.destructureDefault?.value }];
-      for (const [index, leaf] of leaves.entries()) {
+      for (const leaf of leaves) {
         if (leaf.defaultValue) live.add(leaf.prop.value.right);
         markSubtreeSkipped(skippedNodes, leaf.prop, live);
         destructureEmit.recordJob({
-          hostPath: exported ? declarationPath.parentPath : declarationPath,
+          hostPath: queued.hostPath,
           job: {
             prop: leaf.prop,
             pattern,
@@ -444,21 +441,18 @@ export default function createProxySpineChannel(ctx) {
             ...hostKind === 'declarator' ? { declarator: host } : { assignment: host },
             guardDetach: detach,
             metaPath,
-            exported,
+            exported: pending.exported,
+            readsReceiver: true,
+            needsMemo: !!plan.captureReceiver && !captureSource,
             host: pending.host,
             value: receiverName => {
               const receiver = receiverName ? identifier(receiverName) : captureSource ? plan.recvIdent : leaf.plan.recvIdent;
               const readPlan = { ...leaf.plan, recvIdent: receiver };
               // The queued source default is still visited. Clone its final subtree at drain time.
               if (leaf.defaultValue) readPlan.destructureDefault = { ...leaf.plan.destructureDefault, value: leaf.prop.value.right };
-              return guardChainNode(
-                readPlan,
-                memberExpression(identifier(receiver.name), identifier(leaf.key)),
-                undefined,
-                !receiverName && index === 0 && detach !== 'after' ? captureSource : null,
-                mintDefaultRef,
-                live,
-              );
+              const read = memberExpression(identifier(receiver.name), identifier(leaf.key));
+              const source = !receiverName && leaf === leaves[0] ? captureSource : null;
+              return guardChainNode(readPlan, read, undefined, source, mintDefaultRef, live);
             },
           },
         });
@@ -537,7 +531,7 @@ export default function createProxySpineChannel(ctx) {
       ));
       return true;
     }
-    const receiver = captured ?? plan.recvIdent;
+    const receiver = plan.captureReceiver ?? plan.recvIdent;
     // a selection the build decides stands as the left it always yields first, the dead right leaving
     // with it, and the swap then lands on that left's receiver
     const valueKey = hostKind === 'declarator' ? 'init' : 'right';

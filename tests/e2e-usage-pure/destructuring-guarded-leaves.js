@@ -326,3 +326,60 @@ QUnit.test('iteration: an open slot keeps its native default and dispatches the 
   assert.throws(() => readDefaultedIteratedReceiver([null], null, onDefault), TypeError);
   assert.same(defaults, 2);
 });
+
+QUnit.test('a guarded static and its siblings read the receiver selected before the first getter', assert => {
+  function read(builtin, form) {
+    const events = [];
+    const user = {
+      get name() { events.push('name'); C = { from: () => 0, extra: 0 }; return 'own'; },
+      get from() { events.push('from'); return () => 42; },
+      get extra() { events.push('extra'); return 9; },
+    };
+    let C = builtin ? Array : user;
+    if (form === 'assign') {
+      let label, from, extra;
+      ({ name: label, from, extra } = C);
+      return [label, from([7]), extra, events];
+    }
+    if (form === 'loop') {
+      // eslint-disable-next-line no-unreachable-loop -- exercise the initializer with one read of C
+      for (const { name: label, extra, from } = C; ;) return [label, from([7]), extra, events];
+    }
+    const { name: label, from, extra } = C;
+    return [label, from([7]), extra, events];
+  }
+  for (const form of ['declare', 'assign', 'loop']) {
+    assert.deepEqual(read(false, form), ['own', 42, 9, form === 'loop' ? ['name', 'extra', 'from'] : ['name', 'from', 'extra']]);
+    assert.deepEqual(read(true, form).slice(1), [[7], undefined, []]);
+  }
+});
+
+QUnit.test('a nested loop binding keeps the selected method beside a computed key', assert => {
+  function read(flag, user, key) {
+    // eslint-disable-next-line no-unreachable-loop -- the loop header owns the selected receiver
+    for (const { Array: { from }, [key]: value } = flag ? globalThis : user; ;) return [from([7]), value];
+  }
+  const user = { Array: { from: () => 42 }, extra: 1 };
+  assert.deepEqual(read(false, user, 'extra'), [42, 1]);
+  assert.deepEqual(read(true, user, 'extra'), [[7], undefined]);
+});
+
+QUnit.test('a selected literal container keeps its constructor for a native sibling', assert => {
+  function read(flag) {
+    const { from, extra } = flag ? [Iterator][0] : Set;
+    return [typeof from, extra];
+  }
+  assert.deepEqual(read(true), ['function', undefined]);
+  assert.deepEqual(read(false), ['undefined', undefined]);
+});
+
+QUnit.test('nested defaults keep the key effect inside the selected array element', assert => {
+  const events = [];
+  function read(flag, row, empty) {
+    const [{ a: { b: { [(events.push('key'), '0')]: value, at } = [2] } = {}, d }] = [flag ? row : empty];
+    return [value, at.call([7], 0), d];
+  }
+  assert.deepEqual(read(true, { a: { b: [1] }, d: 3 }, {}), [1, 7, 3]);
+  assert.deepEqual(read(false, {}, { d: 4 }), [2, 7, 4]);
+  assert.deepEqual(events, ['key', 'key']);
+});

@@ -1221,6 +1221,7 @@ export default function createDestructureDrains(ctx) {
           declarations.push(...renderDestructureDeclarators(reads, {
             capture,
             residual: !patternDead(declarator.id) && !residualDies(declarator, declJobs) ? declarator : null,
+            residualAt: partitionDestructureReads(declJobs, job => patternFrame(job.metaPath), { grouped: true }).before.length,
           }));
         }
         continue;
@@ -1477,8 +1478,8 @@ export default function createDestructureDrains(ctx) {
       // residual, and a value-SELECTING one would take its branch twice - the same rule
       // ... asked of the receiver the job dispatches on: an element resolved inside the init (`{ y: 'ab' }`)
       // memoizes as that element would, not as the literal holding it
-      if (job.sentinel && !job.memoRecv && job.readsReceiver
-        && sentinelMemoInitShape(job.nestedMemoNode ? unwrapRuntimeExpr(job.nestedMemoNode) : init, job.allProxyInit)
+      if ((job.needsMemo || job.sentinel && !job.memoRecv && job.readsReceiver
+        && sentinelMemoInitShape(job.nestedMemoNode ? unwrapRuntimeExpr(job.nestedMemoNode) : init, job.allProxyInit))
         && !memoByDeclarator.has(job.declarator)) {
         // the name was minted during the WALK, ahead of this claim's own guard ref: babel
         // allocates the receiver memo before the default guard of the claim that reads it
@@ -1817,7 +1818,7 @@ export default function createDestructureDrains(ctx) {
         // A guard detached from the remaining pattern keeps its declarator beside that
         // residual. Earlier queued instance writes retain their separate source slots.
         for (const [index, job] of jobsHere.entries()) {
-          if (!job.guardDetach) continue;
+          if (!job.guardDetach || job.needsMemo) continue;
           const extracted = extractedHere[index];
           const joined = exported ? residual.declaration : residual;
           const guard = exported ? extracted.declaration : extracted;
@@ -1959,12 +1960,11 @@ export default function createDestructureDrains(ctx) {
       init: job.value(null, product),
     })));
     const nestedExtracted = renderDestructureStatements(nestedJobs.map(job => ({ id: memoJobBindingTarget(job), init: job.value() })));
-    // the SOURCE slot of the residual, read before the removal empties the pattern: an
-    // anchored residual keeps its own place among the extractions (babel's cascade)
-    const assignSourceProps = jobs[0].assignment.left?.type === 'ObjectPattern'
-            ? [...jobs[0].assignment.left.properties] : null;
+    // Resolve writes while defaults are still attached. Removing the pattern can hide a reassignment.
+    const [{ assignment, receiverHolder: holder, receiverExpression }] = jobs;
+    const assignSourceProps = assignment.left?.type === 'ObjectPattern' ? [...assignment.left.properties] : null;
+    const needsMemo = !receiverExpression && assignmentNeedsReceiverMemo(assignment, jobs, { adapter, injectorState });
     removeConsumedProps(jobs);
-    const [{ assignment }] = jobs;
     // the source slot of what SURVIVES, read before the re-anchor swaps the pattern for its hop's inner one
     const residualSourceProps = assignment.left?.type === 'ObjectPattern' ? [...assignment.left.properties] : [];
     // an effectful read the consume DISCARDS still runs: the whole read lifts as its own
@@ -1976,12 +1976,8 @@ export default function createDestructureDrains(ctx) {
     // that read is the probe's, and lifting it as a statement too ran the write inside it twice
     const residualLives = assignment.left.properties?.length > 0;
     const probeLead = discardedRead || residualLives ? null : renderDiscardedInitProbe(jobs, probeRenderCtx);
-    // the receiver read by an extraction AND by the surviving residual memoizes once - the
-    // verdict needs the residual as it survives, so the values re-render onto the ref here
-    const holder = jobs[0].receiverHolder;
-    const [{ receiverExpression }] = jobs;
-    const memoRef = receiverExpression ? holder.left.name
-      : assignmentNeedsReceiverMemo(assignment, jobs, { adapter, injectorState }) ? mintRefName() : null;
+    // Only the surviving readers share a memo.
+    const memoRef = receiverExpression ? holder.left.name : needsMemo && (jobs.length > 1 || residualLives) ? mintRefName() : null;
     const memoDecl = renderDestructureStatements([], {
       capture: memoRef ? { name: memoRef, value: holder?.right ?? assignment.right } : null,
     });

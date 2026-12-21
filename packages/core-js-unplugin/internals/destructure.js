@@ -704,9 +704,8 @@ export default function createAstDestructureEmitter({
     return true;
   }
 
-  // Native registration keeps the source children live for a call rescue and skips
-  // a plain replacement whole. The shared walk has already chosen the leaf and route;
-  // unresolved properties use the same provider literal renderer as every flat synth.
+  // The replacement owns the root. Keep its children live for the retained receiver,
+  // except when the saved guard already owns the probe.
   function registerBranchSynth({
     source: { node: receiver },
     pure,
@@ -739,7 +738,7 @@ export default function createAstDestructureEmitter({
       };
       pendingBranchSynths.set(receiver, pending);
     }
-    if (callBranch) skippedNodes.add(receiver);
+    if (callBranch || !pending.synthGuard) skippedNodes.add(receiver);
     else markSubtreeSkipped(skippedNodes, receiver);
     pending.slots.set(dedupKey, injectPureImport(pure.entry, pure.hintName));
     return true;
@@ -1957,7 +1956,14 @@ export default function createAstDestructureEmitter({
     // (`for (var g = (kw = _globalThis, _Map$groupBy), i = 0;` - babel's shape)
     const extraction = writtenLiteralExtractions.get(adapter, prop);
     const nested = extraction?.leaf;
-    if (forInit) {
+    const selection = selectingExtractionPlan({
+      receiver: declarator.init,
+      kind,
+      object: meta?.object,
+      soleBinding,
+      nested: chain.length > 0,
+    }, metaPath);
+    if (forInit && (!selection || selection.captured || selection.kind === 'operand')) {
       // ... and a DEFAULTED leaf comes with it: a static / global claim binds a ponyfill that is
       // always defined, so the source's default is dead and the extraction spells the pure alone
       // (the instance twin keeps its `=== void 0` guard and stays out of this route)
@@ -2045,13 +2051,6 @@ export default function createAstDestructureEmitter({
     // belongs to the mirror / the statically-selected extraction exactly like its
     // undefaulted twin - the flat bail left the claim unrendered
     const selecting = peelTransparentExpr(declarator.init);
-    const selection = selectingExtractionPlan({
-      receiver: declarator.init,
-      kind,
-      object: meta?.object,
-      soleBinding,
-      nested: chain.length > 0,
-    }, metaPath);
     if (selection && !selection.captured) {
       if (selection.kind === 'operand') {
         // Only a consumed, effect-free initializer retires its nested claims.
@@ -2345,7 +2344,8 @@ export default function createAstDestructureEmitter({
       seqPrefix = [...seqPrefix ?? [], initValue];
       initValue = peelTransparentExpr(peelChainRootValue(initValue));
     }
-    const reusableInit = initValue?.type === 'Identifier' || initValue?.type === 'ThisExpression';
+    const reusableInit = initValue?.type === 'ThisExpression'
+      || initValue?.type === 'Identifier' && isReReferenceableAcrossReads(initValue, keyCtx);
     // a DEFAULTED prop keeps its guard here too: the slot's own `=== void 0` decides, and the
     // bodyless drain hosts the ref like every other declaration (`if (c) var { with: w = d }`)
     const defaulted = prop.value.type === 'AssignmentPattern' && prop.value.left?.type === 'Identifier';
@@ -2527,7 +2527,7 @@ export default function createAstDestructureEmitter({
             ? (ref, product) => guardedSlotValue(surfaceLeafValue(null, product), defaultNode, guardRef)
             : (ref, product) => guardedSlotValue(renderDestructureDispatch(
               renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport),
-              needsMemo ? identifier(ref) : cloneNode(liveDispatchReceiver()),
+              needsMemo || ref && !nestedReceiver ? identifier(ref) : cloneNode(liveDispatchReceiver()),
               product,
             ), defaultNode, guardRef),
       },

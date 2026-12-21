@@ -70,6 +70,235 @@ for (const [host, code] of await outputs(
 }
 
 const cases = [
+  [
+    'constant computed names select both the constructor and its static',
+    'const a = "Array", b = "Map", f = "from", g = "groupBy"; '
+    + 'const { [a]: { [f]: from }, [b]: { [g]: groupBy }, [after]: x } = flag ? globalThis : user; '
+    + 'return [from([7]), typeof groupBy([7], String), x];',
+    '[read(false, custom, "x"), read(true, custom, "x")]',
+    [[42, 'number', 9], [[7], 'object', '__undefined__']],
+    'const custom = { Array: { from: () => 42 }, Map: { groupBy: () => 77 }, x: 9 };',
+    [],
+    'delete Array.from; delete Map.groupBy;',
+  ],
+  [
+    'a computed static after a dynamic key keeps the selected method in a branch',
+    'const method = "groupBy"; if (user) var { [after]: value, Map: { [method]: group } } = flag ? globalThis : user; '
+    + 'return [value, typeof group([7], String)];',
+    '[read(false, { Map: { groupBy: () => 77 }, x: 9 }, "x"), read(true, {}, "x")]',
+    [[9, 'number'], ['__undefined__', 'object']],
+    '',
+    [],
+    'delete Map.groupBy;',
+  ],
+  ...[
+    '[(after(), "Array")]: { from }, ...rest',
+    '[(after(), "Map")]: { groupBy }, Array: { from }, [flag]: x',
+    '[(after(), "Array")]: { from }, Map: { groupBy }, [flag]: x',
+  ].map(pattern => [
+    `a nullish receiver throws before the first computed constructor key: ${ pattern }`,
+    `try { const { ${ pattern } } = flag ? globalThis : user; return typeof from; } catch (error) { return error.name; }`,
+    '[read(false, null, boom), read(false, undefined, boom), read(false, {}, boom)]',
+    ['TypeError', 'TypeError', 'RangeError'],
+    'function boom() { effects.push("key"); throw new RangeError("boom"); }',
+    ['key'],
+  ]),
+  [
+    'a static after a computed key still reads the selected constructor',
+    'const { [after]: value, Map: { groupBy, ...rest } } = flag ? globalThis : user; '
+    + 'return [value, rest.extra, typeof groupBy([7], String)];',
+    '[read(false, source, "x"), read(true, source, "x")]',
+    [[9, 6, 'number'], ['__undefined__', '__undefined__', 'object']],
+    'const source = { get x() { effects.push("key"); return 9; }, '
+    + 'get Map() { effects.push("map"); return { groupBy: () => 77, extra: 6 }; } };',
+    ['key', 'map'],
+    'delete Map.groupBy;',
+  ],
+  [
+    'a conditional assignment does not give a user method the return type of Array.from',
+    'let value, from; ({ [after]: value, from } = flag ? Array : user); return from([7]).at(0);',
+    '[read(false, { from: () => "abc" }, "x"), read(true, {}, "x")]',
+    ['a', 7],
+    '',
+    [],
+    'delete Array.from; delete String.prototype.at;',
+  ],
+  ...[
+    ['before', 'const { Array: { from }, Map: { groupBy }, [after]: x } = flag ? globalThis : user;', ['array', 'map', 'x']],
+    ['after', 'const { Map: { groupBy }, Array: { from }, 0: x } = flag ? globalThis : user;', ['map', 'array', 'x']],
+    ['bodyless', 'if (user) var { Array: { from }, Map: { groupBy }, [after]: x } = flag ? globalThis : user;', ['array', 'map', 'x']],
+    ['loop', 'for (const { Array: { from }, Map: { groupBy }, [after]: x } = flag ? globalThis : user; ;)', ['array', 'map', 'x']],
+  ].map(([label, code, events]) => [
+    `selected Array and Map keep their own methods and positions: ${ label }`,
+    `${ code } return [from([7]), typeof groupBy([7], String), x];`,
+    '[read(false, custom, "0"), read(true, custom, "0")]',
+    [[42, 'number', 9], [[7], 'object', '__undefined__']],
+    'const custom = { get Array() { effects.push("array"); return { from: () => 42 }; }, '
+    + 'get Map() { effects.push("map"); return { groupBy: () => 77 }; }, get 0() { effects.push("x"); return 9; } };',
+    events,
+    'delete Array.from; delete Map.groupBy;',
+  ]),
+  [
+    'the inner and outer rest copies keep both constructors and exclude their own reads',
+    'const { Array: { from, ...inner }, Map: { groupBy }, ...outer } = flag ? globalThis : user; '
+    + 'return [from([7]), typeof groupBy([7], String), inner.extra, outer.x, "from" in inner, "Array" in outer, "Map" in outer];',
+    '[read(false, source), read(true, source)]',
+    [[42, 'number', 5, 9, false, false, false], [[7], 'object', '__undefined__', '__undefined__', false, false, false]],
+    'const source = { get Array() { effects.push("array"); '
+    + 'return { from: () => 42, get extra() { effects.push("inner"); return 5; } }; }, '
+    + 'get Map() { effects.push("map"); return { groupBy: () => 77 }; }, get x() { effects.push("outer"); return 9; } };',
+    ['array', 'inner', 'map', 'outer'],
+    'delete Array.from; delete Map.groupBy;',
+  ],
+  [
+    'a nested settings object beside the constructor preserves the selected method',
+    'for (const { options: { debug }, Array: { from }, [after]: value } = flag ? globalThis : user; ;) '
+    + 'return [debug, from([7]), value];',
+    '[read(false, { options: { debug: true }, Array: { from: () => 42 }, x: 9 }, "x"), read(true, {}, "x")]',
+    [[true, 42, 9], [false, [7], '__undefined__']],
+    'globalThis.options = { debug: false };',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    ['declaration', 'const', ';'],
+    ['bodyless declaration', 'if (user) var', ';'],
+    ['bodyless sibling', 'if (user) var n = 1,', ';'],
+    ['loop', 'for (const', '; ;)'],
+  ].map(([label, head, end]) => [
+    `a guarded default between two instance reads in a ${ label }`,
+    `let M = flag ? Array : user; ${ head } { at, of = (M = after, 9), name, extra } = M${ end } return [typeof at, of, name, extra];`,
+    'read(false, source, null)',
+    ['function', 9, 'own', 7],
+    'const source = { get at() { effects.push("at"); return () => 1; }, get of() { effects.push("of"); }, '
+    + 'get name() { effects.push("name"); return "own"; }, get extra() { effects.push("extra"); return 7; } };',
+    ['at', 'of', 'name', 'extra'],
+  ]),
+  [
+    'a native property before the final instance read keeps its original receiver',
+    'let M = flag ? Array : user; const { at, of = (M = after, 9), extra, name } = M; return [typeof at, of, extra, name];',
+    'read(false, { at() {}, extra: 7, name: "own" }, null)',
+    ['function', 9, 7, 'own'],
+  ],
+  ...['M = {}', '{ x: M } = { x: {} }', '[M] = [{}]'].map(write => [
+    `a queued assignment keeps its receiver across a default with ${ write }`,
+    'let M = flag ? Array : user; let first, method, tail; '
+    + `({ name: first, of: method = (${ write }, 9), from: tail } = M); return [first, typeof method, tail([7])];`,
+    '[read(false, source), read(true)]',
+    [['own', 'number', 77], ['Array', 'function', [7]]],
+    'const source = { get name() { effects.push("name"); return "own"; }, get of() { effects.push("of"); }, '
+    + 'get from() { effects.push("from"); return () => 77; } };',
+    ['name', 'of', 'from'],
+    'delete Array.from; delete Array.of;',
+  ]),
+  [
+    'a second queued instance default can reassign the receiver before the first static guard',
+    'let M = flag ? Array : user; let name, at, of, from; '
+    + '({ name, at = (M = {}, 9), of, from } = M); return [name, at, of, from];',
+    'read(false, source)',
+    ['own', 9, 44, 77],
+    'const source = { get name() { effects.push("name"); return "own"; }, get at() { effects.push("at"); }, '
+    + 'get of() { effects.push("of"); return 44; }, get from() { effects.push("from"); return 77; } };',
+    ['name', 'at', 'of', 'from'],
+  ],
+  ...['name, ', ''].map(lead => [
+    `a detached guard preserves a second static ${ lead ? 'after' : 'without' } an instance read`,
+    'let M = flag ? Array : user; let name, of, from, extra; '
+    + `({ ${ lead }of = (M = {}, 9), from, extra } = M); return [typeof of, from([7]), extra];`,
+    '[read(false, { name: "own", from: () => 42, extra: 8 }), read(true)]',
+    [['number', 42, 8], ['function', [7], '__undefined__']],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'a selected realm inside an array keeps the object pattern on its own level',
+    'const [{ Map: { groupBy }, [after]: value }] = [flag ? globalThis : user]; return [typeof groupBy, value];',
+    '[read(false, { Map: { groupBy: 42 }, extra: 5 }, "extra"), read(true, {}, "extra")]',
+    [['number', 5], ['function', '__undefined__']],
+  ],
+  [
+    'a selected symbol constructor carries the well-known key beside an outer rest',
+    'const { Symbol: { match }, ...rest } = flag ? globalThis : user; return [typeof match, rest.extra];',
+    '[read(false, { Symbol: { match: 42 }, extra: 5 }), read(true)]',
+    [['number', 5], ['symbol', '__undefined__']],
+  ],
+  [
+    'a selected map constructor carries its static beside an inner rest',
+    'const { Map: { groupBy, ...rest } } = flag ? globalThis : user; return [typeof groupBy, rest.extra, "groupBy" in rest];',
+    '[read(false, { Map: { groupBy: 42, extra: 5 } }), read(true)]',
+    [['number', 5, false], ['function', '__undefined__', false]],
+    '',
+    [],
+    'delete Map.groupBy;',
+  ],
+  [
+    'a detached declaration keeps the static after a second instance read',
+    'let M = flag ? Array : user; const { at, of = (M = after, 9), name, from } = M; return [typeof of, name, from([7])];',
+    '[read(false, { name: "own", from: () => 42 }, null), read(true)]',
+    [['number', 'own', 42], ['function', 'Array', [7]]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    ['declaration', 'const { name: label, of = (C = other, 9), extra } = C;'],
+    ['assignment', 'let label, of, extra; ({ name: label, of = (C = other, 9), extra } = C);'],
+    ['bodyless declaration', 'if (user) var { name: label, of = (C = other, 9), extra } = C;'],
+    ['bodyless siblings', 'if (user) var n = 1, { name: label, of = (C = other, 9), extra } = C;'],
+  ].map(([label, code]) => [
+    `an earlier default rebinds the source of a guarded ${ label }`,
+    `const other = { extra: 0 }; let C = flag ? Array : user; ${ code } return [label, of, extra];`,
+    'read(false, { name: "own", extra: 7 })',
+    ['own', 9, 7],
+  ]),
+  ...[
+    ['header', 'for (const { Array: { from }, ...rest } = flag ? globalThis : user; ;) return [from([7]), rest.x];'],
+    ['assignment', 'let from, rest; ({ Array: { from }, ...rest } = flag ? globalThis : user); return [from([7]), rest.x];'],
+    ['pattern with a numeric sibling', 'const { Array: { from }, 0: first, ...rest } = flag ? globalThis : user; return [from([7]), rest.x];'],
+    ['prefix', 'const { Array: { from }, ...rest } = (effects.push("prefix"), flag ? globalThis : user); return [from([7]), rest.x];'],
+  ].map(([label, code]) => [
+    `read the selected method before copying rest in the ${ label }`,
+    code,
+    '[read(false, custom), read(true, custom)]',
+    [[42, 3], [[7], '__undefined__']],
+    'const custom = { get Array() { effects.push("ctor"); return { get from() { effects.push("method"); return () => 42; } }; }, '
+    + 'get x() { effects.push("rest"); return 3; } };',
+    label === 'prefix' ? ['prefix', 'ctor', 'method', 'rest', 'prefix'] : ['ctor', 'method', 'rest'],
+    'delete Array.from;',
+  ]),
+  [
+    'selected realm with an absent constructor and a computed sibling',
+    'for (const { Iterator: { from }, [after]: value } = flag ? globalThis : user; ;) return [typeof from, value];',
+    '[read(false, { Iterator: { from: 42 }, extra: 5 }, "extra"), read(true, {}, "extra")]',
+    [['number', 5], ['function', '__undefined__']],
+    '',
+    [],
+    'delete globalThis.Iterator;',
+  ],
+  [
+    'retained iterator constructor in a branch container',
+    'const { from, extra } = flag ? [Iterator][0] : Set; return [typeof from, extra];',
+    'read(true)',
+    ['function', '__undefined__'],
+    '',
+    [],
+    'delete globalThis.Iterator;',
+  ],
+  ...[
+    ['both defaults', 'const [{ a: { b: { [(effects.push("key"), "c")]: v, at: x } = {} } = {}, d: w }] = [flag ? user : after];'],
+    ['outer default', 'const [{ a: { b: { [(effects.push("key"), "c")]: v, at: x } } = {}, d: w }] = [flag ? user : after];'],
+    ['inner default', 'const [{ a: { b: { [(effects.push("key"), "c")]: v, at: x } = {} }, d: w }] = [flag ? user : after];'],
+    ['plain key', 'const [{ a: { b: { c: v, at: x } = {} } = {}, d: w }] = [flag ? user : after];'],
+  ].map(([label, code]) => [
+    `selected array element with ${ label }`,
+    `${ code } return [v, x.call([7], 0), w];`,
+    'read(true, { a: { b: Object.assign([1], { c: 2 }) }, d: 3 }, {})',
+    [2, 7, 3],
+    '',
+    label === 'plain key' ? [] : ['key'],
+    'delete Array.prototype.at;',
+  ]),
   ...[
     ['parenthesized alias', 'const c = { row: ["abc"] }; let row; ({ row } = c); c.row[0] = [7]; return (row)[0].at(0);'],
     ['selection between names', 'const a = ["abc"], b = ["def"]; a[0] = [7]; const row = user ? (b) : (a); return row[0].at(0);'],

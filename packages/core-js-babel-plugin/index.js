@@ -1653,6 +1653,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           if (hostKind !== 'assignment-value' && !Array.isArray(anchor.container)
             && !(wrapBodyless && isBodylessStatementSlot(anchor.parentPath?.node, anchor.node))) return false;
           if (captureSource) {
+            admitted.registerCapture(injector);
             host.node[hostKind === 'declarator' ? 'init' : 'right'] = detach === 'before' ? t.cloneNode(plan.recvIdent)
               : estreeToBabel(renderCapturedReceiver(
                 hostSlot(t.cloneNode(plan.recvIdent)),
@@ -1674,7 +1675,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           const placed = hostKind === 'declarator'
             ? t.variableDeclarator(t.identifier(bindingName), value)
             : t.expressionStatement(t.assignmentExpression('=', t.identifier(bindingName), value));
-          const inserted = detach === 'before' ? anchor.insertBefore(placed) : anchor.insertAfter(placed);
+          const inserted = hostKind === 'declarator' && detach === 'before' ? destructureEmit.insertHostDeclarator(host, placed)
+            : detach === 'before' ? anchor.insertBefore(placed) : anchor.insertAfter(placed);
           if (bindings) rebindMovedBindings(inserted, host.parentPath.node.kind, bindings);
           return true;
         }
