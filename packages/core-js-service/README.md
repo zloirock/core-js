@@ -52,6 +52,13 @@ Both handlers return `406` when the client accepts no eligible encoding. For a r
 
 Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User-Agent`, `Accept-Encoding` and `If-None-Match` unchanged. The service uses the browser's advertised `zstd` support to identify some iOS versions.
 
+### Updating an application
+
+Before publishing new HTML, make sure every replica serving a given script URL can answer requests for it. Keep old URLs working for as long as visitors can load cached HTML.
+
+- **Bundle URLs.** A replica with an empty cache returns `404` for an ID unique to an older plan. Route old URLs to instances that still serve them or populate each replica's [disk cache](#disk-cache-ownership-and-upgrades) before startup. The service loads retained generations only at startup. If cached pages can span two previous generations, set `retain` to at least `2`. The default keeps only one.
+- **Fixed URL.** Deploy a `scope` covering both versions to every replica first. Remove modules used only by the old version once visitors can no longer load its HTML.
+
 ## Startup
 
 Creating the service computes the bundle plan synchronously.
