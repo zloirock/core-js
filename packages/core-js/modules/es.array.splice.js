@@ -1,6 +1,7 @@
 'use strict';
 var $ = require('../internals/export');
 var apply = require('../internals/function-apply');
+var defineProperty = require('../internals/object-define-property').f;
 var hasIndex = require('../internals/array-has-index');
 var hasOwn = require('../internals/has-own-property');
 var isArray = require('../internals/is-array');
@@ -27,7 +28,7 @@ var min = Math.min;
 var NATIVE_ON_ARRAYS;
 var NATIVE_WITH_FEW_ITEMS;
 var NEGATIVE_ZERO_COUNT;
-var SKIPS_SPECIES_LENGTH;
+var BROKEN_SPECIES_LENGTH;
 
 var rejectsOverflow = function () {
   var O = createSpliceTestObject(nativeSplice, 1);
@@ -54,8 +55,21 @@ var FORCED = function () {
   NEGATIVE_ZERO_COUNT = !arrayMethodSetsPositiveLength(nativeSplice, [0, -0]);
   // Safari 10 - 13 also fails the -0 probe: it skips setting the species result's length even for a positive count.
   // https://bugs.webkit.org/show_bug.cgi?id=212285
-  SKIPS_SPECIES_LENGTH = NEGATIVE_ZERO_COUNT && !arrayMethodSetsPositiveLength(nativeSplice, [0, 0]);
-  if (keepsLimit && !NEGATIVE_ZERO_COUNT) return false;
+  BROKEN_SPECIES_LENGTH = NEGATIVE_ZERO_COUNT && !arrayMethodSetsPositiveLength(nativeSplice, [0, 0]);
+  if (!BROKEN_SPECIES_LENGTH) {
+    // ChakraCore sets the species result's length after the shift. Versions 1.2 - 1.4 also set it before the shift for non-array results.
+    // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L7822-L7869
+    var array = [1, 2];
+    var writes = 0;
+    var beforeShift;
+    var result = defineProperty({}, 'length', { set: function () {
+      writes++;
+      beforeShift = array.length === 2 && array[0] === 1;
+    } });
+    arrayMethodSetsPositiveLength(nativeSplice, [0, 1], array, result);
+    BROKEN_SPECIES_LENGTH = writes !== 1 || !beforeShift;
+  }
+  if (keepsLimit && !NEGATIVE_ZERO_COUNT && !BROKEN_SPECIES_LENGTH) return false;
   NATIVE_WITH_FEW_ITEMS = keepsLimit || rejectsOverflow(-1, 0, 0);
   NATIVE_ON_ARRAYS = true;
   return true;
@@ -66,11 +80,11 @@ var FORCED = function () {
 $({ target: 'Array', proto: true, forced: FORCED }, {
   splice: function splice(start, deleteCount /* , ...items */) {
     var argumentsLength = arguments.length;
-    // Only arrays with another prototype or an own `constructor` can expose a skipped length or -0 on a species
+    // Only arrays with another prototype or an own `constructor` can expose a skipped, late or -0 length on a species
     // result (unless `Array.prototype` or `Array` is changed). The check calls no `constructor` getter, but a proxy
     // sees its traps. An array proxy can still report a length above 2^32 - 1.
     if ((NATIVE_WITH_FEW_ITEMS && (argumentsLength < 4 || deleteCount === 0) || NATIVE_ON_ARRAYS && isArray(this))
-      && !((SKIPS_SPECIES_LENGTH || NEGATIVE_ZERO_COUNT && mayTruncateToNegativeZero(deleteCount)) && isArray(this)
+      && !((BROKEN_SPECIES_LENGTH || NEGATIVE_ZERO_COUNT && mayTruncateToNegativeZero(deleteCount)) && isArray(this)
         && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))) {
       return apply(nativeSplice, this, arguments);
     }

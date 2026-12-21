@@ -1,4 +1,4 @@
-import { CHAKRA_SPLICE_BUG, DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -94,12 +94,17 @@ QUnit.test('Array#splice', assert => {
       if (onPrototype) setPrototypeOf(source, holder);
       splice(source, 0, 1);
       assert.deepEqual(writes, [1], 'sets the result length once');
-      if (!CHAKRA_SPLICE_BUG) assert.same(beforeShift, '1,2', 'sets the result length before shifting');
+      assert.same(beforeShift, '1,2', 'sets the result length before shifting');
       assert.same(source.join(','), '2', 'shifts the source');
+      result = defineProperty({}, 'length', { set() { throw new RangeError(); } });
+      assert.throws(() => splice(source, 0, 1, 3), RangeError, 'result length setter throws on replacement');
+      assert.same(source.join(','), '2', 'does not replace on failure');
+      assert.throws(() => splice(source, 0, 0, 3), RangeError, 'result length setter throws on insertion');
+      assert.same(source.join(','), '2', 'does not insert on failure');
       if (STRICT) {
         result = defineProperty({}, 'length', { value: 0, writable: false });
         assert.throws(() => splice(source, 0, 1), TypeError, 'non-writable result length');
-        if (!CHAKRA_SPLICE_BUG) assert.same(source.join(','), '2', 'does not shift the source on failure');
+        assert.same(source.join(','), '2', 'does not shift the source on failure');
       }
     }
 

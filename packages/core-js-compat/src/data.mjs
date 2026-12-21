@@ -565,6 +565,8 @@ export const data = {
     // https://issues.chromium.org/issues/42208335
     // https://issues.chromium.org/issues/42200281
     // https://issues.chromium.org/issues/42210878#comment18
+    // ChakraCore sets the species result's length after the shift.
+    // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L7822-L7869
     // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
     firefox: '55',
     ladybird: '2026.47.7',
