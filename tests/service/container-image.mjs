@@ -3,11 +3,13 @@ import { request } from 'node:http';
 import { runInNewContext } from 'node:vm';
 
 const { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } = fs.promises;
-const { join } = path;
+const { dirname, join } = path;
 const { tmpdir } = os;
 
 if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
   const directory = await mkdtemp(join(tmpdir(), 'core-js-container-image-'));
+  const dockerfilePath = 'packages/core-js-service-container/Dockerfile';
+  const testDockerfile = join(directory, dockerfilePath);
   const image = `core-js-service-smoke-${ process.pid }`;
   const contextImage = `${ image }-context`;
   const changedImage = `${ image }-changed`;
@@ -27,14 +29,16 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
     ok(example, 'container README must show a manifest');
     const [manifest] = example.split('\n```', 1);
     await writeManifest(manifestPath, manifest);
-    await $`docker build -f packages/core-js-service-container/Dockerfile -t ${ image } .`;
-    await copyFile('.dockerignore', join(directory, '.dockerignore'));
+    await $`docker build -f ${ dockerfilePath } -t ${ image } .`;
+    // Keep the Dockerfile and its ignore file at the same paths relative to the build context.
+    await mkdir(dirname(testDockerfile), { recursive: true });
+    await copyFile(`${ dockerfilePath }.dockerignore`, `${ testDockerfile }.dockerignore`);
     await writeFile(join(directory, 'app-modules.json'), manifest);
-    const contextProbe = `FROM ${ image }
+    await writeFile(testDockerfile, `FROM ${ image }
 COPY . /context/
 RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
-`;
-    await $({ input: contextProbe })`docker build -f - -t ${ contextImage } ${ directory }`;
+`);
+    await $`docker build -f ${ testDockerfile } -t ${ contextImage } ${ directory }`;
     const generated = await $`docker run --rm --entrypoint node ${ image } -e ${ `
       const fs = require('node:fs');
       const path = require('node:path');
@@ -62,11 +66,12 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     match(cacheKey, /^[\da-f]{64}$/, 'container-config-3 #5');
     const cacheDirectory = `${ cacheRoot }/${ cacheKey }`;
 
-    const dockerfile = await readFile('packages/core-js-service-container/Dockerfile', 'utf8');
+    const dockerfile = await readFile(dockerfilePath, 'utf8');
     const modulesCopy = 'COPY --from=dependencies /app/packages/core-js/modules ./packages/core-js/modules\n';
     const changedDockerfile = dockerfile.replace(modulesCopy, `${ modulesCopy }RUN echo >> ./packages/core-js/modules/es.array.from.js\n`);
     notStrictEqual(changedDockerfile, dockerfile, 'container-config-3 #9: change a packaged polyfill');
-    await $({ input: changedDockerfile })`docker build -f - -t ${ changedImage } .`;
+    await writeFile(testDockerfile, changedDockerfile);
+    await $`docker build -f ${ testDockerfile } -t ${ changedImage } .`;
     const keyPath = '/app/packages/core-js-service-container/cache-key';
     const changedArtifact = await $`docker run --rm --entrypoint cat ${ changedImage } ${ keyPath }`;
     const changedKey = changedArtifact.stdout.trim();

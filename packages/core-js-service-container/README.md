@@ -31,8 +31,9 @@ docker run --rm --name core-js-service -p 127.0.0.1:3000:3000 \
 
 This example makes the service available to a proxy running on the same host. If your proxy runs in a different container or on another host, connect it to the service over your deployment network instead; do not use `127.0.0.1` as the proxy's upstream address unless both processes share a network namespace. The container listens on `0.0.0.0:3000` by default. Set `HOST` or `PORT` if your deployment needs a different listener, and update the port mapping and proxy address accordingly.
 
-The root-level `app-modules.json` is excluded from the Docker build context. You can also keep the
-manifest with your application outside the monorepo and use its absolute path as the mount source.
+The [ignore rules](Dockerfile.dockerignore) for this Dockerfile exclude the root-level `app-modules.json`
+from the build context. You can also keep the manifest with your application outside the monorepo
+and use its absolute path as the mount source.
 
 The named volume keeps bundles across container replacements. Reuse the volume for the same
 application and set `CORE_JS_CACHE_DIR` to its mount. The image includes a cache key computed at build
