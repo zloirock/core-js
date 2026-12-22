@@ -28,7 +28,6 @@ var REPLACE = wellKnownSymbol('replace');
 var $RegExp = globalThis.RegExp;
 var max = Math.max;
 var min = Math.min;
-var concat = uncurryThis([].concat);
 var push = uncurryThis([].push);
 var stringIndexOf = uncurryThis(''.indexOf);
 var stringLastIndexOf = uncurryThis(''.lastIndexOf);
@@ -221,19 +220,20 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
         var resultLength = toLength(result.length);
         var matched = toString(result[0]);
         var position = max(min(toIntegerOrInfinity(result.index), S.length), 0);
-        var captures = [];
+        // For a functional replacement, the captures become its arguments.
+        var captures = functionalReplace ? [matched] : [];
         var replacement;
-        // NOTE: This is equivalent to
-        //   captures = result.slice(1).map(maybeToString)
+        // NOTE: The loop appends the equivalent of
+        //   result.slice(1).map(maybeToString)
         // but for some reason `nativeSlice.call(result, 1, result.length)` (called in
         // the slice polyfill when slicing native arrays) "doesn't work" in safari 9 and
         // causes a crash (https://pastebin.com/N21QzeQA) when trying to debug it.
         for (var j = 1; j < resultLength; j++) push(captures, maybeToString(result[j]));
         var namedCaptures = result.groups;
         if (functionalReplace) {
-          var replacerArgs = concat([matched], captures, position, S);
-          if (namedCaptures !== undefined) push(replacerArgs, namedCaptures);
-          replacement = toString(apply(replaceValue, undefined, replacerArgs));
+          push(captures, position, S);
+          if (namedCaptures !== undefined) push(captures, namedCaptures);
+          replacement = toString(apply(replaceValue, undefined, captures));
         } else {
           replacement = getSubstitution(matched, S, position, captures, namedCaptures, replaceValue);
         }

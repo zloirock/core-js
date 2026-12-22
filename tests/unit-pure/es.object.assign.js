@@ -8,6 +8,7 @@ import {
   SAFARI_PROXY_SYMBOL_ORDER,
   STRICT,
 } from '../helpers/constants.js';
+import { checkNoArraySpecies, withNonSpreadableArrays } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import create from 'core-js-pure/es/object/create';
@@ -75,6 +76,17 @@ QUnit.test('Object.assign', assert => {
     result[chr] = chr;
   }
   assert.same(keys(assign({}, result)).join(''), string);
+});
+
+QUnit.test('Object.assign does not depend on array concatenation', assert => {
+  const symbol = Symbol('key');
+  const source = { a: 1, b: 2 };
+  source[symbol] = 3;
+  const result = withNonSpreadableArrays(() => assign({}, source));
+  assert.same(result.a, 1, 'first string key');
+  assert.same(result.b, 2, 'second string key');
+  assert.same(result[symbol], 3, 'symbol key');
+  checkNoArraySpecies(assert, () => assign({}, source));
 });
 
 if (DESCRIPTORS) QUnit.test('Object.assign enumerability changes', assert => {

@@ -7,7 +7,6 @@ var arraySlice = require('../internals/array-slice');
 var NATIVE_BIND = require('../internals/function-bind-native');
 
 var $Function = Function;
-var concat = uncurryThis([].concat);
 var join = uncurryThis([].join);
 var factories = {};
 
@@ -27,8 +26,10 @@ module.exports = NATIVE_BIND ? $Function.bind : function bind(that /* , ...args 
   var F = aCallable(this);
   var Prototype = F.prototype;
   var partArgs = arraySlice(arguments, 1);
+  var length = partArgs.length;
   var boundFunction = function bound(/* args... */) {
-    var args = concat(partArgs, arraySlice(arguments));
+    var args = [];
+    for (var i = 0; i < length + arguments.length; i++) args[i] = i < length ? partArgs[i] : arguments[i - length];
     return this instanceof boundFunction ? construct(F, args.length, args) : F.apply(that, args);
   };
   if (isObject(Prototype)) boundFunction.prototype = Prototype;

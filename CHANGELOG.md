@@ -17,6 +17,7 @@
 - Fixed handling of `document.all` as the options object in `Iterator.zip`, `Iterator.zipKeyed`, `Uint8Array` Base64 methods and `structuredClone`
 - Fixed `DataView` and typed array constructors returning `-0` for `byteOffset` or `byteLength` and converting the length before rejecting invalid offsets
 - Fixed polyfills calling user-defined `toString` and `Symbol.toPrimitive` methods when formatting `TypeError` messages for invalid arguments and receivers
+- Fixed the `Function.prototype.bind`, `Iterator.zip`, `Object.{ assign, create, defineProperties }`, `Reflect.{ getMetadataKeys, ownKeys }`, `RegExp.prototype[@@replace]` and `String.prototype.replace` polyfills using `Array[@@species]` and failing when `Array.prototype[@@isConcatSpreadable]` is `false`
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
 - Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`

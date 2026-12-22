@@ -54,7 +54,6 @@ var nativeGetOwnPropertyDescriptor = getOwnPropertyDescriptorModule.f;
 var nativeDefineProperty = definePropertyModule.f;
 var nativeGetOwnPropertyNames = getOwnPropertyNamesExternal.f;
 var nativePropertyIsEnumerable = propertyIsEnumerableModule.f;
-var concat = uncurryThis([].concat);
 var push = uncurryThis([].push);
 
 var AllSymbols = !NATIVE_SYMBOL && shared('symbols');
@@ -117,10 +116,13 @@ var $defineProperty = function defineProperty(O, P, Attributes) {
 var $defineProperties = function defineProperties(O, Properties) {
   anObject(O);
   var properties = toIndexedObject(Properties);
-  var keys = concat(objectKeys(properties), $getOwnPropertySymbols(properties));
-  $forEach(keys, function (key) {
+  var keys = objectKeys(properties);
+  var symbols = $getOwnPropertySymbols(properties);
+  var define = function (key) {
     if (!DESCRIPTORS || call($propertyIsEnumerable, properties, key)) $defineProperty(O, key, properties[key]);
-  });
+  };
+  $forEach(keys, define);
+  $forEach(symbols, define);
   return O;
 };
 

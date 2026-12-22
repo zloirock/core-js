@@ -4,11 +4,11 @@ var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this');
 var ReflectMetadataModule = require('../internals/reflect-metadata');
 var anObject = require('../internals/an-object');
+var createProperty = require('../internals/create-property');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var $arrayUniqueBy = require('../internals/array-unique-by');
 
 var arrayUniqueBy = uncurryThis($arrayUniqueBy);
-var concat = uncurryThis([].concat);
 var ordinaryOwnMetadataKeys = ReflectMetadataModule.keys;
 var toMetadataKey = ReflectMetadataModule.toKey;
 
@@ -17,7 +17,10 @@ var ordinaryMetadataKeys = function (O, P) {
   var parent = getPrototypeOf(O);
   if (parent === null) return oKeys;
   var pKeys = ordinaryMetadataKeys(parent, P);
-  return pKeys.length ? oKeys.length ? arrayUniqueBy(concat(oKeys, pKeys)) : pKeys : oKeys;
+  if (!oKeys.length) return pKeys;
+  if (!pKeys.length) return oKeys;
+  for (var i = 0; i < pKeys.length; i++) createProperty(oKeys, oKeys.length, pKeys[i]);
+  return arrayUniqueBy(oKeys);
 };
 
 // `Reflect.getMetadataKeys` method

@@ -2,7 +2,6 @@
 var DESCRIPTORS = require('../internals/descriptors');
 var V8_NAMES_ORDER_BUG = require('../internals/v8-names-order-bug');
 var IE_NULL_PROTOTYPE_BUG = require('../internals/ie-null-prototype-bug');
-var uncurryThis = require('../internals/function-uncurry-this');
 var fails = require('../internals/fails');
 var FREEZING = require('../internals/freezing');
 var objectEnumerationBug = require('../internals/object-enumeration-bug');
@@ -16,7 +15,6 @@ var IndexedObject = require('../internals/indexed-object');
 
 // eslint-disable-next-line es/no-object-assign -- safe
 var $assign = Object.assign;
-var concat = uncurryThis([].concat);
 
 // `Object.assign` method
 // https://tc39.es/ecma262/#sec-object.assign
@@ -47,12 +45,13 @@ module.exports = objectEnumerationBug('assign') || fails(function () {
     var S = IndexedObject(arguments[index++]);
     var IE_WORKAROUND = IE_NULL_PROTOTYPE_BUG && objectGetPrototypeOf(S) === null;
     var keys = DESCRIPTORS && !V8_NAMES_ORDER_BUG ? ownKeys(S) : objectKeys(S);
-    if ((!DESCRIPTORS || V8_NAMES_ORDER_BUG) && getOwnPropertySymbols) keys = concat(keys, getOwnPropertySymbols(S));
+    var symbols = (!DESCRIPTORS || V8_NAMES_ORDER_BUG) && getOwnPropertySymbols ? getOwnPropertySymbols(S) : null;
     var length = keys.length;
+    var total = symbols ? length + symbols.length : length;
     var j = 0;
     var key, descriptor;
-    while (length > j) {
-      key = keys[j++];
+    for (; j < total; j++) {
+      key = j < length ? keys[j] : symbols[j - length];
       descriptor = DESCRIPTORS && getOwnPropertyDescriptor(S, key);
       if (!DESCRIPTORS || (descriptor ? descriptor.enumerable : IE_WORKAROUND && key in S)) T[key] = S[key];
     }

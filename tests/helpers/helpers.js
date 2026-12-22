@@ -112,6 +112,21 @@ export function checkNoArraySpecies(assert, run) {
   assert.same(reads, 0, 'does not read Array[@@species]');
 }
 
+// `Array.prototype.concat` nests arrays instead of joining them during the call.
+export function withNonSpreadableArrays(run) {
+  try {
+    defineProperty(Array.prototype, Symbol.isConcatSpreadable, {
+      configurable: true,
+      // For non-enumerable properties, the `Symbol` polyfill would leave internal data on the prototype.
+      enumerable: true,
+      value: false,
+    });
+    return run();
+  } finally {
+    delete Array.prototype[Symbol.isConcatSpreadable];
+  }
+}
+
 export function createIterator(elements, methods) {
   let index = 0;
   const iterator = {

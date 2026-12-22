@@ -1,4 +1,11 @@
-import { createIterable, createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
+import {
+  checkNoArraySpecies,
+  createIterable,
+  createIterator,
+  observableReturn,
+  withIndexSetter,
+  withNonSpreadableArrays,
+} from '../helpers/helpers.js';
 import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
 
 QUnit.test('Iterator.zip', assert => {
@@ -285,6 +292,20 @@ QUnit.test('Iterator.zip, closing of iterators', assert => {
   closed = [];
   assert.throws(() => zip(createIterable([createIterator([], logReturn('a')), 42], logReturn('input'))), TypeError, 'incorrect input value');
   assert.deepEqual(closed, ['a', 'input'], 'collected iterators and input are closed on incorrect input value');
+
+  closed = [];
+  const input = createIterable([
+    createIterator([], logReturn('a')),
+    createIterator([], logReturn('b')),
+    { [Symbol.iterator]() { throw error; } },
+  ], logReturn('input'));
+  assert.throws(() => withNonSpreadableArrays(() => zip(input)), thrown => thrown === error, 'error of incorrect input value propagates');
+  assert.deepEqual(closed, ['b', 'a', 'input'], 'collected iterators are closed in reverse order before the input');
+  checkNoArraySpecies(assert, () => {
+    try {
+      zip(input);
+    } catch { /* empty */ }
+  });
 
   function zipWithPadding(padding) {
     closed = [];

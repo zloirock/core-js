@@ -1,3 +1,5 @@
+import { checkNoArraySpecies, withNonSpreadableArrays } from '../helpers/helpers.js';
+
 import create from 'core-js-pure/full/object/create';
 import defineMetadata from 'core-js-pure/full/reflect/define-metadata';
 import getMetadataKeys from 'core-js-pure/full/reflect/get-metadata-keys';
@@ -49,4 +51,7 @@ QUnit.test('Reflect.getMetadataKeys', assert => {
   defineMetadata('key0', 'value', object, 'name');
   defineMetadata('key1', 'value', object, 'name');
   assert.deepEqual(getMetadataKeys(object, 'name'), ['key0', 'key1', 'key2']);
+  defineMetadata('key0', 'value', prototype, 'name');
+  assert.deepEqual(withNonSpreadableArrays(() => getMetadataKeys(object, 'name')), ['key0', 'key1', 'key2']);
+  checkNoArraySpecies(assert, () => getMetadataKeys(object, 'name'));
 });

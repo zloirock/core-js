@@ -12,7 +12,6 @@ var iteratorCloseAll = require('../internals/iterator-close-all');
 var iteratorZip = require('../internals/iterator-zip');
 var IS_PURE = require('../internals/is-pure');
 
-var concat = uncurryThis([].concat);
 var push = uncurryThis([].push);
 var THROW = 'throw';
 
@@ -41,7 +40,12 @@ $({ target: 'Iterator', stat: true, forced: IS_PURE }, {
         try {
           iter = getIteratorFlattenable(next, false);
         } catch (error) {
-          return iteratorCloseAll(concat([inputIter], iters), THROW, error);
+          // Close the input iterator last and preserve the original error.
+          try {
+            iteratorCloseAll(iters, THROW, error);
+          } finally {
+            iteratorClose(inputIter.iterator, THROW, error);
+          }
         }
         push(iters, iter);
       }

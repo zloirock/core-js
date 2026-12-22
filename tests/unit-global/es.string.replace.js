@@ -10,6 +10,7 @@ import {
   STRICT,
   V8_REPLACE_UNICODE_SETS_BUG,
 } from '../helpers/constants.js';
+import { checkNoArraySpecies, withNonSpreadableArrays } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -357,6 +358,24 @@ if (DESCRIPTORS) QUnit.test('RegExp#@@replace reads the length of a custom match
   assert.arrayEqual(reads, ['length', 'index', 'capture']);
   match = ['a', Symbol('capture')];
   assert.throws(() => re[Symbol.replace]('a', 'x'), TypeError, 'a symbol capture cannot be converted to a string');
+});
+
+QUnit.test('RegExp#@@replace passes captures to the replacer as separate arguments', assert => {
+  // IE8 passes unmatched captures as empty strings and does not support sticky regexps.
+  // Rhino 1.9.1-1.9.3 uses the polyfill for global sticky regexps.
+  // eslint-disable-next-line sonarjs/stateful-regex -- testing
+  const regexps = DESCRIPTORS ? [/a(b)(z)?/, RegExp('a(b)(z)?', 'gy')] : [/(a)(b)/];
+  const expected = DESCRIPTORS ? ['ab', 'b', undefined, 0, 'abc'] : ['ab', 'a', 'b', 0, 'abc'];
+  let args;
+  function replacer(...$args) {
+    args = $args;
+    return 'x';
+  }
+  for (const re of regexps) {
+    assert.same(withNonSpreadableArrays(() => 'abc'.replace(re, replacer)), 'xc');
+    assert.arrayEqual(args, expected, 'does not depend on Array.prototype[@@isConcatSpreadable]');
+    checkNoArraySpecies(assert, () => 'abc'.replace(re, replacer));
+  }
 });
 
 QUnit.test('RegExp#@@replace collects custom matches before calling the replacer', assert => {

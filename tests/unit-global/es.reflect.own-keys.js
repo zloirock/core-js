@@ -1,5 +1,5 @@
 import { DESCRIPTORS, FIREFOX_UNORDERED_INDICES } from '../helpers/constants.js';
-import { includes } from '../helpers/helpers.js';
+import { checkNoArraySpecies, includes, withNonSpreadableArrays } from '../helpers/helpers.js';
 
 QUnit.test('Reflect.ownKeys', assert => {
   const { ownKeys } = Reflect;
@@ -23,6 +23,12 @@ QUnit.test('Reflect.ownKeys', assert => {
   keys = ownKeys(create(object));
   assert.same(keys.length, 0, 'ownKeys return only own keys');
   assert.throws(() => ownKeys(42), TypeError, 'throws on primitive');
+
+  const strings = { a: 1, b: 2 };
+  strings[symbol] = 3;
+  keys = withNonSpreadableArrays(() => ownKeys(strings));
+  assert.arrayEqual(keys, ['a', 'b', symbol], 'does not depend on Array.prototype[@@isConcatSpreadable]');
+  checkNoArraySpecies(assert, () => ownKeys(strings));
 
   const keyOrder = 'qwertyuiopasdfghjklz';
   const ordered = {};

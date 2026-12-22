@@ -1,6 +1,5 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var uncurryThis = require('../internals/function-uncurry-this');
 var V8_NAMES_ORDER_BUG = require('../internals/v8-names-order-bug');
 var getOwnPropertyNamesModule = require('../internals/object-get-own-property-names');
 var getOwnPropertySymbolsModule = require('../internals/object-get-own-property-symbols');
@@ -10,7 +9,6 @@ var result = globalThis.Reflect && globalThis.Reflect.ownKeys;
 
 if (!result) {
   var $String = String;
-  var concat = uncurryThis([].concat);
   // eslint-disable-next-line es/no-object-keys -- safe
   var nativeObjectKeys = Object.keys;
   // eslint-disable-next-line es/no-object-create -- safe
@@ -48,7 +46,8 @@ if (!result) {
         if (symbolsUnordered) symbols = getOwnPropertySymbols(it);
       }
     }
-    return symbols && symbols.length ? concat(names, symbols) : names;
+    if (symbols) for (var i = 0, length = names.length; i < symbols.length; i++) names[length + i] = symbols[i];
+    return names;
   };
 }
 

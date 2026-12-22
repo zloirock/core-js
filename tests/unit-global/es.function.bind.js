@@ -1,3 +1,5 @@
+import { checkNoArraySpecies, withNonSpreadableArrays } from '../helpers/helpers.js';
+
 QUnit.test('Function#bind', assert => {
   const { bind } = Function.prototype;
   assert.isFunction(bind);
@@ -27,4 +29,9 @@ QUnit.test('Function#bind', assert => {
   assert.true(date instanceof Date);
   assert.same(date.getFullYear(), 2017);
   assert.same(date.getMonth(), 11);
+  const collect = ((...args) => args).bind(null, 1, 2);
+  assert.deepEqual(collect(), [1, 2], 'only bound arguments');
+  assert.deepEqual(withNonSpreadableArrays(() => collect(3, undefined)), [1, 2, 3, undefined], 'bound and passed arguments');
+  assert.deepEqual(collect(4), [1, 2, 4], 'calls do not affect each other');
+  checkNoArraySpecies(assert, () => collect(3));
 });
