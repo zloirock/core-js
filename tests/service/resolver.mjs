@@ -47,6 +47,9 @@ const IOS_CHROME_DESKTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Appl
 
 deepStrictEqual(resolve({ 'user-agent': IOS_CHROME_DESKTOP }), { engine: 'ios', version: '11.1' }, 'resolver-5 #3');
 strictEqual(resolveUA(IOS_CHROME_DESKTOP.replaceAll('605.1.15', '604.4.7')), null, 'resolver-5 #4');
+for (const token of ['EdgiOS', 'OPiOS']) {
+  strictEqual(resolveUA(IOS_CHROME_DESKTOP.replace('CriOS', token)), 'ios 11.1', `resolver-5 #11: ${ token }`);
+}
 // an Apple device - `like Mac OS X` is what WebKit writes on iOS - with no version of that WebKit
 // anywhere in the string: the name beside it is not the answer, and Firefox on an iPad is no Gecko
 const IOS_NO_VERSION = IOS_SAFARI.replace('CPU iPhone OS 18_7 ', '');

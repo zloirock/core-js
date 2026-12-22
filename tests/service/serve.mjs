@@ -385,6 +385,10 @@ notStrictEqual(chromeBundleId, fixedService.plan.baseline.bundleId, 'serve-2 #14
 const chrome = answer({ 'accept-encoding': 'identity', 'UsEr-AgEnT': chromeUA });
 await fixedService.serveScript(chrome.request, chrome.response);
 strictEqual(Buffer.compare(chrome.response.body, await fixedService.bundles.get(chromeBundleId, 'identity')), 0, 'serve-2 #15');
+const unwarmed = createService({ targets: { ie: '11', chrome: '100' }, scope: ['es.array.at'] });
+const planned = answer({ 'accept-encoding': 'identity' });
+await unwarmed.serve(planned.request, planned.response, chromeBundleId);
+strictEqual(planned.response.statusCode, 302, 'get-bundle-1 #22: a planned bundle redirects before its warm-up');
 
 const iosService = createService({ delivery: 'fixed', targets: { ios: '16' }, scope: ['es.promise.with-resolvers'] });
 await iosService.start().warmed;

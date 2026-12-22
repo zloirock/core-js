@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import createWarm, { CONCURRENCY, concurrencyFor } from '../../packages/core-js-service/internals/application/warm.js';
+import createRuntime from '../../packages/core-js-service/service.js';
 
 const { availableParallelism } = os;
 
@@ -93,10 +94,10 @@ strictEqual(parallel.peak(), 2, 'warm-3 #9: use both workers and respect the con
 // no workers resolves at once, and the warm-up would call the plan done with the store empty
 strictEqual(concurrencyFor(1), 1, 'warm-3 #1');
 strictEqual(concurrencyFor(2), 1, 'warm-3 #2');
+strictEqual(concurrencyFor(3), 1, 'warm-3 #8');
 strictEqual(concurrencyFor(8), 4, 'warm-3 #3');
 strictEqual(concurrencyFor(64), 32, 'warm-3 #4');
-ok(CONCURRENCY >= 1, 'warm-3 #5: use at least one worker');
-ok(CONCURRENCY <= availableParallelism(), 'warm-3 #5: stay within available parallelism');
+strictEqual(CONCURRENCY, concurrencyFor(availableParallelism()), 'warm-3 #5: half the available CPUs');
 
 const byDefault = fake({ concurrency: null });
 
@@ -107,7 +108,7 @@ const drained = await byDefault.warm.buckets();
 // as a set: the fixture names one bundle from two buckets, which a real plan cannot do - it keys
 // them by that very identifier - and with workers in flight neither sees the other's `put` in time
 deepStrictEqual([...new Set(drained.built)].toSorted(), ['busy', 'middling', 'rare'], 'warm-3 #6');
-ok(byDefault.peak() <= CONCURRENCY, 'warm-3 #7');
+strictEqual(byDefault.peak(), Math.min(CONCURRENCY, plan.buckets.length), 'warm-3 #7');
 
 const stopping = fake();
 const controller = new AbortController();
@@ -115,3 +116,15 @@ const draining = stopping.warm.buckets(controller.signal);
 controller.abort();
 deepStrictEqual(await draining, { built: ['busy'], failed: [] }, 'warm-1 #16: finish only the claimed bucket');
 deepStrictEqual(stopping.store.keys().toArray(), ['busy'], 'warm-1 #17: publish the in-flight build');
+
+// A failed baseline rejects both promises and stops the warm-up, even while nobody observes them.
+const { service, bundles } = createRuntime({ scope: ['es.array.at'], targets: { chrome: '80' } });
+const storageError = new Error('fixture storage failed');
+bundles.has = async () => { throw storageError; };
+let hasHookRun = false;
+const unattended = service.start({ beforeBuckets() { hasHookRun = true; } });
+await new Promise(resolve => setImmediate(resolve));
+for (const promise of [unattended.ready, unattended.warmed]) {
+  await rejects(promise, error => error === storageError, 'warm-1 #20');
+}
+strictEqual(hasHookRun, false, 'warm-1 #21: a failed baseline skips the hook');

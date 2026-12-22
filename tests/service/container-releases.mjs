@@ -299,6 +299,84 @@ async function checkRecoveryWithoutBuckets(path) {
   }
 }
 
+async function checkOutage(path) {
+  let reported = 0;
+  const catalog = controlledReleases({
+    directory: path,
+    retentionSeconds: 60,
+    createLifecycle: () => ({ prepareBaseline() { /* no warm-up needed */ } }),
+    log() {
+      reported++;
+      throw new Error('fixture logging failed');
+    },
+  });
+  try {
+    await catalog.start();
+    deepStrictEqual(catalog.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #11: failed logging cannot hide a directory error');
+    await mkdir(path);
+    await writeFile(join(path, 'active.json'), EMPTY_MANIFEST);
+    await catalog.scan();
+    const lifecycle = catalog.get('active');
+    notStrictEqual(lifecycle, undefined, 'container-releases-2 #36: scans continue after failed logging');
+    await rename(path, `${ path }.hidden`);
+    await catalog.scan();
+    await catalog.scan();
+    strictEqual(catalog.get('active'), lifecycle, 'container-releases-2 #37: a failed directory scan preserves registrations');
+    strictEqual(reported, 2, 'container-releases-2 #38: report each outage once');
+  } finally {
+    catalog.stop();
+  }
+}
+
+// Interrupt a batch of three while baseline number `held` is being prepared. Nothing else may start.
+async function checkInterruptedBatch(path, interruption, held) {
+  const gate = Promise.withResolvers();
+  const target = join(path, 'manifest');
+  const steps = [];
+  let clock = 100000;
+  const catalog = controlledReleases({
+    directory: path,
+    retentionSeconds: 60,
+    now: () => clock,
+    createLifecycle() {
+      return {
+        async prepareBaseline() {
+          if (steps.push('baseline') === held) await gate.promise;
+          return true;
+        },
+        start() { steps.push('buckets'); },
+      };
+    },
+    log() { /* expected directory and target errors */ },
+  });
+  async function forEachRelease(action) {
+    for (const release of ['one', 'three', 'two']) await action(join(path, release));
+  }
+  try {
+    await mkdir(path);
+    await writeFile(target, EMPTY_MANIFEST);
+    await forEachRelease(file => process.platform === 'win32' ? writeFile(`${ file }.json`, EMPTY_MANIFEST) : symlink('manifest', `${ file }.json`));
+    await catalog.start();
+    await until(() => steps.length === held);
+    const interruptions = {
+      withdrawal: () => forEachRelease(file => rm(`${ file }.json`)),
+      expiry: () => forEachRelease(file => writeFile(`${ file }.retired.100`, '')),
+      'lost targets': () => rename(target, `${ target }.hidden`),
+      outage: () => rename(path, `${ path }.hidden`),
+      shutdown: () => catalog.stop(),
+    };
+    await interruptions[interruption]();
+    if (interruption !== 'shutdown') await catalog.scan();
+    clock = 160000;
+    gate.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    deepStrictEqual(steps, Array(held).fill('baseline'), `container-releases-5 #15: ${ interruption } during baseline ${ held }`);
+  } finally {
+    catalog.stop();
+    gate.resolve();
+  }
+}
+
 async function checkExpiredBucketTurn(path) {
   const batch = Promise.withResolvers();
   const order = [];
@@ -344,7 +422,11 @@ async function checkExpiredBucketTurn(path) {
 }
 
 try {
+  await checkOutage(join(directory, 'outage'));
   await checkBaselinePriority(join(directory, 'priority'));
+  for (const interruption of ['withdrawal', 'expiry', 'outage', 'shutdown', ...process.platform === 'win32' ? [] : ['lost targets']]) {
+    for (const held of [1, 3]) await checkInterruptedBatch(join(directory, `${ interruption }-${ held }`), interruption, held);
+  }
   await checkBaselineRetries(join(directory, 'priority-retries'));
   await checkBaselineRecovery(join(directory, 'priority-recovery'));
   await checkBaselineBatch(join(directory, 'priority-batch'));

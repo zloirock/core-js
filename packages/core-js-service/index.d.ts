@@ -29,7 +29,7 @@ export interface Options {
   directory?: string | null;
   /** Number of previous generations to retain on disk. Defaults to `1`. Pass `null` to keep all generations. */
   retain?: number | null;
-  /** Script route prefix within the mount point. Defaults to `'/__core-js'`. */
+  /** Public script path prefix, including any proxy prefix. Defaults to `'/__core-js'`. */
   route?: string;
   /**
    * `'bundle'` selects an immutable bundle URL when serving the page.

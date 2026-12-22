@@ -19,8 +19,15 @@ function within(promise) {
 const planner = createReleasePlanner();
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-planner-'));
 try {
-  for (const scope of [['es.array.at'], ['es.array.at', 'es.object.group-by']]) {
-    const options = { scope, targets: { chrome: '90', ie: '11', node: '22' }, ignoreBrowserslistConfig: true };
+  const invalid = createServiceWithPlanner({ scope: ['not.a.module'], targets: { ie: '11' } }, planner.plan);
+  await rejects(within(invalid), TypeError, 'container-plan-worker-2 #9: the real worker reports a rejected plan');
+  // The worker itself warns about targets without a browser.
+  for (const [scope, targets] of [
+    [['es.array.at'], { node: '22' }],
+    [['es.array.at'], { chrome: '90', ie: '11', node: '22' }],
+    [['es.array.at', 'es.object.group-by'], { chrome: '90', ie: '11', node: '22' }],
+  ]) {
+    const options = { scope, targets, ignoreBrowserslistConfig: true };
     const synchronousWarnings = [];
     const workerWarnings = [];
     const synchronous = createService({ ...options, warn: warning => synchronousWarnings.push(warning) });

@@ -1,4 +1,5 @@
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
 import { promisify } from 'node:util';
@@ -116,6 +117,9 @@ async function checkRestartAndRetention() {
 
   deepStrictEqual(await readdir(generations), [GENERATION], 'bundles-4 #1');
   deepStrictEqual((await readdir(join(generations, GENERATION))).toSorted(), ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #1');
+  // Later releases read these digests, so their format is part of the cache.
+  const { digests } = JSON.parse(await readFile(join(generations, GENERATION, 'abc.json')));
+  strictEqual(digests.identity, createHash('sha256').update(SCRIPT).digest('base64url'), 'bundles-5 #24');
 
   const restarted = store();
 
@@ -136,6 +140,7 @@ async function checkRestartAndRetention() {
   strictEqual(decoder.decode(await next.get('abc', 'identity')), SCRIPT, 'bundles-4 #2');
   deepStrictEqual(await next.modules('abc'), ['es.array.at'], 'bundles-4 #3');
   strictEqual(await next.has('abc'), false, 'bundles-4 #4');
+  strictEqual(await next.getRepresentations('abc', true), null, 'get-bundle-1 #21: a retained copy does not make a planned bundle ready');
 
   await next.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
@@ -161,7 +166,9 @@ async function checkRestartAndRetention() {
   deepStrictEqual(await store({ generation: NEXT }).prune(), [THIRD], 'bundles-4 #7');
   deepStrictEqual((await readdir(generations)).toSorted(), [GENERATION, NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #8');
 
-  deepStrictEqual(await store({ generation: NEXT, retain: null }).prune(), [], 'bundles-4 #9');
+  const unlimited = store({ generation: NEXT, retain: null });
+  deepStrictEqual(await unlimited.prune(), [], 'bundles-4 #9');
+  ok(await unlimited.get('ghi', 'identity'), 'bundles-4 #81');
 
   // With retention disabled, skip old generations even in memory.
   const alone = store({ generation: NEXT, retain: 0 });
@@ -170,6 +177,8 @@ async function checkRestartAndRetention() {
   await writeFile(join(generations, GENERATION, '.activated'), 'unknown');
   deepStrictEqual(await alone.prune(), [GENERATION], 'bundles-4 #11');
   deepStrictEqual((await readdir(generations)).toSorted(), [NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #42');
+  // A running instance keeps serving the generation another one has just removed.
+  ok(await restarted.getRepresentations('abc', true), 'bundles-2 #6');
   strictEqual(decoder.decode(await store({ generation: NEXT }).get('abc', 'identity')), SCRIPT, 'bundles-4 #12');
 }
 
@@ -248,10 +257,14 @@ async function checkRetainedEncodings() {
   strictEqual(Buffer.compare(await retained.get('abc', 'gzip'), await second.get('abc', 'gzip')), 0, 'bundles-4 #33');
   strictEqual(Buffer.compare(await retained.get('abc', 'identity'), await first.get('abc', 'identity')), 0, 'bundles-4 #34');
   strictEqual(await retained.has('abc'), false, 'bundles-4 #35');
+  // A damaged copy gives way to an older valid one.
+  await writeFile(join(variants.directory, 'core-js-service', NEXT, 'abc.js.gz'), 'corrupt');
+  const repaired = store({ ...variants, generation: THIRD });
+  strictEqual(Buffer.compare(await repaired.get('abc', 'gzip'), await first.get('abc', 'gzip')), 0, 'bundles-5 #23');
 
   const activationMarker = join(variants.directory, 'core-js-service', NEXT, '.activated');
   await rm(activationMarker);
-  for (const invalidMarker of ['unknown', null]) {
+  for (const invalidMarker of ['unknown', '', null]) {
     if (invalidMarker === null) await mkdir(activationMarker);
     else await writeFile(activationMarker, invalidMarker);
     const kept = warnings();

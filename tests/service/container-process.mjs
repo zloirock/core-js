@@ -6,7 +6,7 @@ import { connect, createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 
-const { writeFile, mkdir, mkdtemp, readdir, rename, rm, symlink, utimes } = fs.promises;
+const { writeFile, mkdir, mkdtemp, readdir, rename, rm, symlink, utimes, stat } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
@@ -139,6 +139,10 @@ function isReady(response) {
   return response.status === 200 && JSON.parse(response.body).baselineReady;
 }
 
+function isFullyWarmed(response) {
+  return response.status === 200 && JSON.parse(response.body).fullyWarmed;
+}
+
 async function checkPassiveImport() {
   const absent = join(directory, 'missing-entry.js');
   const importer = spawn(process.execPath, ['--input-type=module', '--eval', `process.argv[1] = ${ JSON.stringify(absent) }; await import(${ JSON.stringify(entry.href) });`], {
@@ -154,6 +158,14 @@ async function checkPassiveImport() {
     resolve(code);
   }));
   strictEqual(await within(importExit, 'passive entry import'), 0, `container-process-2 #15: ${ importError }`);
+}
+
+async function cachedFiles(root) {
+  const files = (await readdir(root, { recursive: true })).filter(file => file.endsWith('.js')).sort();
+  return Promise.all(files.map(async file => {
+    const { ino, mtimeNs } = await stat(join(root, file), { bigint: true });
+    return [file, ino, mtimeNs];
+  }));
 }
 
 async function checkInvalidManifest() {
@@ -182,17 +194,20 @@ async function checkInvalidManifest() {
 
 async function checkSingleManifest() {
   const validPort = await freePort();
-  const valid = launch(validPath, validPort, cache);
+  const valid = launch(validPath, validPort, { ...cache, BROWSERSLIST: 'chrome 140' });
   const ready = await until(validPort, isReady, 'baseline readiness', valid.exit);
   strictEqual(JSON.parse(ready.body).state, 'ready', 'container-process-1 #6');
   const script = await get(validPort, '/polyfills.js', { headers: { 'accept-encoding': 'identity' } });
   strictEqual(script.status, 200, 'container-process-1 #7');
   strictEqual(script.headers['cache-control'], 'private, no-cache, no-transform', 'container-process-1 #8');
-  ok(script.body.includes(Buffer.from('core-js')), 'container-process-1 #9');
+  const context = createContext();
+  runInContext('delete Object.groupBy;', context);
+  runInContext(script.body.toString(), context);
+  strictEqual(runInContext('typeof Object.groupBy', context), 'function', 'container-process-1 #9: ignore the browsers of the project');
   const cached = await get(validPort, '/polyfills.js', { headers: { 'accept-encoding': 'identity', 'if-none-match': script.headers.etag } });
   strictEqual(cached.status, 304, 'container-process-1 #10');
   notStrictEqual(script.headers.etag, undefined, 'container-process-1 #11');
-  const warmed = await until(validPort, response => JSON.parse(response.body).fullyWarmed, 'full warm-up', valid.exit);
+  const warmed = await until(validPort, isFullyWarmed, 'full warm-up', valid.exit);
   strictEqual(JSON.parse(warmed.body).state, 'ready', 'container-process-1 #12');
   ok((await readdir(join(cacheDir, digest))).length > 0, 'container-cache-1 #8');
 
@@ -218,7 +233,7 @@ async function checkVersionedReleases() {
   await publishRelease(releases, 'release-40', ['es.array.at'], olderThanRetention);
   await publishRelease(releases, 'release-41', ['es.object.group-by']);
   await publishRelease(releases, 'broken', ['unknown.module']);
-  await until(versionedPort, response => response.status === 200 && JSON.parse(response.body).fullyWarmed, 'first release warm-up', versioned.exit, '/status/release-41');
+  await until(versionedPort, isFullyWarmed, 'first release warm-up', versioned.exit, '/status/release-41');
   const broken = await until(versionedPort, response => response.status === 200 &&
     JSON.parse(response.body).state === 'error', 'invalid release', versioned.exit, '/status/broken');
   strictEqual(JSON.parse(broken.body).errorCode, 'manifest_invalid', 'container-releases-2 #2');
@@ -276,14 +291,20 @@ async function checkVersionedReleases() {
   });
   strictEqual(expired.status, 404, 'container-releases-3 #1');
   strictEqual(expired.headers['cache-control'], 'no-store', 'container-releases-3 #2');
+  await until(versionedPort, isFullyWarmed, 'second release warm-up', versioned.exit, '/status/release-42');
   deepStrictEqual(await stop(versioned), { code: 0, signal: null }, 'container-releases-3 #3');
 
+  const cached = join(cacheDir, digest, 'releases', 'release-42');
+  const before = await cachedFiles(cached);
+  ok(before.length > 0, 'container-cache-1: the release has cached bundles');
   const restartPort = await freePort();
   const restarted = launch(undefined, restartPort, versions);
   await until(restartPort, isReady, 'second release after restart', restarted.exit, '/status/release-42');
   const restartedScript = await get(restartPort, '/polyfills/release-42.js', { headers: identity });
   strictEqual(restartedScript.headers.etag, newScript.headers.etag, 'container-releases-4 #6');
   deepStrictEqual(restartedScript.body, newScript.body, 'container-releases-4 #7');
+  await until(restartPort, isFullyWarmed, 'second release warm-up after restart', restarted.exit, '/status/release-42');
+  deepStrictEqual(await cachedFiles(cached), before, 'container-cache-1: a restart reuses the release bundles');
   strictEqual((await get(restartPort, '/polyfills/release-41.js')).status, 404, 'container-releases-3 #4');
   await until(restartPort, isReady, 'pinned release after restart', restarted.exit, '/status/release-40');
   const restartedPinned = await get(restartPort, '/polyfills/release-40.js', { headers: identity });

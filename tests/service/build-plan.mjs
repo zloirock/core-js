@@ -100,6 +100,10 @@ const service = createService({ scope, ignoreBrowserslistConfig: true, warn: noo
 const engines = new Set(corpus.map(row => row.engine).filter(Boolean));
 deepStrictEqual(new Set(service.plan.byEngine.keys()), engines, 'build-plan-1 #18');
 ok(service.plan.buckets.length > 1, 'the full browser range needs distinct bundles');
+ok(service.plan.buckets.some(bucket => bucket.share > 0), 'warm-1 #19: the plan carries traffic shares');
+const narrowed = createService({ scope, targets: { ie: '11' }, exclude: ['es.array.at'], minify: false });
+deepStrictEqual(narrowed.plan.baseline.modules, ['es.object.group-by'], '`exclude` removes modules from the bundles');
+strictEqual(narrowed.config.minify, false, '`minify: false` is not lost');
 const baselineModules = new Set(service.plan.baseline.modules);
 for (const { bundleId, modules } of service.plan.buckets) {
   for (const name of modules) ok(baselineModules.has(name), `the baseline must include ${ name } from bucket ${ bundleId }`);

@@ -155,6 +155,7 @@ function generationWithCompression(compression) {
   return buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression }).generation;
 }
 strictEqual(generationWithCompression({ identity: {}, gzip: gzipOptions }), generationWithCompression({ gzip: reorderedOptions, identity: {} }), 'buckets-4 #10');
+notStrictEqual(generationWithCompression({ br: { params: { 1: 4 } } }), generationWithCompression({ br: { params: { 1: 11 } } }), 'buckets-4 #20');
 
 const bytes = Uint8Array.of(0, 17, 42, 255);
 const dictionaryGeneration = generationWithCompression({ gzip: { dictionary: Buffer.from([17, 42]) } });

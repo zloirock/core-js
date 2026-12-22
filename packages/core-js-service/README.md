@@ -13,6 +13,7 @@ const service = createService({ scope: ['es.array.at'], delivery: 'fixed' });
 await service.start().ready;
 ```
 
+- Pass Node.js request and response objects. In Fastify, call `reply.hijack()` and pass `request.raw` and `reply.raw`. Convert Fetch headers with `Object.fromEntries(headers)`.
 - Header names are case-insensitive. If two keys differ only in case, the last value wins. Pass repeated `Accept-Encoding` or `If-None-Match` values as an array and `User-Agent` as a single string.
 - For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route that path to `service.serveScript(request, response)`.
 - For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Vary the HTML by `User-Agent` and `Accept-Encoding`.

@@ -1,4 +1,6 @@
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
+import compatData from '@core-js/compat/data' with { type: 'json' };
+import { RESOLVABLE_ENGINES } from '../../packages/core-js-service/internals/domain/resolver.js';
 import collectTargets from '../../packages/core-js-service/internals/domain/targets.js';
 
 const data = {
@@ -25,6 +27,10 @@ deepStrictEqual(all.list.map(it => `${ it.engine } ${ it.version }`), [
 ], 'targets-1 #16');
 // node is in the fixture data and must not be in the plan: it never asks us for a page
 strictEqual(all.range, null, 'targets-1 #17');
+
+// Classify new compat engines before they can silently narrow the baseline.
+const unrecognized = new Set(collect({ data: compatData }).list.map(it => it.engine)).difference(RESOLVABLE_ENGINES);
+deepStrictEqual(unrecognized, new Set(['ladybird', 'yandex-android']), 'targets-1 #21');
 
 // an engine of the declaration does not disappear without a word. one key dropped out of several
 // sends its visitors to the baseline; every key dropped leaves an empty declaration, which compat

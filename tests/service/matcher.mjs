@@ -18,6 +18,7 @@ const plan = {
         { version: '120', bundleId: 'empty' },
       ],
     ],
+    ['chrome-android', [{ version: '80', bundleId: 'chrome-80' }]],
     ['safari', [{ version: '14.1', bundleId: 'safari-14.1' }]],
     [
       'opera',
@@ -76,6 +77,10 @@ strictEqual(matcher({ engine: 'opera', version: '70' }), 'opera-70', 'matcher-2 
 strictEqual(matcher({ engine: 'opera', version: '90', alternate: { engine: 'chrome', version: '110' } }), 'chrome-110', 'matcher-2 #5');
 strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '120' } }), 'opera-70', 'matcher-2 #6');
 strictEqual(matcher({ engine: 'opera', version: '90', alternate: { engine: 'chrome', version: '120' } }), 'empty', 'matcher-2 #7');
+// below the declared range the second candidate is the baseline
+strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '70' } }), 'baseline', 'matcher-2 #8');
+// and the answer remembered for a pair is the same answer
+strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '80' } }), 'chrome-80', 'matcher-2 #9');
 
 // the nearest threshold below always needs a SUPERSET of what the visitor needs. this is the one
 // place where a miss costs a broken page instead of a few kilobytes, and it stands on the shape of
