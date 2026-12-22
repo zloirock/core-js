@@ -168,7 +168,11 @@ if (DESCRIPTORS) QUnit.test('Array.fromAsync, array-like length is read once', a
 });
 
 QUnit.test('Array.fromAsync, a primitive step of an async iterator is awaited', assert => {
-  const result = Array.fromAsync(createAsyncIterable([], { next: () => 1 }));
+  let called = 0;
+  const result = Array.fromAsync(createAsyncIterable([], {
+    // Keep the regression bounded if a primitive step is accepted.
+    next: () => called++ ? { done: true } : 1,
+  }));
   return Promise.race([result, Promise.resolve('fallback')]).then(value => {
     assert.same(value, 'fallback');
   });
@@ -234,10 +238,13 @@ for (const [name, symbol, create] of [
     if (DESCRIPTORS) phases.push('done', 'value');
     if (name === 'async') phases.push('rejection');
     return Promise.all(phases.map(phase => {
+      let called = 0;
       let closed = 0;
       const error = new Error(phase);
       const iterable = create([], {
         next() {
+          // Keep the regression bounded if an invalid step is accepted.
+          if (called++) return { done: true };
           if (phase === 'next') throw error;
           if (phase === 'primitive') return name === 'async' ? Promise.resolve(1) : 1;
           if (phase === 'rejection') return Promise.reject(error);
@@ -253,28 +260,89 @@ for (const [name, symbol, create] of [
       }, error_ => {
         if (phase === 'primitive') assert.true(error_ instanceof TypeError, phase);
         else assert.same(error_, error, phase);
+        assert.same(called, 1, `${ phase }: stops on the first step`);
         assert.same(closed, 0, `${ phase }: source is not closed`);
       });
     }));
   });
 
-  QUnit.test(`Array.fromAsync, ${ name } iterator cleanup error`, assert => {
+  QUnit.test(`Array.fromAsync, ${ name } iterator is not closed on normal completion`, assert => {
     let closed = 0;
-    const error = new Error('mapper');
-    const cleanupError = new Error('cleanup');
-    const iterable = create([1], {
+    return Array.fromAsync(create([1, 2], {
       return() {
-        // Keep the regression bounded in engines that retry failed cleanup.
-        if (++closed > 1) return { done: true };
-        if (name === 'async') return Promise.reject(cleanupError);
-        throw cleanupError;
+        closed++;
+        return { done: true };
       },
-    });
-    return Array.fromAsync(iterable, () => { throw error; }).then(() => {
-      assert.avoid();
-    }, error_ => {
-      assert.same(error_, error, 'original error takes precedence');
-      assert.same(closed, 1, 'closed only once');
+    })).then(result => {
+      assert.arrayEqual(result, [1, 2]);
+      assert.same(closed, 0, 'source is not closed');
     });
   });
+
+  QUnit.test(`Array.fromAsync, ${ name } iterator awaits cleanup on mapper errors`, assert => {
+    return Promise.all(['exception', 'rejection'].map(phase => {
+      let closed = 0;
+      let cleaned = false;
+      const error = new Error(phase);
+      const iterable = create([1, 2], {
+        return() {
+          closed++;
+          const cleanup = new Promise(resolve => setTimeout(() => {
+            cleaned = true;
+            resolve({ done: true });
+          }, 0));
+          return name === 'async' ? cleanup : { value: cleanup, done: true };
+        },
+      });
+      return Array.fromAsync(iterable, () => {
+        if (phase === 'exception') throw error;
+        return Promise.reject(error);
+      }).then(() => {
+        assert.avoid(phase);
+      }, error_ => {
+        assert.same(error_, error, phase);
+        assert.same(closed, 1, `${ phase }: closed only once`);
+        assert.true(cleaned, `${ phase }: rejected after the cleanup`);
+      });
+    }));
+  });
+
+  QUnit.test(`Array.fromAsync, ${ name } iterator cleanup error`, assert => {
+    return Promise.all(['exception', 'rejection', 'primitive', 'non-callable'].map(phase => {
+      let closed = 0;
+      const error = new Error('mapper');
+      const cleanupError = new Error('cleanup');
+      const iterable = create([1], {
+        return: phase === 'non-callable' ? 1 : () => {
+          // Keep the regression bounded in engines that retry failed cleanup.
+          if (++closed > 1) return { done: true };
+          if (phase === 'exception') throw cleanupError;
+          if (phase === 'primitive') return 1;
+          return name === 'async' ? Promise.reject(cleanupError) : { value: Promise.reject(cleanupError), done: true };
+        },
+      });
+      return Array.fromAsync(iterable, () => { throw error; }).then(() => {
+        assert.avoid(phase);
+      }, error_ => {
+        assert.same(error_, error, `${ phase }: original error takes precedence`);
+        assert.same(closed, phase === 'non-callable' ? 0 : 1, `${ phase }: closed only once`);
+      });
+    }));
+  });
 }
+
+QUnit.test('Array.fromAsync, sync iterator is closed on a rejected element', assert => {
+  let closed = 0;
+  const error = new Error('element');
+  return Array.fromAsync(createIterable([Promise.reject(error)], {
+    return() {
+      closed++;
+      return { done: true };
+    },
+  })).then(() => {
+    assert.avoid();
+  }, error_ => {
+    assert.same(error_, error);
+    assert.same(closed, 1, 'closed only once');
+  });
+});

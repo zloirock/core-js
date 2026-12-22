@@ -228,8 +228,14 @@ function createIteratorStepErrorCases() {
 }
 
 function createObservableIterable(next, onReturn) {
+  let called = false;
   return createIterable([], {
-    next,
+    next() {
+      // Keep the regression bounded if an invalid step is accepted.
+      if (called) return { done: true };
+      called = true;
+      return next();
+    },
     return() {
       onReturn();
       return {};
