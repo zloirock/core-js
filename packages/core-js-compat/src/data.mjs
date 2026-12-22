@@ -1944,6 +1944,8 @@ export const data = {
     safari: '27.3',
   },
   'es.async-iterator.async-dispose': {
+    // TODO: Fill the data and update the compat test in `core-js@4`. In `core-js@3`, the data is shared
+    // with older versions, where excluding this module removes the method from `AsyncIterator.prototype`
     // `Promise` dependency should be loaded before
   },
   'es.reflect.apply': {

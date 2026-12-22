@@ -1,3 +1,5 @@
+import { NativeAsyncIteratorPrototype } from '../helpers/constants.js';
+
 const { create } = Object;
 
 QUnit.test('AsyncIterator#@@asyncDispose', assert => {
@@ -5,6 +7,10 @@ QUnit.test('AsyncIterator#@@asyncDispose', assert => {
   assert.isFunction(asyncDispose);
   assert.arity(asyncDispose, 0);
   assert.looksNative(asyncDispose);
+
+  if (NativeAsyncIteratorPrototype) {
+    assert.same(Function('return async function*(){}()')()[Symbol.asyncDispose], asyncDispose, 'async generators');
+  }
 
   return create(AsyncIterator.prototype)[Symbol.asyncDispose]().then(result => {
     assert.same(result, undefined);

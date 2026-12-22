@@ -1,3 +1,4 @@
+import { NativeAsyncIteratorPrototype } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -9,6 +10,10 @@ QUnit.test('AsyncIterator', assert => {
   assert.isFunction(AsyncIterator);
   assert.arity(AsyncIterator, 0);
   assert.name(AsyncIterator, 'AsyncIterator');
+
+  if (NativeAsyncIteratorPrototype) {
+    assert.same(getPrototypeOf(AsyncIterator.prototype), NativeAsyncIteratorPrototype, 'inherits from native %AsyncIteratorPrototype%');
+  }
 
   assert.true(AsyncIterator.from([1, 2, 3]) instanceof AsyncIterator, 'Async From Proxy');
   assert.true(AsyncIterator.from([1, 2, 3]).drop(1) instanceof AsyncIterator, 'Async Drop Proxy');

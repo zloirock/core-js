@@ -1,4 +1,5 @@
 import defineProperty from 'core-js-pure/es/object/define-property';
+import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 
 export const DESCRIPTORS = !!(() => {
   try {
@@ -335,6 +336,17 @@ export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = DESCRIPTORS && !function () {
     return true;
   }
 }();
+
+// The native `%AsyncIteratorPrototype%` where `core-js` can get it
+export const NativeAsyncIteratorPrototype = (() => {
+  if (
+    !NODE && !DENO && !BUN && !GLOBAL.USE_FUNCTION_CONSTRUCTOR
+    && !GLOBAL.ReadableStream?.prototype[GLOBAL.Symbol?.asyncIterator]
+  ) return;
+  try {
+    return getPrototypeOf(getPrototypeOf(getPrototypeOf(Function('return async function*(){}()')())));
+  } catch { /* empty */ }
+})();
 
 export const WHITESPACES = '\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u202F\u205F\u3000\u2028\u2029\uFEFF';
 

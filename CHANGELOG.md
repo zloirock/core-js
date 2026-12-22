@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- `AsyncIterator` helpers and `AsyncIterator.prototype[@@asyncDispose]` are now available on native async iterators, including async generators, in [modern engines](https://core-js.io/docs/features/proposals/async-iterator-helpers#h-caveats) without extra configuration
 - Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, reverse, some }` treating array-like lengths as 32-bit integers in older engines, and `Array.prototype.sort` treating negative lengths as positive in older Firefox
 - Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, some }` skipping inherited elements after the callback shortens the array in [V8 3.31-5.0](https://codereview.chromium.org/1706213002) and `Array.prototype.reduceRight` visiting inherited elements beyond the array length in [V8 5.9-6.2](https://chromium-review.googlesource.com/c/v8/v8/+/700676)
 - Fixed `Array.prototype.{ copyWithin, indexOf, lastIndexOf }` missing inherited elements when the conversion of an argument shortens the array in [V8 < 4.7](https://codereview.chromium.org/1295433002)

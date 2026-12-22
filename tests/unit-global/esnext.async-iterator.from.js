@@ -1,3 +1,4 @@
+import { NativeAsyncIteratorPrototype } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 
 const { assign, create } = Object;
@@ -20,6 +21,11 @@ QUnit.test('AsyncIterator.from', assert => {
   });
 
   assert.same(AsyncIterator.from(asyncIterator), asyncIterator, 'does not wrap AsyncIterator instances');
+
+  if (NativeAsyncIteratorPrototype) {
+    const asyncGenerator = Function('return async function*(){}()')();
+    assert.same(AsyncIterator.from(asyncGenerator), asyncGenerator, 'does not wrap async generators');
+  }
 
   assert.throws(() => from(undefined), TypeError);
   assert.throws(() => from(null), TypeError);

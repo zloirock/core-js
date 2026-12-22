@@ -1,3 +1,4 @@
+import { NativeAsyncIteratorPrototype } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 const { getPrototypeOf } = Object;
@@ -8,17 +9,9 @@ QUnit.test('AsyncIterator', assert => {
   assert.name(AsyncIterator, 'AsyncIterator');
   assert.looksNative(AsyncIterator);
 
-  const asyncGenerator = (() => {
-    try {
-      return Function('return async function*(){}()')();
-    } catch { /* empty */ }
-  })();
-
-  if (asyncGenerator && globalThis.USE_FUNCTION_CONSTRUCTOR) {
-    const proto = getPrototypeOf(getPrototypeOf(getPrototypeOf(asyncGenerator)));
-    if (proto !== Object.prototype && proto !== null) {
-      assert.true(asyncGenerator instanceof AsyncIterator, 'AsyncGenerator');
-    }
+  if (NativeAsyncIteratorPrototype) {
+    assert.same(AsyncIterator.prototype, NativeAsyncIteratorPrototype, 'native %AsyncIteratorPrototype%');
+    assert.true(Function('return async function*(){}()')() instanceof AsyncIterator, 'AsyncGenerator');
   }
 
   assert.true(AsyncIterator.from([1, 2, 3]) instanceof AsyncIterator, 'Async From Proxy');

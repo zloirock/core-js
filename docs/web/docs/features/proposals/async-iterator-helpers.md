@@ -61,7 +61,7 @@ await [1, 2, 3].values().toAsync().map(async it => it ** 2).toArray(); // => [1,
 
 ## Caveats
 - To prevent prototype pollution, in the `pure` version, new `%AsyncIteratorPrototype%` methods are not added to the real `%AsyncIteratorPrototype%`, they are available only on wrappers - instead of `[].values().toAsync().map(fn)` use `AsyncIterator.from([]).map(fn)`.
-- Now, we have access to the real `%AsyncIteratorPrototype%` only by using the async generators syntax. So, for compatibility of the library with old browsers, we should use the `Function` constructor. However, that breaks compatibility with CSP. So, if you want to use the real `%AsyncIteratorPrototype%`, you should set `USE_FUNCTION_CONSTRUCTOR` option in the `core-js/configurator` to `true`:
+- We have access to the real `%AsyncIteratorPrototype%` only by using async iteration of streams or the async generators syntax. It's available by default in NodeJS, Deno, Bun, Chrome 124+, Firefox 110+, Safari 27+ and Cloudflare Workers with enabled streams constructors (by default since compatibility date 2022-11-30). In older browsers, we should use the `Function` constructor. However, that breaks compatibility with CSP. So, if you want to use the real `%AsyncIteratorPrototype%` there, you should set `USE_FUNCTION_CONSTRUCTOR` option in the `core-js/configurator` to `true`:
 ```ts
 const configurator = require('core-js/configurator');
 
