@@ -50,6 +50,7 @@
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
     - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)
+  - Updated [Electron 47](https://releases.electronjs.org/release/v47.0.0-nightly.20261221) compat data mapping
   - `Object.is` marked as properly supported from Hermes 0.13 / React Native 0.75 and no longer marked as supported in Rhino because older Hermes and Rhino treat some equal values as different
   - `Map` and `Set` marked as properly supported from Safari 13 because older Safari treats some `NaN` keys as different
 

@@ -216,7 +216,7 @@ export default {
     [152, '44.0'],
     [156, '45.0'],
     [160, '46.0'],
-    [161, '47.0'],
+    [162, '47.0'],
   ],
   // https://blogs.opera.com/desktop/category/stable-2/
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/opera.json
