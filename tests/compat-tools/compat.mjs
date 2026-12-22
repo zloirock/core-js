@@ -6,6 +6,8 @@ import { formatReceived, patternToRegExp, safeStringify, toStatelessRegExp, vali
 // The default-target cases run without Browserslist environment overrides.
 delete process.env.BROWSERSLIST;
 delete process.env.BROWSERSLIST_CONFIG;
+delete process.env.BROWSERSLIST_DISABLE_CACHE;
+delete process.env.BROWSERSLIST_STATS;
 
 deepEqual(compat({
   modules: [
@@ -118,10 +120,11 @@ deepEqual(compat({
   },
 }, 'no exclude');
 
-const configPath = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-compat-'));
+const configPath = await fs.promises.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-compat-')));
 const configFile = path.join(configPath, 'targets');
 const options = { modules: 'es.array.at', configPath };
 const { env } = process;
+const workingDirectory = process.cwd();
 try {
   await fs.writeFile(configFile, 'ie 11');
   process.env = { ...env, BROWSERSLIST_ROOT_PATH: configPath };
@@ -135,7 +138,30 @@ try {
   process.env.BROWSERSLIST_CONFIG = configFile;
   deepEqual(compat(options).targets, { 'es.array.at': { ie: '11' } }, 'BROWSERSLIST_CONFIG');
   deepEqual(compat({ ...options, targets: { node: 0 } }).targets, { 'es.array.at': { node: '0' } }, 'numeric zero is an explicit target');
+
+  // applications built in one process with their own versions of the package from `extends`
+  delete process.env.BROWSERSLIST_CONFIG;
+  const project = path.join(configPath, 'project');
+  const application = path.join(project, 'application');
+  for (const [directory, query] of [[project, 'chrome 100'], [application, 'ie 11']]) {
+    await fs.outputFile(path.join(directory, 'node_modules/browserslist-config-shared/index.js'), `module.exports = ['${ query }'];`);
+    await fs.outputFile(path.join(directory, '.browserslistrc'), 'extends browserslist-config-shared');
+    await fs.outputFile(path.join(directory, 'config/.browserslistrc'), 'extends browserslist-config-shared\nfirefox 50');
+  }
+  for (const [directory, targets, query] of [
+    [undefined],
+    ['./config', { firefox: '50' }],
+    ['./config', undefined, 'extends browserslist-config-shared'],
+  ]) {
+    if (query) process.env.BROWSERSLIST = query;
+    const message = `${ query ? 'BROWSERSLIST' : 'extends' }, configPath: ${ directory }`;
+    process.chdir(project);
+    deepEqual(compat({ ...options, configPath: directory }).targets['es.array.at'], targets, message);
+    process.chdir(application);
+    deepEqual(compat({ ...options, configPath: directory }).targets['es.array.at'], { ...targets, ie: '11' }, message);
+  }
 } finally {
+  process.chdir(workingDirectory);
   process.env = env;
   await fs.remove(configPath);
 }

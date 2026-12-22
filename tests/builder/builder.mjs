@@ -221,7 +221,8 @@ strictEqual(runInContext('typeof structuredClone', context), 'undefined', 'bundl
 strictEqual(leftovers.length, 0, 'bundle ie 11 #8');
 
 // npm links node_modules/core-js to the workspace regardless of the workspace directory name.
-const workspace = await fs.mkdtemp(join(tmpdir(), 'core-js-builder-workspace-'));
+// Rolldown expands Windows short names like `RUNNER~1` in link targets, `realpath` in the builder keeps them
+const workspace = await fs.promises.realpath(await fs.mkdtemp(join(tmpdir(), 'core-js-builder-workspace-')));
 try {
   const modules = join(workspace, 'app/node_modules');
   const builderDir = join(modules, '@core-js/builder');
@@ -244,7 +245,7 @@ try {
   // with this flag Node keeps the link in the resolved path, but Rolldown follows it
   const code = "import build from '@core-js/builder'; console.log((await build({ modules: 'es.array.at', targets: { chrome: 80 }, minify: false })).script);";
   const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ nodePath } --preserve-symlinks --input-type=module -e ${ code }`;
-  ok(stdout.includes('// internals/name.js\n'), 'labels stay inside `core-js` with `--preserve-symlinks`');
+  strictEqual(/\/\/ .*name\.js/.exec(stdout)?.[0], '// internals/name.js', 'labels stay inside `core-js` with `--preserve-symlinks`');
 } finally {
   await fs.remove(workspace);
 }

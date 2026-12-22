@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import browserslist from 'browserslist';
 import { compare } from './helpers.js';
 import external from './external.json' with { type: 'json' };
@@ -84,7 +85,8 @@ export default function (targets) {
     }
   } else if (!list.length && !hasNode && !normalizedESModules && !ignoreBrowserslistConfig) {
     // Without explicit targets, use Browserslist only when configured.
-    const path = configPath || '.';
+    // It caches `extends` by the literal `path`, so a relative one returns targets of another working directory.
+    const path = resolve(configPath || '.');
     if (process.env.BROWSERSLIST || process.env.BROWSERSLIST_CONFIG || browserslist.findConfig(path)) {
       list.push(...browserslist(undefined, { path, env: browserslistEnv, mobileToDesktop: true }).map(it => it.split(' ')));
     }
