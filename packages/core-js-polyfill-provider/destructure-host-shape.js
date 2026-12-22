@@ -2804,6 +2804,14 @@ export function renderRetainedObjectCapture(plan, {
   sourceNode = node => node,
   renderDefaultGuard = renderInstanceDefaultGuard,
 }) {
+  function restMethod(object, key, subpath) {
+    const meta = { kind: 'property', object, key, placement: 'static', restHelper: true };
+    if (ctx && !ctx.adapter.hasBinding({ ...ctx, name: object })
+      && !ctx.adapter.hasDynamicRealmWrite() && !ctx.adapter.isMutatedStaticSlot(object, key)
+      && !ctx.adapter.served({ kind: 'global', name: object }, null)?.substituted
+      && ctx.adapter.served(meta, null)?.substituted === false) return memberFromKeyName(identifier(object), key);
+    return identifier(injectImport(subpath, `${ object }$${ key }`));
+  }
   function instanceRead(receiver) {
     return callExpression(renderInstanceLookup(entry, hintName, ctx?.path, ctx?.adapter, injectImport, plan.primaryKey), [receiver]);
   }
@@ -2997,7 +3005,7 @@ export function renderRetainedObjectCapture(plan, {
     const assignmentStart = assignments.length;
     if (prop === plan.rest) {
       if (plan.exclusions) {
-        const value = renderObjectRestAfterRead(ref(), excludedKeys, { injectImport, mintRef, rest: prop });
+        const value = renderObjectRestAfterRead(ref(), excludedKeys, { restMethod, mintRef, rest: prop });
         if (plan.assignment) assignments.push(assignmentExpression('=', embed(prop.argument), value));
         else declarations.push(variableDeclarator(embed(prop.argument), value));
         continue;
@@ -3181,7 +3189,7 @@ export function renderRetainedObjectCapture(plan, {
       if (capturedKey) {
         // A computed key can coerce an object or yield a symbol. Get the property key
         // once, at its original position, and exclude that same value from the rest.
-        const ownKeys = identifier(injectImport('reflect/own-keys', 'Reflect$ownKeys'));
+        const ownKeys = restMethod('Reflect', 'ownKeys', 'reflect/own-keys');
         const single = objectExpression([objectProperty(embed(prop.key), valueLiteral(0), { computed: true })]);
         const actual = memberExpression(callExpression(ownKeys, [single]), valueLiteral(0), { computed: true });
         native = { ...prop, computed: true, key: sourceNode(assignmentExpression('=', cloneNode(capturedKey), actual)) };

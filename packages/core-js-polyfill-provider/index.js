@@ -241,7 +241,9 @@ export function createPolyfillContext(options, host) {
   // every other), so the helper is needed when its entry is included, when a module of its is
   // injected, or when the targets alone need one - and only targets needing none of them
   // (nothing to polyfill at all) drop the emit and keep the raw source
-  function isEntryNeeded(entry) {
+  function isEntryNeeded(entry, meta) {
+    // A source filter cannot remove a dependency of generated rest code on older targets.
+    if (meta?.restHelper && entries[`${ mode }/${ entry }`].some(targetsNeedPolyfill)) return true;
     if (isEntryNeededCache.has(entry)) return isEntryNeededCache.get(entry);
     const normalized = normalizeEntryPath(entry);
     const modeEntry = `${ mode }/${ entry }`;

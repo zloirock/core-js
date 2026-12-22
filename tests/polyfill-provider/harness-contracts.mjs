@@ -38,6 +38,8 @@ checkDeep(
   ['harness-contracts', 'harness-contracts-peer'],
 );
 throwsWith('malformed output cannot look like an empty prologue', () => parseProgram('broken.js', 'const = ;'), 'broken.js:');
+throwsWith('a recovered declaration still has an error', () => parseProgram('bad.mjs', 'const x;'), 'bad.mjs:');
+check('complete declaration', parseProgram('good.mjs', 'const x = 1;').body.length, 1);
 const typedScript = parseProgram('test.tsx', 'var n: number = 1; var view = <section />;', { sourceType: 'script' });
 check('typed JSX script retains both statements', typedScript.body.length, 2);
 check('typed JSX keeps its script goal', typedScript.sourceType, 'script');

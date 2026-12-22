@@ -206,6 +206,22 @@ try {
   );
   await commit();
 
+  const locals = `${ pkg }/locals.mjs`;
+  const nested = 'function local() {}';
+  const outer = `function outer() { ${ nested } }`;
+  const block = `{ ${ nested } }`;
+  await write(locals, [outer, 'function other() {}', block, ''].join('\n'));
+  await run`git add -- ${ locals }`;
+  await commit();
+  await write(locals, [`function other() { ${ nested } }`, outer, block, block, ''].join('\n'));
+  deepEqual((await canon(['delta', 'HEAD'], 1)).added.map(({ name, line }) => [name, line]), [['local', 1], ['local', 4]]);
+  await write(locals, [block, 'function other() {}', outer, ''].join('\n'));
+  deepEqual((await canon(['delta', 'HEAD'])).added, []);
+  await write(locals, [block, 'function other() {}', outer.replace('outer', 'renamed'), ''].join('\n'));
+  deepEqual((await canon(['delta', 'HEAD'], 1)).added.map(entry => entry.name), ['renamed']);
+  await run`git add -- ${ locals }`;
+  await commit();
+
   // `git mv a b` plus recreating `a` with the same helper must still flag the duplicate;
   // leaving a re-export barrel at `a` must stay clean; recreating `a` after `git rm a` must stay clean.
   const dupSource = `${ pkg }/dup-source.mjs`;

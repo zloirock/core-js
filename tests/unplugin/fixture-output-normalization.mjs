@@ -134,7 +134,28 @@ for (const [source, before, after] of [
   equal(fixtureOutputsAgree(source, before, after, comparisonOptions, 'input.mjs'), false);
   equal(fixtureOutputsAgree(source, before, before, comparisonOptions, 'input.mjs'), true);
 }
-for (const [source, moved] of [
+for (const [source, moved, id = 'input.mjs'] of [
+  ['y /* c */ ();', 'y() /* c */;'],
+  ['a.b /* c */ ();', 'a.b() /* c */;'],
+  ['new F /* c */ ();', 'new F() /* c */;'],
+  ['for (/* c */ const a of xs) {}', 'for (const /* c */ a of xs) {}'],
+  ['for (/* c */ const { a } of xs) {}', 'for (const /* c */ { a } of xs) {}'],
+  ['for (/* c */ const a in xs) {}', 'for (const /* c */ a in xs) {}'],
+  ['const [[x /* c */]] = Array.from(a);', 'const [[x] /* c */] = Array.from(a);'],
+  ['const [[{ a /* c */ }]] = Array.from(x);', 'const [[{ a } /* c */]] = Array.from(x);'],
+  ['const a = Array.from(x), [[b /* c */]] = y;', 'const a = Array.from(x);\nconst [[b] /* c */] = y;'],
+  ['const x = Array.from(a) as Foo<Bar /* c */>;', 'const x = Array.from(a) as Foo<Bar> /* c */;', 'input.ts'],
+  ['const v = <a x={Array.from(k)} y={<b p={1 /* c */} />} />;', 'const v = <a x={Array.from(k)} y={<b p={1} /* c */ />} />;', 'input.jsx'],
+  ['class C { /* c */ a() { Array.from(x); } b() {} }', 'class C { a() { Array.from(x); } /* c */ b() {} }'],
+  ['const v = <a b={/* c */ Array.from(x)} c={y} />;', 'const v = <a b={Array.from(x)} c={/* c */ y} />;', 'input.jsx'],
+  // eslint-disable-next-line no-template-curly-in-string -- the parser input contains a template literal
+  ['const v = `${/* c */ Array.from(x)}${y}`;', 'const v = `${Array.from(x)}${/* c */ y}`;'],
+  ['function f() { /* c */ return Array.from(x); }', 'function f() { return /* c */ Array.from(x); }'],
+  ['function f(/* c */ a, b) { Array.from(x); }', 'function f(a, /* c */ b) { Array.from(x); }'],
+  ['ok ? /* c */ Array.from(x) : y;', 'ok ? Array.from(x) : /* c */ y;'],
+  ['switch (k) { /* c */ case 1: Array.from(x); case 2: y(); }', 'switch (k) { case 1: Array.from(x); /* c */ case 2: y(); }'],
+  ['ok && /* c */ (Array.from(x), y);', 'ok && (/* c */ Array.from(x), y);'],
+  ['ok && /*#__PURE__*/ (Array.from(x), y);', 'ok && (/*#__PURE__*/ Array.from(x), y);'],
   ['target /* c */ = Array.from(xs);', 'target = /* c */ Array.from(xs);'],
   ['if (ok /* c */) Array.from(xs);', 'if (ok) /* c */ Array.from(xs);'],
   ['const o = { a: /* c */ Array.from(x), b: f(y) };', 'const o = { a: Array.from(x), b: /* c */ f(y) };'],
@@ -142,9 +163,25 @@ for (const [source, moved] of [
 ]) {
   const actual = source.replace('Array.from', 'from');
   const other = moved.replace('Array.from', 'from');
-  equal(fixtureOutputsAgree(source, actual, other, comparisonOptions, 'input.mjs'), false);
-  equal(fixtureOutputsAgree(source, other, actual, comparisonOptions, 'input.mjs'), false);
+  equal(fixtureOutputsAgree(source, actual, ` ${ actual }`, comparisonOptions, id), true, source);
+  for (const input of [source, moved]) {
+    equal(fixtureOutputsAgree(input, actual, other, comparisonOptions, id), false, input);
+    equal(fixtureOutputsAgree(input, other, actual, comparisonOptions, id), false, input);
+  }
 }
+for (const [joined, split] of [
+  ['const a = Array.from(x), b = 1 /* c */;', 'const a = Array.from(x);\nconst b = 1 /* c */;'],
+  ['Array.from(x), b = 1 /* c */;', 'Array.from(x);\nb = 1 /* c */;'],
+]) {
+  for (const tail of ['', '\nd();']) {
+    const actual = joined.replace('Array.from', 'from') + tail;
+    const other = split.replace('Array.from', 'from') + tail;
+    equal(fixtureOutputsAgree(joined + tail, actual, other, comparisonOptions, 'input.mjs'), true);
+    equal(fixtureOutputsAgree(joined + tail, other, actual, comparisonOptions, 'input.mjs'), true);
+  }
+}
+const typedCall = '((f || g)<T>)(/* c */ Array.from(x));';
+equal(fixtureOutputsAgree(typedCall, typedCall.replace('Array.from', 'from'), '(f || g)<T>(/* c */ from(x));', comparisonOptions, 'input.ts'), true);
 const prologue = 'import from from "@core-js/pure/actual/array/from";';
 const declaration = 'export function read() { return from([]); }';
 const annotation = '/*#__NO_SIDE_EFFECTS__*/';

@@ -35,6 +35,8 @@ const FIXTURE_SLOT_HOSTS = new Set([
   'AssignmentPattern',
   'BinaryExpression',
   'DoWhileStatement',
+  'ForInStatement',
+  'ForOfStatement',
   'ForStatement',
   'FunctionDeclaration',
   'FunctionExpression',
@@ -201,7 +203,7 @@ function stripNode(node) {
 // expression slots, which commentPlacements checks below.
 function fixtureCommentPlacements(program, code, comments, context, record = false) {
   if (!comments.length) return [];
-  const { id: filename, imports, isCoreJS, names, entry, hasZero, authoredShapes, argumentComments, authoredHosts } = context;
+  const { id: filename, imports, isCoreJS, names, entry, hasZero, argumentComments, authoredHosts } = context;
   let loaders;
   function visible(node) {
     if (node.type === 'EmptyStatement') return false;
@@ -215,15 +217,18 @@ function fixtureCommentPlacements(program, code, comments, context, record = fal
     return node.declarations.some(({ id, init }) => init || id.type !== 'Identifier' || !MINTED_NAME.test(id.name) || names.has(id.name));
   }
   const tokens = maskComments(code, comments);
-  const shapes = new WeakMap();
+  const nodes = [];
   const lists = [];
-  const patterns = [];
   const calls = [];
   const callAt = new Map();
   const functionAt = new Map();
   let functions = 0;
   function visit(spelling) {
     const node = peelSpelling(spelling);
+    // Compare both boundaries within each statement, ignoring wrappers removed by structural normalization.
+    if (!['ChainExpression', 'ExpressionStatement', 'Program', 'SequenceExpression', 'TSInstantiationExpression', 'VariableDeclaration'].includes(node.type)) {
+      nodes.push(node);
+    }
     if (node.type === 'CallExpression' || node.type === 'NewExpression') {
       // A PURE annotation can precede the call or parentheses around that whole call.
       for (let layer = spelling; ; layer = layer.expression) {
@@ -240,8 +245,6 @@ function fixtureCommentPlacements(program, code, comments, context, record = fal
       }
       functions++;
     }
-    if (node.type === 'ObjectPattern' && node.properties.length > 1
-      || node.type === 'ArrayPattern' && node.elements.length > 1) patterns.push(node);
     const body = node.type === 'SwitchCase' ? node.consequent : node.body;
     if (Array.isArray(body) && ['Program', 'StaticBlock', 'BlockStatement', 'SwitchCase'].includes(node.type)) {
       const statements = body.filter(visible).flatMap(statement => {
@@ -339,24 +342,10 @@ function fixtureCommentPlacements(program, code, comments, context, record = fal
       whitespace.test(tokens);
       if (callAt.has(whitespace.lastIndex)) placement.push('callee');
     }
-    for (let node = next; node && node.start < comment.start && comment.end < node.end;) {
-      if (!shapes.has(node)) shapes.set(node, JSON.stringify(stripNode(node)));
-      const shape = shapes.get(node);
-      if (record) authoredShapes.add(shape);
-      else if (authoredShapes.has(shape)) {
-        // Keep the full path within the operand when a declaration or sequence splits.
-        // Identical subtrees can occur in two different slots of that operand.
-        const statement = next.declaration ?? next;
-        const operand = statement.type === 'VariableDeclaration' ? statement.declarations[0]
-          : statement.type === 'ExpressionStatement' ? peelSpelling(statement.expression) : null;
-        const root = operand && operand.start < comment.start && comment.end < operand.end ? operand : next;
-        placement.push(root.type, commentPlacement(root, code, comment.start, tokens));
-        return placement;
-      }
-      node = placementChildren(node).find(([, child]) => child.start < comment.start && comment.end < child.end)?.[1];
+    if (!emptyTail && !trailing && next && tokens.slice(comment.end, next.end).trim() !== ';') {
+      const preceding = nodes.filter(node => next.start <= node.start && node.start < comment.start);
+      placement.push(preceding.length, preceding.filter(node => node.end <= comment.start).length);
     }
-    const pattern = patterns.findLast(node => node.start < comment.start && comment.end < node.end);
-    if (pattern) placement.push((pattern.properties ?? pattern.elements).findIndex(item => item && item.end > comment.start));
     const declaration = next?.declaration ?? next;
     const binding = declaration?.type === 'VariableDeclaration' ? declaration.declarations[0] : declaration;
     if (binding?.type === 'VariableDeclarator') {
@@ -551,7 +540,6 @@ export function fixtureOutputsAgree(source, actual, baseline, options, id) {
     entry: pluginOptions?.method === 'entry-global',
     hasZero: false,
   };
-  context.authoredShapes = new Set();
   context.authoredHosts = new Map();
   context.argumentComments = new Map();
   function collect(node) {
@@ -630,6 +618,13 @@ function placementChildren(node, normalize = true) {
       }
     } else if (typeof value?.type === 'string') children.push([key, normalize ? peelSpelling(value) : value]);
   }
+  if (normalize) for (const entry of children) {
+    const [, child] = entry;
+    if (child.type === 'SequenceExpression') {
+      const items = sequenceItems(child.expressions);
+      entry[1] = { ...child, start: items[0].start, end: items.at(-1).end, expressions: items };
+    }
+  }
   return children;
 }
 
@@ -637,7 +632,7 @@ function placementChildren(node, normalize = true) {
 // between them only the member operators distinguish one comment position from another.
 function placementSeparator(node, tokens, from, to) {
   const gap = tokens.slice(from, to);
-  return node.type === 'MemberExpression' ? gap.replaceAll(/[\s()]/gu, '') : gap.trim();
+  return node.type === 'MemberExpression' ? gap.replaceAll(/[\s()]/gu, '') : gap.trim().replaceAll(/\((?:\s*\()+/gu, '(');
 }
 
 function commentPlacement(program, source, offset, tokens) {

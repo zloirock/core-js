@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { deepEqual } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { TraceMap, traceSegment } from '@jridgewell/trace-mapping';
 import { parseAsync, traverse } from '@babel/core';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
@@ -15,6 +16,27 @@ export const WORKSPACE_ALIASES = {
   'core-js': join(REPO_ROOT, 'packages/core-js'),
   '@core-js/pure': join(REPO_ROOT, 'packages/core-js-pure'),
 };
+
+// Both positions are zero-based. A nearby mapping or text in another source slot is insufficient.
+export function assertMappedMarker(code, map, source, filename, mapUrl) {
+  equal(map?.version, 3);
+  ok(Array.isArray(map.sources));
+  equal(typeof map.mappings, 'string');
+  const trace = new TraceMap(map, mapUrl);
+  const positions = [code, source].map(text => {
+    const index = text.indexOf('mapMarker');
+    ok(index !== -1, 'missing mapMarker');
+    const lines = text.slice(0, index).split(/\r\n|[\n\r\u2028\u2029]/);
+    return [lines.length - 1, lines.at(-1).length];
+  });
+  const [[line, column], original] = positions;
+  const segment = traceSegment(trace, line, column);
+  ok(segment?.length >= 4, 'unmapped mapMarker');
+  equal(segment[0], column);
+  equal(trace.resolvedSources[segment[1]], filename);
+  equal(trace.sourcesContent?.[segment[1]], source);
+  deepEqual(segment.slice(2, 4), original);
+}
 
 export function standaloneOptions(method, extra) {
   return { method, version: '4.0', mode: 'full', targets: { ie: 11 }, ...extra };
@@ -103,6 +125,11 @@ async function verifyResult(code, label, expression, expected, ext = '.mjs', {
 }
 
 export function verifyInNode(code, label, ext, method) {
+  if (method === 'usage-pure') {
+    return verifyResult(code, label, '[results.clamp, results.cooked, "clamp" in Number.prototype, "cooked" in String]', [4, 'hello', false, false], ext, {
+      beforeLoad: 'delete Number.prototype.clamp; delete String.cooked;',
+    });
+  }
   if (method === 'entry-global') {
     return verifyResult(code, label, '[results.clamp, results.cooked, typeof JSON.isRawJSON]', [4, 'hello', 'undefined'], ext, {
       beforeLoad: 'delete JSON.isRawJSON;',
@@ -118,7 +145,10 @@ export async function verifyPhases(code, label, ext = '.mjs') {
   const expression = '[results.patched, results.control, mod.injected ?? mod.default?.injected ?? results.injected]';
   const expected = ['patched', 4, 'sib'];
   await verifyResult(code, label, expression, expected, ext);
-  return verifyResult(code, label, expression, expected, ext, { strip: true });
+  return verifyResult(code, label, `[${ expression }, "clamp" in Number.prototype, "at" in Array.prototype]`, [expected, false, false], ext, {
+    strip: true,
+    beforeLoad: 'delete Number.prototype.clamp;',
+  });
 }
 
 // The lazy body must run through the bundler's loader and own its polyfills without natives.

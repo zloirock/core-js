@@ -711,16 +711,11 @@ async function commandSets() {
 // --- Delta ---
 
 // named symbols of one file version through the SAME extraction that builds the index, so the
-// delta and the index agree on what counts as a symbol. Keep the first entry for each symbol key.
+// delta and the index agree on what counts as a symbol. Keep each occurrence, including locals in different scopes.
 function symbolsOf(source, file) {
   const entries = [];
   if (source !== null) indexSource({ source, file, entries });
-  const byName = new Map();
-  for (const entry of entries) {
-    const key = symbolKey(entry);
-    if (!byName.has(key)) byName.set(key, entry);
-  }
-  return byName;
+  return Map.groupBy(entries, symbolKey);
 }
 
 async function gitSource(ref, file) {
@@ -885,14 +880,21 @@ async function commandDelta(raw = 'HEAD') {
     const prior = paths.get(file);
     const before = symbolsOf(prior ? await readBefore(prior) : null, file);
     const source = await readAfter(file);
-    for (const [key, entry] of symbolsOf(source, file)) {
-      if (before.has(key)) continue;
-      const { name, line } = entry;
+    for (const [key, entries] of symbolsOf(source, file)) {
+      const priorEntries = before.get(key) ?? [];
+      if (entries.length <= priorEntries.length) continue;
+      // Match surviving scopes first. A parent rename alone adds no local definition.
+      const unmatched = entries.slice();
+      for (const old of priorEntries) {
+        const match = unmatched.findIndex(entry => entry.parent === old.parent);
+        if (match !== -1) unmatched.splice(match, 1);
+      }
+      const [{ name }] = entries;
       // Hard duplicates share a symbol key across files. Near matches exclude that name.
       const dups = index.entries.filter(candidate => candidate.file !== file && symbolKey(candidate) === key);
       const near = scoreIndex(index.entries.filter(candidate => candidate.name !== name), name, 3)
         .map(result => result.entry);
-      added.push({ name, file, line, dups, near });
+      for (const { line } of unmatched.slice(priorEntries.length - entries.length)) added.push({ name, file, line, dups, near });
     }
   }
   if (asJSON) {

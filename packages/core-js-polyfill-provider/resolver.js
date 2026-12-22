@@ -270,7 +270,8 @@ export function createPolyfillResolver(options, {
     const dependencies = getDependencies(target);
     if (!dependencies?.length) return null;
     const [entry] = dependencies;
-    if (!ctx.isEntryNeeded(entry) && !(target.guard && ctx.isEntryCarried(entry) && ctx.isEntryNeeded(target.guard))) return null;
+    if (!ctx.isEntryNeeded(entry, meta)
+      && !(target.guard && (meta.restHelper || ctx.isEntryCarried(entry)) && ctx.isEntryNeeded(target.guard, meta))) return null;
     return entry;
   }
 

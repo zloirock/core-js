@@ -20,11 +20,12 @@ exports.withTemporaryProperty = function (object, key, value, run) {
   var descriptor = Object.getOwnPropertyDescriptor(object, key);
   // A browser's locked window alias already has the requested value, so it's left as is - even
   // redefining it with the same descriptor throws in some engines (like Firefox 37).
-  var locked = descriptor && !descriptor.configurable && object[key] === value;
+  var locked = descriptor && !descriptor.configurable && !descriptor.set &&
+    ('value' in descriptor ? descriptor.value : object[key]) === value;
   if (!locked) Object.defineProperty(object, key, { value: value, configurable: true, writable: true });
   try {
     return run();
   } finally {
-    if (!locked) restoreProperty(object, key, descriptor);
+    if (!locked || descriptor.writable && object[key] !== value) restoreProperty(object, key, descriptor);
   }
 };

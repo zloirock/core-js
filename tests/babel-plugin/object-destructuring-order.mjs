@@ -12,8 +12,8 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href) : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
 const { check, finish } = createChecker('object-destructuring-order');
-async function outputs(source, method, script = false, typescript = false) {
-  const options = { method, version: '4.0', targets: { ie: 11 } };
+async function outputs(source, method, script = false, typescript = false, overrides = {}) {
+  const options = { method, version: '4.0', targets: { ie: 11 }, ...overrides };
   const filename = typescript ? 'input.ts' : script ? 'input.cjs' : 'input.mjs';
   const babel = await transformAsync(source, {
     configFile: false,
@@ -26,6 +26,35 @@ async function outputs(source, method, script = false, typescript = false) {
   const plugin = createUnplugin(options);
   const first = plugin.transform(source, filename)?.code ?? source;
   return [['native', source], ['babel', babel.code], ['unplugin', first], ['second-pass', plugin.transform(first, filename, 'post')?.code ?? first]];
+}
+
+// The generated key capture and rest copy need the same builtins, even on a second pass.
+const ownKeys = 'reflect/own-keys';
+const descriptors = ['object/define-property', 'object/get-own-property-descriptor'];
+for (const [label, options, setup, imports] of [
+  ['modern', { targets: { chrome: 130 } }, '', []],
+  ['partial', { targets: { chrome: 50 } }, '', descriptors],
+  ['included', { targets: { chrome: 130 }, include: [ownKeys] }, '', [ownKeys]],
+  ['namespace', { targets: { chrome: 130 }, include: ['reflect/namespace'] }, '', [ownKeys]],
+  ['shadowed Reflect', { targets: { chrome: 130 } }, 'const Reflect = null;', [ownKeys]],
+  ['shadowed Object', { targets: { chrome: 130 } }, 'const Object = null;', descriptors],
+  ['patched method', { targets: { chrome: 130 } }, 'Reflect.ownKeys = custom;', [ownKeys]],
+  ['unknown global write', { targets: { chrome: 130 } }, 'globalThis[key] = {};', [ownKeys, ...descriptors]],
+  ['known global write', { targets: { chrome: 130 } }, 'globalThis.other = {};', []],
+  ['legacy', { exclude: [ownKeys] }, '', [ownKeys, ...descriptors]],
+]) {
+  const source = `function copy(user, key) {
+    ${ setup }
+    const { Array: { fromAsync }, [key]: value, ...rest } = user || globalThis;
+    return [fromAsync, value, rest];
+  }`;
+  for (const [host, code] of await outputs(source, 'usage-pure', false, false, options)) {
+    if (host === 'native') continue;
+    check(`rest imports/${ label }/${ host }/method`, code.includes('/array/from-async'), true);
+    for (const entry of [ownKeys, ...descriptors]) {
+      check(`rest imports/${ label }/${ host }/${ entry }`, code.includes(`/${ entry }`), imports.includes(entry));
+    }
+  }
 }
 
 for (const method of ['usage-pure', 'usage-global']) for (const [statement, value] of [

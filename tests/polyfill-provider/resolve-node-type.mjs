@@ -2,9 +2,8 @@
 // Cross-parser via shared harness: every snippet runs through BOTH babel (used by
 // babel-plugin) AND oxc (used by unplugin), so dispatch-shape regressions in either
 // adapter surface immediately
-import { adapters, createChecker, expectError, findNode } from './harness.mjs';
+import { adapters, createChecker, expectError, findNode, parseProgram } from './harness.mjs';
 import { transformSync as babelTransform } from '@babel/core';
-import { parseSync as parseSyncOxc } from 'oxc-parser';
 import {
   collectPrePassSites as collectBabelMutationPrePass,
   createBabelAdapter,
@@ -8113,7 +8112,7 @@ runBoth(
     });
 
     const estreeMutated = collectEstreePrePassSites({
-      ast: parseSyncOxc('unit.mjs', src).program,
+      ast: parseProgram('unit.mjs', src),
       adapter: estreeMutationAdapter,
       collectMutations: true,
     }).mutated;

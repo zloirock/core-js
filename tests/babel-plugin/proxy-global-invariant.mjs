@@ -65,6 +65,7 @@ const ALLOWED = new Map([
   ['realm-guard-sources/call-native-constructor', ['globalThis']],
   ['realm-guard-sources/native-self', ['globalThis']],
   ['realm-guard-sources/sealed-self', ['globalThis']],
+  ['selected-realm-rest-native-helpers', ['globalThis']], // Chrome 130 supplies the selected realm.
   ['shared-static-installer', ['globalThis']], // Chrome 115 supplies globalThis for the first installer call.
   ['static-on-a-patched-promise-extracted-in-try', ['globalThis', 'globalThis']],
   ['unclaimed-realm-statics', ['globalThis']],

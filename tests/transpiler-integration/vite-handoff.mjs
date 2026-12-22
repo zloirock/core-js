@@ -109,8 +109,8 @@ async function overlap(method, newerFirst) {
 export async function viteHandoff(run) {
   await run('unplugin/pre+post/async helper after esbuild', async () => {
     const id = '/jobs.mjs';
-    const source = 'export class Jobs { async run(...args) { return [...args]; } }';
-    const options = { phase: 'pre+post', method: 'usage-pure', targets: { ie: 11 } };
+    const source = 'export class Jobs { async run(...args) { await 0; return [...args]; } }';
+    const options = { phase: 'pre+post', method: 'usage-pure', targets: { ie: 11 }, importStyle: 'require' };
     for (const lowering of [false, true]) {
       const [pre, post] = unplugin.raw(options, { framework: 'vite' });
       const first = pre.transform(source, id)?.code ?? source;
@@ -119,6 +119,18 @@ export async function viteHandoff(run) {
       assert.equal(next.includes('new Promise'), lowering);
       const output = post.transform(next, id)?.code ?? next;
       assert.equal(output.includes('@core-js/pure/actual/promise/constructor'), lowering);
+      await withTmpDir(async root => {
+        const file = join(root, 'jobs.mjs');
+        for (const code of new Set([next, output])) {
+          await writeFile(file, `import { createRequire } from 'node:module';
+            const require = createRequire(${ JSON.stringify(import.meta.url) });
+            ${ code }
+            export const r = [await new Jobs().run(7), typeof Promise];
+            export const effects = [];`);
+          const expected = lowering && code === next ? 'ERR|ReferenceError' : 'OK|[[7],"undefined"]|[]';
+          assert.equal(await runInWorker(file, { stripGlobals: ['Promise'] }), expected);
+        }
+      });
     }
   });
   await run('vite/component-rebuild/late old compiler', async () => {
@@ -162,15 +174,23 @@ export async function viteHandoff(run) {
       await serve(method, 'Probe.vue', id => ({
         name: 'component-compiler',
         transform(_, file) { if (file === id) return compiled; },
-      }), async (request, invalidate, requires) => {
+      }), async (request, invalidate, requires, root) => {
         await request();
         const first = requires();
         assert.ok(first.length > 0);
         for (const source of ['export default [2].at(0);', 'export default 2;']) {
           compiled = source;
           await invalidate();
-          await request();
+          const fresh = await request();
+          const cached = await request();
+          assert.equal(cached.code, fresh.code);
           assert.deepEqual(requires(), source.includes('.at') ? first : []);
+          await writeFile(join(root, 'component.mjs'), `import { createRequire } from 'node:module';
+            const require = createRequire(${ JSON.stringify(import.meta.url) });
+            ${ cached.code }`);
+          const probe = join(root, 'probe.mjs');
+          await writeFile(probe, 'export { default as r } from "./component.mjs"; export const effects = [];');
+          assert.equal(await runInWorker(probe, { stripGlobals: [] }), 'OK|2|[]');
         }
       });
     });

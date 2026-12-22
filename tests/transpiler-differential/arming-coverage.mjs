@@ -2,7 +2,10 @@
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { createSharedRealm, lazyHostModules, runInWorker } from './realm-runner.mjs';
 import { serialize } from './serialize.mjs';
-import { restoreProperty } from '../helpers/restore-property.cjs';
+import { isDeepStrictEqual } from 'node:util';
+import { throws } from 'node:assert/strict';
+import { withRiggedAliases } from './rig-aliases.mjs';
+import { restoreProperty, withTemporaryProperty } from '../helpers/restore-property.cjs';
 import { accountSnippet, emptyCoverage } from './coverage.mjs';
 
 const { ensureDir, remove, writeFile } = fs;
@@ -35,8 +38,47 @@ const rows = [
   { name: 'global-only', code: 'export const r = [1, 2].at(-1);', strip: false, outcome: 'checked' },
 ];
 try {
+  const fixed = Object.defineProperty({}, 'slot', { value: 1, writable: true });
+  for (const fail of [false, true]) {
+    function run() {
+      return withTemporaryProperty(fixed, 'slot', 1, () => {
+        fixed.slot = 3;
+        if (fail) throw new Error('test callback');
+        return 4;
+      });
+    }
+    if (fail) throwsWith('callback exception', run, 'test callback');
+    else check('callback result', run(), 4);
+    check('fixed writable value restored', fixed.slot, 1);
+  }
+  const untouched = new Proxy(fixed, { defineProperty() { throw new Error('unnecessary redefinition'); } });
+  check('unchanged fixed alias', withTemporaryProperty(untouched, 'slot', 1, () => 4), 4);
+  const accessor = Object.defineProperty({}, 'slot', { get: () => 1, set() { throw new Error('setter called'); } });
+  throws(() => withTemporaryProperty(accessor, 'slot', 1, () => 4), TypeError);
+  throws(() => restoreProperty(fixed, 'slot'), TypeError);
+  const array = Object.defineProperty([1, 2], 1, { configurable: false });
+  throws(() => restoreProperty(array, 'length', { value: 0, writable: true, enumerable: false, configurable: false }), TypeError);
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
   try {
+    for (const slot of [{ value: 7, writable: false }, { get: () => 7 }, { get: () => 7, set() { throw new Error('setter called'); } }]) {
+      Object.defineProperty(globalThis, 'self', { ...slot, configurable: true, enumerable: true });
+      const before = Object.getOwnPropertyDescriptor(globalThis, 'self');
+      for (const fail of [false, true]) {
+        function run() {
+          return withRiggedAliases(() => {
+            check('temporary self', globalThis.self, globalThis);
+            check('temporary window', globalThis.window, globalThis);
+            if (fail) throw new Error('test callback');
+            return 4;
+          });
+        }
+        if (fail) throwsWith('alias callback exception', run, 'test callback');
+        else check('alias callback result', run(), 4);
+        check('self restored', isDeepStrictEqual(Object.getOwnPropertyDescriptor(globalThis, 'self'), before), true);
+        check('window restored', isDeepStrictEqual(Object.getOwnPropertyDescriptor(globalThis, 'window'), previousWindow), true);
+      }
+    }
     for (const isolated of [false, true]) {
       const original = { configurable: true, enumerable: true, get: () => 'original' };
       Object.defineProperty(globalThis, 'self', original);
@@ -49,6 +91,7 @@ try {
     }
   } finally {
     restoreProperty(globalThis, 'self', previousSelf);
+    restoreProperty(globalThis, 'window', previousWindow);
   }
   const coverage = emptyCoverage();
   for (const { name, code, ts = false, sourceType = 'module', isolated = false, strip = true, outcome } of rows) {

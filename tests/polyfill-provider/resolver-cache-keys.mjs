@@ -13,8 +13,7 @@
 // the helper name is the only place the resolved family becomes observable.
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { parseSync } from 'oxc-parser';
-import { createChecker, scenarioSource } from './harness.mjs';
+import { createChecker, parseProgram, scenarioSource } from './harness.mjs';
 import { TS_NUMBER_TYPE, TS_UNKNOWN_TYPE } from '../../packages/core-js-polyfill-provider/resolve-node-type/ast-shapes.js';
 import { createStraightLineFlow } from '../../packages/core-js-polyfill-provider/resolve-node-type/straight-line-flow.js';
 import {
@@ -57,8 +56,7 @@ function imports(code) {
 // Ordered helper references in the emitted body, mapping each imported local identifier back to its
 // module specifier. Sorting imports alone misses a swap between two sites in the same file.
 function helperUses(code) {
-  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-  const { program } = parseSync('out.ts', code, { lang: 'ts', sourceType: 'module' });
+  const program = parseProgram('out.ts', code, { lang: 'ts', sourceType: 'module' });
   const locals = new Map();
   const uses = [];
   for (const statement of program.body) {

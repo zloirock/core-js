@@ -1,7 +1,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { deepEqual, rejects } from 'node:assert/strict';
+import { deepEqual, rejects, throws } from 'node:assert/strict';
 import { bundlers } from './bundlers.mjs';
-import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
+import { assertMappedMarker, withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 
 const { access, writeFile } = fs;
 const { join } = path;
@@ -13,6 +13,22 @@ const read = '{ clamp: (2).clamp(4, 6), cooked: String.cooked`hello` }';
 const lazyValue = '"core-js dynamic fixture"';
 const before = [Object.getOwnPropertyDescriptor(Number.prototype, 'clamp'), Object.getOwnPropertyDescriptor(String, 'cooked')];
 let checks = 0;
+const original = 'const mapMarker = 1;';
+const mapped = { version: 3, names: [], sources: ['input.js', 'other.js'], sourcesContent: [original, ''], mappings: 'MAAM' };
+assertMappedMarker(original, mapped, original, 'input.js');
+checks++;
+for (const change of [
+  { mappings: '' },
+  { mappings: 'M' },
+  { mappings: 'KAAM' },
+  { mappings: 'MAAK' },
+  { mappings: 'MACM' },
+  { sources: ['other.js', 'input.js'] },
+  { sourcesContent: ['', original] },
+]) {
+  throws(() => assertMappedMarker(original, { ...mapped, ...change }, original, 'input.js'), { name: 'AssertionError' });
+  checks++;
+}
 for (const [ext, exportResults] of [
   ['.mjs', value => `export const results = ${ value };`],
   ['.cjs', value => `module.exports = { results: ${ value } };`],
@@ -21,7 +37,9 @@ for (const [ext, exportResults] of [
 ]) {
   await verifyInNode(install + exportResults(read), `installed/${ ext }`, ext);
   deepEqual([Object.getOwnPropertyDescriptor(Number.prototype, 'clamp'), Object.getOwnPropertyDescriptor(String, 'cooked')], before);
-  checks += 2;
+  await rejects(verifyInNode(install + exportResults(read), 'global instead of pure', ext, 'usage-pure'), { actual: 'ERR|AssertionError' });
+  await verifyInNode(exportResults('{ clamp: 4, cooked: "hello" }'), 'pure', ext, 'usage-pure');
+  checks += 4;
   for (const [verify, result] of [
     [verifyInNode, read],
     [verifyPhases, '{ patched: "patched", control: (2).clamp(4, 6), injected: "sib" }'],
@@ -32,7 +50,10 @@ for (const [ext, exportResults] of [
   }
   await rejects(verifyInNode(`Number.prototype.clamp = function () { return 4; };${ exportResults(read) }`, 'missing cooked', ext), { actual: 'ERR|TypeError' });
   checks++;
-  await verifyPhases(install + exportResults('{ patched: "patched", control: (2).clamp(4, 6), injected: "sib" }'), `phases/${ ext }`, ext);
+  const phases = exportResults('{ patched: "patched", control: 4, injected: "sib" }');
+  await verifyPhases(phases, `phases/${ ext }`, ext);
+  await rejects(verifyPhases(install + phases, 'global in phases', ext), { actual: 'ERR|AssertionError' });
+  checks++;
   await verifyDynamic(exportResults(`{ lazy: Promise.resolve(${ lazyValue }), control: 4 }`), `dynamic/${ ext }`, ext);
   await rejects(verifyDynamic(exportResults('{ lazy: Promise.reject(new RangeError()), control: 4 }'), 'rejected lazy', ext), { actual: 'ERR|RangeError' });
   await rejects(verifyDynamic(exportResults(`{ lazy: Promise.resolve().then(() => [1, ${ lazyValue }].at(-1)), control: 4 }`), 'missing lazy polyfill', ext), { actual: 'ERR|TypeError' });
@@ -82,9 +103,9 @@ await withTmpDir(async dir => {
   const mod = await import(pathToFileURL(file).href);
   deepEqual([Object.hasOwn(mod, 'results'), Object.hasOwn(mod, 'injected'), mod.default?.injected], [false, false, 'sib']);
 });
-const dynamicCjsPhases = `${ install }
+const dynamicCjsPhases = `
   ${ defineExport }
-  exportValue('results', { patched: 'patched', control: (2).clamp(4, 6) });
+  exportValue('results', { patched: 'patched', control: 4 });
   exportValue('injected', 'sib');`;
 await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
 checks += 2;
@@ -104,6 +125,14 @@ function withLazy(code) {
   return { ...split, chunks: [{ fileName: 'lazy.mjs', code }] };
 }
 await verifySplitDynamic(split, 'split', { nativeImport: true });
+for (const value of [`new String(${ lazyValue })`, `{ toJSON() { return ${ lazyValue }; } }`]) {
+  await rejects(verifySplitDynamic(withLazy(`export const value = ${ value };`), 'spoofed lazy result', { nativeImport: true }), { actual: 'ERR|AssertionError' });
+  checks++;
+}
+await rejects(verifySplitDynamic({ ...split, code: split.code.replace('control: 4', 'control: new Number(4)') }, 'boxed control', {
+  nativeImport: true,
+}), { actual: 'ERR|AssertionError' });
+checks++;
 await rejects(verifySplitDynamic(withLazy(`export const value = ${ lazyComputation };`), 'missing lazy polyfill', { nativeImport: true }), { actual: 'ERR|TypeError' });
 await rejects(
   verifySplitDynamic(withLazy(`export const value = typeof window === "object" ? _ref : ${ lazyComputation };`), 'split', { nativeImport: true }),

@@ -1086,28 +1086,16 @@ export function objectPattern(properties) {
 // CopyDataProperties after a pattern already read its excluded property. A second
 // exclusion pattern would Get it again. Check each descriptor immediately before
 // its value, since an earlier getter can delete or replace a later own property.
-export function renderObjectRestAfterRead(receiver, excluded, { injectImport, mintRef, rest }) {
-  const source = mintRef();
-  const result = mintRef();
-  const keys = mintRef();
-  const index = mintRef();
-  const key = mintRef();
-  const descriptor = mintRef();
-  const ownKeys = identifier(injectImport('reflect/own-keys', 'Reflect$ownKeys'));
-  const getDescriptor = identifier(injectImport('object/get-own-property-descriptor', 'Object$getOwnPropertyDescriptor'));
-  const define = identifier(injectImport('object/define-property', 'Object$defineProperty'));
+export function renderObjectRestAfterRead(receiver, excluded, { restMethod, mintRef, rest }) {
+  const [source, result, keys, index, key, descriptor] = Array.from({ length: 6 }, () => mintRef());
+  const ownKeys = restMethod('Reflect', 'ownKeys', 'reflect/own-keys');
+  const getDescriptor = restMethod('Object', 'getOwnPropertyDescriptor', 'object/get-own-property-descriptor');
+  const define = restMethod('Object', 'defineProperty', 'object/define-property');
   // Only a primitive needs a stand-in for Reflect.ownKeys. Its enumerable own
   // properties are string indices. Passing objects through preserves Proxy traps.
-  const objectSource = logicalExpression(
-    '||',
-    binaryExpression('===', unaryExpression('typeof', identifier(source)), literal('object')),
-    binaryExpression('===', unaryExpression('typeof', identifier(source)), literal('function')),
-  );
-  const keySource = conditionalExpression(
-    objectSource,
-    identifier(source),
-    objectExpression([{ type: 'SpreadElement', argument: identifier(source) }]),
-  );
+  const kinds = ['object', 'function'].map(type => binaryExpression('===', unaryExpression('typeof', identifier(source)), literal(type)));
+  const boxed = objectExpression([{ type: 'SpreadElement', argument: identifier(source) }]);
+  const keySource = conditionalExpression(logicalExpression('||', ...kinds), identifier(source), boxed);
   const data = objectExpression([
     objectProperty(identifier('__proto__'), literal(null)),
     objectProperty(identifier('value'), memberExpression(identifier(source), identifier(key), { computed: true })),
