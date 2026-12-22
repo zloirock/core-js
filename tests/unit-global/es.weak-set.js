@@ -92,6 +92,7 @@ QUnit.test('WeakSet#delete', assert => {
   assert.false(weakset.has(a), 'WeakSet has not value after .delete() #1');
   assert.true(weakset.has(b), 'WeakSet still has value after .delete() #2');
   assert.returns(() => weakset.delete(1), false, 'return false on primitive');
+  assert.throws(() => WeakSet.prototype.delete.call({}, 1), TypeError, 'checks the receiver before a primitive key');
 });
 
 QUnit.test('WeakSet#has', assert => {
@@ -108,6 +109,7 @@ QUnit.test('WeakSet#has', assert => {
   weakset.delete(object);
   assert.false(weakset.has(object), 'WeakSet has not value after .delete()');
   assert.returns(() => weakset.has(1), false, 'return false on primitive');
+  assert.throws(() => WeakSet.prototype.has.call({}, 1), TypeError, 'checks the receiver before a primitive key');
 });
 
 QUnit.test('WeakSet#@@toStringTag', assert => {

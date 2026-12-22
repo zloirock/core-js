@@ -89,6 +89,7 @@ QUnit.test('WeakMap#delete', assert => {
   assert.false(weakmap.has(a), 'WeakMap has not value after .delete() #1');
   assert.true(weakmap.has(b), 'WeakMap still has value after .delete() #2');
   assert.returns(() => weakmap.delete(1), false, 'return false on primitive');
+  assert.throws(() => WeakMap.prototype.delete.call({}, 1), TypeError, 'checks the receiver before a primitive key');
   const object = {};
   weakmap.set(object, 42);
   freeze(object);
@@ -111,6 +112,7 @@ QUnit.test('WeakMap#get', assert => {
   weakmap.delete(object);
   assert.same(weakmap.get(object), undefined, 'WeakMap .get() after .delete() return undefined');
   assert.returns(() => weakmap.get(1), undefined, 'return undefined on primitive');
+  assert.throws(() => WeakMap.prototype.get.call({}, 1), TypeError, 'checks the receiver before a primitive key');
   object = {};
   weakmap.set(object, 42);
   freeze(object);
@@ -133,6 +135,7 @@ QUnit.test('WeakMap#has', assert => {
   weakmap.delete(object);
   assert.false(weakmap.has(object), 'WeakMap .has() after .delete() return false');
   assert.returns(() => weakmap.has(1), false, 'return false on primitive');
+  assert.throws(() => WeakMap.prototype.has.call({}, 1), TypeError, 'checks the receiver before a primitive key');
   object = {};
   weakmap.set(object, 42);
   freeze(object);

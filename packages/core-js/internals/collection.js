@@ -30,17 +30,18 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
   var exported = {};
   var BUGGY_NAN = false;
 
+  // weak collections get a new object instead of a primitive key: the native method checks the receiver and finds nothing
   var fixMethod = function (KEY) {
     var uncurriedNativeMethod = uncurryThis(NativePrototype[KEY]);
     defineBuiltIn(NativePrototype, KEY, KEY === 'add' ? function add(value) {
       uncurriedNativeMethod(this, value === 0 ? 0 : BUGGY_NAN && value !== value ? NAN : value);
       return this;
     } : KEY === 'delete' ? function (key) {
-      return IS_WEAK && !isObject(key) ? false : uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
+      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
     } : KEY === 'get' ? function get(key) {
-      return IS_WEAK && !isObject(key) ? undefined : uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
+      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
     } : KEY === 'has' ? function has(key) {
-      return IS_WEAK && !isObject(key) ? false : uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
+      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
     } : function set(key, value) {
       uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key, value);
       return this;
@@ -62,7 +63,7 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
     var instance = new Constructor();
     // early implementations not supports chaining
     var HASNT_CHAINING = instance[ADDER](IS_WEAK ? {} : -0, 1) !== instance;
-    // V8 ~ Chromium 40- weak-collections throws on primitives, but should return false
+    // V8 ~ Chromium 42- weak collections and Firefox 37- `WeakMap` throw on primitives, but should return false
     var THROWS_ON_PRIMITIVES = fails(function () { instance.has(1); });
     // most early implementations doesn't supports iterables, most modern - not close it correctly
     // eslint-disable-next-line no-new -- required for testing
