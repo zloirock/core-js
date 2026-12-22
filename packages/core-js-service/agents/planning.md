@@ -9,7 +9,7 @@
 ## Targets and buckets
 
 - **target-1** - Use compat to canonicalize engines and aliases. A matchable target needs an engine and a version with a numeric prefix.
-- **targets-1** - Index each declared browser floor and its higher compat thresholds. Warn about unknown engines in direct or nested browser maps, server engines and declarations with no browser entries.
+- **targets-1** - Index each declared browser floor and its higher compat thresholds. Warn about unknown engines in direct or nested browser maps, declared server engines and declarations with no browser entries. Skip warnings for server engines added implicitly by `esmodules`.
 - **build-plan-1** - Finish planning before handling requests. Without explicit targets or a project config, cover the full range. An explicit declaration resolving to no browsers uses the full-range baseline with an empty index. Neither case may pick up a different config in a worker.
 - Keep all declared browser floors in the baseline. Index only engines that [browser selection](browser-selection.md) can identify. Warm only reachable buckets, preserving all compilation targets in a shared bucket.
 - **buckets-1** - Group by module set regardless of order. Keep each engine's lowest version and sum traffic shares. Obtain module lists through the injected compat adapter.

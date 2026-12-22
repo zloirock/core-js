@@ -2,7 +2,7 @@ import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import collectTargets from '../../packages/core-js-service/internals/domain/targets.js';
 
 const data = {
-  'es.a': { chrome: '80', safari: '14.1', node: '16' },
+  'es.a': { chrome: '80', safari: '14.1', node: '16', cloudflare: '0', gas: '0' },
   'es.b': { chrome: '95', safari: '15.4' },
   'es.c': { chrome: '110' },
 };
@@ -34,9 +34,25 @@ const declared = collect({ declaredTargets: { chrome: '90', wkwebview: '5', node
 deepStrictEqual(declared.range, { chrome: '90' }, 'targets-1 #9');
 deepStrictEqual(declared.list.map(it => `${ it.engine } ${ it.version }`), ['chrome 90', 'chrome 95', 'chrome 110'], 'targets-1 #1');
 deepStrictEqual(declared.warned.map(([condition]) => condition), ['targets:unknown:wkwebview', 'targets:server:node'], 'targets-1 #2');
+for (const engine of ['cloudflare', 'gas']) {
+  const server = collect({ declaredTargets: { [engine]: 'latest' } });
+  deepStrictEqual(server.range, {}, `targets-1 #18: ${ engine }`);
+  deepStrictEqual(server.warned.map(([key]) => key), [`targets:server:${ engine }`, 'targets:empty'], `targets-1 #19: ${ engine }`);
+  const mixed = collect({ declaredTargets: { [engine]: 'latest', chrome: '90' } });
+  deepStrictEqual(mixed.range, { chrome: '90' }, `targets-1 #20: ${ engine }`);
+}
+
 const nested = collect({ declaredTargets: { browsers: { chrome: '90', wkwebview: '5', node: '20' } } });
 deepStrictEqual(nested, declared, 'targets-1 #11');
-deepStrictEqual(collect({ declaredTargets: { ESModules: true } }), collect({ declaredTargets: { esmodules: true } }), 'targets-1 #12');
+const modules = collect({ declaredTargets: { esmodules: true } });
+deepStrictEqual(collect({ declaredTargets: { ESModules: true } }), modules, 'targets-1 #12');
+deepStrictEqual(modules.warned, [], 'targets-1 #22: implicit server engines do not trigger warnings');
+strictEqual(Object.hasOwn(modules.range, 'cloudflare'), false, 'targets-1 #23');
+strictEqual(Object.hasOwn(modules.range, 'chrome'), true, 'targets-1 #24');
+const explicit = collect({ declaredTargets: { ESModules: true, Cloudflare: 'latest', node: '20' } });
+deepStrictEqual(explicit.warned.map(([key]) => key), ['targets:server:cloudflare', 'targets:server:node'], 'targets-1 #25');
+const intersect = collect({ declaredTargets: { esmodules: 'intersect', browsers: 'node 18, chrome 90' } });
+deepStrictEqual(intersect.warned.map(([key]) => key), ['targets:server:node'], 'targets-1 #26');
 deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition), ['targets:unknown:ConfigPath'], 'targets-1 #13');
 
 // the same failure seen whole: the dropped keys are reported one by one, but a declaration from

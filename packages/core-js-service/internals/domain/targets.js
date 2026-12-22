@@ -2,7 +2,7 @@ import targetsParser from '@core-js/compat/targets-parser';
 import { RESERVED_TARGET_KEYS, canonicalEngine, compareVersions, nearestNotAbove } from './target.js';
 
 // Exclude non-browser targets from visitor-specific plans.
-const SERVER_ENGINES = new Set(['bun', 'deno', 'electron', 'hermes', 'node', 'react-native', 'rhino']);
+const SERVER_ENGINES = new Set(['bun', 'cloudflare', 'deno', 'electron', 'gas', 'hermes', 'node', 'react-native', 'rhino']);
 
 // Module requirements change at compat thresholds, so one entry covers the interval to the next.
 function collectThresholds(data) {
@@ -36,22 +36,29 @@ function warnUnknownEngine(engine, warn) {
 export function resolveBrowserRange(declaredTargets, warn) {
   if (declaredTargets === null) return null;
   const floors = targetsParser(declaredTargets);
+  const directTargets = { ignoreBrowserslistConfig: true };
+  let esmodules;
 
   for (const key of targetKeys(declaredTargets)) {
     const lowercaseKey = key.toLowerCase();
     if (lowercaseKey === 'browsers') {
       for (const engine of targetKeys(declaredTargets[key])) warnUnknownEngine(engine, warn);
-    } else if (lowercaseKey !== 'esmodules' && !RESERVED_TARGET_KEYS.includes(key)) warnUnknownEngine(key, warn);
+    } else if (lowercaseKey === 'esmodules') esmodules = declaredTargets[key];
+    else if (!RESERVED_TARGET_KEYS.includes(key)) {
+      warnUnknownEngine(key, warn);
+      directTargets[key] = declaredTargets[key];
+    }
   }
 
+  // With esmodules: true, compat replaces browsers with its own list, including server engines.
+  const explicit = esmodules && esmodules !== 'intersect' ? targetsParser(directTargets) : floors;
   const range = {};
   for (const [engine, floor] of floors) {
-    if (SERVER_ENGINES.has(engine)) {
+    if (!SERVER_ENGINES.has(engine)) range[engine] = floor;
+    else if (explicit.has(engine)) {
       warn(`targets:server:${ engine }`, `\`${ engine }\` cannot be the visitor, `
         + 'it was dropped from the declared targets');
-      continue;
     }
-    range[engine] = floor;
   }
 
   return range;

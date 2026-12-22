@@ -73,12 +73,12 @@ for (const [index, row] of corpus.entries()) {
 
   // an engine the compat data has no row for is never answered as the browser it claims to be
   // compatible with - Goanna as Firefox, Ladybird as Chrome - but with the baseline
-  if (/\b(?:EkiohFlow|Goanna|Ladybird|SeaMonkey|Servo|Waterfox)\/\d/.test(userAgent)) strictEqual(target, null, `user-agents-2 #8: ${ row.browser }`);
+  if (/\b(?:(?:arcticfox|ekiohflow|goanna|ladybird|mypal|palemoon|seamonkey|servo|waterfox)\/\d|midori\/0\.)/i.test(userAgent)) strictEqual(target, null, `user-agents-2 #8: ${ row.browser }`);
 
-  // and a MAC string always carries it, because nothing in the string tells a Mac from an iPad -
-  // while a console that reports Safari is a console, and the row for iPhones says nothing about it
+  // A Mac string can also come from an iPad. Check its iOS floor separately
+  // from the Safari version reported in the same string.
   if (target?.engine === 'safari' && /Macintosh/.test(userAgent)) {
-    deepStrictEqual(target.alternate, { engine: 'ios', version: '11.1' }, `user-agents-2 #6: ${ row.browser }`);
+    deepStrictEqual(target.alternate, { engine: 'ios', version: row.iosFloor }, `user-agents-2 #6: ${ row.browser }`);
   }
 }
 

@@ -59,6 +59,14 @@ strictEqual(resolveUA(IOS_NO_VERSION.replace('Version/26.1', 'CriOS/140.0.7339.1
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 4.1.5; iPhone5 Build/IMM76D) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/29.0.1547.72 Mobile Safari/537.36'), 'chrome 29.0.1547.72', 'resolver-5 #7');
 
+strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 13; iPhone 15 Pro Max; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome 143.0.0.0', 'resolver-5 #8');
+// Firefox Focus appends its own tokens to the desktop string. Its Version/ is a constant of the app.
+const IOS_FOCUS_DESKTOP = IOS_CHROME_DESKTOP.replace('CriOS/154 Version/11.1.1 Safari/605.1.15', 'FxiOS/145 Mobile/15E148 Version/18.6');
+
+strictEqual(resolveUA(IOS_FOCUS_DESKTOP), 'ios 11.1', 'resolver-5 #9');
+strictEqual(resolveUA(IOS_FOCUS_DESKTOP.replace('FxiOS/145', 'FxiOS/155')), 'ios 11.1', 'resolver-5 #10');
+
 // A WebView without a Safari version uses its frozen OS token as a lower bound.
 strictEqual(resolveUA(IOS_SAFARI.replace('Version/26.1 ', '')), 'ios 18.7', 'resolver-2 #1');
 // Ignore Version/ supplied by an app after its own product name.
@@ -70,6 +78,20 @@ strictEqual(resolveUA('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Ap
 strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_7_8').replace('26.1', '26.0')), 'ios 18.7.8', 'resolver-2 #4');
 strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_6')), 'ios 15.0', 'resolver-2 #5');
 strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '18_6_2')), 'ios 15.0', 'resolver-2 #6');
+// Firefox Focus on iPad sends a constant Version/ without `Mobile/`.
+const IPAD_FOCUS = IOS_SAFARI.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').replace('Version/26.1 Mobile/15E148 Safari/604.1', 'Version/26.4 Safari/605.1.15');
+
+strictEqual(resolveUA(IPAD_FOCUS), 'ios 15.0', 'resolver-2 #7');
+// Brave before 1.78 sends one string for every iOS of a major version, so only the major version is known.
+const BRAVE = { '12_4_1': '12.1.2', '13_6_1': '13.1.2', '14_6': '14.1.1', '15_5': '15.5', '16_6': '16.6', '17_5': '17.5', '17_6_1': '17.6.1' };
+for (const [system, version] of Object.entries(BRAVE)) {
+  const brave = IOS_SAFARI.replace('18_7', system).replace('26.1', version);
+  strictEqual(resolveUA(brave), `ios ${ Number.parseInt(system, 10) }.0`, `resolver-2 #8: ${ system }`);
+  strictEqual(resolveUA(`${ brave } [FBSV/${ system.replaceAll('_', '.') }]`), `ios ${ system.replaceAll('_', '.') }`, `resolver-2 #9: ${ system }`);
+}
+strictEqual(resolveUA(IOS_SAFARI.replace('18_7', '17_6_1').replace('26.1', '17.6')), 'ios 17.6.1', 'resolver-2 #10');
+strictEqual(resolveUA(IOS_CHROME.replace('18_7', '15_5')), 'ios 15.5', 'resolver-2 #11');
+
 // Firefox writes `18_7` as a literal from 147 on, on every device down to iOS 15 - there the token
 // is not a lower bound, it is not a signal at all. What is left is the iOS the app installs on: 15.0
 // for 147 (`IPHONEOS_DEPLOYMENT_TARGET` of its `Client` target), and it only ever rises
@@ -80,6 +102,9 @@ strictEqual(resolveUA(IOS_FIREFOX), 'ios 15.0', 'resolver-4 #3');
 strictEqual(resolveUA(IOS_FIREFOX.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS')), 'ios 15.0', 'resolver-4 #4');
 // Firefox 146 reports the device OS.
 strictEqual(resolveUA(IOS_FIREFOX.replace('18_7', '16_7_10').replace('147.0', '146.1')), 'ios 16.7.10', 'resolver-4 #5');
+// Firefox Focus writes only its major version and keeps the OS token of the system WebView.
+strictEqual(resolveUA(IOS_FIREFOX.replace('18_7', '18_5').replace('147.0', '155')), 'ios 18.5', 'resolver-4 #18');
+
 // the network stack the WebKit runs on says more than the string does: `zstd` in `Accept-Encoding`.
 // An app's WKWebView asks for it later than Safari - none on 26.3.1 in Firefox, Chrome or Telegram,
 // where Safari already does, and sent by Firefox on 26.6 - so it means a device past 26.3.1
@@ -221,6 +246,12 @@ strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Servo/1.0 Fire
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/SpecialBrowsers.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
 strictEqual(resolveUA('Mozilla/5.0 () EkiohFlow/6.1.0.37151 Flow/6.1.0 (like Gecko Firefox/89.0 rv:89.0)'), null, 'resolver-6 #20');
+for (const name of ['ArcticFox/46.4', 'Mypal/74.1.4', 'PaleMoon/25.8.1']) {
+  strictEqual(resolveUA(`Mozilla/5.0 (Windows NT 5.1; rv:52.9) Gecko/20100101 Firefox/52.9 ${ name }`), null, `resolver-6 #56: ${ name }`);
+}
+// Midori 0.x claims a foreign Chrome on an old WebKit, while later versions add their name to an honest string.
+strictEqual(resolveUA(`${ CHROME } Midori/0.5`), null, 'resolver-6 #57');
+
 // a Gecko browser under a name nothing knows still carries the engine's own version in `rv:`, the
 // way a Chromium carries its token - and on Android the row is the mobile one
 // - though before Firefox 4 Gecko counted on its own, and `rv:2.0` is Firefox 4, so that one reads low
@@ -270,6 +301,18 @@ strictEqual(resolveUA(`${ MAC_WEBVIEW } Version/26.2 Safari/605.1.15`), 'safari 
 strictEqual(resolveUA(`${ MAC_WEBVIEW } Version/2.0 Safari/605.1.15`), 'safari 11.1', 'resolver-8 #4');
 // an older build says nothing of the kind, and a build is not a Safari version to be read as one
 strictEqual(resolveUA(MAC_WEBVIEW.replace('605.1.15', '604.4.7')), null, 'resolver-8 #5');
+
+// Chrome 69-71 and DuckDuckGo 7.12-7.24 send these strings from iOS 10, asked for the desktop site.
+for (const [system, version, ios] of [['10_13_5', '11.1.1', '10.0'], ['10_14', '12.0', '10.0'], ['10_14', '12.0.1', '11.1']]) {
+  const userAgent = `${ MAC_WEBVIEW.replace('10_15_7', system) } Version/${ version } Safari/605.1.15`;
+  deepStrictEqual(resolve({ 'user-agent': userAgent }), { engine: 'safari', version, alternate: { engine: 'ios', version: ios } }, `matcher-3 #6: Safari ${ version } on macOS ${ system }`);
+}
+// WebKitGTK writes a `Version/` above any Safari. A console on the same WebKit reports its own version.
+const LINUX_WEBKIT = `${ MAC_WEBVIEW.replace('Macintosh; Intel Mac OS X 10_15_7', 'X11; Linux x86_64') } Version/60.5 Safari/605.1.15`;
+
+deepStrictEqual(resolve({ 'user-agent': LINUX_WEBKIT }), { engine: 'safari', version: '11.1' }, 'resolver-8 #6');
+strictEqual(resolveUA(LINUX_WEBKIT.replace('X11; Linux x86_64', 'PlayStation; PlayStation 5/2.50').replace('60.5', '17.0')), 'safari 17.0', 'resolver-8 #7');
+strictEqual(resolveUA(`${ LINUX_WEBKIT } Midori/6`), 'safari 11.1', 'resolver-8 #8');
 
 // every failure to identify leads to the baseline, never past it. a confident wrong answer costs a
 // missing module; "I do not know" costs a few kilobytes

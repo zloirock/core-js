@@ -38,6 +38,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15",
     "engine": "safari",
     "version": "27.0",
+    "iosFloor": "11.1",
     "note": "desktop Safari and an iPad can send the same string; the iOS candidate uses the WebKit floor"
   },
   {
@@ -341,6 +342,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15 Ddg/26.6.2",
     "engine": "safari",
     "version": "26.6.2",
+    "iosFloor": "11.1",
     "note": "a name nothing knows, on a Mac: every browser Apple allows there is Safari's WebKit, and `Version/` beside `Safari/` is that engine's version - without the fallback this falls to the baseline"
   },
   {
@@ -494,6 +496,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
     "engine": "safari",
     "version": "11.1",
+    "iosFloor": "11.1",
     "note": "no `Version/` and no name - the WebKit build `605.1.15` is the one Apple froze the token at from Safari 11.1 and iOS 11.3 on, so it is a lower bound, and the iPad row travels with it"
   },
   {
@@ -504,5 +507,23 @@
     "engine": "ios",
     "version": "11.1",
     "note": "a Mac string from an iPhone (`navigator.vendor` Apple, screen 402x874) - `CriOS/` is the one thing left that says iOS, and the `Version/11.1.1` is a literal, so the frozen WebKit build is the floor; read by the name, this is Chrome 154 and a Blink bundle for a WebKit"
+  },
+  {
+    "browser": "iPhone Firefox Focus",
+    "source": "https://unpkg.com/user-agents@2.1.177/dist/user-agents.json",
+    "license": "https://unpkg.com/user-agents@2.1.177/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/155 Mobile/15E148 Version/26.4",
+    "engine": "ios",
+    "version": "18.7",
+    "note": "Focus writes only its major version and keeps the OS token of the system WebView. Its `Version/` is a constant."
+  },
+  {
+    "browser": "Surf on OpenBSD, a WebKitGTK browser",
+    "source": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/OtherOS.yaml",
+    "license": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; OpenBSD amd64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Safari/605.1.15 Surf/2.1",
+    "engine": "safari",
+    "version": "11.1",
+    "note": "`Version/` of WebKitGTK is no Safari version, so the frozen WebKit build is the floor"
   }
 ]

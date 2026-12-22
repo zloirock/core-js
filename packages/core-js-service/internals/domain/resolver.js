@@ -36,9 +36,20 @@ const IOS_SAFARI_VERSION_TOKEN = /\)\s*Version\/(?<version>\d+(?:\.\d+)*)/;
 const APPLE_DEVICE = /\blike Mac OS X\b/;
 const IOS_BROWSER_TOKEN = /\b(?:CriOS|EdgiOS|FxiOS|OPiOS)\/\d/;
 // Firefox 147+ reports a fixed OS token. Use its supported iOS floor.
-const FIREFOX_IOS_TOKEN = /\bFxiOS\/(?<version>\d+)/;
+// Focus reports the device OS and writes only its major app version.
+const FIREFOX_IOS_TOKEN = /\bFxiOS\/(?<version>\d+)\./;
 const FIREFOX_IOS_LITERAL_SINCE = 147;
 const FIREFOX_IOS_FLOOR = '15.0';
+// Brave before 1.78 sends one fixed pair of iOS and Safari versions for each iOS major version.
+const BRAVE_IOS_VERSIONS = new Map([
+  ['12.4.1', '12.1.2'],
+  ['13.6.1', '13.1.2'],
+  ['14.6', '14.1.1'],
+  ['15.5', '15.5'],
+  ['16.6', '16.6'],
+  ['17.5', '17.5'],
+  ['17.6.1', '17.6.1'],
+]);
 // Use explicit `zstd` support as a conservative iOS version signal.
 const ZSTD_IOS_SINCE = '26.2';
 
@@ -46,6 +57,11 @@ const SAFARI_VERSION_TOKEN = /\bVersion\/(?<version>\d+(?:\.\d+)*)\s+Safari\/\d/
 // The frozen AppleWebKit build establishes a minimum Safari version.
 const FROZEN_WEBKIT = /\bAppleWebKit\/605\.1\.15\b/;
 const FROZEN_WEBKIT_SINCE = '11.1';
+
+// Chrome 69-71 and DuckDuckGo 7.12-7.24 send these pairs of macOS and Safari versions from iOS 10 in desktop mode.
+const IOS_10_DESKTOP_VERSIONS = new Map([['10.13.5', '11.1.1'], ['10.14', '12.0']]);
+// WebKitGTK and WPE send a fixed Version/ above the Safari version of their engine.
+const LINUX_TOKEN = /\b(?:linux|x11)\b/i;
 
 // Some LG televisions spell the Chromium token `Chr0me/`.
 const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
@@ -63,7 +79,7 @@ const TRIDENT_IE = new Map([['4.0', '8'], ['5.0', '9'], ['6.0', '10'], ['7.0', '
 // Quest user agents also report `SamsungBrowser/`, so prefer `OculusBrowser/`.
 const QUEST_TOKEN = /\bOculusBrowser\/(?<version>\d+(?:\.\d+)*)/;
 // These tokens identify untracked engines that advertise another browser for compatibility.
-const UNTRACKED_ENGINE_TOKEN = /\b(?:EkiohFlow|Goanna|Ladybird|SeaMonkey|Servo|Waterfox)\/\d/;
+const UNTRACKED_ENGINE_TOKEN = /\b(?:(?:arcticfox|ekiohflow|goanna|ladybird|mypal|palemoon|seamonkey|servo|waterfox)\/\d|midori\/0\.)/i;
 
 export default function createResolver({ parseUserAgent }) {
   return function resolve(headers, acceptedEncodings) {
@@ -98,10 +114,14 @@ export default function createResolver({ parseUserAgent }) {
 
     if (system === 'macos' && (identified === null || identified.engine === 'safari')) {
       if (!FROZEN_WEBKIT.test(userAgent)) return null;
-      return onMac(userAgent, identified?.version, asksForZstd(headers, acceptedEncodings));
+      return onMac(userAgent, parsed.os.version, identified?.version, asksForZstd(headers, acceptedEncodings));
     }
 
     if (identified === null) return null;
+
+    if (identified.engine === 'safari' && LINUX_TOKEN.test(userAgent) && FROZEN_WEBKIT.test(userAgent)) {
+      return toTarget('safari', FROZEN_WEBKIT_SINCE);
+    }
 
     // A legacy Android Browser Version/ token cannot establish a Chromium version.
     if (identified.engine === 'android' && isChromiumWebViewVersion(identified.version)) return null;
@@ -130,16 +150,19 @@ function lowerVersion(one, other) {
 }
 
 function iosVersion(userAgent, parsedVersion, zstd) {
-  const system = IOS_SYSTEM_TOKEN.exec(userAgent)?.groups.version.replaceAll('_', '.') ?? parsedVersion;
+  // A desktop string can carry a fixed app version instead of the OS version.
+  const appleDevice = APPLE_DEVICE.test(userAgent);
+  const system = IOS_SYSTEM_TOKEN.exec(userAgent)?.groups.version.replaceAll('_', '.') ?? (appleDevice ? parsedVersion : null);
   const stated = /^\d/.test(system) && !FROZEN_IOS_VERSIONS.has(system) ? system : undefined;
   const { facebook, model } = REPORTED_IOS_TOKEN.exec(userAgent)?.groups ?? {};
   const reported = facebook ?? model?.replaceAll('_', '.');
 
   if (stated !== undefined && reported !== undefined) return lowerVersion(stated, reported);
 
-  if (stated !== undefined || reported !== undefined) return stated ?? reported;
+  const safari = appleDevice ? IOS_SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version : undefined;
+  if (safari !== undefined && BRAVE_IOS_VERSIONS.get(system) === safari) return `${ Number.parseInt(system, 10) }.0`;
 
-  const safari = IOS_SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version;
+  if (stated !== undefined || reported !== undefined) return stated ?? reported;
 
   if (!FROZEN_IOS_VERSIONS.has(system)) return safari;
 
@@ -165,11 +188,12 @@ function onIOS(userAgent, parsedVersion, zstd) {
   return toTarget('ios', iosVersion(userAgent, parsedVersion, zstd));
 }
 
-function onMac(userAgent, namedVersion, zstd) {
+function onMac(userAgent, system, namedVersion, zstd) {
   const reported = namedVersion ?? SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version;
   const safari = reported !== undefined && compareVersions(reported, FROZEN_WEBKIT_SINCE) >= 0 ? reported : FROZEN_WEBKIT_SINCE;
   // Firefox on iPad can send the macOS Safari string with a fixed Version/.
-  const iosFloor = zstd ? ZSTD_IOS_SINCE : FROZEN_WEBKIT_SINCE;
+  const webkitFloor = IOS_10_DESKTOP_VERSIONS.get(system) === safari ? '10.0' : FROZEN_WEBKIT_SINCE;
+  const iosFloor = zstd ? ZSTD_IOS_SINCE : webkitFloor;
   return alsoOn(toTarget('safari', safari), toTarget('ios', lowerVersion(safari, iosFloor)));
 }
 
