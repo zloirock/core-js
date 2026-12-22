@@ -111,6 +111,8 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
         // whose `lastIndex` old engines ignore here, take the full path; an inherited older core-js wrapper
         // with shared `internal-state` keeps the fast path for plain regexps
         var value = DELEGATES_TO_SYMBOL ? call(nativeRegExpMethod, regexp, str, arg2) : call(nativeMethod, str, regexp, arg2);
+        // Firefox < 34, Safari 5.1 and IE8 do not reset it.
+        if (!DELEGATES_TO_SYMBOL && regexp.lastIndex !== 0 && regexp.global) regexp.lastIndex = 0;
         return { done: true, value: value };
       }
       return { done: false };

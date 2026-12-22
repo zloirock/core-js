@@ -172,6 +172,32 @@ QUnit.test('String#replace regression', assert => {
   assert.same('.a'.replace(new RegExp('a', 'y'), '.'), '.a', 'Replacement for y');
 });
 
+QUnit.test('String#replace resets lastIndex of a global regexp', assert => {
+  // Firefox < 34, Safari 5.1 and IE8 do not reset it.
+  const re = /a/g;
+  re.lastIndex = 1;
+  assert.same('aba'.replace(re, 'c'), 'cbc', 'replaces all matches');
+  assert.same(re.lastIndex, 0, 'after a replacement');
+  re.lastIndex = 1;
+  assert.same('b'.replace(re, 'c'), 'b', 'no matches');
+  assert.same(re.lastIndex, 0, 'without matches');
+  re.lastIndex = undefined;
+  'b'.replace(re, 'c');
+  assert.same(re.lastIndex, 0, 'a falsy value');
+  re.lastIndex = 1;
+  assert.same('aba'.replace(re, { toString() { return String(re.lastIndex); } }), '1b1', 'after converting the template');
+  assert.same(re.lastIndex, 0, 'after an object template');
+  assert.same('aba'.replace(re, () => {
+    re.lastIndex = 3;
+    return 'b';
+  }), 'bbb', 'a callback');
+  assert.same(re.lastIndex, 3, 'keeps a value set by a callback');
+  const single = /a/;
+  single.lastIndex = 1;
+  assert.same('aba'.replace(single, 'c'), 'cba', 'a non-global regexp');
+  assert.same(single.lastIndex, 1, 'keeps lastIndex of a non-global regexp');
+});
+
 QUnit.test('RegExp#@@replace appearance', assert => {
   const replace = /./[Symbol.replace];
   assert.isFunction(replace);

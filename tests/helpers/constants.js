@@ -91,6 +91,8 @@ const IE_DOCUMENT_MODE = +(GLOBAL.document?.documentMode || 0);
 // IE8- document modes: `window` stored in a property of `window`, like `globalThis` or native `self`,
 // reads back as `document.parentWindow`, a wrapper that is `!== window`.
 export const IE8_WINDOW_WRAPPER = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
+// IE8- document modes: native `String#replace` with a global regexp leaves `lastIndex` at the end of the last match.
+export const IE8_REPLACE_LAST_INDEX_BUG = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
 
 // Rhino's Reflect.ownKeys moves proxy symbol keys after string keys.
 export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototype) === '[object Continuation]';
@@ -117,6 +119,11 @@ export const BUN = typeof GLOBAL.Bun?.version == 'string';
 // Bun 0.1.x exposes its version only on process.versions.
 const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
 export const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
+
+// Safari 16.5-26 and Bun 0.7.1-1.3.6: native `String#replaceAll` ignores `lastIndex` of a non-global sticky regexp.
+// https://bugs.webkit.org/show_bug.cgi?id=297193
+export const WEBKIT_REPLACE_ALL_STICKY_BUG = BUN_VERSION > 7000 && BUN_VERSION < 1003007
+  || /Version\/(?:16\.[5-9]|1[78]|26)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:16_[5-7]|1[78]|26)\D/.test(GLOBAL.navigator?.userAgent);
 
 export const NODE = !BUN && Object.prototype.toString.call(GLOBAL.process) === '[object process]';
 

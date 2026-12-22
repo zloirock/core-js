@@ -176,6 +176,24 @@ QUnit.test('String#match regression', assert => {
   assert.throws(() => ''.match(Symbol.match), TypeError, 'throws on Symbol.match');
 });
 
+QUnit.test('String#match resets lastIndex of a global regexp', assert => {
+  // Firefox < 34, Safari 5.1 and IE8 do not reset it.
+  const re = /a/g;
+  re.lastIndex = 1;
+  assert.deepEqual('aba'.match(re), ['a', 'a'], 'returns all matches');
+  assert.same(re.lastIndex, 0, 'after matches');
+  re.lastIndex = 1;
+  assert.same('b'.match(re), null, 'no matches');
+  assert.same(re.lastIndex, 0, 'without matches');
+  re.lastIndex = undefined;
+  'b'.match(re);
+  assert.same(re.lastIndex, 0, 'a falsy value');
+  const single = /a/;
+  single.lastIndex = 1;
+  assert.same('aba'.match(single).index, 0, 'a non-global regexp');
+  assert.same(single.lastIndex, 1, 'keeps lastIndex of a non-global regexp');
+});
+
 QUnit.test('RegExp#@@match appearance', assert => {
   const match = /./[Symbol.match];
   assert.isFunction(match);

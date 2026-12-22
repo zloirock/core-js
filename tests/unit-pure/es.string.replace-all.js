@@ -2,8 +2,10 @@ import {
   BUN_VERSION,
   FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
   FIREFOX_REPLACE_UNICODE_SETS_BUG,
+  IE8_REPLACE_LAST_INDEX_BUG,
   STRICT_CALL,
   V8_REPLACE_UNICODE_SETS_BUG,
+  WEBKIT_REPLACE_ALL_STICKY_BUG,
 } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -140,4 +142,88 @@ QUnit.test('String#replaceAll', assert => {
   assert.same(result, 'a[b]a', 'a substitution with a patched RegExp#exec');
   assert.same(calls, 0, 'does not call RegExp#exec with a string search value');
   if ('lastMatch' in RegExp) assert.same(lastMatch, 'marker', 'keeps the legacy static RegExp properties');
+});
+
+QUnit.test('String#replaceAll with a regexp and a replacement template', assert => {
+  // IE <= 11 treats `$0` as `$&`. Safari 10-13.0 drops references to missing captures.
+  assert.same(replaceAll('Total: X', /X/g, '$0.99'), 'Total: $0.99', '`$0`');
+  assert.same(replaceAll('Total: X', /X/g, '$1.99'), 'Total: $1.99', '`$1` without captures');
+  assert.same(replaceAll('ab', /(a)/g, '$0$1|$00|$02|$2|'), '$0a|$00|$02|$2|b', 'missing references next to an existing one');
+  assert.same(replaceAll('ab', /(a)/g, '$01$11'), 'aa1b', 'two-digit references');
+  assert.same(replaceAll('ab', /(a)|(b)/g, '[$0$1|$2]'), '[$0a|][$0|b]', 'a nonparticipating capture');
+  assert.same(replaceAll('abc', /b/g, "$0[$$|$&|$`|$']"), 'a$0[$|b|a|c]c', 'other references');
+  let conversions = 0;
+  const template = {
+    toString() {
+      conversions++;
+      return '$0';
+    },
+  };
+  assert.same(replaceAll('aba', /a/g, template), '$0b$0', 'an object template');
+  assert.same(conversions, 1, 'converts the template once');
+  assert.same(replaceAll('aba', /a/g, () => '$0'), '$0b$0', 'a callback result is not a template');
+  assert.same(replaceAll('aba', /c/g, '$0'), 'aba', 'no matches');
+});
+
+QUnit.test('String#replaceAll with named groups in a replacement template', assert => {
+  assert.same(replaceAll('aba', /a/g, 'A$<n>B'), 'A$<n>BbA$<n>B', 'a regexp without named groups');
+  assert.same(replaceAll('5 apples', /(\d)/g, 'cost: $<b>$1</b>'), 'cost: $<b>5</b> apples', 'HTML after `$`');
+  let re;
+  try {
+    re = RegExp('(?<n>a)|(?<m>c)', 'g');
+  } catch { /* named groups are not supported */ }
+  if (!re) return;
+  // Safari 11.1-13.1 ignores named groups in `RegExp#@@replace`.
+  assert.same(replaceAll('abc', re, '[$<n>|$<m>]'), '[a|]b[|c]', 'named references');
+  assert.same(replaceAll('aba', re, 'A$<z>B$0$$<n>'), 'AB$0$<n>bAB$0$<n>', 'an unknown name and other references');
+  assert.same(replaceAll('aba', re, '$<n'), '$<nb$<n', 'an unclosed reference');
+  assert.same(replaceAll('aba', re, (match, n, m, index) => `${ n }${ index }`), 'a0ba2', 'a callback');
+  assert.same(replaceAll('2026-12-22', RegExp('(?<y>\\d+)-(?<m>\\d+)-(?<d>\\d+)', 'g'), '$<d>.$<m>.$<y>'), '22.12.2026', 'reordering');
+  assert.same(replaceAll('\uD83D\uDE00a', RegExp('(?<n>.)', 'gu'), '[$<n>]'), '[\uD83D\uDE00][a]', 'a surrogate pair');
+  // Safari 11.1-13.1 needs `String#replace` here, which splits surrogate pairs after empty matches.
+  if (re[Symbol.replace] && re[Symbol.replace]('a', '$<n>') === 'a') {
+    assert.same(replaceAll('\uD83D\uDE00', RegExp('(?=(?<n>.))', 'gu'), '[$<n>]'), '[\uD83D\uDE00]\uD83D\uDE00', 'an empty match before a surrogate pair');
+  }
+  if (!WEBKIT_REPLACE_ALL_STICKY_BUG) {
+    const sticky = RegExp('(?<n>a)', 'y');
+    sticky[Symbol.match] = false;
+    sticky.lastIndex = 1;
+    assert.same(replaceAll('aab', sticky, '$$<n>'), 'a$<n>b', 'a non-global sticky regexp');
+    assert.same(sticky.lastIndex, 2, 'updates lastIndex of a non-global sticky regexp');
+    assert.same(replaceAll('aab', sticky, '$$<n>'), 'aab', 'a non-global sticky regexp without a match');
+    assert.same(sticky.lastIndex, 0, 'resets lastIndex of a non-global sticky regexp');
+  }
+});
+
+QUnit.test('String#replaceAll resets lastIndex', assert => {
+  // Firefox < 34 and Safari 5.1 do not reset it.
+  const re = /a/g;
+  re.lastIndex = 1;
+  assert.same(replaceAll('aba', re, 'c'), 'cbc', 'replaces all matches');
+  if (!IE8_REPLACE_LAST_INDEX_BUG) assert.same(re.lastIndex, 0, 'after a replacement');
+  re.lastIndex = 1;
+  assert.same(replaceAll('b', re, 'c'), 'b', 'no matches');
+  assert.same(re.lastIndex, 0, 'without matches');
+  re.lastIndex = undefined;
+  replaceAll('b', re, 'c');
+  assert.same(re.lastIndex, 0, 'a falsy value');
+  re.lastIndex = 1;
+  assert.same(replaceAll('aba', re, { toString() { return String(re.lastIndex); } }), '1b1', 'after converting the template');
+  const throwing = {
+    toString() {
+      re.lastIndex = 2;
+      throw new Error();
+    },
+  };
+  assert.throws(() => replaceAll('aba', re, throwing), Error);
+  assert.same(re.lastIndex, 2, 'not after a failed conversion');
+  const string = {
+    toString() {
+      // eslint-disable-next-line es/no-regexp-prototype-compile, regexp/no-legacy-features -- the conversion makes the regexp non-global
+      re.compile('a', '');
+      re.lastIndex = 1;
+      return 'aba';
+    },
+  };
+  if ('compile' in re) assert.same(replaceAll(string, re, () => String(re.lastIndex)), '1ba', 'not after removing the global flag');
 });
