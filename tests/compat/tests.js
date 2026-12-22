@@ -2315,6 +2315,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
         'a'.matchAll(regExpLike);
         return false;
       } catch (error2) { /* empty */ }
+      // Rhino 1.8.0-1.9.3 has no shared iterator prototype.
+      if (!hasCorrectIteratorPrototype('a'.matchAll(/./g), 'RegExp String Iterator')) return false;
       var re = /a/g;
       var called = false;
       re.constructor = {};

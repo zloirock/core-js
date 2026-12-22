@@ -49,6 +49,7 @@
 - Fixed the pure `String.prototype.replaceAll` polyfill treating `$0` in a replacement for a regexp as the matched substring in IE <= 11 and removing `$0` and references to missing captures, like `$1` in `'$1.99'`, in Safari 10-13.0. In Safari 11.1-13.1, it also ignored references to named groups, like `$<year>`
 - Fixed `String.prototype.{ match, replace, replaceAll }` not resetting `lastIndex` of a global regexp in Firefox < 34, Safari <= 5.1 and, except for the pure `String.prototype.replaceAll`, IE8
 - Fixed the pure `String.prototype.matchAll` polyfill ignoring `RegExp.prototype[@@matchAll]` for string patterns. In Rhino 1.8.0-1.8.1 this caused string and regexp patterns to return iterators with different prototypes
+- Fixed iterators of native `String.prototype.matchAll` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/pull/2541) missing `Iterator.prototype` methods such as `map`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - Compat data improvements:
   - Marked `Array.prototype.{ every, forEach, some }` as properly supported from Chrome 51, Edge 15, Firefox 50, Safari and iOS 9.0 and Rhino 1.7.14
@@ -65,6 +66,7 @@
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
   - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result
+  - `String.prototype.matchAll` is no longer marked as supported in Rhino because its iterators do not inherit from `Iterator.prototype`
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
     - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)

@@ -17,12 +17,14 @@ var isRegExp = require('../internals/is-regexp');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var getMethod = require('../internals/get-method');
+var getPrototypeOf = require('../internals/object-get-prototype-of');
 var defineBuiltIn = require('../internals/define-built-in');
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var speciesConstructor = require('../internals/species-constructor');
 var advanceStringIndex = require('../internals/advance-string-index');
 var regExpExec = require('../internals/regexp-exec-abstract');
+var IteratorPrototype = require('../internals/iterators-core').IteratorPrototype;
 var InternalStateModule = require('../internals/internal-state');
 var IS_PURE = require('../internals/is-pure');
 
@@ -54,6 +56,15 @@ var BROKEN_REGEXP_MATCH_ALL = nativeRegExpMatchAll && fails(function () {
   };
   var iterator = call(nativeRegExpMatchAll, receiver, '');
   if (!called || iterator.next().done || !iterator.next().done) return true;
+  // Rhino 1.8.0-1.9.3 has no shared iterator prototype
+  // https://github.com/mozilla/rhino/pull/2541
+  if (!IS_PURE) try {
+    var prototype = getPrototypeOf(iterator);
+    if (classof(prototype) === REGEXP_STRING_ITERATOR && getPrototypeOf(prototype) === Object.prototype) {
+      // eslint-disable-next-line es/no-object-setprototypeof -- safe
+      Object.setPrototypeOf(prototype, IteratorPrototype);
+    }
+  } catch (error) { /* empty */ }
   // Safari 17 and Bun 0.6.0-1.1.4 split surrogate pairs with `v`. Firefox 116-131 repeats the first match.
   // https://bugs.webkit.org/show_bug.cgi?id=272274
   // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413

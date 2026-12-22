@@ -2434,7 +2434,9 @@ export const data = {
     // Hermes ignores RegExp species and drops named groups when cloning the matcher.
     // hermes: '0.6',
     ladybird: '2026.47.7',
-    rhino: '1.9.0', // '1.8.0', ignores `Symbol.match` on ordinary objects, https://github.com/mozilla/rhino/pull/1870
+    // Rhino 1.8.0-1.8.1 ignores `Symbol.match` on ordinary objects.
+    // https://github.com/mozilla/rhino/pull/1870
+    // rhino: '1.9.0', // no shared iterator prototype
     safari: '18.0', // '13.1', '13',
   },
   'es.string.pad-end': {

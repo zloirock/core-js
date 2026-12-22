@@ -9,6 +9,7 @@ QUnit.test('String#matchAll', assert => {
   assert.looksNative(matchAll);
   assert.nonEnumerable(String.prototype, 'matchAll');
   assert.same(Object.getPrototypeOf('a'.matchAll(/a/g)), Object.getPrototypeOf('a'.matchAll('a')), 'same iterator prototype for regexp and string patterns');
+  assert.deepEqual('a1b2'.matchAll(/\d/g).map(match => match[0]).toArray(), ['1', '2'], 'inherits iterator helpers');
   let data = ['aabc', { toString() { return 'aabc'; } }];
   for (const target of data) {
     const iterator = matchAll.call(target, /[ac]/g);
