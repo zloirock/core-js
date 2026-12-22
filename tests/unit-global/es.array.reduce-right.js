@@ -1,4 +1,5 @@
-import { STRICT } from '../helpers/constants.js';
+import { PROTO, STRICT } from '../helpers/constants.js';
+import { createInheritingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#reduceRight', assert => {
   const { reduceRight } = Array.prototype;
@@ -57,6 +58,17 @@ QUnit.test('Array#reduceRight', assert => {
     const large = { 0: 0, 1073741822: 0, 2147483646: 0, 2147483647: 0, 4294967294: 0, 4294967295: 1, length: 4294967296 };
     for (let i = 0x400000; i < large.length; i += 0x400000) large[i] = 0;
     assert.throws(() => reduceRight.call(large, stop, 0), error => error === 1, 'length of 2 ** 32');
+  }
+  if (PROTO) {
+    const shrinking = createInheritingArray({ 0: 'inherited' });
+    const visited = shrinking.reduceRight((memo, value, key) => {
+      shrinking.length = 0;
+      memo.push(key, value);
+      return memo;
+    }, []);
+    assert.deepEqual(visited, [2, 3, 0, 'inherited'], 'visits inherited elements after the callback shortens the array');
+    const indices = createInheritingArray({ 3: 'inherited', 4: 'inherited' }).reduceRight((memo, value, key) => memo + key, '');
+    assert.same(indices, '210', 'ignores inherited elements beyond the length');
   }
   if (STRICT) {
     assert.throws(() => reduceRight.call(null, () => { /* empty */ }, 1), TypeError);

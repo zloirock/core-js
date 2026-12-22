@@ -262,7 +262,9 @@ export const data = {
     safari: '10.0',
   },
   'es.array.copy-within': {
-    chrome: '45',
+    // V8 ~ Chrome 45-46 loses inherited elements if the conversion of an argument shortens the array
+    // https://codereview.chromium.org/1295433002
+    chrome: '47', // '45',
     edge: '12',
     firefox: '48',
     ladybird: '2026.47.7',
@@ -273,7 +275,9 @@ export const data = {
   },
   'es.array.every': {
     // Older engines truncate array-like lengths to 32 bits
-    chrome: '48',
+    // V8 ~ Chrome 41-50 skips inherited indices after the callback shortens the array
+    // https://codereview.chromium.org/1706213002
+    chrome: '51', // '48',
     edge: '15',
     firefox: '50',
     hermes: '0.1',
@@ -345,7 +349,9 @@ export const data = {
   },
   'es.array.for-each': {
     // Older engines truncate array-like lengths to 32 bits
-    chrome: '48',
+    // V8 ~ Chrome 41-50 skips inherited indices after the callback shortens the array
+    // https://codereview.chromium.org/1706213002
+    chrome: '51', // '48',
     edge: '15',
     firefox: '50',
     hermes: '0.1',
@@ -374,7 +380,9 @@ export const data = {
     // WebKit < Bun 1.3.12 broken on sparse arrays with fromIndex
     // https://bugs.webkit.org/show_bug.cgi?id=309342
     bun: '1.3.12',
-    chrome: '53',
+    // V8 ~ Chrome 54-71 finds `undefined` beyond the length of array-likes and fails if the conversion of `fromIndex` shortens the array
+    // https://issues.chromium.org/issues/41421698
+    chrome: '72', // '53',
     edge: '14',
     // FF99-101 broken on sparse arrays
     firefox: '102', // '48',
@@ -385,7 +393,9 @@ export const data = {
     safari: '27.0', // '10.0',
   },
   'es.array.index-of': {
-    chrome: '51',
+    // V8 ~ Chrome 54-57 truncates `fromIndex` below -(2 ** 31) and misses inherited elements if its conversion shortens the array
+    // https://issues.chromium.org/issues/40087066
+    chrome: '58', // '51',
     // IE and Edge < 15 use `ToUint32` instead of `ToLength`
     edge: '15',
     // Firefox < 50 uses `ToUint32` instead of `ToLength`
@@ -483,7 +493,9 @@ export const data = {
     firefox: '50',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    node: '6.0', // the Chrome 80-82 regression does not affect NodeJS
+    // V8 ~ Chrome 41-50 skips inherited indices after the callback shortens the array
+    // https://codereview.chromium.org/1706213002
+    node: '6.5', // '6.0', the Chrome 80-82 regression does not affect NodeJS
     rhino: '1.7.14',
     safari: '9.0',
   },
@@ -493,7 +505,11 @@ export const data = {
     firefox: '50',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    node: '6.0', // the Chrome 80-82 regression does not affect NodeJS
+    // V8 ~ Chrome 41-50 skips inherited indices after the callback shortens the array
+    // https://codereview.chromium.org/1706213002
+    // V8 ~ Chrome 59-62 visits inherited indices beyond the length of the array
+    // https://chromium-review.googlesource.com/c/v8/v8/+/700676
+    node: '10.0', // '6.0', the Chrome 80-82 regression does not affect NodeJS
     rhino: '1.7.14',
     safari: '9.0',
   },
@@ -527,7 +543,9 @@ export const data = {
   },
   'es.array.some': {
     // Older engines truncate array-like lengths to 32 bits
-    chrome: '48',
+    // V8 ~ Chrome 41-50 skips inherited indices after the callback shortens the array
+    // https://codereview.chromium.org/1706213002
+    chrome: '51', // '48',
     edge: '15',
     firefox: '50',
     hermes: '0.1',

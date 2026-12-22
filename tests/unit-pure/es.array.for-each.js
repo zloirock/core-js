@@ -1,4 +1,5 @@
-import { STRICT } from '../helpers/constants.js';
+import { PROTO, STRICT } from '../helpers/constants.js';
+import { createInheritingArray } from '../helpers/helpers.js';
 
 import forEach from 'core-js-pure/es/array/for-each';
 
@@ -53,6 +54,15 @@ QUnit.test('Array#forEach', assert => {
   if (stopped) {
     const large = { 0: 1, length: 4294967296 };
     assert.throws(() => forEach(large, stop), error => error === 1, 'length of 2 ** 32');
+  }
+  if (PROTO) {
+    const shrinking = createInheritingArray();
+    const visited = [];
+    forEach(shrinking, (value, key) => {
+      shrinking.length = 1;
+      visited.push(key, value);
+    });
+    assert.deepEqual(visited, [0, 1, 2, 'inherited'], 'visits inherited elements after the callback shortens the array');
   }
   if (STRICT) {
     assert.throws(() => forEach(null, () => { /* empty */ }), TypeError);

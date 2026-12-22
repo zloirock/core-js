@@ -71,6 +71,10 @@ export const FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 11
 // https://github.com/apple-oss-distributions/JavaScriptCore/blob/JavaScriptCore-7605.1.33.0.2/runtime/ObjectConstructor.cpp#L877
 export const WEBKIT_NAMES_SETTER_BUG = /Version\/(?:6\.[12]|[7-9]|10|11\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:10|11_[0-2]|[7-9])\D|PhantomJS\/2\./.test(GLOBAL.navigator?.userAgent);
 
+// Safari 9 truncates `fromIndex` of `Array.prototype.includes` to 32 bits. It is not fixed:
+// the bug can be detected only with a huge index, and third-party shims can walk to it one by one.
+export const SAFARI_INCLUDES_FROM_INDEX_BUG = /Version\/9\.\d.*Safari\/|(?:iPad|iPhone|iPod).*OS 9_/.test(GLOBAL.navigator?.userAgent);
+
 // Safari 10-14.0 / iOS 10-14.4 move proxy symbol keys after string keys.
 // https://bugs.webkit.org/show_bug.cgi?id=216227
 export const SAFARI_PROXY_SYMBOL_ORDER = /Version\/(?:1[0-3]|14\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:1[0-3]|14_[0-4])\D/.test(GLOBAL.navigator?.userAgent);

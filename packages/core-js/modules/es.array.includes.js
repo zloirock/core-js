@@ -1,4 +1,5 @@
 'use strict';
+/* eslint-disable es/no-array-prototype-includes -- required for testing */
 var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this');
 var $includes = require('../internals/array-includes').includes;
@@ -10,11 +11,16 @@ var INCORRECT_HOLES_OR_FROM_INDEX = fails(function () {
   // eslint-disable-next-line no-useless-call -- keep SWC from rewriting `Array(1)` to `[,]`, which hides the Firefox bug
   return !Array.call(null, 1).includes()
     // Safari 26.4- bug
-    // eslint-disable-next-line no-sparse-arrays, es/no-array-prototype-includes -- detection
+    // eslint-disable-next-line no-sparse-arrays -- detection
     || [, 1].includes(undefined, 1)
     // Third-party shims (e.g. `array-includes`) convert `fromIndex` on an empty array
-    // eslint-disable-next-line no-throw-literal, es/no-array-prototype-includes, unicorn/no-unnecessary-boolean-comparison -- expect false
-    || [].includes(0, { valueOf: function () { throw 1; } }) !== false;
+    // eslint-disable-next-line no-throw-literal, unicorn/no-unnecessary-boolean-comparison -- expect false
+    || [].includes(0, { valueOf: function () { throw 1; } }) !== false
+    // V8 5.4 - 7.1 finds `undefined` beyond the length of array-likes and fails if the conversion of `fromIndex` shortens the array
+    // https://issues.chromium.org/issues/41421698
+    // V8 5.4 - 5.7 also truncates `fromIndex` to 32 bits and misses inherited elements after such a conversion
+    // https://issues.chromium.org/issues/42209296
+    || [].includes.call({ length: 1 }, undefined, 1);
 });
 
 // Hermes < 0.13 compares NaN bits, https://github.com/meta/hermes/pull/1329
@@ -22,12 +28,10 @@ var INCORRECT_HOLES_OR_FROM_INDEX = fails(function () {
 var BUGGY_NAN = !INCORRECT_HOLES_OR_FROM_INDEX && fails(function () {
   // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
   var nan = parseFloat('x');
-  // eslint-disable-next-line es/no-array-prototype-includes -- detection
   return ![nan].includes(-nan);
 });
 
 // the native method stays in use for other values
-// eslint-disable-next-line es/no-array-prototype-includes -- safe
 var nativeIncludes = BUGGY_NAN && uncurryThis([].includes);
 
 // `Array.prototype.includes` method

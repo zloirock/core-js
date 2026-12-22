@@ -1,4 +1,5 @@
-import { STRICT_CALL } from '../helpers/constants.js';
+import { PROTO, STRICT_CALL } from '../helpers/constants.js';
+import { createInheritingArray } from '../helpers/helpers.js';
 
 import lastIndexOf from 'core-js-pure/es/array/last-index-of';
 
@@ -26,6 +27,15 @@ QUnit.test('Array#lastIndexOf', assert => {
     4294967296,
     'uses ToLength above 2 ** 32',
   );
+  if (PROTO) {
+    for (const value of ['inherited', undefined]) {
+      const array = createInheritingArray({ 2: value });
+      assert.same(lastIndexOf(array, value, { valueOf() {
+        array.length = 1;
+        return 2;
+      } }), 2, `finds inherited ${ value } after the conversion of fromIndex shortens the array`);
+    }
+  }
   if (STRICT_CALL) {
     assert.throws(() => lastIndexOf(null, 0), TypeError);
     assert.throws(() => lastIndexOf(undefined, 0), TypeError);

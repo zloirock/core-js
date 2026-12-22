@@ -1,4 +1,5 @@
-import { STRICT_CALL } from '../helpers/constants.js';
+import { PROTO, STRICT_CALL } from '../helpers/constants.js';
+import { createInheritingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#indexOf', assert => {
   const { indexOf } = Array.prototype;
@@ -22,6 +23,18 @@ QUnit.test('Array#indexOf', assert => {
   assert.same(indexOf.call({ 0: 1, length: -1 }, 1, '0'), -1, 'uses ToLength with primitive fromIndex');
   assert.same(indexOf.call({ 0: 1, length: 4294967296 }, 1), 0, 'uses ToLength at 2 ** 32');
   assert.same(indexOf.call({ 0: 1, 4294967296: 1, length: 4294967297 }, 1, 4294967296), 4294967296, 'uses ToLength above 2 ** 32');
+  for (const fromIndex of [-(2 ** 31) - 1, `-${ 2 ** 32 - 1 }`]) {
+    assert.same(indexOf.call([1], 1, fromIndex), 0, `large negative fromIndex ${ fromIndex }`);
+  }
+  if (PROTO) {
+    for (const value of ['inherited', undefined]) {
+      const array = createInheritingArray({ 2: value });
+      assert.same(array.indexOf(value, { valueOf() {
+        array.length = 1;
+        return 0;
+      } }), 2, `finds inherited ${ value } after the conversion of fromIndex shortens the array`);
+    }
+  }
   if (STRICT_CALL) {
     assert.throws(() => indexOf.call(null, 0), TypeError);
     assert.throws(() => indexOf.call(undefined, 0), TypeError);

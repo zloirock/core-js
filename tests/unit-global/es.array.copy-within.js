@@ -1,4 +1,5 @@
-import { DESCRIPTORS, RHINO, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, PROTO, RHINO, STRICT } from '../helpers/constants.js';
+import { createInheritingArray } from '../helpers/helpers.js';
 
 const { create, defineProperty } = Object;
 
@@ -48,6 +49,14 @@ QUnit.test('Array#copyWithin', assert => {
   // Rhino's native copyWithin ignores a failed delete in callbacks called from the non-strict QUnit code
   if (DESCRIPTORS && !RHINO) {
     assert.throws(() => defineProperty(Array(2), 0, { value: 1 }).copyWithin(0, 1), TypeError, 'non-configurable element');
+  }
+  if (PROTO) {
+    const shrinking = createInheritingArray();
+    shrinking.copyWithin(0, { valueOf() {
+      shrinking.length = 1;
+      return -1;
+    } });
+    assert.same(shrinking[0], 'inherited', 'copies inherited elements after the conversion of an argument shortens the array');
   }
   if (STRICT) {
     assert.throws(() => copyWithin.call(null, 0), TypeError);

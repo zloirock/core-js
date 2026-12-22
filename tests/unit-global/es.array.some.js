@@ -1,4 +1,5 @@
-import { STRICT } from '../helpers/constants.js';
+import { PROTO, STRICT } from '../helpers/constants.js';
+import { createInheritingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#some', assert => {
   const { some } = Array.prototype;
@@ -48,6 +49,16 @@ QUnit.test('Array#some', assert => {
   if (stopped) {
     const large = { 0: 1, length: 4294967296 };
     assert.throws(() => some.call(large, stop), error => error === 1, 'length of 2 ** 32');
+  }
+  if (PROTO) {
+    const shrinking = createInheritingArray();
+    const visited = [];
+    assert.false(shrinking.some((value, key) => {
+      shrinking.length = 1;
+      visited.push(key, value);
+      return false;
+    }));
+    assert.deepEqual(visited, [0, 1, 2, 'inherited'], 'visits inherited elements after the callback shortens the array');
   }
   if (STRICT) {
     assert.throws(() => some.call(null, () => { /* empty */ }), TypeError);

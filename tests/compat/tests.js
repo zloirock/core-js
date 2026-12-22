@@ -457,6 +457,19 @@ function createArrayIterationTest(METHOD_NAME) {
       method.call(null, function () { /* empty */ }, 1);
       return false;
     } catch (error) { /* empty */ }
+    // V8 3.31 - 5.0 skips inherited indices after the callback shortens a packed array: https://codereview.chromium.org/1706213002
+    // `reduceRight` in V8 5.9 - 6.2 visits inherited indices beyond the length: https://chromium-review.googlesource.com/c/v8/v8/+/700676
+    if (Object.setPrototypeOf) {
+      var array = [1, 1, 1, 1];
+      var calls = 0;
+      Object.setPrototypeOf(array, { 2: 1, 3: 1, 4: 1 });
+      method.call(array, function () {
+        calls++;
+        array.length = 2;
+        return METHOD_NAME === 'every';
+      }, 0);
+      if (calls !== 4 && '2' in array) return false;
+    }
     // The element is the first argument of an iteration callback and the second of a reducer with initial value 0.
     function stop(first, second) { throw first || second; }
     // Check that the callback stops the method before trying a length that wraps to zero with ToUint32.
@@ -816,6 +829,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return array1.concat()[0] === array1 && result.foo === 1 && result.length === 0;
   },
   'es.array.copy-within': function () {
+    // V8 4.5 - 4.6 loses inherited elements if the conversion of an argument shortens a packed array: https://codereview.chromium.org/1295433002
+    if (Object.setPrototypeOf && Array.prototype.copyWithin) {
+      var array = [1, 2, 3];
+      Object.setPrototypeOf(array, { 2: 4 });
+      Array.prototype.copyWithin.call(array, 0, { valueOf: function () {
+        array.length = 2;
+        return 1;
+      } });
+      if (array[1] !== 4 && '2' in array) return false;
+    }
     return Array.prototype.copyWithin && Array.prototype[Symbol.unscopables].copyWithin
       // https://github.com/mozilla/rhino/issues/2655
       && 1 in Array.prototype.copyWithin.call({ 0: undefined, length: 2 }, 1, 0);
@@ -891,6 +914,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && ![, 1].includes(undefined, 1)
       // eslint-disable-next-line unicorn/no-unnecessary-boolean-comparison -- require exactly false
       && [].includes(0, { valueOf: function () { throw 1; } }) === false
+      // V8 5.4 - 7.1 finds `undefined` beyond the length of array-likes: https://issues.chromium.org/issues/41421698
+      // V8 5.4 - 5.7 also truncates `fromIndex` to 32 bits: https://issues.chromium.org/issues/42209296
+      && ![].includes.call({ length: 1 }, undefined, 1)
       // Hermes < 0.13 bug: https://github.com/meta/hermes/pull/1329
       && [nan].includes(-nan);
   },
@@ -898,10 +924,20 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       [].indexOf.call(null);
     } catch (error) {
-      return 1 / [1].indexOf(1, -0) > 0
+      var correct = 1 / [1].indexOf(1, -0) > 0
         && [].indexOf(0, { valueOf: function () { throw 1; } }) === -1
         && [].indexOf.call({ 0: 0, length: -1 }, 0) === -1
         && [].indexOf.call({ 0: 0, 4294967296: 0, length: 4294967297 }, 0, 4294967296) === 4294967296;
+      // V8 5.4 - 5.7 misses inherited elements if the conversion of `fromIndex` shortens the array: https://issues.chromium.org/issues/40087066
+      if (correct && Object.setPrototypeOf) {
+        var array = [0, 1];
+        Object.setPrototypeOf(array, { 1: 2 });
+        correct = [].indexOf.call(array, 2, { valueOf: function () {
+          array.length = 1;
+          return 0;
+        } }) === 1 || !('1' in array);
+      }
+      return correct;
     }
   },
   'es.array.is-array': function () {

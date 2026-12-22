@@ -12,7 +12,8 @@ var nativeCopyWithin = [].copyWithin;
 
 // Rhino 1.7.11-1.9.3 treats an explicit `undefined` as a hole on array-likes and sparse arrays
 // https://github.com/mozilla/rhino/issues/2655
-var CORRECT_NATIVE = nativeCopyWithin && !fails(function () {
+// V8 4.5 - 4.6 loses inherited elements if the conversion of an argument shortens a packed array
+var CORRECT_NATIVE = nativeCopyWithin && !hasIndex.NEEDS_STRING && !fails(function () {
   return !(1 in nativeCopyWithin.call({ 0: undefined, length: 2 }, 1, 0));
 });
 

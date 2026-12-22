@@ -57,11 +57,13 @@ export function nullProto(source) {
   return result;
 }
 
-// An array with an inherited index beyond the length the shrinking tests cut it to.
-export function createInheritingArray() {
+// An array with inherited elements, by default at an index beyond the length the shrinking tests cut it to.
+export function createInheritingArray(elements = { 2: 'inherited' }) {
   const prototype = create(Array.prototype);
-  prototype[2] = 'inherited';
-  return setPrototypeOf([1, 2, 3], prototype);
+  for (const index in elements) prototype[index] = elements[index];
+  // V8 remembers for a literal or `Array()` that its earlier arrays got holes, and later ones hide the bugs of packed arrays.
+  // `Array.call()` has no such feedback
+  return setPrototypeOf(Array.call(null, 1, 2, 3), prototype);
 }
 
 // The species lookup shortens the source, exposing an inherited index beyond its new length.
