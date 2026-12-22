@@ -179,10 +179,12 @@ QUnit.test('String#matchAll', assert => {
   const nullFlagsLike = { [Symbol.match]: true, flags: null };
   assert.throws(() => matchAll('ab', nullFlagsLike), TypeError, 'regex-like with null flags throws');
 
-  assert.throws(() => matchAll(Symbol('matchAll test'), /./), 'throws on symbol context');
+  const symbol = Symbol('matchAll test');
+  assert.throws(() => matchAll(symbol, /./g), TypeError, 'throws on symbol context with regexp');
+  assert.throws(() => matchAll(symbol, '.'), TypeError, 'throws on symbol context with string');
 
   if (!Symbol.sham) {
-    assert.throws(() => matchAll('a', Symbol('matchAll test')), 'throws on symbol argument');
+    assert.throws(() => matchAll('a', symbol), 'throws on symbol argument');
   }
 
   if (STRICT_CALL) {

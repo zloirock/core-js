@@ -184,7 +184,8 @@ QUnit.test('String#matchAll', assert => {
 
   if (DESCRIPTORS && typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('matchAll test');
-    assert.throws(() => matchAll.call(symbol, /./), 'throws on symbol context');
+    assert.throws(() => matchAll.call(symbol, /./g), TypeError, 'throws on symbol context with regexp');
+    assert.throws(() => matchAll.call(symbol, '.'), TypeError, 'throws on symbol context with string');
     assert.throws(() => matchAll.call('a', symbol), 'throws on symbol argument');
   }
 
