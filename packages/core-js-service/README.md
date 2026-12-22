@@ -16,7 +16,6 @@ await service.start().ready;
 - Header names are case-insensitive. If two keys differ only in case, the last value wins. Pass repeated `Accept-Encoding` or `If-None-Match` values as an array and `User-Agent` as a single string.
 - For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route that path to `service.serveScript(request, response)`.
 - For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Vary the HTML by `User-Agent` and `Accept-Encoding`.
-- To insert the tag into an HTML prefix, use `service.scriptTag(prefix, { src, csp })`. Pass the page's `Content-Security-Policy` header as `csp`. The service reuses a matching blocking tag and looks for a shared nonce when inserting a new tag.
 
 ## Delivery and caching
 

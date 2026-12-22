@@ -129,8 +129,6 @@ export interface Service {
   identify(headers: RequestHeaders): Target | null;
   /** Selects a bundle ID for the visitor. */
   chooseBundle(headers: RequestHeaders): string;
-  /** Inserts or reuses a blocking script in the HTML prefix before application code. */
-  scriptTag(prefix: string, options: { src: string, csp?: string | readonly string[] | null }): string;
   /** Handles a request for a bundle ID. */
   serve(request: BundleRequest, response: unknown, bundleId: string): Promise<void>;
   /** Serves the visitor's bundle or the baseline at the fixed URL. With an acceptable encoding, returns HTTP 503 if neither is ready. */

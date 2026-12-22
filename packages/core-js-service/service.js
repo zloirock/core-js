@@ -11,7 +11,6 @@ import resolveVersions from './internals/infrastructure/resolve-versions.js';
 import parseUserAgent from './internals/infrastructure/ua-bowser.js';
 import createWarn from './internals/infrastructure/warn.js';
 import normalizeHeaders from './internals/ui/normalize-headers.js';
-import createScriptTag from './internals/ui/script-tag.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
@@ -100,7 +99,6 @@ function assembleService(config, plan, warn) {
       return resolve(normalizeHeaders(headers));
     },
     chooseBundle,
-    scriptTag: createScriptTag({ warn }),
     serve: createServe({ ...serveOptions, urlOf }),
     serveScript: createServeScript({ ...serveOptions, chooseBundle: chooseFromNormalizedHeaders, generation: plan.generation }),
     start,

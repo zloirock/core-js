@@ -18,7 +18,6 @@ For changes, tests and reviews, read the guides for the affected decisions.
 - [Browser selection](agents/browser-selection.md) - UA parsing, version bounds, matching and fallback
 - [Warm-up and storage](agents/warm-up-and-storage.md) - startup, compression, cache reuse and pruning
 - [Script delivery](agents/script-delivery.md) - URL modes, headers, negotiation and revalidation
-- [HTML](agents/html.md) - script placement and CSP
 - [Standalone container](../core-js-service-container/AGENTS.md) - consumers of the container entry points
 
 ## Checks

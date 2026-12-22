@@ -19,7 +19,6 @@ const suites = [
   'warm.mjs',
   'build-plan.mjs',
   'serve.mjs',
-  'script-tag.mjs',
   'warn.mjs',
   'types.mjs',
 ];

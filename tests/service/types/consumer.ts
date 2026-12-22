@@ -64,7 +64,6 @@ const visitor = service.identify(headers);
 const visitorEngine: string | undefined = visitor?.engine;
 // the other row the visitor could be on, where the string leaves two open
 const visitorBase: string | undefined = visitor?.alternate?.version;
-const markup: string = service.scriptTag('<head>', { src: url, csp: ["default-src 'self'", "script-src 'none'"] });
 const delivery: 'bundle' | 'fixed' = service.config.delivery;
 const fixedUrl: string = service.scriptUrl;
 const src: string = service.srcFor(headers);
@@ -80,7 +79,7 @@ async function run(): Promise<void> {
   const bytes = await service.bundles.get(id, 'identity');
   const list = await service.bundles.modules(id);
   const cached = await service.bundles.has(id);
-  console.log(built.length, failed.length, bytes?.length, list?.length, cached, floor, threshold, engine, share, chosen, markup, versions, url);
+  console.log(built.length, failed.length, bytes?.length, list?.length, cached, floor, threshold, engine, share, chosen, versions, url);
   await service.serve({ method: 'HEAD', baseUrl: '/app', headers }, {}, id);
   await service.serveScript({ headers }, {});
   console.log(delivery, fixedUrl, src);
