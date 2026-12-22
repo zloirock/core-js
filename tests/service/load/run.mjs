@@ -3,7 +3,7 @@ import { prepareManifests, runPlan } from './benchmark.mjs';
 import { bypassLoopbackProxy } from './clients.mjs';
 import { parseConfig } from './config.mjs';
 import { probeDockerHost } from './containers.mjs';
-import { prepareImages } from './docker.mjs';
+import { prepareImage } from './docker.mjs';
 import { openReport, readRevision } from './report.mjs';
 import { resolveResources } from './resources.mjs';
 
@@ -16,8 +16,8 @@ const options = parseConfig(argv['--'] ?? []);
 const { signal } = shutdown;
 const modules = await loadManifest(options.config.manifest ?? path.join(import.meta.dirname, 'manifest.json'));
 const revision = await readRevision(signal);
-const images = await prepareImages(options, signal);
-const benchmark = await prepareBenchmark(images);
+const image = await prepareImage(options, signal);
+const benchmark = await prepareBenchmark(image);
 const report = await openReport(options, benchmark);
 
 bypassLoopbackProxy(process.env);

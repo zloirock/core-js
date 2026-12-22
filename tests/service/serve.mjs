@@ -195,14 +195,13 @@ strictEqual(cold.response.headers['cache-control'], 'no-store', 'get-bundle-1 #3
 strictEqual(cold.response.body, undefined, 'get-bundle-1 #4');
 strictEqual(cold.response.headers.etag, undefined, 'get-bundle-1 #5');
 
-// and it is written from where the middleware is mounted: a router took its own prefix off the
-// path before this code saw it, so an address written from the root sends the client to nothing
+// The redirect must include the path prefix stripped by the router.
 const behind = answer();
 
 behind.request.baseUrl = '/app';
 
 await serve(behind.request, behind.response, 'cold');
-strictEqual(behind.response.headers.location, '/app/__core-js/base.js', 'adapter-5 #5');
+strictEqual(behind.response.headers.location, '/app/__core-js/base.js', 'serve-5 #5');
 
 // and the baseline itself is never redirected to itself: requests wait for it, so it cannot be
 // cold - but a redirect loop is not the way to find out that it is

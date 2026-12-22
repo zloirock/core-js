@@ -1,8 +1,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import createWarn from '../../packages/core-js-service/internals/infrastructure/warn.js';
 
-// one message per condition, however many times it is hit - `script-tag` and the adapter run on
-// every request, so anything else prints into every response
+// Repeated requests must not repeat the same warning.
 const reported = [];
 const warn = createWarn(message => reported.push(message));
 
@@ -16,8 +15,7 @@ deepStrictEqual(reported, [
   '[core-js] the response arrived compressed',
 ], 'emitted warnings include the core-js prefix');
 
-// two services do not share the record of what has been reported: installing the middleware twice
-// would otherwise leave the second one silent
+// Each service tracks its own warnings.
 const reportedAgain = [];
 const second = createWarn(message => reportedAgain.push(message));
 

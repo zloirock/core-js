@@ -30,8 +30,8 @@ The code under test can have a different floor. Compat probes use ES5 syntax. QU
 | `canon/` | `npm run test-canon` | the canon CLI's source index, cache invalidation and Git diffs |
 | `type-definitions/` | `npm run test-type-definitions`, `test-type-definitions-all`, `npm run types-coverage` | `.d.ts` behavior and coverage |
 | `builder/` | `npm run test-builder` | `@core-js/builder` |
-| `service/` | `npm run test-service` | `@core-js/service` from compat-data handling through the Express adapter, and `@core-js/service-container`. Set `RUN_SERVICE_DOCKER_TEST=1` to include the Docker image. |
-| `service/load/` | `npm run zxi -- tests/service/load/check.mjs`, `npm run test-service-load` | Offline harness checks and opt-in Docker load tests for Express and the standalone service |
+| `service/` | `npm run test-service` | `@core-js/service` from compat-data handling through script delivery, and `@core-js/service-container`. Set `RUN_SERVICE_DOCKER_TEST=1` to include the Docker image. |
+| `service/load/` | `npm run zxi -- tests/service/load/check.mjs`, `npm run test-service-load` | Offline harness checks and opt-in Docker load tests for the standalone service |
 | `promises/` | `npm run test-promises` | the Promises/A+ and ES6 promise conformance suites, in both flavors |
 | `test262/` | `npm run test262` | selected ECMAScript conformance tests. Build the runtime bundle first and check exclusions in [the suite guide](test262/AGENTS.md) |
 | `eslint/` | `npm run test-eslint` | code and Markdown linting |

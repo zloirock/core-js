@@ -21,7 +21,7 @@ const disk = parseConfig(['--mode=releases', '--scenarios=cold', '--cache=disk']
 deepStrictEqual(disk.plans[0].starts.map(step => step.scenario), ['cold', 'restart']);
 strictEqual(generatorTimeout('5m', true), 780_000, 'include both rollout windows and the readiness allowance');
 throws(() => parseConfig(['--duration=20000m', '--scenarios=rollout']), /timer range/);
-throws(() => parseConfig(['--mode=express-bundle', '--scenarios=200,304']), /supports/, 'reject revalidation on immutable URLs');
+throws(() => parseConfig(['--mode=container', '--scenarios=rollout']), /No selected scenario/, 'rollouts require versioned releases');
 
 for (const [env, expected] of [
   [{}, '127.0.0.1'],
@@ -49,17 +49,17 @@ try {
 
   const controller = new AbortController();
   requests.resetCalls();
-  requests.mockImplementation(() => new Response('<script src="/__core-js/abc.js"></script>'));
-  const pending = collectRequestFixtures('', 'express-bundle', [{ scenario: 'html' }, { scenario: '200' }], controller.signal);
+  requests.mockImplementation(() => new Response('x'));
+  const pending = collectRequestFixtures('', 'releases', controller.signal);
   const startedRequests = requests.callCount();
   controller.abort();
   await rejects(pending, { name: 'AbortError' });
-  ok(startedRequests, 'start requesting adapter pages');
-  ok(requests.calls.every(call => ['/', '/stream'].includes(call.arguments[0])), 'start only adapter pages');
+  ok(startedRequests, 'start requesting scripts');
+  ok(requests.calls.every(call => ['/polyfills/first.js', '/polyfills/second.js'].includes(call.arguments[0])), 'request only active releases');
   strictEqual(requests.callCount(), startedRequests, 'stop requesting fixtures after cancellation');
 
   requests.mockImplementation(() => new Response('x', { headers: { etag: 'v', 'content-encoding': 'gzip' } }));
-  await rejects(collectRequestFixtures('', 'container', [{ scenario: '200' }]), /Content-Length/, 'require a known wire size');
+  await rejects(collectRequestFixtures('', 'container'), /Content-Length/, 'require a known wire size');
 } finally {
   requests.restore();
 }
@@ -278,19 +278,19 @@ for (const change of [{ byPath: { [clients[0].path]: 4 } }, { iterations: 0 }, {
   strictEqual(highestPassingRates([rollout, other], deployment)[0].highest, null, 'the whole run cannot mask a missing or slow phase');
 }
 
-const pages = parseConfig(['--mode=express-fixed', '--scenarios=html', '--rates=20,10', '--repeat=2']);
-const pageRuns = [];
-const [{ mode, warm }] = pages.plans;
+const scripts = parseConfig(['--mode=container', '--scenarios=200,304', '--rates=20,10', '--repeat=2']);
+const scriptRuns = [];
+const [{ mode, warm }] = scripts.plans;
 for (const { scenario, rate } of warm) {
   for (const trial of [1, 2]) {
-    const slow = scenario === 'html' && rate === 20 && trial === 2;
-    pageRuns.push({ mode, scenario, rate, trial, correctRate: rate, fullDelivery: true, iterations: rate, htmlMs: { 'p(99)': slow ? 51 : 50 } });
+    const slow = scenario === '304' && rate === 20 && trial === 2;
+    scriptRuns.push({ mode, scenario, rate, trial, correctRate: rate, fullDelivery: true, iterations: rate, scriptMs: { 'p(99)': slow ? 51 : 50 } });
   }
 }
-deepStrictEqual(highestPassingRates(pageRuns, pages), [
-  { group: 'express-fixed/html-control', highest: 20 },
-  { group: 'express-fixed/html', highest: 10 },
-], 'one slow HTML trial lowers only the adapter rate');
+deepStrictEqual(highestPassingRates(scriptRuns, scripts), [
+  { group: 'container/200', highest: 20 },
+  { group: 'container/304', highest: 10 },
+], 'one slow trial lowers only the affected scenario rate');
 
 const html = renderReport({
   methodVersion: 2,
@@ -327,13 +327,12 @@ function simulateResponse(fixture, chunks, statusCode = 200, headers = {}, abort
   strictEqual(finish.mock.callCount(), 1, 'count each dispatched request once');
   return finish.mock.calls[0].arguments;
 }
-const page = prepareRequest({ path: '/', body: 'abcd' }, base, 200);
-deepStrictEqual(simulateResponse(page, ['a', 'bc', 'd']), [undefined, 4], 'match HTML across arbitrary response chunks');
-deepStrictEqual(simulateResponse(page, ['ab'], 200, {}, true), ['reset', 2], 'count partial bytes even when the request fails first');
-match(simulateResponse(page, ['abcd'], 500)[0], /unexpected/, 'check the HTML status even with a matching body');
-match(simulateResponse(page, ['abcd'], 200, { 'content-encoding': 'gzip' })[0], /unexpected/, 'reject unexpected HTML compression');
-for (const chunks of [[], ['abc'], ['abcde'], ['a', 'xc', 'd']]) {
-  match(simulateResponse(page, chunks)[0], /unexpected/, 'detect missing, truncated, extended and corrupt HTML');
+const script = prepareRequest({ path: '/polyfills.js', bytes: 4, etag: 'v' }, base, 200);
+deepStrictEqual(simulateResponse(script, ['a', 'bc', 'd'], 200, { etag: 'v' }), [undefined, 4], 'count bytes across response chunks');
+deepStrictEqual(simulateResponse(script, ['ab'], 200, {}, true), ['reset', 2], 'count partial bytes even when the request fails first');
+match(simulateResponse(script, ['abcd'], 500, { etag: 'v' })[0], /unexpected/, 'check the status even with a matching ETag');
+for (const chunks of [[], ['abc'], ['abcde']]) {
+  match(simulateResponse(script, chunks, 200, { etag: 'v' })[0], /unexpected/, 'detect missing, truncated and extended scripts');
 }
 match(simulateResponse({ bytes: 1, etag: 'v' }, ['x'], 200, { etag: 'w' })[0], /unexpected/, 'check script ETags even when lengths match');
 

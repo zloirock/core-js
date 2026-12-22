@@ -1,6 +1,6 @@
 # Service load tests
 
-The driver, Express fixture and Node generator use Node `^22.18.0 || >=24.11.0`. Run the driver from the repository root through `npm run test-service-load`. See [README.md](README.md) for the local Linux and macOS Docker setup and measurements.
+The driver and Node generator use Node `^22.18.0 || >=24.11.0`. Run the driver from the repository root through `npm run test-service-load`. See [README.md](README.md) for the local Linux and macOS Docker setup and measurements.
 
 Keep load tests out of the regular service and CI suites. Use `npm run zxi -- tests/service/load/check.mjs` for offline checks without Docker or traffic. Reuse the service's public entry points and the existing User-Agent corpus.
 

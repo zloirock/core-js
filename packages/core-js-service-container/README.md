@@ -102,7 +102,7 @@ Place a normal, blocking script tag before any application script that needs pol
 <script src="/app.js"></script>
 ```
 
-Do not add `async` or `defer` to the polyfill tag: dependent application code must run only after it loads. The application does not need the Express middleware when it uses this container.
+Do not add `async` or `defer` to the polyfill tag: dependent application code must run only after it loads.
 
 ## Verify the integration
 

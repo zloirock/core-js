@@ -20,7 +20,6 @@ const suites = [
   'build-plan.mjs',
   'serve.mjs',
   'script-tag.mjs',
-  'adapter-express.mjs',
   'warn.mjs',
   'types.mjs',
 ];

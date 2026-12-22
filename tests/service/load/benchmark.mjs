@@ -22,18 +22,16 @@ async function benchmarkTraffic(run, steps) {
   await mkdir(directory, { recursive: true });
   await runWithReadyService(run, async (service, stats) => {
     if (rollout) await fetchWithStatus(service.url, '/status/third', {}, 404, signal);
-    const fixtures = await collectRequestFixtures(service.url, mode, steps, signal);
-    for (const [name, clients] of Object.entries(fixtures)) {
-      signal.throwIfAborted();
-      await writeFile(join(directory, `${ name }.json`), JSON.stringify(clients));
-    }
+    const clients = await collectRequestFixtures(service.url, mode, signal);
+    signal.throwIfAborted();
+    await writeFile(join(directory, 'cases.json'), JSON.stringify(clients));
     for (const step of steps) {
       signal.throwIfAborted();
       const traffic = await measureLoad(stats, samplingSignal => {
         const cancel = AbortSignal.any([signal, samplingSignal]);
         return runGenerator({ ...run, signal: cancel }, { ...service, directory, ...step });
       });
-      if (rollout) traffic.publication.workerMs = await verifyPublication(run, service, fixtures.cases[0]);
+      if (rollout) traffic.publication.workerMs = await verifyPublication(run, service, clients[0]);
       await run.record({ trial, mode, ...step, readiness: service.readiness, limits: stats.limits, ...traffic });
     }
   });

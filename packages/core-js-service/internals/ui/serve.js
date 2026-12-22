@@ -55,7 +55,7 @@ export default function createServe({ getBundle, encodings, baselineId, urlOf, w
       }
 
       response.statusCode = 302;
-      // Preserve the Express mount path in the redirect.
+      // Preserve the mount path in the redirect.
       response.setHeader('location', `${ baseUrl ?? '' }${ urlOf(baselineId) }`);
       // Keep the redirect out of caches so later requests can use the warmed bundle.
       response.setHeader('cache-control', 'no-store');

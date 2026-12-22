@@ -3,7 +3,7 @@
 Standalone Fastify server. Node `^22.18.0 || >=24.11.0`, ESM.
 
 - The application supplies complete module lists and controls the proxy and rollout. The image supplies core-js and builds the bundles.
-- Keep Fastify in the container and the Express adapter in the library. Delegate planning, building and script delivery to [the service](../core-js-service/AGENTS.md). Never start a build on a visitor request.
+- Keep Fastify in the container. Delegate planning, building and script delivery to [the service](../core-js-service/AGENTS.md). Never start a build on a visitor request.
 
 ## Read on demand
 

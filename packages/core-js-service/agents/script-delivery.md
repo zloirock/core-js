@@ -7,6 +7,7 @@
 - **serve-2** - Negotiate among the stored encodings for a ready ID and the configured encodings otherwise. Return 406 if none qualifies. Redirect a cold bucket to the baseline with 302 and `no-store`. Unknown IDs and a missing baseline ID return 404. Never build on demand.
 - **serve-3** - Include the generation in the fixed URL validator as well. Changing the selected bundle or encoding must invalidate a stale validator.
 - **serve-4** - The fixed URL varies by `User-Agent` and `Accept-Encoding` and uses `private, no-cache, no-transform`. While the selected bundle warms, serve the baseline at the same URL. If both are unavailable, return 503 with `no-store`.
+- **serve-5** - Normalize the root-relative route once and preserve percent escapes. Keep the request mount path in baseline redirects.
 
 ## Headers
 

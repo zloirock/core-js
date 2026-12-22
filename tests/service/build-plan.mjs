@@ -194,8 +194,8 @@ for (const [platform, suffix] of [
 // the address that goes into the tag, at the edge form of the route: one slash, never two
 const mounted = createService({ scope, route: '/', warn: noop });
 
-ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'adapter-5 #15');
-ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'adapter-5 #16');
+ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'serve-5 #15');
+ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'serve-5 #16');
 
 // two generations left by deploys that are gone, planted before anything is built
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
@@ -256,7 +256,7 @@ const forChrome = await diskService.bundles.get(diskService.chooseBundle({ 'user
 const forIE = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': IE }), 'identity');
 
 ok(forIE.length > forChrome.length, 'the IE bundle is larger than the Chrome bundle');
-// starting twice is starting once: the middleware may be installed on more than one router
+// Starting twice must reuse the same warm-up.
 strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 
 // the generations left behind are pruned once the new one is warm, and never before it: a prune

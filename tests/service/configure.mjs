@@ -101,12 +101,12 @@ deepStrictEqual(
 // the route is pasted in front of `/<id>.js`, so trailing slashes are stripped down to the empty
 // string: a route of `'/'` would otherwise produce `//<id>.js`, a protocol-relative URL that sends
 // the browser to a HOST named after the bundle instead of to us
-strictEqual(resolve({ scope: [], route: '/' }).config.route, '', 'adapter-5 #17');
-strictEqual(resolve({ scope: [], route: '//' }).config.route, '', 'adapter-5 #18');
-strictEqual(resolve({ scope: [], route: '/a/b/' }).config.route, '/a/b', 'adapter-5 #19');
+strictEqual(resolve({ scope: [], route: '/' }).config.route, '', 'serve-5 #17');
+strictEqual(resolve({ scope: [], route: '//' }).config.route, '', 'serve-5 #18');
+strictEqual(resolve({ scope: [], route: '/a/b/' }).config.route, '/a/b', 'serve-5 #19');
 strictEqual(resolve({ scope: [] }).config.route, '/__core-js', 'configure-2 #21');
-strictEqual(resolve({ scope: [], route: '/assets/..//app/' }).config.route, '/app', 'adapter-5 #13');
-throws(() => resolve({ scope: [], route: 'core-js' }), /`route`/, 'adapter-5 #20');
+strictEqual(resolve({ scope: [], route: '/assets/..//app/' }).config.route, '/app', 'serve-5 #13');
+throws(() => resolve({ scope: [], route: 'core-js' }), /`route`/, 'serve-5 #20');
 
 strictEqual(resolve({ scope: [] }).config.delivery, 'bundle', 'configure-2 #22');
 strictEqual(resolve({ scope: [], delivery: 'fixed' }).config.delivery, 'fixed', 'delivery accepts fixed');

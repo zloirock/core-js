@@ -18,16 +18,11 @@ export function releasePath(id) {
   return `/polyfills/${ id }.js`;
 }
 
-const supportedModes = ['express-bundle', 'express-fixed', 'container', 'releases'];
-const supportedScenarios = ['200', '304', 'html', 'cold', 'rollout', 'rollout-304'];
-
-export function isExpress(mode) {
-  return mode.startsWith('express-');
-}
+const supportedModes = ['container', 'releases'];
+const supportedScenarios = ['200', '304', 'cold', 'rollout', 'rollout-304'];
 
 export function parseConfig(args) {
   const config = readOptions(args);
-  config.scenarios ??= config.mode === 'express-bundle' ? '200' : '200,304';
   const scenarios = parseChoices(config.scenarios, supportedScenarios, 'scenarios');
   const rates = parseRates(config.rates);
   const vus = positiveInteger(config.vus, 'vus');
@@ -55,7 +50,7 @@ function buildPlans(config, scenarios, rates) {
     const starts = [];
     const rollouts = [];
     for (const scenario of scenarios) {
-      if (!supportsScenario(mode, scenario)) continue;
+      if (scenario.startsWith('rollout') && mode !== 'releases') continue;
       unused.delete(scenario);
       if (scenario === 'cold') {
         starts.push({ scenario });
@@ -63,10 +58,7 @@ function buildPlans(config, scenarios, rates) {
         continue;
       }
       const steps = scenario.startsWith('rollout') ? rollouts : warm;
-      for (const rate of rates) {
-        if (scenario === 'html') steps.push({ scenario: 'html-control', rate });
-        steps.push({ scenario, rate });
-      }
+      for (const rate of rates) steps.push({ scenario, rate });
     }
     if (warm.length || starts.length || rollouts.length) plans.push({ mode, warm, starts, rollouts });
     else if (config.mode !== 'all') throw new Error(`No selected scenario runs in ${ mode }`);
@@ -75,19 +67,12 @@ function buildPlans(config, scenarios, rates) {
   return plans;
 }
 
-function supportsScenario(mode, scenario) {
-  if (scenario === '304') return mode !== 'express-bundle';
-  if (scenario === 'html') return isExpress(mode);
-  if (scenario.startsWith('rollout')) return mode === 'releases';
-  return true;
-}
-
 function readOptions(args) {
   const options = {
     cpus: { type: 'string' },
     memory: { type: 'string' },
     mode: { type: 'string', default: 'all' },
-    scenarios: { type: 'string' },
+    scenarios: { type: 'string', default: '200,304' },
     'require-complete': { type: 'boolean' },
     repeat: { type: 'string', default: '1' },
     rates: { type: 'string', default: '50,200,400' },

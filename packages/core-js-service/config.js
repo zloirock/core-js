@@ -8,8 +8,6 @@ export const DELIVERY_DEFAULT = 'bundle';
 // Keep the fixed script name outside the bundle ID namespace.
 export const SCRIPT_NAME = 'polyfills.js';
 
-export const HTML_PREFIX = 4096;
-
 // Break ties between equal encoding weights.
 export const ENCODING_PREFERENCE = ['br', 'gzip', 'identity'];
 

@@ -60,17 +60,13 @@ export async function waitForWindowEnd(end) {
 export function prepareRequest(client, baseUrl, expectedStatus) {
   const url = new URL(client.path, baseUrl);
   if (url.origin !== baseUrl) throw new Error('Unexpected polyfill origin');
-  if (client.body !== undefined) {
-    const body = Buffer.from(client.body);
-    return { url, headers: client.headers, body, bytes: body.length };
-  }
   const { etag, contentEncoding } = client;
   const headers = expectedStatus === 304 ? { ...client.headers, 'If-None-Match': etag } : client.headers;
   return { url, etag, contentEncoding, bytes: expectedStatus === 200 ? client.bytes : 0, headers };
 }
 
 // A socket error may reach both the request and the response after a partial body.
-export function attachResponseChecks(request, { body, bytes, etag, contentEncoding }, expectedStatus, finish) {
+export function attachResponseChecks(request, { bytes, etag, contentEncoding }, expectedStatus, finish) {
   let received = 0;
   let ended = false;
   function complete(error) {
@@ -86,7 +82,6 @@ export function attachResponseChecks(request, { body, bytes, etag, contentEncodi
     let valid = response.statusCode === expectedStatus && response.headers.etag === etag;
     if (response.headers['content-encoding'] !== (contentEncoding ?? undefined)) valid = false;
     response.on('data', chunk => {
-      if (body && !body.subarray(received, received + chunk.length).equals(chunk)) valid = false;
       received += chunk.length;
     });
     response.once('error', fail);
@@ -95,7 +90,7 @@ export function attachResponseChecks(request, { body, bytes, etag, contentEncodi
   });
 }
 
-export function summarizeTraffic({ results, rate, start, scheduled, windowMs, cpu, cpuElapsedMs, publication, clients, html }) {
+export function summarizeTraffic({ results, rate, start, scheduled, windowMs, cpu, cpuElapsedMs, publication, clients }) {
   function sum(field) {
     return results.reduce((total, result) => total + result[field], 0);
   }
@@ -123,7 +118,7 @@ export function summarizeTraffic({ results, rate, start, scheduled, windowMs, cp
     unexpectedRate: (iterations - correct) / Math.max(iterations, 1),
     requests: iterations,
     receivedBytes: sum('receivedBytes'),
-    [html ? 'htmlMs' : 'scriptMs']: latencyStats(...results.map(result => result.latency)),
+    scriptMs: latencyStats(...results.map(result => result.latency)),
     dispatchMs: latencyStats(...results.map(result => result.dispatch)),
     scheduledMs: latencyStats(...results.map(result => result.scheduledLatency)),
     byPath: !publication && clients[0].release ? countRequestsByPath(results) : undefined,

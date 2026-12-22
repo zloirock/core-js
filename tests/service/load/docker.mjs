@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { withCleanup } from './cleanup.mjs';
-import { DOCKER_TIMEOUT_MS, isExpress } from './config.mjs';
+import { DOCKER_TIMEOUT_MS } from './config.mjs';
 
 const runtimeTag = 'core-js-service-load-runtime';
-const expressTag = 'core-js-service-load-express';
 
 const BUILD_TIMEOUT_MS = 20 * 60_000;
 const cleanupOptions = { detached: true, nothrow: true };
@@ -68,36 +67,20 @@ export async function withTemporaryContainer(args, signal, useContainer) {
   }, () => runDocker(undefined, 'rm', '--force', id));
 }
 
-export async function prepareImages({ config, plans }, signal) {
-  const images = {};
-  const architectures = {};
-  const runtime = await prepareImage(runtimeTag, 'packages/core-js-service-container/Dockerfile');
-  const prepared = { images, architectures, runtimeImageId: runtime.Id };
-  if (plans.every(({ mode }) => !isExpress(mode))) return prepared;
-
-  const express = await prepareImage(expressTag, 'tests/service/load/Dockerfile', '--label', `core-js.runtime=${ runtime.Id }`);
-  const layers = express.RootFS.Layers;
-  const baseLayers = runtime.RootFS.Layers;
-  if (express.Config?.Labels?.['core-js.runtime'] !== runtime.Id || layers.length <= baseLayers.length
-    || baseLayers.some((layer, index) => layer !== layers[index])) {
-    const hint = config['reuse-images'] ? ' Rebuild without --reuse-images.' : '';
-    throw new Error(`Express image does not extend the selected runtime.${ hint }`);
+export async function prepareImage({ config }, signal) {
+  signal.throwIfAborted();
+  if (!config['reuse-images']) {
+    console.log(`Preparing ${ runtimeTag }`);
+    await runDocker(signal, 'build', '-f', 'packages/core-js-service-container/Dockerfile', '-t', runtimeTag, '.');
   }
-  return { ...prepared, expressImageId: express.Id };
-
-  async function prepareImage(tag, dockerfile, ...args) {
-    signal.throwIfAborted();
-    if (!config['reuse-images']) {
-      console.log(`Preparing ${ tag }`);
-      await runDocker(signal, 'build', '-f', dockerfile, '-t', tag, ...args, '.');
-    }
-    const [image] = JSON.parse(await runDocker(signal, 'image', 'inspect', tag));
-    signal.throwIfAborted();
-    if (!/^sha256:[\da-f]{64}$/.test(image?.Id) || !image.Architecture || !image.RootFS?.Layers?.length) {
-      throw new Error(`Missing or invalid Docker image details for ${ tag }`);
-    }
-    images[tag] = image.Id;
-    architectures[tag] = image.Architecture;
-    return image;
+  const [image] = JSON.parse(await runDocker(signal, 'image', 'inspect', runtimeTag));
+  signal.throwIfAborted();
+  if (!/^sha256:[\da-f]{64}$/.test(image?.Id) || !image.Architecture) {
+    throw new Error(`Missing or invalid Docker image details for ${ runtimeTag }`);
   }
+  return {
+    runtimeImageId: image.Id,
+    images: { [runtimeTag]: image.Id },
+    architectures: { [runtimeTag]: image.Architecture },
+  };
 }

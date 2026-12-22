@@ -8,7 +8,7 @@ import { prepareManifests, runPlan } from './benchmark.mjs';
 import { withCleanup } from './cleanup.mjs';
 import { parseConfig } from './config.mjs';
 import { checkServiceLogs, runGenerator, runWithReadyService, withMetricsProbe } from './containers.mjs';
-import { prepareImages, runDocker } from './docker.mjs';
+import { prepareImage, runDocker } from './docker.mjs';
 import { measureLoad } from './metrics.mjs';
 import { openReport, readRevision } from './report.mjs';
 
@@ -165,20 +165,17 @@ async function checkImages() {
     building.abort();
     return { stdout: '' };
   });
-  await rejects(prepareImages(parseConfig([]), building.signal), { name: 'AbortError' });
+  await rejects(prepareImage(parseConfig([]), building.signal), { name: 'AbortError' });
 
-  const options = parseConfig(['--mode=express-fixed', '--reuse-images']);
-  const base = { Id: `sha256:${ 'a'.repeat(64) }`, Architecture: 'arm64', RootFS: { Layers: ['base'] } };
-  const adapter = { ...base, Id: `sha256:${ 'b'.repeat(64) }`, RootFS: { Layers: ['base', 'express'] } };
+  const options = parseConfig(['--reuse-images']);
+  const image = { Id: `sha256:${ 'a'.repeat(64) }`, Architecture: 'arm64' };
   mockDocker(args => {
     if (args[0] === 'build') fail('unexpected rebuild');
-    return { stdout: JSON.stringify([args.at(-1).endsWith('-runtime') ? base : adapter]) };
+    return { stdout: JSON.stringify([image]) };
   });
-  await rejects(prepareImages(options, signal), /Rebuild without --reuse-images/, 'require the runtime ID even if layers match');
-  adapter.Config = { Labels: { 'core-js.runtime': base.Id } };
-  strictEqual((await prepareImages(options, signal)).expressImageId, adapter.Id);
-  base.RootFS.Layers = ['other'];
-  await rejects(prepareImages(options, signal), /Rebuild without --reuse-images/, 'reject stale Express layers');
+  strictEqual((await prepareImage(options, signal)).runtimeImageId, image.Id);
+  image.Id = '';
+  await rejects(prepareImage(options, signal), /invalid Docker image details/, 'require a runtime image ID');
 }
 
 async function checkStartup() {

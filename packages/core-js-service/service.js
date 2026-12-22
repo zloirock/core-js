@@ -106,7 +106,7 @@ function assembleService(config, plan, warn) {
     start,
   };
 
-  return { service, bundles, warn };
+  return { service, bundles };
 }
 
 // Mark startup rejections handled even if callers ignore the original promises.

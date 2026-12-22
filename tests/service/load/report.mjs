@@ -103,7 +103,7 @@ function isTrafficStep({ scenario }) {
 }
 
 function p99(step) {
-  return (step.htmlMs ?? step.scriptMs)?.['p(99)'];
+  return step.scriptMs?.['p(99)'];
 }
 
 function startupTimes({ readiness }) {
@@ -120,7 +120,7 @@ function logRun(run) {
   }
   if (!coversBothReleases(run)) console.error('Insufficient traffic to both releases. Increase the rate.');
   console.log(`${ label } ${ run.rate }/s: ${ run.correct }/${ run.scheduled } correct, ${ run.dropped } dropped, `
-    + `avg ${ (run.htmlMs ?? run.scriptMs).avg?.toFixed(2) ?? '-' } ms, p99 ${ p99(run)?.toFixed(2) ?? '-' } ms`);
+    + `avg ${ run.scriptMs.avg?.toFixed(2) ?? '-' } ms, p99 ${ p99(run)?.toFixed(2) ?? '-' } ms`);
 }
 
 export function renderReport(report) {
@@ -167,7 +167,6 @@ function trafficSection(traffic) {
   return `<h2>Traffic</h2>
 <p>${ traffic.length } steps &middot; ${ droppedRequests } dropped requests &middot; ${ stepsWithErrors } steps with unexpected results</p>
 ${ traffic.every(coversBothReleases) ? '' : '<p>Insufficient samples. At least one step or phase missed an existing release.</p>' }
-${ traffic.some(run => run.scenario === 'html') ? '<p>Compare html-control (plain Express) with html (adapter enabled) at the same rate. Each request fetches only uncompressed HTML.</p>' : '' }
 <p>Latency in milliseconds. Scheduled p99 includes dispatch delay.</p>
 <details${ rows.length <= 12 ? ' open' : '' }><summary>Traffic by trial and phase</summary>
 ${ table(['Mode', 'Workload', 'Trial', 'Target/s', 'Phase', 'Correct/s', 'Correct/planned', 'Drops', 'Failures', 'HTTP p99', 'Scheduled p99'], rows) }

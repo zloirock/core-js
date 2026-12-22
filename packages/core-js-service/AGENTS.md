@@ -4,7 +4,7 @@ Node `^22.18.0 || >=24.11.0`, ESM. The service prepares bundles before requests 
 
 ## Architecture
 
-- `index.js` exports the synchronous factory. `express.js` exports the middleware. Compose dependencies in `service.js`.
+- `index.js` exports the synchronous factory. Compose dependencies in `service.js`.
 - Keep `build-plan.js` usable in a worker without loading the builder or HTTP handlers.
 - Under `internals/`, dependencies point from `ui/` to `application/` to `domain/`. Define each port in its consumer. Inject adapters for compat data, UA parsing, builds and storage from `infrastructure/`.
 - **layers-1** - Keep `config.js` independent of the environment. Read CPU capacity in the warm-up code.
@@ -18,7 +18,7 @@ For changes, tests and reviews, read the guides for the affected decisions.
 - [Browser selection](agents/browser-selection.md) - UA parsing, version bounds, matching and fallback
 - [Warm-up and storage](agents/warm-up-and-storage.md) - startup, compression, cache reuse and pruning
 - [Script delivery](agents/script-delivery.md) - URL modes, headers, negotiation and revalidation
-- [HTML and Express](agents/html-and-express.md) - script placement, CSP and response handling
+- [HTML](agents/html.md) - script placement and CSP
 - [Standalone container](../core-js-service-container/AGENTS.md) - consumers of the container entry points
 
 ## Checks

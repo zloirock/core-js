@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { withCleanup } from './cleanup.mjs';
-import { generatorTimeout, isExpress, releaseNames } from './config.mjs';
+import { generatorTimeout, releaseNames } from './config.mjs';
 import { readDockerLogs, runDocker, withTemporaryContainer } from './docker.mjs';
 import { createContainerSampler, findContainerCgroup } from './metrics.mjs';
 import { verifyContainerLimits } from './resources.mjs';
@@ -44,8 +44,7 @@ function parsePublishedPort(address) {
   return port;
 }
 
-function serviceArgs({ mode, input, resources: { portable, limits }, runtimeImageId, expressImageId, volume, rollout }, port) {
-  const express = isExpress(mode);
+function serviceArgs({ mode, input, resources: { portable, limits }, runtimeImageId, volume, rollout }, port) {
   // The metrics probe reads PID 1, even on daemons configured to insert an init process.
   const args = [...limits, '--init=false'];
   if (portable) args.push('--publish', `127.0.0.1::${ port }`);
@@ -53,9 +52,8 @@ function serviceArgs({ mode, input, resources: { portable, limits }, runtimeImag
   if (volume) args.push('--volume', `${ volume }:${ cacheDir }`, '--env', `CORE_JS_CACHE_DIR=${ cacheDir }`);
   if (rollout) args.push('--volume', `${ fixtureDir }/time-plan.mjs:/app/time-plan.mjs:ro`, '--env', 'NODE_OPTIONS=--import=/app/time-plan.mjs');
   args.push('--env', portable ? 'HOST=0.0.0.0' : 'HOST=127.0.0.1', '--env', `PORT=${ port }`, '--volume', `${ input }:/input:ro`);
-  if (express) args.push('--env', `DELIVERY=${ mode.slice('express-'.length) }`);
-  args.push('--env', mode === 'releases' ? 'CORE_JS_RELEASES_DIR=/input/releases' : 'CORE_JS_MANIFEST_PATH=/input/manifest.json');
-  return [...args, express ? expressImageId : runtimeImageId];
+  const manifest = mode === 'releases' ? 'CORE_JS_RELEASES_DIR=/input/releases' : 'CORE_JS_MANIFEST_PATH=/input/manifest.json';
+  return [...args, '--env', manifest, runtimeImageId];
 }
 
 export async function runWithReadyService(instance, useService) {

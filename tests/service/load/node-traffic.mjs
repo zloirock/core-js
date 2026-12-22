@@ -15,13 +15,13 @@ else await runWorker();
 
 async function generateTraffic() {
   const workload = await readWorkload();
-  const { rate, clients, html } = workload;
+  const { rate, clients } = workload;
   const slots = splitConcurrency(+process.env.VUS, availableParallelism());
   const workers = slots.map((concurrency, index) => new Worker(new URL(import.meta.url), {
     workerData: { ...workload, index, workerCount: slots.length, concurrency },
   }));
   const measurement = await measureTraffic(workers, workload);
-  const summary = summarizeTraffic({ ...measurement, rate, clients, html });
+  const summary = summarizeTraffic({ ...measurement, rate, clients });
   await writeFile(`/results/${ process.env.SUMMARY }`, JSON.stringify(summary));
 }
 
@@ -29,18 +29,17 @@ async function readWorkload() {
   const { BASE_URL, SCENARIO, RATE, DURATION } = process.env;
   const { protocol, hostname } = new URL(BASE_URL);
   const rollout = SCENARIO === 'rollout' || SCENARIO === 'rollout-304';
-  const html = SCENARIO === 'html' || SCENARIO === 'html-control';
-  if (protocol !== 'http:' || hostname !== '127.0.0.1' || !(rollout || html || ['200', '304'].includes(SCENARIO))) {
+  if (protocol !== 'http:' || hostname !== '127.0.0.1' || !(rollout || ['200', '304'].includes(SCENARIO))) {
     throw new Error('The Node generator requires a loopback HTTP target and a supported scenario');
   }
   const duration = durationSeconds(DURATION);
   const rate = +RATE;
   const scheduled = rate * duration;
   if (!Number.isSafeInteger(scheduled) || scheduled < 1) throw new Error('The scheduled request count must be a positive safe integer');
-  const clients = JSON.parse(await readFile(html ? `/results/${ SCENARIO }.json` : '/results/cases.json'));
+  const clients = JSON.parse(await readFile('/results/cases.json'));
   const expectedStatus = SCENARIO.endsWith('304') ? 304 : 200;
   const sharedRequestLimit = rollout ? new BigInt64Array(new SharedArrayBuffer(8)) : undefined;
-  return { baseUrl: BASE_URL, rate, durationMs: duration * 1000, scheduled, clients, expectedStatus, html, rollout, sharedRequestLimit };
+  return { baseUrl: BASE_URL, rate, durationMs: duration * 1000, scheduled, clients, expectedStatus, rollout, sharedRequestLimit };
 }
 
 async function measureTraffic(workers, { baseUrl, durationMs, scheduled, rate, rollout, sharedRequestLimit }) {

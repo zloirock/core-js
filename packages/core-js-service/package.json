@@ -36,14 +36,6 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
-    "./express": {
-      "types": "./express.d.ts",
-      "default": "./express.js"
-    },
-    "./express.js": {
-      "types": "./express.d.ts",
-      "default": "./express.js"
-    },
     "./container": {
       "types": "./container.d.ts",
       "default": "./container.js"

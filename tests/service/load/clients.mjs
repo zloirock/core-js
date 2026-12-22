@@ -12,7 +12,6 @@ function userAgentFor(browser) {
   return userAgents.find(it => it.browser === browser).userAgent;
 }
 
-const fixedScriptPath = '/__core-js/polyfills.js';
 const clientHeaders = [
   [userAgentFor('Windows Chrome'), 'gzip, deflate, br, zstd'],
   [userAgentFor('Android Chrome'), 'gzip, deflate, br, zstd'],
@@ -27,36 +26,18 @@ export async function fetchWithStatus(url, path, headers, expectedStatus, signal
   signal.throwIfAborted();
   const timeout = AbortSignal.timeout(5000);
   const response = await fetch(url + path, { headers, redirect: 'manual', signal: AbortSignal.any([signal, timeout]) });
-  const body = await response.text();
+  await response.arrayBuffer();
   signal.throwIfAborted();
   if (response.status !== expectedStatus) throw new Error(`${ path } returned ${ response.status }, expected ${ expectedStatus }`);
-  return { headers: response.headers, body };
+  return response;
 }
 
-export async function collectRequestFixtures(url, mode, steps, signal = new AbortController().signal) {
-  if (mode === 'releases') {
-    // Alternate releases from the first request, even in a short publication window.
-    const requests = clientHeaders.flatMap(headers => releaseNames.map(id => fetchScriptFixture(url, releasePath(id), headers, signal, id)));
-    return { cases: await Promise.all(requests) };
-  }
-
-  const includeHtml = steps.some(({ scenario }) => scenario.startsWith('html'));
-  // Only bundle URLs need a page request when benchmarking scripts alone.
-  if (!includeHtml && mode !== 'express-bundle') {
-    const path = mode === 'container' ? '/polyfills.js' : fixedScriptPath;
-    return { cases: await Promise.all(clientHeaders.map(headers => fetchScriptFixture(url, path, headers, signal))) };
-  }
-
-  const pages = await Promise.all(clientHeaders.map((headers, i) => fetchPageFixtures(url, mode, headers, i, includeHtml, signal)));
-  const fixtures = {};
-  if (includeHtml) {
-    fixtures.html = pages.map(page => page.adapted);
-    fixtures['html-control'] = pages.map(page => page.control);
-  }
-  if (steps.some(({ scenario }) => !scenario.startsWith('html'))) {
-    fixtures.cases = await Promise.all(pages.map(({ path }, i) => fetchScriptFixture(url, path, clientHeaders[i], signal)));
-  }
-  return fixtures;
+export function collectRequestFixtures(url, mode, signal = new AbortController().signal) {
+  // Alternate releases from the first request, even in a short publication window.
+  const requests = mode === 'releases'
+    ? clientHeaders.flatMap(headers => releaseNames.map(id => fetchScriptFixture(url, releasePath(id), headers, signal, id)))
+    : clientHeaders.map(headers => fetchScriptFixture(url, '/polyfills.js', headers, signal));
+  return Promise.all(requests);
 }
 
 async function fetchScriptFixture(url, path, headers, signal, release) {
@@ -69,17 +50,4 @@ async function fetchScriptFixture(url, path, headers, signal, release) {
     throw new Error(`Unexpected ETag or encoding for ${ path }`);
   }
   return { headers, path, release, etag, contentEncoding, bytes: +contentLength };
-}
-
-async function fetchPageFixtures(url, mode, headers, index, includeHtml, signal) {
-  const page = index % 2 ? '/stream' : '/';
-  const { body } = await fetchWithStatus(url, page, headers, 200, signal);
-  const path = body.match(/<script src="(?<src>\/__core-js\/(?:[\da-f]+|polyfills)\.js)">/)?.groups.src;
-  if (!path || (path === fixedScriptPath) !== (mode === 'express-fixed')) throw new Error(`Unexpected script on ${ page }`);
-  if (!includeHtml) return { path };
-
-  const control = index % 2 ? '/control/stream' : '/control';
-  const controlPage = await fetchWithStatus(url, control, headers, 200, signal);
-  if (controlPage.body.includes('/__core-js/')) throw new Error('Control page uses the adapter');
-  return { path, adapted: { path: page, headers, body }, control: { path: control, headers, body: controlPage.body } };
 }

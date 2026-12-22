@@ -1,7 +1,6 @@
 import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
-import polyfillService from '@core-js/service/express';
 
 interface GzipOptions {
   level?: number;
@@ -87,8 +86,6 @@ async function run(): Promise<void> {
   console.log(delivery, fixedUrl, src);
 }
 
-const middleware = polyfillService({ scope: ['es.array.at'] });
-const carried: string = middleware.service.plan.baseline.bundleId;
 const generation: string = service.plan.generation;
 
-export { run, middleware, carried, generation, service };
+export { run, generation, service };
