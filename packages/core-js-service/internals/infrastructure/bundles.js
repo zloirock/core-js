@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants, copyFile, link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip } from 'node:zlib';
 
@@ -19,7 +20,10 @@ function representation(bytes) {
 export default function createBundles({ directory = null, generation, compression, retain = null, plannedIds = new Set(), warn }) {
   const memory = new Map();
   const encodings = Object.freeze(Object.keys(compression));
-  let root = directory === null ? null : join(directory, 'core-js-service');
+  const root = directory === null ? null : join(directory, 'core-js-service');
+
+  let hasSeenFolder = false;
+  let pendingActivation;
 
   const loaded = loadFromDisk();
 
@@ -75,9 +79,13 @@ export default function createBundles({ directory = null, generation, compressio
 
     async activate() {
       if (root === null) return;
+      const time = String(performance.timeOrigin + performance.now());
       try {
-        await writeFileAtomically(join(root, generation, '.activated'), String(performance.timeOrigin + performance.now()));
+        await writeFileAtomically(join(root, generation, '.activated'), time);
+        hasSeenFolder = true;
+        pendingActivation = undefined;
       } catch (error) {
+        pendingActivation = time;
         warn('bundles:no-activation-time', `the current generation's activation time could not be recorded (${ error.message })`);
       }
     },
@@ -86,20 +94,40 @@ export default function createBundles({ directory = null, generation, compressio
       if (root === null || retain === null) return [];
 
       const removed = [];
+      let failure;
 
       try {
-        // A later directory listing could include a generation created by another instance.
-        for (const name of (await otherGenerations({ isPruning: true })).slice(retain)) {
-          await rm(join(root, name), { recursive: true, force: true });
-          removed.push(name);
+        // Use one snapshot. A newer deployment may have finished while this one was warming.
+        const entries = await readdir(root, { withFileTypes: true });
+        const ordered = await listGenerationsByActivationTime(entries, { forPruning: true });
+        for (const entry of entries) {
+          if (entry.isDirectory() && /^[\da-f]{16}\.removing$/.test(entry.name)) await remove(entry.name);
+        }
+        for (const [name] of ordered.slice(retain + 1)) {
+          if (name !== generation) await remove(name, true);
         }
       } catch (error) {
-        if (error.code === 'ENOENT') return removed;
+        if (error.code !== 'ENOENT') failure = error;
+      }
+
+      if (failure) {
         warn('bundles:no-prune', `the bundles of the previous generations could not be removed from ${
-          directory } (${ error.message }), they are taking up space until something else clears them`);
+          directory } (${ failure.message }), they are taking up space until something else clears them`);
       }
 
       return removed;
+
+      async function remove(name, isGeneration = false) {
+        try {
+          // Hide the generation before deleting any files. A partial removal changes its mtime.
+          const target = join(root, isGeneration ? `${ name }.removing` : name);
+          if (isGeneration) await rename(join(root, name), target);
+          await rm(target, { recursive: true, force: true });
+          if (isGeneration) removed.push(name);
+        } catch (error) {
+          if (error.code !== 'ENOENT') failure = error;
+        }
+      }
     },
   };
 
@@ -120,7 +148,13 @@ export default function createBundles({ directory = null, generation, compressio
 
     const names = [generation];
     try {
-      if (retain !== 0) names.push(...(await otherGenerations()).slice(0, retain ?? undefined));
+      if (retain !== 0) {
+        const entries = await readdir(root, { withFileTypes: true });
+        const ordered = await listGenerationsByActivationTime(entries);
+        const others = ordered.filter(([name]) => name !== generation);
+        // Generations of unknown age come last and do not use up the limit.
+        names.push(...others.filter(([, time], index) => index < (retain ?? Infinity) || time === -Infinity).map(([name]) => name));
+      }
     } catch { /* Continue with the current generation if discovery fails. */ }
 
     for (const name of names) {
@@ -128,6 +162,7 @@ export default function createBundles({ directory = null, generation, compressio
       let files;
       try {
         files = await readdir(folder);
+        if (name === generation) hasSeenFolder = true;
       } catch {
         continue; // A missing or unreadable generation must not stop discovery.
       }
@@ -185,7 +220,15 @@ export default function createBundles({ directory = null, generation, compressio
 
     const folder = join(root, generation);
     try {
-      await mkdir(folder, { recursive: true });
+      // Once seen, a missing folder may have been pruned by a newer deployment.
+      if (!hasSeenFolder) {
+        await mkdir(folder, { recursive: true });
+        hasSeenFolder = true;
+      }
+      if (pendingActivation !== undefined) {
+        await restoreActivation(folder, pendingActivation);
+        pendingActivation = undefined;
+      }
       const digests = {};
       for (const [encoding, { bytes, digest }] of representations) {
         await writeFileAtomically(join(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes);
@@ -193,34 +236,28 @@ export default function createBundles({ directory = null, generation, compressio
       }
       await writeFileAtomically(join(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }));
     } catch (error) {
-      if (root === null) return;
-      root = null;
-      warn('bundles:no-disk', `the bundles cannot be written to ${ directory } (${ error.message }), `
-        + 'they are kept in memory only - every restart will warm up again');
+      warn('bundles:no-disk', `a bundle could not be written to ${ directory } (${ error.message }), it is available in memory only`);
     }
   }
 
-  async function otherGenerations({ isPruning = false } = {}) {
-    const entries = await readdir(root, { withFileTypes: true });
-    const names = entries.filter(entry => entry.isDirectory() && GENERATION_LIKE.test(entry.name) && entry.name !== generation)
+  async function listGenerationsByActivationTime(entries, { forPruning = false } = {}) {
+    const names = entries.filter(entry => entry.isDirectory() && GENERATION_LIKE.test(entry.name))
       .map(entry => entry.name);
-    if (isPruning && (retain === 0 || names.length <= retain)) return names;
+    if (forPruning && names.length <= retain + 1) return [];
 
-    const others = [];
+    const generations = [];
     for (const name of names) {
       try {
-        others.push([name, await activationTime(join(root, name))]);
+        generations.push([name, await activationTime(join(root, name))]);
       } catch (error) {
         if (error.code === 'ENOENT') continue;
-        if (isPruning) throw error;
+        if (forPruning && retain !== 0) throw error;
         // Read undated generations last. Deletion requires a reliable order.
-        others.push([name, -Infinity]);
+        generations.push([name, -Infinity]);
       }
     }
 
-    others.sort(([, a], [, b]) => b - a);
-
-    return others.map(([name]) => name);
+    return generations.sort(([, a], [, b]) => b - a);
   }
 }
 
@@ -244,6 +281,25 @@ async function activationTime(folder) {
   }
 }
 
+// Prepare the full marker before publishing it. A later activation by another instance takes precedence.
+async function restoreActivation(folder, time) {
+  const marker = join(folder, '.activated');
+  const temporary = `${ marker }.${ randomUUID() }.tmp`;
+  try {
+    await writeFile(temporary, time);
+    try {
+      await link(temporary, marker);
+    } catch (error) {
+      if (!['ENOSYS', 'ENOTSUP', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      await copyFile(temporary, marker, constants.COPYFILE_EXCL);
+    }
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
 // Rename within the destination directory to publish each file atomically.
 async function writeFileAtomically(target, bytes) {
   // Use unique temporary names for concurrent writers, including stores in one process.
@@ -251,7 +307,16 @@ async function writeFileAtomically(target, bytes) {
 
   try {
     await writeFile(temporary, bytes);
-    await rename(temporary, target);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rename(temporary, target);
+        break;
+      } catch (error) {
+        // Windows rejects a rename while another process replaces or reads the target.
+        if (attempt === 5 || !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) throw error;
+        await setTimeout(20);
+      }
+    }
   } catch (error) {
     try {
       await rm(temporary, { force: true });

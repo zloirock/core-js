@@ -4,6 +4,7 @@ import { mock } from 'node:test';
 import { promisify } from 'node:util';
 import { brotliDecompress, gunzip } from 'node:zlib';
 import createService from '@core-js/service';
+import createWarn from '../../packages/core-js-service/internals/infrastructure/warn.js';
 import createRuntime from '../../packages/core-js-service/service.js';
 import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
@@ -87,7 +88,11 @@ try {
   await checkConcurrentWrites();
   await checkDiskFailure();
   await checkActivationFailure();
+  await checkActivationRecovery();
   await checkPruneRace();
+  await checkRetentionOrder();
+  await checkUnknownAge();
+  await checkTransientFailure();
 } finally {
   try {
     await rm(directory, { force: true, recursive: true });
@@ -193,6 +198,8 @@ async function checkCacheIsolation() {
   deepStrictEqual(await current.prune(), [], 'bundles-4 #60');
   // An interrupted write can leave scripts without their JSON sidecar.
   await rm(join(cache, 'core-js-service', GENERATION, 'abc.json'));
+  await current.put('abc', { modules: [], script: SCRIPT });
+  await current.activate();
   deepStrictEqual(await store({ directory: cache, generation: NEXT, retain: 0 }).prune(), [GENERATION], 'bundles-4 #61');
   strictEqual(await readFile(join(assets, 'app.js'), 'utf8'), SCRIPT, 'bundles-4 #62');
   strictEqual(await readFile(join(assets, 'app.json'), 'utf8'), '{}', 'bundles-4 #63');
@@ -206,7 +213,9 @@ async function checkCacheIsolation() {
   await current.put('abc', { modules: [], script: SCRIPT });
   await current.activate();
   await writeFile(join(cache, 'core-js-service', NEXT, 'notes.txt'), 'discard');
-  deepStrictEqual(await store({ directory: cache, retain: 0 }).prune(), [NEXT], 'bundles-4 #64');
+  const last = store({ directory: cache, retain: 0 });
+  await last.activate();
+  deepStrictEqual(await last.prune(), [NEXT], 'bundles-4 #64');
   deepStrictEqual(await readdir(join(cache, 'core-js-service')), [GENERATION], 'bundles-4 #65');
   strictEqual(await store({ directory: cache, generation: NEXT }).has('abc'), false, 'bundles-4 #66');
 }
@@ -252,9 +261,11 @@ async function checkRetainedEncodings() {
     const overLimit = warnings();
     const afterMarkerFailure = store({ ...variants, generation: THIRD, retain: 1, warn: overLimit.warn });
     strictEqual(decoder.decode(await afterMarkerFailure.get('abc', 'identity')), SCRIPT, 'bundles-4 #39');
+    await afterMarkerFailure.put('def', source);
     deepStrictEqual(await afterMarkerFailure.prune(), [], 'bundles-4 #40');
     deepStrictEqual(overLimit.reported.map(([condition]) => condition), ['bundles:no-prune'], 'bundles-4 #45');
-    deepStrictEqual((await readdir(join(variants.directory, 'core-js-service'))).toSorted(), [GENERATION, NEXT].toSorted(), 'bundles-4 #41');
+    deepStrictEqual((await readdir(join(variants.directory, 'core-js-service'))).toSorted(), [GENERATION, NEXT, THIRD].toSorted(), 'bundles-4 #41');
+    await rm(join(variants.directory, 'core-js-service', THIRD), { recursive: true });
     await rm(activationMarker, { recursive: true });
   }
 }
@@ -305,23 +316,28 @@ async function checkDiskFailure() {
   // A file blocks directory creation even for a privileged user.
   const parentFile = join(directory, 'file');
   await writeFile(parentFile, '');
-  const readOnly = warnings();
+  const messages = [];
   const blocked = createBundles({
     directory: join(parentFile, 'nested'),
     generation: GENERATION,
     compression: COMPRESSION_DEFAULT,
-    warn: readOnly.warn,
+    warn: createWarn(message => messages.push(message)),
   });
 
   await blocked.put('def', { modules: [], script: SCRIPT });
 
-  deepStrictEqual(readOnly.reported.map(([condition]) => condition), ['bundles:no-disk'], 'bundles-2 #3');
+  ok(messages[0].includes('in memory'), 'bundles-2 #3');
   strictEqual(decoder.decode(await blocked.get('def', 'identity')), SCRIPT, 'bundles-2 #4');
 
   await blocked.put('ghi', { modules: [], script: SCRIPT });
-  strictEqual(readOnly.reported.length, 1, 'bundles-2 #5');
+  strictEqual(messages.length, 1, 'bundles-2 #5');
   deepStrictEqual(await blocked.prune(), [], 'bundles-4 #13');
-  strictEqual(readOnly.reported.length, 1, 'bundles-4 #14');
+  strictEqual(messages.length, 1, 'bundles-4 #14');
+
+  await blocked.activate();
+  await rm(parentFile);
+  await blocked.put('recovered', { modules: [], script: SCRIPT });
+  strictEqual(await store({ directory: join(parentFile, 'nested') }).has('recovered'), true, 'bundles-2 #6');
 }
 
 async function checkActivationFailure() {
@@ -348,6 +364,167 @@ async function checkActivationFailure() {
   await warmed;
   await bundles.put('def', { modules: [], script: SCRIPT });
   strictEqual(await readFile(join(folder, 'def.js'), 'utf8'), SCRIPT, 'bundles-4 #32');
+  await rm(folder, { recursive: true });
+  await bundles.put('late', { modules: [], script: SCRIPT });
+  deepStrictEqual(await readdir(join(activationOptions.directory, 'core-js-service')), [], 'bundles-4 #87');
+}
+
+async function checkActivationRecovery() {
+  const target = join(directory, 'full-disk');
+  const folder = join(target, 'core-js-service', GENERATION);
+  const bundle = { modules: [], script: SCRIPT };
+  const disk = store({ directory: target });
+
+  // Opening the file succeeds, but the disk runs out of space before the first byte.
+  const full = mock.method(fs.promises, 'writeFile', async (file, bytes, options) => {
+    await writeFile(file, '', options);
+    throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+  });
+  syncBuiltinESMExports();
+  try {
+    await disk.put('baseline', bundle);
+    await disk.activate();
+    await disk.put('first', bundle);
+    deepStrictEqual(await readdir(folder), [], 'bundles-4 #88: no empty activation marker');
+  } finally {
+    full.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  // The volume accepts writes again but does not support hard links.
+  const unsupported = mock.method(fs.promises, 'link', async () => {
+    throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' });
+  });
+  syncBuiltinESMExports();
+  try {
+    await disk.put('second', bundle);
+    ok(unsupported.mock.callCount(), 'bundles-4 #89');
+  } finally {
+    unsupported.mock.restore();
+    syncBuiltinESMExports();
+  }
+  ok(Number(await readFile(join(folder, '.activated'), 'utf8')) > 0, 'bundles-4 #90');
+  strictEqual(await store({ directory: target }).has('second'), true, 'bundles-2 #7');
+}
+
+async function checkRetentionOrder() {
+  const bundle = { modules: [], script: SCRIPT };
+  async function deploy(target, generation, retain = 1) {
+    const disk = store({ directory: target, generation, retain });
+    await disk.put(generation, bundle);
+    await disk.activate();
+    return disk;
+  }
+
+  // Interrupt recursive removal after the marker has gone, then restart on the same disk.
+  const interrupted = join(directory, 'interrupted');
+  for (const name of [GENERATION, NEXT]) await deploy(interrupted, name);
+  const current = await deploy(interrupted, THIRD);
+  const failure = mock.method(fs.promises, 'rm', async folder => {
+    await rm(join(folder, '.activated'), { force: true });
+    throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+  });
+  syncBuiltinESMExports();
+  try {
+    deepStrictEqual(await current.prune(), [], 'bundles-4 #73');
+    ok(failure.mock.callCount(), 'bundles-4 #74: removal was attempted');
+  } finally {
+    failure.mock.restore();
+    syncBuiltinESMExports();
+  }
+  const options = { directory: interrupted, generation: THIRD };
+  await store(options).prune();
+  deepStrictEqual(await store(options).modules(NEXT), [], 'bundles-4 #75');
+  deepStrictEqual((await readdir(join(interrupted, 'core-js-service'))).toSorted(), [NEXT, THIRD], 'bundles-4 #76');
+
+  // Older instances must leave newer deployments alone even before their own files are removed.
+  const overlap = join(directory, 'overlap');
+  const first = await deploy(overlap, GENERATION, 0);
+  await deploy(overlap, NEXT, 0);
+  deepStrictEqual(await first.prune(), [], 'bundles-4 #79');
+  deepStrictEqual(await store({ directory: overlap, generation: NEXT }).modules(NEXT), [], 'bundles-4 #80');
+
+  // The disk recovers after the first deployment is ready. Its late writes must not make it the newest.
+  for (const retain of [0, 1]) {
+    const target = join(directory, `recovery-${ retain }`);
+    await writeFile(target, '');
+    const slow = await deploy(target, GENERATION, retain);
+    await rm(target);
+    await deploy(target, NEXT, retain);
+    await slow.put('recovered', bundle);
+    const root = join(target, 'core-js-service');
+    const later = new Date(Date.now() + 60_000);
+    await utimes(join(root, GENERATION), later, later);
+    await slow.prune();
+    ok((await readdir(root)).includes(NEXT), `bundles-4 #82: retain ${ retain }`);
+    if (retain) {
+      const latest = await deploy(target, THIRD);
+      deepStrictEqual(await latest.modules(NEXT), [], 'bundles-4 #83');
+      deepStrictEqual(await latest.prune(), [GENERATION], 'bundles-4 #84');
+      await slow.put('late', bundle);
+      deepStrictEqual((await readdir(root)).toSorted(), [NEXT, THIRD], 'bundles-4 #85');
+    }
+  }
+
+  // Another instance of the same generation has already published a newer activation.
+  const shared = join(directory, 'shared-activation');
+  await writeFile(shared, '');
+  const recovering = await deploy(shared, GENERATION);
+  await rm(shared);
+  await deploy(shared, GENERATION);
+  const marker = join(shared, 'core-js-service', GENERATION, '.activated');
+  const activation = await readFile(marker, 'utf8');
+  await recovering.put('recovered', bundle);
+  strictEqual(await readFile(marker, 'utf8'), activation, 'bundles-4 #86');
+  strictEqual(await store({ directory: shared }).has('recovered'), true, 'bundles-2 #8');
+
+  // A superseded instance may finish writing after the next deployment has already pruned it.
+  for (const retain of [0, 1]) {
+    const target = join(directory, `late-${ retain }`);
+    const slow = await deploy(target, GENERATION, retain);
+    const expected = retain ? [NEXT, THIRD] : [NEXT];
+    for (const name of expected) await (await deploy(target, name, retain)).prune();
+    await slow.put('late', bundle);
+    await slow.prune();
+    deepStrictEqual((await readdir(join(target, 'core-js-service'))).toSorted(), expected, `bundles-4 #77: retain ${ retain }`);
+  }
+}
+
+async function checkUnknownAge() {
+  // Read undated generations after the retained ones.
+  const target = join(directory, 'unknown-age');
+  for (const [generation, id] of [[GENERATION, 'aaa'], [NEXT, 'bbb']]) {
+    const disk = store({ directory: target, generation });
+    await disk.put(id, { modules: [], script: SCRIPT });
+    await disk.activate();
+  }
+  await writeFile(join(target, 'core-js-service', GENERATION, '.activated'), '');
+  const reopened = store({ directory: target, generation: THIRD, retain: 1 });
+  deepStrictEqual([await reopened.modules('aaa'), await reopened.modules('bbb')], [[], []], 'bundles-4 #78');
+}
+
+async function checkTransientFailure() {
+  for (const code of ['EPERM', 'EACCES', 'EBUSY', 'ENOSPC', 'EROFS']) {
+    const target = join(directory, code);
+    const reported = warnings();
+    const disk = store({ directory: target, warn: reported.warn });
+    const transient = code !== 'ENOSPC' && code !== 'EROFS';
+    const refusal = mock.method(fs.promises, 'rename');
+    refusal.mock.mockImplementationOnce(() => Promise.reject(Object.assign(new Error(code), { code })));
+    syncBuiltinESMExports();
+    try {
+      await disk.put('abc', { modules: [], script: SCRIPT });
+    } finally {
+      refusal.mock.restore();
+      syncBuiltinESMExports();
+    }
+    await disk.put('def', { modules: [], script: SCRIPT });
+    strictEqual(reported.reported.length, transient ? 0 : 1, `bundles-3 #5: ${ code }`);
+    const reopened = store({ directory: target });
+    strictEqual(await reopened.has('abc'), transient, `bundles-3 #6: ${ code }`);
+    strictEqual(await reopened.has('def'), true, `bundles-3 #7: ${ code }`);
+    ok((await readdir(join(target, 'core-js-service', GENERATION))).every(file => !file.endsWith('.tmp')), `bundles-3 #8: ${ code }`);
+  }
 }
 
 async function checkPruneRace() {

@@ -54,7 +54,7 @@ Creating the service computes the bundle plan synchronously. The baseline covers
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
-- To stop background warm-up, pass an `AbortSignal` as `signal` on the first `start()` call. After the baseline and hook finish, workers complete any buckets already claimed. Aborting skips the remaining queue and automatic pruning.
+- To stop background warm-up, pass an `AbortSignal` as `signal` on the first `start()` call. After the baseline and hook finish, workers complete any buckets already claimed. Aborting skips the remaining queue and prevents automatic pruning from starting. If pruning has already started, it runs to completion.
 - A baseline failure rejects both promises. A failed `beforeBuckets` rejects `warmed` and skips bucket builds. A failed bucket leaves the baseline available and skips automatic pruning.
 
 ## Options
