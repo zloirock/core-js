@@ -117,19 +117,27 @@ QUnit.test('Promise.any, empty iterables', assert => {
 
 QUnit.test('Promise.any, iterator closing', assert => {
   const { resolve } = Promise;
+  const expectedError = new Error();
   let done = false;
+  let promise;
+  Promise.resolve = function () {
+    throw expectedError;
+  };
   try {
-    Promise.resolve = function () {
-      throw new Error();
-    };
-    Promise.any(createIterable([1, 2, 3], {
+    promise = Promise.any(createIterable([1, 2, 3], {
       return() {
         done = true;
       },
-    })).catch(() => { /* empty */ });
-  } catch { /* empty */ }
-  Promise.resolve = resolve;
+    }));
+  } finally {
+    Promise.resolve = resolve;
+  }
   assert.true(done, 'iteration closing');
+  return promise.then(() => {
+    assert.avoid();
+  }, error => {
+    assert.same(error, expectedError, 'rejected with the error after closing the iterator');
+  });
 });
 
 QUnit.test('Promise.any, without constructor context', assert => {

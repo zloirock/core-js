@@ -5,6 +5,7 @@ import { DESCRIPTORS, RHINO } from '../helpers/constants.js';
 
 import getIterator from 'core-js-pure/es/get-iterator';
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
@@ -28,14 +29,24 @@ QUnit.test('Map', assert => {
   assert.same(new Map(createIterable([[1, 1], [2, 2], [3, 3]])).size, 3, 'Init from iterable');
   assert.same(new Map([[freeze({}), 1], [2, 3]]).size, 2, 'Support frozen objects');
   let done = false;
-  try {
-    new Map(createIterable([null, 1, 2], {
-      return() {
-        return done = true;
-      },
-    }));
-  } catch { /* empty */ }
+  assert.throws(() => new Map(createIterable([null, 1, 2], {
+    return() {
+      done = true;
+      return {};
+    },
+  })), TypeError, 'rethrows the error after closing the iterator');
   assert.true(done, '.return #throw');
+  if (DESCRIPTORS) {
+    const { set } = Map.prototype;
+    let reads = 0;
+    defineProperty(Map.prototype, 'set', { get() {
+      reads++;
+      return set;
+    } });
+    new Map(createIterable([[1, 1], [2, 2]]));
+    defineProperty(Map.prototype, 'set', { value: set, writable: true });
+    assert.same(reads, 1, 'reads the adder once');
+  }
   const array = [];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
@@ -164,6 +175,15 @@ QUnit.test('Map#forEach', assert => {
     result += it;
   });
   assert.same(result, '1');
+  map = new Map([['a', 1]]);
+  const context = {};
+  map.forEach(function (value, key, that) {
+    assert.same(arguments.length, 3, 'correct number of callback arguments');
+    assert.same(value, 1, 'correct value in callback');
+    assert.same(key, 'a', 'correct key in callback');
+    assert.same(that, map, 'correct link to map in callback');
+    assert.same(this, context, 'correct callback context');
+  }, context);
   assert.throws(() => Map.prototype.forEach.call(new Set(), () => { /* empty */ }), 'non-generic');
   assert.throws(() => new Map().forEach(1), TypeError, 'non-callable argument with an empty collection');
 });

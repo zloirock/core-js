@@ -52,6 +52,7 @@ QUnit.test('WeakMap#getOrInsertComputed', assert => {
   assert.throws(() => new WeakMap().getOrInsertComputed(a, null), TypeError, 'non-callable#3');
   assert.throws(() => new WeakMap().getOrInsertComputed(a, undefined), TypeError, 'non-callable#4');
   assert.throws(() => new WeakMap().getOrInsertComputed(a), TypeError, 'non-callable#5');
+  assert.throws(() => new WeakMap([[a, 2]]).getOrInsertComputed(a, 1), TypeError, 'non-callable with an existing key');
   assert.throws(() => getOrInsertComputed.call({}, a, () => 3), TypeError, 'non-generic#1');
   assert.throws(() => getOrInsertComputed.call([], a, () => 3), TypeError, 'non-generic#2');
   assert.throws(() => getOrInsertComputed.call(undefined, a, () => 3), TypeError, 'non-generic#3');

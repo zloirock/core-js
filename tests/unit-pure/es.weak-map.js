@@ -4,6 +4,7 @@ import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveItera
 import { DESCRIPTORS, FREEZES_FUNCTION_PROTOTYPE, FREEZING, RHINO, WEAK_SYMBOL_KEYS } from '../helpers/constants.js';
 
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import isFrozen from 'core-js-pure/es/object/is-frozen';
 import isSealed from 'core-js-pure/es/object/is-sealed';
@@ -37,15 +38,25 @@ QUnit.test('WeakMap', assert => {
   assert.false(weakmap.has(frozen), 'works with frozen objects, #3');
   assert.same(weakmap.get(frozen), undefined, 'works with frozen objects, #4');
   let done = false;
-  try {
-    new WeakMap(createIterable([null, 1, 2], {
-      return() {
-        return done = true;
-      },
-    }));
-  } catch { /* empty */ }
+  assert.throws(() => new WeakMap(createIterable([null, 1, 2], {
+    return() {
+      done = true;
+      return {};
+    },
+  })), TypeError, 'rethrows the error after closing the iterator');
   assert.true(done, '.return #throw');
   assert.false('clear' in WeakMap.prototype, 'should not contains `.clear` method');
+  if (DESCRIPTORS) {
+    const { set } = WeakMap.prototype;
+    let reads = 0;
+    defineProperty(WeakMap.prototype, 'set', { get() {
+      reads++;
+      return set;
+    } });
+    new WeakMap(createIterable([[{}, 1], [{}, 2]]));
+    defineProperty(WeakMap.prototype, 'set', { value: set, writable: true });
+    assert.same(reads, 1, 'reads the adder once');
+  }
   const array = [];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case

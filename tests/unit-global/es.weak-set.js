@@ -2,7 +2,7 @@ import { DESCRIPTORS, GLOBAL, NATIVE, RHINO, WEAK_SYMBOL_KEYS } from '../helpers
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
-const { freeze, keys, getOwnPropertyNames, getOwnPropertySymbols } = Object;
+const { defineProperty, freeze, keys, getOwnPropertyNames, getOwnPropertySymbols } = Object;
 const { ownKeys } = GLOBAL.Reflect || {};
 
 QUnit.test('WeakSet', assert => {
@@ -23,15 +23,25 @@ QUnit.test('WeakSet', assert => {
   weakset.delete(frozen);
   assert.false(weakset.has(frozen), 'works with frozen objects, #2');
   let done = false;
-  try {
-    new WeakSet(createIterable([null, 1, 2], {
-      return() {
-        return done = true;
-      },
-    }));
-  } catch { /* empty */ }
+  assert.throws(() => new WeakSet(createIterable([null, 1, 2], {
+    return() {
+      done = true;
+      return {};
+    },
+  })), TypeError, 'rethrows the error after closing the iterator');
   assert.true(done, '.return #throw');
   assert.false('clear' in WeakSet.prototype, 'should not contains `.clear` method');
+  if (DESCRIPTORS) {
+    const { add } = WeakSet.prototype;
+    let reads = 0;
+    defineProperty(WeakSet.prototype, 'add', { get() {
+      reads++;
+      return add;
+    } });
+    new WeakSet(createIterable([{}, {}]));
+    defineProperty(WeakSet.prototype, 'add', { value: add, writable: true });
+    assert.same(reads, 1, 'reads the adder once');
+  }
   const array = [];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
@@ -135,7 +145,7 @@ if (WEAK_SYMBOL_KEYS) QUnit.test('WeakSet with a symbol value', assert => {
 });
 
 // Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-QUnit[RHINO ? 'skip' : 'test']('WeakSet with a typed array value', assert => {
+if (DESCRIPTORS) QUnit[RHINO ? 'skip' : 'test']('WeakSet with a typed array value', assert => {
   const set = new WeakSet([new Int8Array(2)]);
   assert.false(set.has(new Int8Array(2)), 'an array with equal contents is another value');
 });

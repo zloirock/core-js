@@ -6,6 +6,7 @@ import { DESCRIPTORS, RHINO } from '../helpers/constants.js';
 import getIterator from 'core-js-pure/es/get-iterator';
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
 import from from 'core-js-pure/es/array/from';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
@@ -44,18 +45,27 @@ QUnit.test('Set', assert => {
   assert.deepEqual(from(new Set([3, 4]).add(2).add(1)), [3, 4, 2, 1]);
   let done = false;
   const { add } = Set.prototype;
+  const adderError = new Error();
   Set.prototype.add = function () {
-    throw new Error();
+    throw adderError;
   };
-  try {
-    new Set(createIterable([null, 1, 2], {
-      return() {
-        return done = true;
-      },
-    }));
-  } catch { /* empty */ }
+  assert.throws(() => new Set(createIterable([null, 1, 2], {
+    return() {
+      return done = true;
+    },
+  })), error => error === adderError, 'rethrows the adder error, a primitive result of `.return` is ignored');
   Set.prototype.add = add;
   assert.true(done, '.return #throw');
+  if (DESCRIPTORS) {
+    let reads = 0;
+    defineProperty(Set.prototype, 'add', { get() {
+      reads++;
+      return add;
+    } });
+    new Set(createIterable([1, 2]));
+    defineProperty(Set.prototype, 'add', { value: add, writable: true });
+    assert.same(reads, 1, 'reads the adder once');
+  }
   const array = [];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
@@ -232,6 +242,15 @@ QUnit.test('Set#forEach', assert => {
     result += it;
   });
   assert.same(result, '0');
+  set = new Set(['a']);
+  const context = {};
+  set.forEach(function (value, key, that) {
+    assert.same(arguments.length, 3, 'correct number of callback arguments');
+    assert.same(value, 'a', 'correct value in callback');
+    assert.same(key, 'a', 'correct key in callback');
+    assert.same(that, set, 'correct link to set in callback');
+    assert.same(this, context, 'correct callback context');
+  }, context);
   assert.throws(() => {
     Set.prototype.forEach.call(new Map(), () => { /* empty */ });
   }, 'non-generic');

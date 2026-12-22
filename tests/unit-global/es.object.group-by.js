@@ -1,4 +1,4 @@
-import { FIREFOX_HIDDEN_PROTO, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import { FIREFOX_HIDDEN_PROTO, REDEFINABLE_PROTO, STRICT, V8_PROTO_READ_BUG } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Object.groupBy', assert => {
@@ -12,6 +12,8 @@ QUnit.test('Object.groupBy', assert => {
 
   assert.same(getPrototypeOf(groupBy([], it => it)), null, 'null proto');
 
+  assert.throws(() => groupBy([], 1), TypeError, 'non-callable callback');
+
   assert.deepEqual(entries(groupBy([], it => it)), []);
   assert.deepEqual(entries(groupBy([1, 2], it => it ** 2)), [['1', [1]], ['4', [2]]]);
   assert.deepEqual(entries(groupBy([1, 2, 1], it => it ** 2)), [['1', [1, 1]], ['4', [2]]]);
@@ -23,6 +25,7 @@ QUnit.test('Object.groupBy', assert => {
     assert.same(arguments.length, 2, 'correct number of callback arguments');
     assert.same(it, element, 'correct value in callback');
     assert.same(i, 0, 'correct index in callback');
+    if (STRICT) assert.same(this, undefined, 'correct callback context');
   });
   assert.deepEqual(entries(groupBy([1, 1], (it, i) => i)), [['0', [1]], ['1', [1]]], 'callback index increments');
 

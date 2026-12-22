@@ -93,19 +93,27 @@ QUnit.test('Promise.race, iterables 2', assert => {
 
 QUnit.test('Promise.race, iterator closing', assert => {
   const { resolve } = Promise;
+  const expectedError = new Error();
   let done = false;
+  let promise;
+  Promise.resolve = function () {
+    throw expectedError;
+  };
   try {
-    Promise.resolve = function () {
-      throw new Error();
-    };
-    Promise.race(createIterable([1, 2, 3], {
+    promise = Promise.race(createIterable([1, 2, 3], {
       return() {
         done = true;
       },
-    })).catch(() => { /* empty */ });
-  } catch { /* empty */ }
-  Promise.resolve = resolve;
+    }));
+  } finally {
+    Promise.resolve = resolve;
+  }
   assert.true(done, 'iteration closing');
+  return promise.then(() => {
+    assert.avoid();
+  }, error => {
+    assert.same(error, expectedError, 'rejected with the error after closing the iterator');
+  });
 });
 
 QUnit.test('Promise.race, without constructor context', assert => {

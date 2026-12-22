@@ -4,6 +4,7 @@ import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveItera
 import { DESCRIPTORS, RHINO, WEAK_SYMBOL_KEYS } from '../helpers/constants.js';
 
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
 import getOwnPropertySymbols from 'core-js-pure/es/object/get-own-property-symbols';
@@ -28,15 +29,25 @@ QUnit.test('WeakSet', assert => {
   weakset.delete(frozen);
   assert.false(weakset.has(frozen), 'works with frozen objects, #2');
   let done = false;
-  try {
-    new WeakSet(createIterable([null, 1, 2], {
-      return() {
-        return done = true;
-      },
-    }));
-  } catch { /* empty */ }
+  assert.throws(() => new WeakSet(createIterable([null, 1, 2], {
+    return() {
+      done = true;
+      return {};
+    },
+  })), TypeError, 'rethrows the error after closing the iterator');
   assert.true(done, '.return #throw');
   assert.false('clear' in WeakSet.prototype, 'should not contains `.clear` method');
+  if (DESCRIPTORS) {
+    const { add } = WeakSet.prototype;
+    let reads = 0;
+    defineProperty(WeakSet.prototype, 'add', { get() {
+      reads++;
+      return add;
+    } });
+    new WeakSet(createIterable([{}, {}]));
+    defineProperty(WeakSet.prototype, 'add', { value: add, writable: true });
+    assert.same(reads, 1, 'reads the adder once');
+  }
   const array = [];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case

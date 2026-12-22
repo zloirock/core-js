@@ -1,3 +1,4 @@
+import { STRICT } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Map.groupBy', assert => {
@@ -33,6 +34,7 @@ QUnit.test('Map.groupBy', assert => {
     assert.same(arguments.length, 2, 'correct number of callback arguments');
     assert.same(it, element, 'correct value in callback');
     assert.same(i, 0, 'correct index in callback');
+    if (STRICT) assert.same(this, undefined, 'correct callback context');
   });
   assert.deepEqual(toArray(groupBy([1, 1], (it, i) => i)), [[0, [1]], [1, [1]]], 'callback index increments');
 });

@@ -4,7 +4,7 @@ import { DESCRIPTORS, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
-const { getOwnPropertyDescriptor, keys, getOwnPropertyNames, getOwnPropertySymbols, freeze } = Object;
+const { defineProperty, getOwnPropertyDescriptor, keys, getOwnPropertyNames, getOwnPropertySymbols, freeze } = Object;
 const { ownKeys } = GLOBAL.Reflect || {};
 
 QUnit.test('Map', assert => {
@@ -22,14 +22,24 @@ QUnit.test('Map', assert => {
   assert.same(new Map(createIterable([[1, 1], [2, 2], [3, 3]])).size, 3, 'Init from iterable');
   assert.same(new Map([[freeze({}), 1], [2, 3]]).size, 2, 'Support frozen objects');
   let done = false;
-  try {
-    new Map(createIterable([null, 1, 2], {
-      return() {
-        return done = true;
-      },
-    }));
-  } catch { /* empty */ }
+  assert.throws(() => new Map(createIterable([null, 1, 2], {
+    return() {
+      done = true;
+      return {};
+    },
+  })), TypeError, 'rethrows the error after closing the iterator');
   assert.true(done, '.return #throw');
+  if (DESCRIPTORS) {
+    const { set } = Map.prototype;
+    let reads = 0;
+    defineProperty(Map.prototype, 'set', { get() {
+      reads++;
+      return set;
+    } });
+    new Map(createIterable([[1, 1], [2, 2]]));
+    defineProperty(Map.prototype, 'set', { value: set, writable: true });
+    assert.same(reads, 1, 'reads the adder once');
+  }
   const array = [];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
@@ -173,6 +183,15 @@ QUnit.test('Map#forEach', assert => {
     result += it;
   });
   assert.same(result, '1');
+  map = new Map([['a', 1]]);
+  const context = {};
+  map.forEach(function (value, key, that) {
+    assert.same(arguments.length, 3, 'correct number of callback arguments');
+    assert.same(value, 1, 'correct value in callback');
+    assert.same(key, 'a', 'correct key in callback');
+    assert.same(that, map, 'correct link to map in callback');
+    assert.same(this, context, 'correct callback context');
+  }, context);
   assert.throws(() => {
     Map.prototype.forEach.call(new Set(), () => { /* empty */ });
   }, 'non-generic');
@@ -520,7 +539,7 @@ QUnit.test('Map constructor, iterator protocol', assert => {
 });
 
 // Rhino hashes typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
+if (DESCRIPTORS) QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
   const key = new Int8Array(2);
   const map = new Map([[key, 1]]);
   key[0] = 9;
