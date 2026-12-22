@@ -21,6 +21,9 @@ QUnit.test('Number.fromString', assert => {
   assert.same(fromString('42'), 42);
   assert.same(fromString('42', 10), 42);
   assert.same(fromString('3.14159', 10), 3.14159);
+  assert.same(fromString('1.14'), 1.14);
+  assert.same(fromString('-1.14', 10), -1.14);
+  assert.same(fromString('0.19747363790562078'), 0.19747363790562078);
   assert.same(fromString('-100.11', 2), -4.75);
   assert.same(fromString('202.1', 3), 20.333333333333332);
 

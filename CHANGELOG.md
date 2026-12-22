@@ -52,6 +52,7 @@
 - Fixed `String.prototype.{ match, replace, replaceAll }` not resetting `lastIndex` of a global regexp in Firefox < 34, Safari <= 5.1 and, except for the pure `String.prototype.replaceAll`, IE8
 - Fixed the pure `String.prototype.matchAll` polyfill ignoring `RegExp.prototype[@@matchAll]` for string patterns. In Rhino 1.8.0-1.8.1 this caused string and regexp patterns to return iterators with different prototypes
 - Fixed iterators of native `String.prototype.matchAll` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/pull/2541) missing `Iterator.prototype` methods such as `map`
+- Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - Compat data improvements:
   - Marked `Array.prototype.{ every, forEach, some }` as properly supported from Chrome 51, Edge 15, Firefox 50, Safari and iOS 9.0 and Rhino 1.7.14

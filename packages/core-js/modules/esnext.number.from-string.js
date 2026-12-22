@@ -50,9 +50,10 @@ $({ target: 'Number', stat: true, forced: true }, {
     if (R < 2 || R > 36) throw new $RangeError(INVALID_RADIX);
     if (!exec(valid, string) || !validDigitForRadix(string, R)) throw new $SyntaxError(INVALID_NUMBER_REPRESENTATION);
     var parts = split(string, '.');
-    var mathNum = $parseInt(parts[0], R);
-    if (parts.length > 1) mathNum += $parseInt(parts[1], R) / pow(R, parts[1].length);
+    var mathNum;
     if (R === 10) {
+      // the sum of separately parsed parts can be rounded to another number
+      mathNum = +string;
       var compareString = string;
       if (parts.length > 1) {
         var fraction = parts[1];
@@ -62,6 +63,9 @@ $({ target: 'Number', stat: true, forced: true }, {
         compareString = fraction.length ? parts[0] + '.' + fraction : parts[0];
       }
       if (numberToString(mathNum, R) !== compareString) throw new $SyntaxError(INVALID_NUMBER_REPRESENTATION);
+    } else {
+      mathNum = $parseInt(parts[0], R);
+      if (parts.length > 1) mathNum += $parseInt(parts[1], R) / pow(R, parts[1].length);
     }
     return sign * mathNum;
   }
