@@ -1,4 +1,4 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, NODE, RHINO, STRICT } from '../helpers/constants.js';
 
 QUnit.test('RegExp#exec lastIndex updating', assert => {
   let re = /b/;
@@ -20,6 +20,58 @@ QUnit.test('RegExp#exec lastIndex updating', assert => {
   assert.same(re.lastIndex, 0, '.lastIndex is not updated for global regexps if the match is empty');
 });
 
+QUnit.test('RegExp#exec checks its receiver before converting the argument', assert => {
+  let calls = 0;
+  const input = {
+    toString() {
+      calls++;
+      return 'a';
+    },
+  };
+  const { exec } = RegExp.prototype;
+  assert.throws(() => exec.call({}, input), TypeError);
+  assert.throws(() => exec.call(1, input), TypeError);
+  assert.same(calls, 0);
+  assert.same(exec.call(/a/, input)[0], 'a');
+  assert.same(calls, 1);
+  assert.throws(() => exec.call({ global: true, lastIndex: input }, 'abc'), TypeError);
+  assert.same(calls, 1, 'does not convert lastIndex on an incompatible receiver');
+  assert.throws(() => exec.call({ sticky: true, source: 'a', lastIndex: 0 }, 'abc'), TypeError);
+});
+
+QUnit.test('RegExp#exec and RegExp#test start at zero for -0 and -0.5', assert => {
+  const re = /a/g;
+  re.lastIndex = -0;
+  assert.same(re.exec('a').index, 0);
+  assert.same(re.lastIndex, 1);
+  re.lastIndex = -0.5;
+  assert.true(re.test('a'));
+  assert.same(re.lastIndex, 1);
+});
+
+QUnit.test('RegExp#exec and RegExp#test reset large positions past the end', assert => {
+  const re = /a/g;
+  re.lastIndex = Infinity;
+  assert.same(re.exec('ba'), null);
+  assert.same(re.lastIndex, 0);
+  re.lastIndex = 2 ** 31;
+  assert.false(re.test('ba'));
+  assert.same(re.lastIndex, 0);
+  re.lastIndex = '1e10';
+  assert.same(re.exec('ba'), null);
+  assert.same(re.lastIndex, 0);
+  assert.same(re.exec('ba').index, 1);
+});
+
+// V8 < 4.8 and ChakraCore reject negative offsets. Safari 11.1-13.1 and Rhino 1.9 still use their native exec.
+if (NODE) QUnit.test('RegExp#exec starts at zero for negative offsets in NodeJS', assert => {
+  const global = /a/g;
+  const sticky = new RegExp('a', 'y');
+  global.lastIndex = sticky.lastIndex = -1;
+  assert.same(global.exec('ba').index, 1);
+  assert.same(sticky.exec('a').index, 0);
+});
+
 QUnit.test('RegExp#exec capturing groups', assert => {
   assert.deepEqual(/(a?)/.exec('x'), ['', ''], '/(a?)/.exec("x") returns ["", ""]');
   assert.deepEqual(/(a)?/.exec('x'), ['', undefined], '/(a)?/.exec("x") returns ["", undefined]');
@@ -30,6 +82,15 @@ QUnit.test('RegExp#exec capturing groups', assert => {
 });
 
 if (DESCRIPTORS) {
+  QUnit.test('RegExp#exec rejects incompatible receivers before reading lastIndex or global', assert => {
+    const { exec } = RegExp.prototype;
+    function fail() { throw new RangeError(); }
+    const fake = Object.create(RegExp.prototype, { sticky: { value: false }, lastIndex: { get: fail } });
+    assert.throws(() => exec.call(fake, 'a'), TypeError);
+    assert.throws(() => exec.call(Object.defineProperty({}, 'lastIndex', { get: fail }), 'a'), TypeError);
+    assert.throws(() => exec.call(Object.defineProperty({ lastIndex: -1 }, 'global', { get: fail }), 'a'), TypeError);
+  });
+
   QUnit.test('RegExp#exec regression', assert => {
     assert.throws(() => /l/.exec(Symbol('RegExp#exec test')), 'throws on symbol argument');
   });
@@ -85,6 +146,52 @@ if (DESCRIPTORS) {
     assert.same(re.lastIndex, 0, '#16');
   });
 
+  QUnit.test('RegExp#exec converts sticky lastIndex once', assert => {
+    const re = new RegExp('a', 'y');
+    let calls = 0;
+    re.lastIndex = { valueOf() {
+      calls++;
+      return 1.5;
+    } };
+    assert.same(re.exec('ba').index, 1);
+    assert.same(calls, 1);
+    assert.same(re.lastIndex, 2);
+    re.lastIndex = '1';
+    assert.same(re.exec('ba').index, 1);
+    assert.same(re.lastIndex, 2);
+    re.lastIndex = 3;
+    assert.same(re.exec('ba'), null);
+    assert.same(re.lastIndex, 0);
+  });
+
+  if (typeof RegExp.prototype.compile == 'function') QUnit.test('RegExp#exec respects changes to a sticky pattern and flags after compile', assert => {
+    const re = new RegExp('a', 'y');
+    assert.same(re.exec('aa').index, 0);
+    assert.same(re.exec('aa').index, 1);
+    // eslint-disable-next-line regexp/no-legacy-features -- check that exec uses the recompiled pattern
+    re.compile('b', 'y');
+    assert.same(re.exec('aa'), null);
+    re.lastIndex = 1;
+    assert.same(re.exec('ab').index, 1);
+    // eslint-disable-next-line regexp/no-legacy-features -- check that exec uses the recompiled pattern
+    re.compile('b', 'iy');
+    assert.same(re.exec('BB').index, 0);
+    assert.same(re.exec('BB').index, 1);
+  });
+
+  if (typeof RegExp.prototype.compile == 'function') QUnit.test('RegExp#exec reads flags after converting the argument', assert => {
+    const re = /x/;
+    const string = {
+      toString() {
+        // eslint-disable-next-line regexp/no-legacy-features -- the conversion recompiles the regexp
+        re.compile('a', 'y');
+        return 'ba';
+      },
+    };
+    assert.same(re.exec(string), null);
+    assert.same(re.lastIndex, 0);
+  });
+
   QUnit.test('RegExp#exec sticky anchored', assert => {
     const regex = new RegExp('^foo', 'y');
     assert.deepEqual(regex.exec('foo'), ['foo'], '#1');
@@ -126,6 +233,21 @@ if (DESCRIPTORS) {
     assert.deepEqual(regex5.exec('.\u2029bar'), ['bar'], 'multiline sticky after \\u2029');
   });
 
+  QUnit.test('RegExp#exec multiline sticky misses and empty matches', assert => {
+    const re = new RegExp('^(a|b)$', 'my');
+    re.lastIndex = 1;
+    assert.same(re.exec('xx\na'), null, 'cannot skip to a later line');
+    assert.same(re.lastIndex, 0);
+    re.lastIndex = 3;
+    assert.same(re.exec('xx\na')[1], 'a');
+    const empty = new RegExp('^', 'my');
+    empty.lastIndex = 2;
+    const match = empty.exec('x\na');
+    assert.same(match[0], '');
+    assert.same(match.index, 2);
+    assert.same(empty.lastIndex, 2);
+  });
+
   QUnit.test('RegExp#exec sticky with alternation', assert => {
     const re = new RegExp('a|b', 'y');
     re.lastIndex = 1;
@@ -140,6 +262,21 @@ if (DESCRIPTORS) {
     Object.freeze(re);
     assert.deepEqual(re.exec('bab'), ['ab'], 'does not write lastIndex without the global and sticky flags');
   });
+
+  // IE9 lacks strict mode, Rhino can ignore strict writes, and IE11, ChakraCore and Safari 5.1 keep a frozen lastIndex writable.
+  // https://github.com/chakra-core/ChakraCore/issues/238
+  if (STRICT && !RHINO && !Object.getOwnPropertyDescriptor(Object.freeze(/a/), 'lastIndex').writable) {
+    QUnit.test('RegExp#exec sticky, a frozen regexp', assert => {
+      const re = new RegExp('a', 'y');
+      re.lastIndex = 1;
+      Object.freeze(re);
+      assert.throws(() => re.exec('ba'), TypeError, 'writes lastIndex after a match');
+      const fractional = new RegExp('a', 'y');
+      fractional.lastIndex = 1.5;
+      Object.freeze(fractional);
+      assert.throws(() => fractional.exec('ba'), TypeError, 'writes a fractional lastIndex');
+    });
+  }
 
   QUnit.test('RegExp#exec sticky left context', assert => {
     const boundary = new RegExp('\\bbar', 'y');
