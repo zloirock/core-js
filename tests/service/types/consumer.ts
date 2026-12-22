@@ -21,10 +21,12 @@ createService({ scope: [], compression: { gzip: [] } });
 // @ts-expect-error A compressor callback is not an options object.
 createService({ scope: [], compression: { br: () => true } });
 
+// @ts-expect-error The installed builder determines the core-js version.
+createService({ scope: [], version: '4.0' });
+
 const service = createService({
   scope: ['es.array.at'],
   targets: { chrome: '110', configPath: './client', browserslistEnv: 'development' },
-  version: 'node_modules',
   configPath: './app',
   browserslistEnv: 'production',
   ignoreBrowserslistConfig: false,

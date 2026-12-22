@@ -3,11 +3,14 @@ import { dirname, join } from 'node:path';
 import { normalizeCoreJSVersion } from '@core-js/compat/helpers';
 
 const require = createRequire(import.meta.url);
-const resolveFromBuilder = createRequire(import.meta.resolve('@core-js/builder')).resolve;
+const requireFromBuilder = createRequire(import.meta.resolve('@core-js/builder'));
 
-export default function resolveVersions(version) {
+export default function resolveVersions() {
+  const { version: coreJS } = requireFromBuilder('core-js/package.json');
+  // Validate before dispatching the plan, keeping the full prerelease in cache keys.
+  normalizeCoreJSVersion(coreJS);
   return {
-    coreJS: String(normalizeCoreJSVersion(version, { resolve: resolveFromBuilder })),
+    coreJS,
     // Read each unexported manifest beside a public entry point.
     compat: manifest('@core-js/compat/compat'),
     builder: manifest('@core-js/builder'),

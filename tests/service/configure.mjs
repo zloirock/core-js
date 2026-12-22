@@ -17,7 +17,7 @@ function resolve(options) {
   const warned = [];
   const config = configure(options, {
     warn: (condition, message) => warned.push([condition, message]),
-    resolveVersions: version => ({ ...versions, asked: version }),
+    resolveVersions: () => versions,
   });
   return { config, warned };
 }
@@ -42,7 +42,7 @@ function planWithDifferentEnvironment(config, warn) {
 const misspelled = resolve({ scope: ['es.array.at'], targests: 'defaults' });
 
 deepStrictEqual(misspelled.warned.map(([condition]) => condition), ['configure:unknown:targests'], 'configure-1 #1');
-strictEqual(resolve({ scope: [], targets: 'defaults', version: '4.1', exclude: [], minify: false })
+strictEqual(resolve({ scope: [], targets: 'defaults', exclude: [], minify: false })
   .warned.length, 0, 'configure-1 #2');
 
 // the scope is part of the input, not a refinement of it
@@ -65,11 +65,14 @@ throws(() => resolve({ scope: [], retain: -1 }), /`retain` has to be/, 'retain r
 throws(() => resolve({ scope: [], retain: '1' }), /`retain` has to be/, 'retain rejects strings');
 throws(() => resolve({ scope: [], retain: 1.5 }), /`retain` has to be/, 'retain rejects fractional numbers');
 
-const resolved = resolve({ scope: ['es.array.at'], version: 'package.json' });
+for (const version of ['package.json', '4.1', null]) {
+  const result = resolve({ scope: [], version });
+  deepStrictEqual(result.warned.map(([condition]) => condition), ['configure:unknown:version'], 'configure-1: unsupported version option');
+  deepStrictEqual(result.config.versions, versions, 'configure-2: only the installed version participates in planning');
+}
 
-strictEqual(resolved.config.versions.asked, 'package.json', 'configure-2 #1');
-strictEqual(resolve({ scope: [] }).config.versions.asked, 'node_modules', 'configure-2 #11');
-strictEqual(resolve({ scope: [], version: null }).config.versions.asked, 'node_modules', 'configure-2 #12');
+const resolved = resolve({ scope: ['es.array.at'] });
+
 strictEqual(resolved.config.minify, true, 'configure-2 #2');
 ok(Object.isFrozen(resolved.config.scope), 'configure-2 #3');
 strictEqual(resolved.config.targets, null, 'configure-2 #4');
@@ -125,9 +128,9 @@ try {
   await fs.symlink(path.resolve('node_modules'), join(directory, 'node_modules'), 'junction');
   await fs.copy('packages/core-js-service', app, { filter: file => path.basename(file) !== 'node_modules' });
   await fs.copy('packages/core-js-builder', builder, { filter: file => path.basename(file) !== 'node_modules' });
-  await fs.outputJson(join(builder, 'node_modules/core-js/package.json'), { version: '4.0.7' });
+  await fs.outputJson(join(builder, 'node_modules/core-js/package.json'), { version: '4.0.7-alpha.2' });
   const { default: installedService } = await import(pathToFileURL(join(app, 'index.js')));
-  strictEqual(installedService({ scope: [] }).config.versions.coreJS, '4.0.7', 'configure-2: use the builder dependency');
+  strictEqual(installedService({ scope: [] }).config.versions.coreJS, '4.0.7-alpha.2', 'configure-2: use the builder dependency');
 
   const project = await mkdtemp(join(directory, 'project-'));
   await writeFile(join(project, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));

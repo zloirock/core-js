@@ -37,7 +37,6 @@ export default function configure(options, { warn, resolveVersions }) {
   const {
     scope,
     targets = null,
-    version,
     configPath,
     browserslistEnv,
     ignoreBrowserslistConfig = false,
@@ -89,6 +88,6 @@ export default function configure(options, { warn, resolveVersions }) {
     compression: resolveCompression(compression),
     route: normalizeRoute(route),
     delivery,
-    versions: resolveVersions(version ?? 'node_modules'),
+    versions: resolveVersions(),
   };
 }

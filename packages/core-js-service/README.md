@@ -2,7 +2,7 @@
 
 Serves a core-js bundle selected for the visitor's browser. Supply the complete list of core-js modules the application may use (`scope`) **before** the application build filters modules by browser target. Unrecognized browsers receive the **baseline**, a bundle covering the application's declared targets.
 
-Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and TypeScript declarations.
+Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and TypeScript declarations. The service plans and builds with the version of core-js installed for `@core-js/builder`.
 
 ## Usage
 
@@ -66,7 +66,6 @@ Creating the service computes the bundle plan synchronously. The baseline covers
 | `configPath`, `browserslistEnv` | Browserslist defaults | Set the project config directory and select the Browserslist environment. Top-level values override the corresponding fields in `targets`. For explicit queries, Browserslist looks up usage statistics and shared configs (`extends`) from the working directory. |
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
-| `version` | `'node_modules'` | `'node_modules'` or `null` selects the core-js version installed for `@core-js/builder`. `'package.json'` reads the project's declared dependency. An explicit core-js 4 version must include the minor component. |
 | `minify` | `true` | Minify generated bundles. |
 | `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |

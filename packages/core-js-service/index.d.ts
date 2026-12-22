@@ -15,11 +15,6 @@ export interface Options {
   scope: readonly string[];
   /** Supported browsers. Defaults to the project Browserslist config or the full core-js range. */
   targets?: Targets | null;
-  /**
-   * Defaults to the installed core-js version. Pass `'package.json'` to use the project's declared dependency.
-   * Explicit core-js 4 versions require a minor component.
-   */
-  version?: string | null;
   /** Directory for project Browserslist config. Explicit queries resolve from the working directory. */
   configPath?: string | null;
   /** Browserslist environment. */

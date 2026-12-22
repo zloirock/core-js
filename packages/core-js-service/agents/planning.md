@@ -3,7 +3,7 @@
 ## Configuration
 
 - **configure-1** - Warn once per unknown option name. Identify unused input properties and ignore them.
-- **configure-2** - Resolve package versions and Browserslist targets in the caller's environment before dispatching work. Default a missing or null version to the core-js installed for the builder. Copy and freeze the scope and exclusions.
+- **configure-2** - Resolve package versions and Browserslist targets in the caller's environment before dispatching work. Read the core-js version installed for the builder. Copy and freeze the scope and exclusions.
 - **configure-3** - Require an array of strings for the scope. An empty array is valid.
 
 ## Targets and buckets
