@@ -90,7 +90,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
 
   function updateEntries(manifests, retired) {
     for (const [release, entry] of entries) {
-      entry.retiredAt = Math.min(entry.retiredAt, retired.get(release) ?? Infinity);
+      entry.retiredAt = retired.get(release) ?? Infinity;
       // The next scan can append a retry behind the baselines already waiting.
       const phase = entry.phase === 'retry' && !deferredReads.has(entry) ? 'baseline' : entry.phase;
       const queue = pending[phase];

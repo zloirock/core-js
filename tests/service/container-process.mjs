@@ -170,6 +170,14 @@ async function checkInvalidManifest() {
   strictEqual((await get(invalidPort, '/status')).status, 200, 'container-process-1 #4');
   ok(invalid.errors().includes('not.a.module'), 'container-process-1 #5');
   deepStrictEqual(await stop(invalid), { code: 0, signal: null }, 'container-process-2 #1');
+
+  const port = await freePort();
+  const disconnected = launch(invalidPath, port);
+  disconnected.child.stderr.destroy();
+  const status = await until(port, response => JSON.parse(response.body).state === 'error', 'closed stderr', disconnected.exit);
+  deepStrictEqual(JSON.parse(status.body), JSON.parse(failed.body), 'container-process-1: logging failure preserves the manifest error');
+  strictEqual((await get(port, '/polyfills.js')).status, 503, 'container-process-1: still serving after stderr closes');
+  deepStrictEqual(await stop(disconnected), { code: 0, signal: null }, 'container-process-2: shutdown after stderr closes');
 }
 
 async function checkSingleManifest() {

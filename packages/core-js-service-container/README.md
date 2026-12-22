@@ -155,6 +155,7 @@ A release stays active indefinitely while its manifest is present and it has no 
 marker. For example, terminals pinned to release 41 can keep receiving HTML with
 `/polyfills/release-41.js` while other terminals use `/polyfills/release-42.js` or a later release.
 Keep the manifests for all active releases on every replica.
+Each active release has its own plan and in-memory bundles. Budget memory for all releases that overlap, including retired releases still serving traffic.
 
 The container starts each warm-up batch with the baselines already waiting. Each release can
 serve requests as soon as its own baseline is ready. Between batches the container warms the
@@ -176,6 +177,15 @@ retirement. The default is seven days (604800 seconds). The container keeps serv
 until the recorded time plus the retention period, including across restarts. When removing
 expired releases from the directory, remove the manifest before its marker. Use the same files
 and retention setting across replicas.
+
+Before rolling back, make sure every replica can see the release manifest and remove all its
+retirement markers. The old deadline still applies until each replica scans the directory
+after the removal. During the retention period, both `/status` and `/status/<release>` can
+already report readiness before that scan.
+
+If you cannot confirm a fresh scan, restart or replace the replicas once the markers are gone
+from their mounted directories. Before serving the old HTML again, check `/status/<release>`
+for `baselineReady: true` on every replica. Add a new marker when you retire the release again.
 
 ### Check release status
 

@@ -379,9 +379,17 @@ try {
   const expected = process.platform === 'win32' ? ['current', 'previous'] : ['current', 'linked', 'previous', 'withdrawn'];
   await until(() => started.length >= expected.length);
   deepStrictEqual(started.toSorted(), expected, 'container-releases-2 #10');
+  // A rollback cancels the old deadline without restarting a warm release.
+  const active = registry.get('current');
+  const marker = join(releases, 'current.retired.100');
+  await writeFile(marker, '');
+  await registry.scan();
+  await rm(marker);
+  await registry.scan();
   now = 159999;
   notStrictEqual(registry.get('previous'), undefined, 'container-releases-3 #7: available until the deadline');
   now = 160000;
+  strictEqual(registry.get('current'), active, 'container-releases-3: rollback cancels the previous deadline');
   strictEqual(registry.get('previous'), undefined, 'container-releases-3 #8: first marker fixes the deadline');
 
   if (process.platform !== 'win32') {
