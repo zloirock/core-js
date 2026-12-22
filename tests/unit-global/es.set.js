@@ -245,6 +245,7 @@ QUnit.test('Set#forEach', assert => {
   assert.throws(() => {
     Set.prototype.forEach.call(new Map(), () => { /* empty */ });
   }, 'non-generic');
+  assert.throws(() => new Set().forEach(1), TypeError, 'non-callable argument with an empty collection');
 });
 
 QUnit.test('Set#has', assert => {
@@ -339,6 +340,12 @@ QUnit.test('Set & NaN', assert => {
   assert.true(set.has(zero / zero), 'has with NaN from arithmetic');
   assert.true(set.delete(nan), 'delete without the sign bit');
   assert.same(set.size, 0, 'delete without the sign bit removes the value');
+  // V8 ~ Chromium 41- fails only with 5+ values
+  set = new Set([1, 2, 3, 4, nan]);
+  assert.true(set.has(zero / zero), 'has with NaN from arithmetic, 5 values');
+  assert.true(set.delete(zero / zero), 'delete with NaN from arithmetic, 5 values');
+  set.add(nan);
+  assert.same(set.add(zero / zero).size, 5, 'add with NaN from arithmetic keeps 5 values');
 });
 
 QUnit.test('Set#@@toStringTag', assert => {

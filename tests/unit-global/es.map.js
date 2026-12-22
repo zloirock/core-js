@@ -176,6 +176,7 @@ QUnit.test('Map#forEach', assert => {
   assert.throws(() => {
     Map.prototype.forEach.call(new Set(), () => { /* empty */ });
   }, 'non-generic');
+  assert.throws(() => new Map().forEach(1), TypeError, 'non-callable argument with an empty collection');
 });
 
 QUnit.test('Map#get', assert => {
@@ -338,6 +339,13 @@ QUnit.test('Map & NaN', assert => {
   assert.same(map.get(zero / zero), 1, 'get with NaN from arithmetic');
   assert.true(map.delete(nan), 'delete without the sign bit');
   assert.same(map.size, 0, 'delete without the sign bit removes the entry');
+  // V8 ~ Chromium 41- fails only with 5+ entries
+  map = new Map([[1, 'a'], [2, 'b'], [3, 'c'], [4, 'd'], [nan, 'e']]);
+  assert.true(map.has(zero / zero), 'has with NaN from arithmetic, 5 entries');
+  assert.same(map.get(zero / zero), 'e', 'get with NaN from arithmetic, 5 entries');
+  assert.true(map.delete(zero / zero), 'delete with NaN from arithmetic, 5 entries');
+  map.set(nan, 'f');
+  assert.same(map.set(zero / zero, 'g').size, 5, 'set with NaN from arithmetic keeps 5 entries');
 });
 
 QUnit.test('Map#@@toStringTag', assert => {

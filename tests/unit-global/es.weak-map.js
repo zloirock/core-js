@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FREEZES_FUNCTION_PROTOTYPE, FREEZING, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZES_FUNCTION_PROTOTYPE, FREEZING, GLOBAL, NATIVE, RHINO, WEAK_SYMBOL_KEYS } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -106,6 +106,8 @@ QUnit.test('WeakMap#get', assert => {
   assert.nonEnumerable(WeakMap.prototype, 'get');
   const weakmap = new WeakMap();
   assert.same(weakmap.get({}), undefined, 'WeakMap .get() before .set() return undefined');
+  // Firefox 37- returns the second argument for a missing key
+  assert.same(weakmap.get({}, 42), undefined, 'WeakMap .get() ignores the second argument');
   let object = {};
   weakmap.set(object, 42);
   assert.same(weakmap.get(object), 42, 'WeakMap .get() return value');
@@ -223,6 +225,15 @@ QUnit.test('WeakMap constructor, abrupt iterator steps', assert => {
 QUnit.test('WeakMap constructor, iterator protocol', assert => {
   checkPrimitiveIterable(assert, iterable => new WeakMap(iterable));
   checkIteratorNextReadOnce(assert, iterable => new WeakMap(iterable));
+});
+
+if (WEAK_SYMBOL_KEYS) QUnit.test('WeakMap with a symbol key', assert => {
+  const symbol = Symbol('key');
+  const weakmap = new WeakMap([[symbol, 1]]);
+  assert.same(weakmap.get(symbol), 1, '.get() returns the value');
+  assert.true(weakmap.has(symbol), '.has() finds the key');
+  assert.true(weakmap.delete(symbol), '.delete() removes the key');
+  assert.false(weakmap.has(symbol), 'no key after .delete()');
 });
 
 // Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625

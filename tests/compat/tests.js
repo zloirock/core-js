@@ -1510,6 +1510,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var nan = parseFloat('x');
     // a zero created at runtime: `0 / 0` is a negative NaN on x86
     var zero = new Map().size;
+    // V8 ~ Chrome 42- fails on -0 and Chrome 41- on NaN from arithmetic, only with 5+ elements
+    var filled = new Map();
+    for (var i = 0; i < 5; i++) filled.set(i, i);
+    filled.set(nan, 5);
     return map.forEach
       && iterator.next()
       && map.get(1) === 2
@@ -1521,6 +1525,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && map.has(-nan)
       // Hermes 0.13 and React Native < 0.79 on x86 bug: https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5
       && map.has(zero / zero)
+      && filled.has(-0)
+      && filled.has(zero / zero)
       && map[Symbol.toStringTag]
       && hasCorrectIteratorPrototype(iterator, 'Map Iterator')
       && Map[Symbol.species] === Map;
@@ -2155,6 +2161,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var nan = parseFloat('x');
     // a zero created at runtime: `0 / 0` is a negative NaN on x86
     var zero = new Set().size;
+    // V8 ~ Chrome 42- fails on -0 and Chrome 41- on NaN from arithmetic, only with 5+ elements
+    var filled = new Set();
+    for (var i = 0; i < 5; i++) filled.add(i);
+    filled.add(nan);
     return set.forEach
       && iterator.next()
       && set.has(1)
@@ -2168,6 +2178,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && set.has(zero / zero)
       // Hermes 250829098.0.0+ bug: https://github.com/meta/hermes/issues/2429
       && 1 / new Set([-0]).values().next().value > 0
+      && filled.has(-0)
+      && filled.has(zero / zero)
       && set[Symbol.toStringTag]
       && hasCorrectIteratorPrototype(iterator, 'Set Iterator')
       && Set[Symbol.species] === Set;

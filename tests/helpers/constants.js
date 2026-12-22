@@ -305,6 +305,21 @@ export const CORRECT_PROTOTYPE_GETTER = !function () {
   }
 }();
 
+// ES2023 symbols as keys of weak collections. V8 3.28-4.2 accepts registered symbols too, core-js does not support it.
+export const WEAK_SYMBOL_KEYS = (() => {
+  try {
+    new GLOBAL.WeakMap().set(GLOBAL.Symbol('key'), 1);
+  } catch {
+    return false;
+  }
+  try {
+    new GLOBAL.WeakMap().set(GLOBAL.Symbol.for('key'), 1);
+  } catch {
+    return true;
+  }
+  return false;
+})();
+
 // FF < 23 bug
 export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = DESCRIPTORS && !function () {
   try {

@@ -2,6 +2,7 @@
 var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
 var InternalMetadataModule = require('../internals/internal-metadata');
+var aCallable = require('../internals/a-callable');
 var call = require('../internals/function-call');
 var fails = require('../internals/fails');
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
@@ -53,16 +54,20 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
 
     var getInternalState = internalStateGetterFor(CONSTRUCTOR_NAME);
 
+    // V8 ~ Chromium 42- weak collections and Firefox 37- `WeakMap` throw on primitives, but should return false
+    var THROWS_ON_PRIMITIVES = IS_WEAK && fails(function () { new NativeConstructor().has(1); });
+
     forEach(['add', 'clear', 'delete', 'forEach', 'get', 'has', 'set', 'keys', 'values', 'entries'], function (KEY) {
       var IS_ADDER = KEY === 'add' || KEY === 'set';
       if (KEY in NativePrototype && !(IS_WEAK && KEY === 'clear')) {
         createNonEnumerableProperty(Prototype, KEY, function (a, b) {
           var that = this;
           var collection = getInternalState(that).collection;
-          if (!IS_ADDER && IS_WEAK && !isObject(a)) return KEY === 'get' ? undefined : false;
+          if (THROWS_ON_PRIMITIVES && !IS_ADDER && !isObject(a)) return KEY === 'get' ? undefined : false;
+          if (KEY === 'forEach') aCallable(a);
           var result = collection[KEY](KEY === 'forEach' ? function (value, key) {
             call(a, b, value, key, that);
-          } : a === 0 ? 0 : a !== a ? NAN : a, b); // eslint-disable-line no-self-compare -- NaN check
+          } : a === 0 ? 0 : a !== a ? NAN : a, IS_ADDER ? b : undefined); // eslint-disable-line no-self-compare -- NaN check
           return IS_ADDER ? that : result;
         });
       }

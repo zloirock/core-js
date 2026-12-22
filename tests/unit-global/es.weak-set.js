@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, RHINO, WEAK_SYMBOL_KEYS } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -124,6 +124,14 @@ QUnit.test('WeakSet constructor, abrupt iterator steps', assert => {
 QUnit.test('WeakSet constructor, iterator protocol', assert => {
   checkPrimitiveIterable(assert, iterable => new WeakSet(iterable));
   checkIteratorNextReadOnce(assert, iterable => new WeakSet(iterable));
+});
+
+if (WEAK_SYMBOL_KEYS) QUnit.test('WeakSet with a symbol value', assert => {
+  const symbol = Symbol('value');
+  const weakset = new WeakSet([symbol]);
+  assert.true(weakset.has(symbol), '.has() finds the value');
+  assert.true(weakset.delete(symbol), '.delete() removes the value');
+  assert.false(weakset.has(symbol), 'no value after .delete()');
 });
 
 // Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625

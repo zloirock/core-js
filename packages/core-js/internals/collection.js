@@ -28,22 +28,21 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
   var NativePrototype = NativeConstructor && NativeConstructor.prototype;
   var Constructor = NativeConstructor;
   var exported = {};
-  var BUGGY_NAN = false;
 
   // weak collections get a new object instead of a primitive key: the native method checks the receiver and finds nothing
   var fixMethod = function (KEY) {
     var uncurriedNativeMethod = uncurryThis(NativePrototype[KEY]);
     defineBuiltIn(NativePrototype, KEY, KEY === 'add' ? function add(value) {
-      uncurriedNativeMethod(this, value === 0 ? 0 : BUGGY_NAN && value !== value ? NAN : value);
+      uncurriedNativeMethod(this, value === 0 ? 0 : value !== value ? NAN : value);
       return this;
     } : KEY === 'delete' ? function (key) {
-      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
+      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : key !== key ? NAN : key);
     } : KEY === 'get' ? function get(key) {
-      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
+      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : key !== key ? NAN : key);
     } : KEY === 'has' ? function has(key) {
-      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key);
+      return uncurriedNativeMethod(this, IS_WEAK && !isObject(key) ? {} : key === 0 ? 0 : key !== key ? NAN : key);
     } : function set(key, value) {
-      uncurriedNativeMethod(this, key === 0 ? 0 : BUGGY_NAN && key !== key ? NAN : key, value);
+      uncurriedNativeMethod(this, key === 0 ? 0 : key !== key ? NAN : key, value);
       return this;
     });
   };
@@ -68,24 +67,20 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
     // most early implementations doesn't supports iterables, most modern - not close it correctly
     // eslint-disable-next-line no-new -- required for testing
     var ACCEPT_ITERABLES = checkCorrectnessOfIteration(function (iterable) { new NativeConstructor(iterable); });
-    // for early implementations -0 and +0 not the same
-    var BUGGY_ZERO = !IS_WEAK && fails(function () {
-      // V8 ~ Chromium 42- fails only with 5+ elements
-      var $instance = new NativeConstructor();
-      var index = 5;
-      while (index--) $instance[ADDER](index, index);
-      return !$instance.has(-0);
-    });
+    // for early implementations -0 and +0 or NaN values with different bits are not the same
+    // V8 ~ Chromium 42- fails on -0 and Chromium 41- on NaN from arithmetic, only with 5+ elements
     // Hermes < 0.13 compares NaN bits, https://github.com/meta/hermes/pull/1329
     // Safari < 13 and React Native < 0.79 hash them, and NaN from arithmetic has the sign bit on x86
     // https://bugs.webkit.org/show_bug.cgi?id=197362
     // https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5
-    BUGGY_NAN = !IS_WEAK && fails(function () {
+    var BUGGY_ZERO_OR_NAN = !IS_WEAK && fails(function () {
       var $instance = new NativeConstructor();
       // a zero created at runtime: minifiers fold `0 / 0`
       var zero = $instance.size;
+      var index = 5;
+      while (index--) $instance[ADDER](index, index);
       $instance[ADDER](NAN, 1);
-      return !$instance.has(-NAN) || !$instance.has(zero / zero);
+      return !$instance.has(-0) || !$instance.has(-NAN) || !$instance.has(zero / zero);
     });
     // Hermes keeps -0 from an array passed to the `Set` constructor while `Set.prototype.add` is native
     // https://github.com/meta/hermes/issues/2429
@@ -104,13 +99,13 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
       NativePrototype.constructor = Constructor;
     }
 
-    if (THROWS_ON_PRIMITIVES || BUGGY_ZERO || BUGGY_NAN) {
+    if (THROWS_ON_PRIMITIVES || BUGGY_ZERO_OR_NAN) {
       fixMethod('delete');
       fixMethod('has');
       IS_MAP && fixMethod('get');
     }
 
-    if (BUGGY_ZERO || BUGGY_ZERO_FROM_ARRAY || BUGGY_NAN || HASNT_CHAINING) fixMethod(ADDER);
+    if (BUGGY_ZERO_OR_NAN || BUGGY_ZERO_FROM_ARRAY || HASNT_CHAINING) fixMethod(ADDER);
 
     // weak collections should not contains .clear method
     if (IS_WEAK && NativePrototype.clear) delete NativePrototype.clear;
