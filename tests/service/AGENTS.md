@@ -12,4 +12,3 @@ Node `^22.18.0 || >=24.11.0` through `npm run zxi`. The zx globals are ambient.
 - For library behavior, follow the [service guides](../../packages/core-js-service/AGENTS.md#read-on-demand).
 - For process, HTTP and image tests, follow the [container guides](../../packages/core-js-service-container/AGENTS.md#read-on-demand).
 - Before changing browser detection or its fixtures, read the [UA corpus rules](agents/user-agents.md).
-- For benchmarks and large manifests, follow the [load test guide](load/AGENTS.md).
