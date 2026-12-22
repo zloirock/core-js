@@ -35,8 +35,8 @@ function selectEncoding(quality, stored) {
   return chosen;
 }
 
-export default function createServe({ getBundle, encodings, baselineId, urlOf, warn }) {
-  return async function serve({ headers: requestHeaders, method, baseUrl }, response, bundleId) {
+export default function createServe({ getBundle, encodings, baselineId, warn }) {
+  return async function serve({ headers: requestHeaders, method }, response, bundleId) {
     const headers = normalizeHeaders(requestHeaders);
     const bundle = await getBundle(bundleId);
     const available = bundle.state === 'ready' ? bundle.representations.keys().toArray() : encodings;
@@ -54,12 +54,9 @@ export default function createServe({ getBundle, encodings, baselineId, urlOf, w
         return end(response, 404);
       }
 
-      response.statusCode = 302;
-      // Preserve the mount path in the redirect.
-      response.setHeader('location', `${ baseUrl ?? '' }${ urlOf(baselineId) }`);
-      // Keep the redirect out of caches so later requests can use the warmed bundle.
-      response.setHeader('cache-control', 'no-store');
-      return end(response);
+      // A relative location works under any mount path.
+      response.setHeader('location', `${ baselineId }.js`);
+      return end(response, 302);
     }
 
     response.setHeader('cache-control', CACHE_CONTROL);
@@ -87,7 +84,6 @@ export function createServeScript({ getBundle, encodings, baselineId, chooseBund
 
     if (bundle.state !== 'ready') {
       warn('serve:cold-baseline', 'the baseline bundle is missing while requests are being served');
-      response.setHeader('cache-control', 'no-store');
       return end(response, 503);
     }
 
@@ -101,10 +97,7 @@ export function createServeScript({ getBundle, encodings, baselineId, chooseBund
 function send({ method = 'GET', headers }, response, { bytes, digest }, encoding, etagPrefix) {
   const etag = `"${ etagPrefix }-${ encoding }-${ digest }"`;
   const isMatch = matches(headers['if-none-match'], etag);
-  if (isMatch && method !== 'GET' && method !== 'HEAD') {
-    response.setHeader('cache-control', 'no-store');
-    return end(response, 412);
-  }
+  if (isMatch && method !== 'GET' && method !== 'HEAD') return end(response, 412);
 
   response.setHeader('content-type', CONTENT_TYPE);
   response.setHeader('x-content-type-options', 'nosniff');
@@ -128,6 +121,8 @@ function matches(header, etag) {
 }
 
 function end(response, status) {
-  if (status !== undefined) response.statusCode = status;
+  response.statusCode = status;
+  // The selected bundle sets its own policy, and a 304 must repeat it.
+  if (status !== 304) response.setHeader('cache-control', 'private, no-store');
   response.end();
 }

@@ -9,7 +9,7 @@ import createBuilder from './internals/infrastructure/builder.js';
 import createBundles from './internals/infrastructure/bundles.js';
 import resolveVersions from './internals/infrastructure/resolve-versions.js';
 import parseUserAgent from './internals/infrastructure/ua-bowser.js';
-import createWarn from './internals/infrastructure/warn.js';
+import createWarn, { runtimeWarn } from './internals/infrastructure/warn.js';
 import normalizeHeaders from './internals/ui/normalize-headers.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
@@ -31,7 +31,8 @@ function configureService({ warn: warnSink, ...options }) {
   return { config: configure(options, { warn, resolveVersions }), warn };
 }
 
-function assembleService(config, plan, warn) {
+function assembleService(config, plan, report) {
+  const warn = runtimeWarn(report);
   const plannedIds = new Set([plan.baseline.bundleId, ...plan.buckets.map(bucket => bucket.bundleId)]);
   const bundles = createBundles({
     directory: config.directory,
@@ -99,7 +100,7 @@ function assembleService(config, plan, warn) {
       return resolve(normalizeHeaders(headers));
     },
     chooseBundle,
-    serve: createServe({ ...serveOptions, urlOf }),
+    serve: createServe(serveOptions),
     serveScript: createServeScript({ ...serveOptions, chooseBundle: chooseFromNormalizedHeaders, generation: plan.generation }),
     start,
   };

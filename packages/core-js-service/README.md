@@ -17,6 +17,8 @@ await service.start().ready;
 - For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route that path to `service.serveScript(request, response)`.
 - For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Vary the HTML by `User-Agent` and `Accept-Encoding`.
 
+Include the public prefix in `route` even if a proxy removes it before forwarding requests. A redirect to the baseline uses a relative URL so the browser keeps the prefix.
+
 ## Delivery and caching
 
 | | `delivery: 'bundle'` (default) | `delivery: 'fixed'` |
@@ -24,11 +26,11 @@ await service.start().ready;
 | Script URL | `<route>/<bundleId>.js`, selected on the HTML request | `<route>/polyfills.js`, selected on the script request |
 | HTML caching | Add `User-Agent, Accept-Encoding` to the page's `Vary` header. | The same tag works for every browser. |
 | Script caching | `public, max-age=31536000, immutable, no-transform`. Varies by `Accept-Encoding`. | `private, no-cache, no-transform`. Varies by `User-Agent, Accept-Encoding`. |
-| Selected bundle still warming | `302` to the baseline URL with `Cache-Control: no-store` | Serves baseline bytes at the same URL |
+| Selected bundle still warming | `302` to the baseline URL with `Cache-Control: private, no-store` | Serves baseline bytes at the same URL |
 
 Bundle ID URLs work in both modes. The service's ETag includes the bundle ID, the selected stored encoding and the SHA-256 digest of that representation. The fixed URL's ETag also includes the generation ID. With a matching `If-None-Match`, GET and HEAD return `304`. Other methods return `412`. HEAD requests receive the corresponding GET headers without a body.
 
-Both handlers return `406` when the client accepts no eligible encoding. For a ready bundle ID URL, the eligible encodings come from that bundle, including retained generations. The fixed URL and unavailable bundle ID URLs use the configured encodings. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` with `Cache-Control: no-store` when neither the selected bundle nor the baseline is available.
+Both handlers return `406` when the client accepts no eligible encoding. For a ready bundle ID URL, the eligible encodings come from that bundle, including retained generations. The fixed URL and unavailable bundle ID URLs use the configured encodings. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` when neither the selected bundle nor the baseline is available. Redirects and errors use `Cache-Control: private, no-store`. A `304` keeps the cache policy of the corresponding `200` response.
 
 Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User-Agent`, `Accept-Encoding` and `If-None-Match` unchanged. The service uses the browser's advertised `zstd` support to identify some iOS versions.
 
@@ -46,11 +48,12 @@ During a rolling update, a browser can get HTML from one replica and request its
 
 `retain` counts previous generations on disk. The default keeps one. If cached HTML can reference bundles from two previous generations, set `retain` to at least `2` before either generation is pruned.
 
-**Fixed URL.** Every replica serving the URL needs a `scope` covering both versions before you publish new HTML. Remove modules used only by the old version once visitors can no longer load its HTML.
+**Fixed URL.** Use a separate `route` per version if the two versions need different polyfills. To share one URL, make sure every replica's `scope` and `targets` cover both versions and `exclude` removes no module needed by either. Keep these settings while visitors can load either version's HTML, including during a rollback.
 
 ## Startup
 
 Creating the service computes the bundle plan synchronously. The baseline covers all declared browser targets. The service builds separate bundles only for browsers it can identify from request headers.
+Each process keeps its own bundles in memory. On a cold start, each instance builds its own copies. Allow CPU and memory for warm-up on every replica, even when they share a disk cache.
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
@@ -67,12 +70,12 @@ Creating the service computes the bundle plan synchronously. The baseline covers
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
 | `minify` | `true` | Minify generated bundles. |
-| `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
+| `route` | `'/__core-js'` | Public path for script URLs, including any proxy or mount prefix (for example, `/app/__core-js`). Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
 | `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. The service reads these options at creation. Enable at least one encoding. |
 | `directory` | `null` | Keep bundles in memory. To reuse them across restarts, set a separate directory per application. The service owns the `core-js-service` subdirectory. |
 | `retain` | `1` | Previous generations to keep on disk after a successful warm-up. `0` keeps only the current one. `null` keeps all. |
-| `warn` | `console.warn` | Receive a message once per condition per service instance. |
+| `warn` | `console.warn` | Receive a message once per condition per service instance. Throw synchronously during configuration to reject setup. Later failures and rejected promises fall back to `console.warn`. |
 
 For HTTP delivery, leave `finishFlush` at its default or set it to `Z_FINISH` for gzip or `BROTLI_OPERATION_FINISH` for Brotli. Brotli requires an empty or omitted `dictionary` and a disabled or omitted `BROTLI_PARAM_LARGE_WINDOW`. The service rejects `BROTLI_OPERATION_EMIT_METADATA` for `br.flush` because it treats the script as metadata. Incompatible settings throw at service creation.
 
@@ -80,7 +83,9 @@ For HTTP delivery, leave `finishFlush` at its default or set it to `Z_FINISH` fo
 
 The service resolves a relative `directory` against the working directory when you create the service. Changing the working directory later does not move the cache.
 
-Reserve `<directory>/core-js-service/` for this application's cache. Keep other files outside it. After a successful warm-up, the service deletes each generation beyond `retain` **with all its contents**, including incomplete bundles and any files you added.
+If a write fails, the bundle remains available in memory. The service warns once per issue and tries the disk again for subsequent bundles. During overlapping deployments, cleanup protects the newest `retain + 1` generations by activation time and never deletes the generation doing the cleanup.
+
+Reserve `<directory>/core-js-service/` for this application's cache. Keep other files outside it. After a successful warm-up, the service deletes each obsolete generation **with all its contents**, including incomplete bundles and any files you added.
 
 The service ignores everything alongside `core-js-service/`, including generations stored directly under `directory` by earlier versions. Without migration, the first start rebuilds the current bundles and URLs unique to older generations return `404`.
 

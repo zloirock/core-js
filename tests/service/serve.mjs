@@ -70,7 +70,6 @@ function handler({ ready = ['base identity', 'base gzip', 'warm identity', 'warm
     getBundle: createGetBundle(plannedIds, store(new Set(ready))),
     encodings: STORED,
     baselineId: 'base',
-    urlOf: bundleId => `/__core-js/${ bundleId }.js`,
     warn(condition) { reported.push(condition); return true; },
   });
 
@@ -116,6 +115,7 @@ const revalidated = answer({ 'accept-encoding': 'gzip', 'if-none-match': ok200.r
 
 await serve(revalidated.request, revalidated.response, 'warm');
 strictEqual(revalidated.response.statusCode, 304, 'serve-1 #28');
+strictEqual(revalidated.response.headers['cache-control'], ok200.response.headers['cache-control'], 'serve-1 #40');
 strictEqual(revalidated.response.body, undefined, 'serve-1 #29');
 
 // the tag of another representation is not this one
@@ -142,10 +142,11 @@ await serve(short.request, short.response, 'warm');
 strictEqual(short.response.statusCode, 304, 'serve-2 #4');
 
 // an unknown identifier is a 404 and nothing else - no building, no searching
-const unknown = answer();
+const unknown = answer({}, { 'cache-control': 'public, max-age=600' });
 
 await serve(unknown.request, unknown.response, 'whatever-was-sent');
 strictEqual(unknown.response.statusCode, 404, 'serve-2 #5');
+strictEqual(unknown.response.headers['cache-control'], 'private, no-store', 'serve-2 #40');
 
 // unknown means the STORE does not have it, not that this plan does not name it: a page from the
 // deploy before this one is already in a browser and its tag is parser-blocking, so a bundle still
@@ -165,7 +166,6 @@ const retained = {
       : new Map([['gzip', { bytes: Buffer.from(GZIP), digest: 'fixture' }]])),
     encodings: STORED,
     baselineId: 'base',
-    urlOf: bundleId => `/__core-js/${ bundleId }.js`,
     warn() { return true; },
   }),
 };
@@ -173,7 +173,7 @@ const outdated = answer();
 
 await retained.serve(outdated.request, outdated.response, 'warm');
 strictEqual(outdated.response.statusCode, 302, 'get-bundle-1 #8');
-strictEqual(outdated.response.headers.location, '/__core-js/base.js', 'get-bundle-1 #9');
+strictEqual(outdated.response.headers.location, 'base.js', 'get-bundle-1 #9');
 
 // and the rule stops at the plan: an identifier this plan does NOT name has no reader of ours to
 // mislead, and the page holding it is already in a browser - it is served from the retained
@@ -190,18 +190,19 @@ const cold = answer();
 
 await serve(cold.request, cold.response, 'cold');
 strictEqual(cold.response.statusCode, 302, 'get-bundle-1 #1');
-strictEqual(cold.response.headers.location, '/__core-js/base.js', 'get-bundle-1 #2');
-strictEqual(cold.response.headers['cache-control'], 'no-store', 'get-bundle-1 #3');
+strictEqual(cold.response.headers.location, 'base.js', 'get-bundle-1 #2');
+strictEqual(cold.response.headers['cache-control'], 'private, no-store', 'get-bundle-1 #3');
 strictEqual(cold.response.body, undefined, 'get-bundle-1 #4');
 strictEqual(cold.response.headers.etag, undefined, 'get-bundle-1 #5');
 
-// The redirect must include the path prefix stripped by the router.
+// A proxy may strip a prefix before forwarding the request.
+strictEqual(new URL(cold.response.headers.location, 'https://example.com/site/assets/cold.js').pathname, '/site/assets/base.js', 'serve-5 #21');
 const behind = answer();
 
 behind.request.baseUrl = '/app';
 
 await serve(behind.request, behind.response, 'cold');
-strictEqual(behind.response.headers.location, '/app/__core-js/base.js', 'serve-5 #5');
+strictEqual(new URL(behind.response.headers.location, 'http://host/app/__core-js/cold.js').pathname, '/app/__core-js/base.js', 'serve-5 #5');
 
 // and the baseline itself is never redirected to itself: requests wait for it, so it cannot be
 // cold - but a redirect loop is not the way to find out that it is
@@ -210,12 +211,14 @@ const loop = answer();
 
 await broken.serve(loop.request, loop.response, 'base');
 strictEqual(loop.response.statusCode, 404, 'serve-2 #31');
+strictEqual(loop.response.headers['cache-control'], 'private, no-store', 'serve-2 #41');
 deepStrictEqual(broken.reported, ['serve:cold-baseline'], 'a cold baseline emits a warning');
 
 const refused = answer({ 'accept-encoding': '*;q=0' });
 
 await serve(refused.request, refused.response, 'warm');
 strictEqual(refused.response.statusCode, 406, 'serve-2 #32');
+strictEqual(refused.response.headers['cache-control'], 'private, no-store', 'serve-2 #42');
 
 // `Vary` belongs to the whole stack, not to this route: `cors` puts `Origin` there on every
 // response it sees, and overwriting it lets a shared cache hand one origin's answer to another
@@ -310,7 +313,7 @@ for (const [send, get] of [[serve, ok200], [script.serveScript, first]]) {
     else strictEqual(response.body, undefined, 'serve-1 #13');
     if (status === 412) {
       strictEqual(response.headers['content-encoding'], undefined, 'serve-1 #14');
-      strictEqual(response.headers['cache-control'], 'no-store', 'serve-1 #15');
+      strictEqual(response.headers['cache-control'], 'private, no-store', 'serve-1 #15');
     }
   }
 }
@@ -356,14 +359,15 @@ const empty = answer({ 'accept-encoding': 'gzip' });
 
 await missing.serveScript(empty.request, empty.response);
 strictEqual(empty.response.statusCode, 503, 'serve-4 #11');
-strictEqual(empty.response.headers['cache-control'], 'no-store', 'serve-4 #12');
+strictEqual(empty.response.headers['cache-control'], 'private, no-store', 'serve-4 #12');
 strictEqual(empty.response.body, undefined, 'serve-4 #13');
 deepStrictEqual(missing.reported, ['serve:cold-baseline'], 'serve-4 #14');
 
-const declined = answer({ 'accept-encoding': '*;q=0' });
+const declined = answer({ 'accept-encoding': '*;q=0' }, { 'cache-control': 'public, max-age=600' });
 
 await script.serveScript(declined.request, declined.response);
 strictEqual(declined.response.statusCode, 406, 'serve-4 #15');
+strictEqual(declined.response.headers['cache-control'], 'private, no-store', 'serve-4 #20');
 
 // both fields are added to what the rest of the stack already varies by
 const merged = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin' });

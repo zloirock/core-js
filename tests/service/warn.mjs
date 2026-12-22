@@ -1,23 +1,49 @@
-import { deepStrictEqual, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
+import { mock } from 'node:test';
+import createService from '@core-js/service';
 import createWarn from '../../packages/core-js-service/internals/infrastructure/warn.js';
 
 // Repeated requests must not repeat the same warning.
 const reported = [];
 const warn = createWarn(message => reported.push(message));
 
-strictEqual(warn('csp-hashes-only', 'the page CSP allows no nonce'), true, 'the first warning is emitted');
-strictEqual(warn('csp-hashes-only', 'the page CSP allows no nonce'), false, 'a repeated warning is suppressed');
-strictEqual(warn('csp-hashes-only', 'a different message, same condition'), false, 'warning deduplication uses the condition');
-strictEqual(warn('response-compressed', 'the response arrived compressed'), true, 'a different condition emits a warning');
+strictEqual(warn('bundles:no-disk', 'disk unavailable'), true, 'the first warning is emitted');
+strictEqual(warn('bundles:no-disk', 'disk unavailable'), false, 'a repeated warning is suppressed');
+strictEqual(warn('bundles:no-disk', 'a different message, same condition'), false, 'warning deduplication uses the condition');
+strictEqual(warn('serve:cold-baseline', 'baseline missing'), true, 'a different condition emits a warning');
 
 deepStrictEqual(reported, [
-  '[core-js] the page CSP allows no nonce',
-  '[core-js] the response arrived compressed',
+  '[core-js] disk unavailable',
+  '[core-js] baseline missing',
 ], 'emitted warnings include the core-js prefix');
 
 // Each service tracks its own warnings.
 const reportedAgain = [];
 const second = createWarn(message => reportedAgain.push(message));
 
-strictEqual(second('csp-hashes-only', 'the page CSP allows no nonce'), true, 'each service tracks its own conditions');
+strictEqual(second('bundles:no-disk', 'disk unavailable'), true, 'each service tracks its own conditions');
 strictEqual(reportedAgain.length, 1, 'the second service emits the warning once');
+
+const failure = new Error('logger unavailable');
+function fail() {
+  throw failure;
+}
+
+const options = { scope: [], targets: { ie: '11' } };
+throws(() => createService({ ...options, warn: true }), /warn/, 'reject an invalid warning handler at setup');
+throws(() => createService({ ...options, typo: true, warn: fail }), failure, 'an application can reject setup warnings');
+
+const fallback = mock.method(console, 'warn', () => undefined);
+try {
+  for (const sink of [fail, () => Promise.reject(failure)]) {
+    // A regular file cannot be a cache directory.
+    const service = createService({ ...options, directory: import.meta.filename, warn: sink });
+    const { ready, warmed } = service.start();
+    await ready;
+    deepStrictEqual((await warmed).failed, [], 'bundles-2: a broken logger cannot prevent warm-up');
+    strictEqual(await service.bundles.has(service.plan.baseline.bundleId), true, 'bundles-2: baseline remains in memory');
+  }
+  strictEqual(fallback.mock.calls.filter(call => call.arguments[0].includes('in memory')).length, 2, 'report both failed disk writes');
+} finally {
+  fallback.mock.restore();
+}
