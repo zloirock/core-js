@@ -765,6 +765,7 @@ export const data = {
     firefox: '2',
     hermes: '0.1',
     ie: '9',
+    ios: '3.0',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -874,6 +875,7 @@ export const data = {
     edge: '12',
     firefox: '2',
     hermes: '0.1',
+    ios: '3.0',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -1516,10 +1518,11 @@ export const data = {
     firefox: '4',
     hermes: '0.1',
     ie: '9',
+    ios: '4.0',
     ladybird: '2026.47.7',
     opera: '12',
     rhino: '1.7.13',
-    safari: '4.0',
+    safari: '4.1',
   },
   'es.object.define-getter': {
     chrome: '62',
@@ -3701,7 +3704,8 @@ export const data = {
   'web.btoa': {
     // older throw incorrect errors
     bun: '0.5.9', // '0.1.1',
-    chrome: '4',
+    // older convert `null` to an empty string
+    chrome: '30', // '4',
     deno: '1.11',
     // older have wrong arity
     edge: '16', // ie: '10',
@@ -3710,8 +3714,8 @@ export const data = {
     ladybird: '2026.47.7',
     // https://github.com/nodejs/node/issues/41450
     node: '17.5', // '16.0',
-    opera: '10.50',
-    safari: '3.0',
+    phantom: '2.0',
+    safari: '7.1', // '3.0',
   },
   'web.clear-immediate': {
     bun: '0.1.7',

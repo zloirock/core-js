@@ -51,8 +51,12 @@
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
     - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)
   - Updated [Electron 47](https://releases.electronjs.org/release/v47.0.0-nightly.20261221) compat data mapping
+  - Fixed Samsung Internet 3.x compat data mapping. `Math.{ expm1, log1p, log2 }`, `Object.{ getOwnPropertyNames, keys }`, `String.{ fromCodePoint, raw }`, `String.prototype.codePointAt` and `Symbol.{ iterator, unscopables }` are marked as supported from 4.0 instead of 3.4
+  - Fixed Yandex Browser for Android 19.x compat data mapping. `%TypedArray%.prototype.sort` is marked as supported from 19.6 instead of 19.5
   - `Object.is` marked as properly supported from Hermes 0.13 / React Native 0.75 and no longer marked as supported in Rhino because older Hermes and Rhino treat some equal values as different
   - `Map` and `Set` marked as properly supported from Safari 13 because older Safari treats some `NaN` keys as different
+  - `Object.create` marked as supported from Safari 4.1 and iOS 4.0 because earlier versions lack it
+  - `btoa` marked as properly supported from Chrome 30, Opera 17, Safari 7.1, iOS 8.0 and PhantomJS 2.0 because earlier Chromium and WebKit versions convert `null` to an empty string
 
 ### [3.52.0 - 2026.12.18](https://github.com/zloirock/core-js/releases/tag/v3.52.0)
 - Changes [v3.51.0...v3.52.0](https://github.com/zloirock/core-js/compare/v3.51.0...v3.52.0) (725 commits)
