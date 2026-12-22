@@ -92,12 +92,14 @@ function OBJECT_ENUMERATION_SUPPORT(name) {
   if (!method || !DESCRIPTORS) return !!method;
   var defineProperty = Object.defineProperty;
   var read = '';
-  var source = { a: 1, b: 2, c: 3 };
-  defineProperty(source, 'b', { enumerable: false });
-  defineProperty(source, 'a', { get: function () {
+  // `a` is an accessor from the start since Safari 13- moves redefined data properties to the end
+  var source = {};
+  defineProperty(source, 'a', { enumerable: true, get: function () {
     defineProperty(source, 'b', { enumerable: true, get: function () { read += 'b'; } });
     defineProperty(source, 'c', { enumerable: false, get: function () { read += 'c'; } });
   } });
+  defineProperty(source, 'b', { configurable: true, value: 2 });
+  source.c = 3;
   if (name === 'assign') method({}, source);
   else method(source);
   return read === 'b';
@@ -1767,6 +1769,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.object.assign': function () {
     if (!OBJECT_ENUMERATION_SUPPORT('assign')) return false;
+    // Safari 12-14 ignores failed addition of properties to non-extensible targets
+    // https://bugs.webkit.org/show_bug.cgi?id=220712
+    try {
+      Object.assign(Object.preventExtensions(Object.create(null)), { a: 1 });
+      return false;
+    } catch (error) { /* empty */ }
     var A = {};
     var B = {};
     var symbol = Symbol('assign detection');

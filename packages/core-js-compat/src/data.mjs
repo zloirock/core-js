@@ -44,7 +44,7 @@ export const data = {
     hermes: '250829098.0.0',
     ladybird: '2026.47.7',
     'react-native': '0.84',
-    safari: '12.0',
+    safari: '11.1',
   },
   'es.symbol.dispose': {
     bun: '1.0.23',
@@ -206,7 +206,7 @@ export const data = {
     ie: '9',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '7.1',
+    safari: '3.0',
   },
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.aggregate-error': null,
@@ -441,7 +441,7 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '7.1',
+    safari: '5.1.4',
   },
   'es.array.last-index-of': {
     chrome: '51',
@@ -520,7 +520,7 @@ export const data = {
     chrome: '48',
     edge: '15',
     firefox: '55',
-    hermes: '0.1',
+    hermes: '0.3',
     ladybird: '2026.47.7',
     rhino: '1.7.14',
     safari: '14.0',
@@ -679,7 +679,7 @@ export const data = {
     ladybird: '2026.47.7',
     // no `ArrayBuffer[@@species]`
     // rhino: '1.8.0',
-    safari: '12.0',
+    safari: '10.0',
   },
   'es.array-buffer.is-view': {
     chrome: '32',
@@ -780,7 +780,7 @@ export const data = {
   // TODO: Remove from `core-js@4`
   'es.date.now': {
     chrome: '5',
-    firefox: '2',
+    firefox: '1',
     hermes: '0.1',
     ie: '9',
     ios: '3.0',
@@ -810,17 +810,18 @@ export const data = {
     safari: '1',
   },
   'es.date.to-iso-string': {
-    chrome: '26',
+    android: '4.1',
+    chrome: '17',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=649575
     firefox: '6',
     hermes: '0.1',
     ie: '9',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '7.1',
+    safari: '6.0',
   },
   'es.date.to-json': {
-    chrome: '26',
+    chrome: '10',
     firefox: '4',
     hermes: '0.1',
     ie: '9',
@@ -840,7 +841,7 @@ export const data = {
   // TODO: Remove from `core-js@4`
   'es.date.to-string': {
     chrome: '5',
-    firefox: '2',
+    firefox: '1',
     hermes: '0.1',
     ie: '9',
     ladybird: '2026.47.7',
@@ -868,12 +869,13 @@ export const data = {
     safari: '1',
   },
   'es.function.bind': {
-    chrome: '7',
+    android: '4.1',
+    // bound functions have own `prototype` in Chrome 13-
+    chrome: '14',
     firefox: '4',
     hermes: '0.1',
     ie: '9',
     ladybird: '2026.47.7',
-    opera: '12',
     rhino: '1.7.13',
     // Safari 5.1 picked up bind in WebKit 534.54.
     safari: '5.1.4',
@@ -891,7 +893,7 @@ export const data = {
   'es.function.name': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     hermes: '0.1',
     ios: '3.0',
     ladybird: '2026.47.7',
@@ -1152,7 +1154,7 @@ export const data = {
     safari: '18.4', // '12.1',
   },
   'es.json.to-string-tag': {
-    chrome: '50',
+    chrome: '49',
     edge: '15',
     firefox: '51',
     hermes: '0.1',
@@ -1180,7 +1182,7 @@ export const data = {
   },
   'es.map.group-by': {
     // https://bugs.webkit.org/show_bug.cgi?id=271524
-    bun: '1.1.2', // '1.0.19',
+    bun: '1.1.1', // '1.0.19',
     chrome: '117',
     firefox: '119',
     hermes: '260318099.0.0',
@@ -1378,7 +1380,7 @@ export const data = {
     safari: '7.1',
   },
   'es.math.to-string-tag': {
-    chrome: '50',
+    chrome: '49',
     edge: '15',
     firefox: '51',
     hermes: '0.1',
@@ -1500,7 +1502,7 @@ export const data = {
   'es.number.to-fixed': {
     // up to 100 fraction digits
     chrome: '62', // '26',
-    firefox: '4',
+    firefox: '1',
     hermes: '0.1.1', // '0.1',
     ladybird: '2026.47.7',
     // broken subnormals
@@ -1528,7 +1530,9 @@ export const data = {
     // hermes: '0.4', // skips keys that become enumerable
     ladybird: '2026.47.7',
     // rhino: '1.9.0', // skips keys that become enumerable
-    safari: '9.0',
+    // skips keys that become enumerable in Safari 9
+    // ignores failed addition of properties to non-extensible targets in Safari 12-14
+    safari: '15.0', // '9.0',
   },
   // TODO: Remove from `core-js@4`
   'es.object.create': {
@@ -1549,7 +1553,7 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     // rhino: '1.7.13', // duplicates array indices
-    safari: '7.1',
+    safari: '6.0',
   },
   'es.object.define-properties': {
     chrome: '37',
@@ -1576,7 +1580,7 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     // rhino: '1.7.13', // duplicates array indices
-    safari: '7.1',
+    safari: '6.0',
   },
   'es.object.entries': {
     chrome: '54',
@@ -1655,7 +1659,7 @@ export const data = {
   },
   'es.object.group-by': {
     // https://bugs.webkit.org/show_bug.cgi?id=271524
-    bun: '1.1.2', // '1.0.19',
+    bun: '1.1.1', // '1.0.19',
     chrome: '117',
     firefox: '119',
     hermes: '260318099.0.0',
@@ -1733,7 +1737,7 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '7.1',
+    safari: '6.0',
   },
   'es.object.lookup-setter': {
     chrome: '62',
@@ -1757,7 +1761,7 @@ export const data = {
   'es.object.proto': {
     chrome: '5',
     deno: false,
-    firefox: '2',
+    firefox: '1',
     hermes: '0.1',
     ie: '11',
     ladybird: '2026.47.7',
@@ -2607,12 +2611,13 @@ export const data = {
     firefox: '17',
     ladybird: '2026.47.7',
     rhino: '1.7.14',
-    safari: '6.0',
+    phantom: '2.0',
+    safari: '6.1',
   },
   'es.string.big': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2621,7 +2626,7 @@ export const data = {
   'es.string.blink': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2630,7 +2635,7 @@ export const data = {
   'es.string.bold': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2639,7 +2644,7 @@ export const data = {
   'es.string.fixed': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2651,7 +2656,8 @@ export const data = {
     firefox: '17',
     ladybird: '2026.47.7',
     rhino: '1.7.14',
-    safari: '6.0',
+    phantom: '2.0',
+    safari: '6.1',
   },
   'es.string.fontsize': {
     chrome: '5',
@@ -2659,12 +2665,13 @@ export const data = {
     firefox: '17',
     ladybird: '2026.47.7',
     rhino: '1.7.14',
-    safari: '6.0',
+    phantom: '2.0',
+    safari: '6.1',
   },
   'es.string.italics': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2676,12 +2683,13 @@ export const data = {
     firefox: '17',
     ladybird: '2026.47.7',
     rhino: '1.7.14',
-    safari: '6.0',
+    phantom: '2.0',
+    safari: '6.1',
   },
   'es.string.small': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2690,7 +2698,7 @@ export const data = {
   'es.string.strike': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2699,7 +2707,7 @@ export const data = {
   'es.string.sub': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2708,7 +2716,7 @@ export const data = {
   'es.string.sup': {
     chrome: '5',
     edge: '12',
-    firefox: '2',
+    firefox: '1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
@@ -2885,7 +2893,7 @@ export const data = {
     safari: '15.0',
   },
   'es.typed-array.includes': {
-    chrome: '49',
+    chrome: '47',
     edge: '14',
     firefox: '43',
     // Hermes skips converting `fromIndex` when `searchElement` is not a number or bigint
@@ -3027,7 +3035,7 @@ export const data = {
     safari: '14.1',
   },
   'es.typed-array.subarray': {
-    chrome: '26',
+    chrome: '18',
     edge: '13',
     firefox: '15',
     hermes: '0.1',
@@ -3799,7 +3807,7 @@ export const data = {
   },
   'web.dom-exception.to-string-tag': {
     bun: '0.1.1',
-    chrome: '49',
+    chrome: '50',
     cloudflare: true,
     deno: '1.7',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1277799
@@ -3927,6 +3935,8 @@ export const data = {
     // forbidden host code points are accepted in Deno 1.25.1-
     // Deno before 1.44 drops the `__proto__` record key with the polyfilled setter
     deno: '1.44', // '1.25.2', '1.2',
+    // non-special URL parsing was switched off in Edge 130 and returned in 133
+    edge: '133',
     // non-special URLs have no host in Firefox 132-
     firefox: '133', // '57',
     ladybird: '2026.47.7',
@@ -3949,6 +3959,7 @@ export const data = {
     cloudflare: '2022.10.31',
     // Deno 1.33 - 1.37.1 defines it as non-enumerable
     deno: '1.44', // '1.37.2', '1.33.2', shared URL constructor detection
+    edge: '133', // shared URL constructor detection
     firefox: '133', // '115', shared URL constructor detection
     ladybird: '2026.47.7',
     node: '21.7', // '20.1', shared URL constructor detection
@@ -3958,6 +3969,7 @@ export const data = {
     bun: '1.1.4',
     chrome: '130', // '126', shared URL constructor detection
     cloudflare: '2022.10.31',
+    edge: '133', // shared URL constructor detection
     // The implementation still depends on `this` in Deno 2.9.8.
     // https://github.com/denoland/deno/issues/37104
     // deno: '1.43',
@@ -3989,6 +4001,7 @@ export const data = {
     chrome: '130', // '67', shared URL constructor detection
     cloudflare: '2022.10.31',
     deno: '1.44', // '1.25.2', '1.2', shared URL constructor detection
+    edge: '133', // shared URL constructor detection
     firefox: '133', // '57', shared URL constructor detection
     ladybird: '2026.47.7',
     node: '21.7', // '20.0', '10.0', shared URL constructor detection

@@ -10,12 +10,14 @@ module.exports = function (METHOD_NAME) {
   var method = Object[METHOD_NAME];
   return !method || DESCRIPTORS && fails(function () {
     var read = '';
-    var source = { a: 1, b: 2, c: 3 };
-    defineProperty(source, 'b', { enumerable: false });
-    defineProperty(source, 'a', { get: function () {
+    // `a` is an accessor from the start since Safari 13- moves redefined data properties to the end
+    var source = {};
+    defineProperty(source, 'a', { enumerable: true, get: function () {
       defineProperty(source, 'b', { enumerable: true, get: function () { read += 'b'; } });
       defineProperty(source, 'c', { enumerable: false, get: function () { read += 'c'; } });
     } });
+    defineProperty(source, 'b', { configurable: true, value: 2 });
+    source.c = 3;
     if (METHOD_NAME === 'assign') method({}, source);
     else method(source);
     return read !== 'b';

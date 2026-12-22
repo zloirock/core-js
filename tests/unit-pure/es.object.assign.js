@@ -1,4 +1,13 @@
-import { DESCRIPTORS, FIREFOX_LEGACY_PROXY, FIREFOX_SPLIT_OWN_KEYS, OBJECT_NAMES_ORDER, RHINO, SAFARI_PROXY_SYMBOL_ORDER } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  FIREFOX_LEGACY_PROXY,
+  FIREFOX_SPLIT_OWN_KEYS,
+  FREEZING,
+  OBJECT_NAMES_ORDER,
+  RHINO,
+  SAFARI_PROXY_SYMBOL_ORDER,
+  STRICT,
+} from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import create from 'core-js-pure/es/object/create';
@@ -100,6 +109,19 @@ if (DESCRIPTORS) QUnit.test('Object.assign enumerability changes', assert => {
   defineProperty(source, '2', { value: 2 });
   source[3] = 3;
   assert.deepEqual(assign({}, source), { 1: 1, 3: 3 }, 'non-enumerable numeric keys on null-prototype objects');
+});
+
+if (STRICT && FREEZING) QUnit.test('Object.assign non-extensible target', assert => {
+  for (const method of ['preventExtensions', 'seal']) for (const prototype of [Object.prototype, null]) {
+    const target = create(prototype);
+    target.a = target.b = 0;
+    Object[method](target);
+    assert.throws(() => assign(target, { a: 1, z: 2, b: 3 }), TypeError, `${ method }, ${ prototype }: adding a property throws`);
+    assert.same(target.a, 1, `${ method }, ${ prototype }: previous properties are assigned`);
+    assert.same(target.b, 0, `${ method }, ${ prototype }: next properties are not assigned`);
+    assert.same(assign(target, { b: 3 }), target, `${ method }, ${ prototype }: existing properties can be assigned`);
+    assert.same(target.b, 3, `${ method }, ${ prototype }: existing property`);
+  }
 });
 
 // eslint-disable-next-line es/no-proxy -- testing

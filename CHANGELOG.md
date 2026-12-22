@@ -30,6 +30,8 @@
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result
 - Fixed native `Array.prototype.sort` changing the array when the comparator throws in V8 < 7.6, Safari < 14.1 and Hermes
 - Fixed unstable sorting in `Array.prototype.sort` and `Array.prototype.toSorted` in older JavaScriptCore versions without `navigator.userAgent`
+- Fixed native `Object.assign` ignoring failed addition of properties to non-extensible objects in [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712)
+- Fixed unnecessary replacement of native `Object.{ entries, values }` in Safari 10.1-13.1 and `Object.assign` in Safari 10-11, a regression since 3.52.0
 - Fixed the `RegExp.prototype.exec` polyfill unnecessarily calling flag getters, a regression since 3.6.0. It also avoids copying the regular expression in IE <= 8 when there is no match or the pattern has no capturing groups
 - Fixed receiver checks and `lastIndex` handling in the `RegExp.prototype.exec` polyfill and sped up repeated sticky matches, including multiline searches, in IE9-11, Chrome < 49 and Safari < 10
 - Fixed `JSON.rawJSON` ignoring the `Object.create` and `Object.freeze` polyfills loaded after it, a regression since 3.47.0
@@ -45,7 +47,7 @@
 - Compat data improvements:
   - Marked `Array.prototype.{ every, forEach, some }` as properly supported from Chrome 51, Edge 15, Firefox 50, Safari and iOS 9.0 and Rhino 1.7.14
   - Marked `Array.prototype.{ reduce, reduceRight }` as properly supported from Firefox 50, NodeJS 6.5 for `reduce` and 10.0 for `reduceRight`, Safari and iOS 9.0 and Rhino 1.7.14
-  - Marked `Array.prototype.reverse` as properly supported from Chrome 48, Edge 15, [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058), [Safari and iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205) and Rhino 1.7.14
+  - Marked `Array.prototype.reverse` as properly supported from Chrome 48, Edge 15, [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058), [Safari and iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205), Rhino 1.7.14 and Hermes 0.3
   - These six array methods are no longer marked as supported in IE
   - Marked `Array.prototype.copyWithin` as properly supported from Chrome 47, `Array.prototype.indexOf` from Chrome 58 and `Array.prototype.includes` from Chrome 72
   - Marked `Array.from` as properly supported from Chrome 84 and Deno 1.1.1 because earlier versions could lose the mapper error when closing an iterator
@@ -67,6 +69,21 @@
   - `Map` and `Set` marked as properly supported from Safari 13 because older Safari treats some `NaN` keys as different
   - `Object.create` marked as supported from Safari 4.1 and iOS 4.0 because earlier versions lack it
   - `btoa` marked as properly supported from Chrome 30, Opera 17, Safari 7.1, iOS 8.0 and PhantomJS 2.0 because earlier Chromium and WebKit versions convert `null` to an empty string
+  - `URL`, `URL.{ canParse, parse }` and `URLSearchParams` marked as properly supported from Edge 133 instead of Edge 130 because [Microsoft temporarily disabled parsing of non-special URLs](https://learn.microsoft.com/en-gb/answers/questions/2110073/edge-130-breaks-file-url-links)
+  - `Function.prototype.bind` marked as properly supported from Chrome 14, Android 4.1, Opera 15 and NodeJS 0.5.1 because earlier versions add own `prototype` to bound functions
+  - `Object.assign` marked as properly supported from Safari and iOS 15.0 because Safari 9 skips properties that become enumerable during iteration and [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712) ignores failed addition of properties to non-extensible objects
+  - `String.prototype.{ anchor, fontcolor, fontsize, link }` marked as properly supported from Safari 6.1 and iOS 7.0 because earlier versions do not escape quotes
+  - `DOMException.prototype[@@toStringTag]` marked as supported from Chrome 50 instead of Chrome 49
+  - Some features are marked as supported from earlier versions than before:
+    - `ArrayBuffer` from Safari and iOS 10.0
+    - `Symbol.asyncIterator` from Safari 11.1 and iOS 11.3
+    - `JSON[@@toStringTag]` and `Math[@@toStringTag]` from Chrome 49
+    - `%TypedArray%.prototype.includes` from Chrome 47, `%TypedArray%.prototype.subarray` from Chrome 18
+    - `Date.prototype.toISOString` from Chrome 17, Android 4.1, NodeJS 0.7.0, Safari and iOS 6.0 and PhantomJS 2.0, `Date.prototype.toJSON` from Chrome 10, Android 4.0 and NodeJS 0.3.2
+    - `Object.prototype.{ __defineGetter__, __defineSetter__, __lookupGetter__ }` from Safari and iOS 6.0 and PhantomJS 2.0
+    - `Array.prototype.join` from Safari 5.1.4, iOS 6.0 and PhantomJS 2.0, `Error.prototype.toString` from Safari 3.0, iOS 2.0 and PhantomJS 1.9
+    - `Object.groupBy` and `Map.groupBy` from Bun 1.1.1
+    - `Date.now`, `Date.prototype.toString`, `Function#name`, `Number.prototype.toFixed`, `Object.prototype.__proto__` and `String.prototype.{ big, blink, bold, fixed, italics, small, strike, sub, sup }` from Firefox 1
 
 ### [3.52.0 - 2026.12.18](https://github.com/zloirock/core-js/releases/tag/v3.52.0)
 - Changes [v3.51.0...v3.52.0](https://github.com/zloirock/core-js/compare/v3.51.0...v3.52.0) (725 commits)

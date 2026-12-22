@@ -4,6 +4,7 @@ var V8_NAMES_ORDER_BUG = require('../internals/v8-names-order-bug');
 var IE_NULL_PROTOTYPE_BUG = require('../internals/ie-null-prototype-bug');
 var uncurryThis = require('../internals/function-uncurry-this');
 var fails = require('../internals/fails');
+var FREEZING = require('../internals/freezing');
 var objectEnumerationBug = require('../internals/object-enumeration-bug');
 var objectKeys = require('../internals/object-keys');
 var objectGetPrototypeOf = require('../internals/object-get-prototype-of');
@@ -30,6 +31,12 @@ module.exports = objectEnumerationBug('assign') || fails(function () {
   // eslint-disable-next-line es/no-array-prototype-foreach -- safe
   alphabet.split('').forEach(function (chr) { B[chr] = chr; });
   return $assign({}, A)[symbol] !== 7 || objectKeys($assign({}, B)).join('') !== alphabet;
+}) || FREEZING && !fails(function () {
+  // Safari 12-14 ignores failed addition of properties to non-extensible targets
+  // accessors on `Object.prototype` hide it for targets that inherit from it
+  // https://bugs.webkit.org/show_bug.cgi?id=220712
+  // eslint-disable-next-line es/no-object-create, es/no-object-preventextensions -- safe
+  $assign(Object.preventExtensions(Object.create(null)), { a: 1 });
 }) ? function assign(target, source) { // eslint-disable-line no-unused-vars -- required for `.length`
   var T = toObject(target);
   var argumentsLength = arguments.length;
