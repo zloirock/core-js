@@ -1,8 +1,10 @@
 /* eslint-disable no-console -- output */
+import { realpath } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { styleText } from 'node:util';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify, styleText } from 'node:util';
 import { build } from 'rolldown';
 import { transform } from '@swc/core';
 import compat from '@core-js/compat/compat';
@@ -62,21 +64,26 @@ export default async function ({
 
   if (list.length) {
     if (format === 'bundle') {
-      const tempDir = await mkdtemp(join(tmpdir(), 'core-js-builder-'));
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'core-js-builder-'));
       const templateFile = join(tempDir, 'template.js');
       const bundleFile = join(tempDir, 'bundle.js');
 
       try {
         await writeFile(templateFile, importModules(list));
 
-        await build(getRolldownOptions(templateFile, bundleFile));
+        await build({
+          ...getRolldownOptions(templateFile, bundleFile),
+          // a readable bundle labels modules with their paths relative to `cwd`. Like Rolldown, `realpath`
+          // from `node:fs` follows links and keeps the letter case, the one from `node:fs/promises` changes it
+          cwd: dirname(await promisify(realpath)(fileURLToPath(import.meta.resolve('core-js/package.json')))),
+        });
 
         code = await readFile(bundleFile, 'utf8');
       } finally {
         await rm(tempDir, { force: true, recursive: true });
       }
 
-      // rolldown helpers / wrappers contain es2015 syntax
+      // rolldown helpers / wrappers and its ASCII output contain es2015 syntax
       const syntax = compat({ targets, configPath, ignoreBrowserslistConfig, modules: ModernSyntax, __external: true }).list;
 
       // without `targets`, SWC looks up the project's Browserslist config itself

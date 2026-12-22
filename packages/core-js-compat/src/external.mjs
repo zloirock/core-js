@@ -31,4 +31,14 @@ export default {
     rhino: '1.7.14',
     safari: '9',
   },
+  // `\u{...}` in strings, in identifiers Firefox supports it only from 53
+  'unicode-escapes': {
+    chrome: '44',
+    edge: '12',
+    firefox: '40',
+    hermes: '0.2.1',
+    ladybird: '2026.47.7',
+    rhino: '1.7.15',
+    safari: '9',
+  },
 };

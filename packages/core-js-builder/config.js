@@ -55,6 +55,7 @@ export function getRolldownOptions(input, output) {
 export const ModernSyntax = [
   'arrow-functions',
   'shorthand-properties',
+  'unicode-escapes',
 ];
 
 export const MinifyOptions = {

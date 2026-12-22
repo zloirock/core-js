@@ -155,6 +155,16 @@ strictEqual(tmpdir(), sandbox, 'bundle ie 11 #2');
 const { script: bundle } = await builder(bundleOptions);
 const leftovers = await fs.readdir(sandbox);
 
+// a readable bundle labels modules with their paths, the OS temporary directory can be a relative path
+const readableOptions = { ...bundleOptions, targets: { chrome: 80 }, minify: false };
+const readableBundle = await build(readableOptions);
+const workingDirectory = process.cwd();
+ok(readableBundle.includes('// modules/es.array.at.js\n'), 'a readable bundle labels modules with paths inside `core-js`');
+process.chdir(sandbox);
+redirectTempDirectory('.');
+strictEqual(await build(readableOptions), readableBundle, 'a readable bundle does not depend on the working directory');
+process.chdir(workingDirectory);
+
 for (const [key, value] of Object.entries(restore)) {
   if (value === undefined) delete process.env[key];
   else process.env[key] = value;
@@ -187,6 +197,17 @@ for (const minify of [true, false]) for (const [chrome, expected] of [[46, false
   strictEqual(shorthandAccessorName.test(code), expected, `shorthand \`get\` and \`set\` for chrome ${ chrome }, minify: ${ minify }`);
 }
 
+// Rolldown prints astral characters as `\u{...}`: Firefox < 40 can't parse it, Rhino < 1.7.15 drops the backslash
+for (const minify of [true, false]) for (const [targets, expected] of [
+  [{ firefox: 39 }, false],
+  [{ firefox: 40 }, !minify],
+  [{ rhino: '1.7.14.1' }, false],
+  [{ rhino: '1.7.15' }, !minify],
+]) {
+  const code = await build({ modules: 'es.regexp.escape', targets, minify });
+  strictEqual(code.includes('\\u{'), expected, `code point escapes for ${ JSON.stringify(targets) }, minify: ${ minify }`);
+}
+
 const context = createContext({});
 
 runInContext('delete Object.groupBy; delete Array.prototype.at;', context);
@@ -208,7 +229,8 @@ try {
   await fs.copy('packages/core-js-builder', builderDir, { filter: file => path.basename(file) !== 'node_modules' });
   await fs.symlink(path.resolve('node_modules'), join(workspace, 'node_modules'), 'junction');
   await fs.copy('packages/core-js/package.json', join(polyfills, 'package.json'));
-  await fs.outputFile(join(polyfills, 'modules/es.array.at.js'), "globalThis.loadedFrom = 'local-polyfills';");
+  await fs.outputFile(join(polyfills, 'modules/es.array.at.js'), "globalThis.loadedFrom = require('../internals/name');");
+  await fs.outputFile(join(polyfills, 'internals/name.js'), "module.exports = 'local-polyfills';");
   await fs.symlink(polyfills, join(modules, 'core-js'), 'junction');
 
   const { default: workspaceBuilder } = await import(pathToFileURL(join(builderDir, 'index.js')));
@@ -216,6 +238,11 @@ try {
   const workspaceGlobal = createContext({});
   runInContext(workspaceBundle, workspaceGlobal);
   strictEqual(workspaceGlobal.loadedFrom, 'local-polyfills', 'bundle loads core-js from the linked workspace');
+
+  // with this flag Node keeps the link in the resolved path, but Rolldown follows it
+  const code = "import build from '@core-js/builder'; console.log((await build({ modules: 'es.array.at', targets: { chrome: 80 }, minify: false })).script);";
+  const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ process.execPath } --preserve-symlinks --input-type=module -e ${ code }`;
+  ok(stdout.includes('// internals/name.js\n'), 'labels stay inside `core-js` with `--preserve-symlinks`');
 } finally {
   await fs.remove(workspace);
 }
