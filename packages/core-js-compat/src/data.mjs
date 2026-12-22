@@ -912,7 +912,6 @@ export const data = {
   'es.iterator.constructor': {
     bun: '1.1.31',
     chrome: '122',
-    deno: '1.38.1',
     firefox: '131',
     hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -2095,7 +2094,7 @@ export const data = {
   'es.regexp.dot-all': {
     chrome: '62',
     firefox: '78',
-    hermes: '0.4',
+    hermes: '0.6',
     ladybird: '2026.47.7',
     rhino: '1.7.15',
     safari: '11.1',

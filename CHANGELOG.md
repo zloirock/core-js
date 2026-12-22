@@ -75,6 +75,8 @@
   - `Object.assign` marked as properly supported from Safari and iOS 15.0 because Safari 9 skips properties that become enumerable during iteration and [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712) ignores failed addition of properties to non-extensible objects
   - `String.prototype.{ anchor, fontcolor, fontsize, link }` marked as properly supported from Safari 6.1 and iOS 7.0 because earlier versions do not escape quotes
   - `DOMException.prototype[@@toStringTag]` marked as supported from Chrome 50 instead of Chrome 49
+  - `Iterator` constructor marked as properly supported from Deno 1.41.3 instead of Deno 1.38.1 because earlier versions have `Iterator.prototype.{ constructor, @@toStringTag }` as writable data properties instead of accessors
+  - `RegExp.prototype.dotAll` marked as properly supported from Hermes 0.6 instead of Hermes 0.4 because in earlier versions `.` does not match line terminators with the `s` flag. The incorrect data broke `dotAll` and `flags` of regular expressions created with this flag
   - Some features are marked as supported from earlier versions than before:
     - `ArrayBuffer` from Safari and iOS 10.0
     - `Symbol.asyncIterator` from Safari 11.1 and iOS 11.3

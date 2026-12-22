@@ -1366,7 +1366,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return typeof Iterator == 'function'
         && Iterator.prototype === Object.getPrototypeOf(Object.getPrototypeOf([].values()))
         && Iterator.prototype[Symbol.toStringTag] === 'Iterator'
-        && Iterator.prototype.constructor === Iterator;
+        && Iterator.prototype.constructor === Iterator
+        // the first V8 iterator helpers have data properties instead of the accessors
+        && Object.getOwnPropertyDescriptor(Iterator.prototype, Symbol.toStringTag).get
+        && Object.getOwnPropertyDescriptor(Iterator.prototype, 'constructor').get;
     }
   },
   'es.iterator.chunks': function () {
@@ -2066,7 +2069,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return RegExp.escape('ab\uD840\uDC2A') === '\\x61b\uD840\uDC2A';
   },
   'es.regexp.dot-all': function () {
-    return RegExp('.', 's').dotAll;
+    var re = RegExp('.', 's');
+    // Hermes 0.4 - 0.5 accepts the flag, but the dot does not match line terminators
+    return re.dotAll && re.test('\n') && re.flags === 's';
   },
   'es.regexp.exec': [NCG_SUPPORT, function () {
     var re1 = /a/;
