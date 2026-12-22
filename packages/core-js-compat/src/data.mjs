@@ -2149,6 +2149,7 @@ export const data = {
     firefox: '60', // '53',
     ladybird: '2026.47.7',
     // no `Symbol.species`
+    // Hermes 250829098.0.0+ and React Native 0.84+ keep -0 from an array: https://github.com/meta/hermes/issues/2429
     // Hermes 0.13 and React Native < 0.79 on x86 hash NaN bits
     // hermes: '250829098.0.0', // '0.13',
     // 'react-native': '0.79', // '0.73',

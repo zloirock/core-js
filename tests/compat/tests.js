@@ -2166,6 +2166,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && set.has(-nan)
       // Hermes 0.13 and React Native < 0.79 on x86 bug: https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5
       && set.has(zero / zero)
+      // Hermes 250829098.0.0+ bug: https://github.com/meta/hermes/issues/2429
+      && 1 / new Set([-0]).values().next().value > 0
       && set[Symbol.toStringTag]
       && hasCorrectIteratorPrototype(iterator, 'Set Iterator')
       && Set[Symbol.species] === Set;

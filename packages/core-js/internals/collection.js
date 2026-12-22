@@ -86,6 +86,11 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
       $instance[ADDER](NAN, 1);
       return !$instance.has(-NAN) || !$instance.has(zero / zero);
     });
+    // Hermes keeps -0 from an array passed to the `Set` constructor while `Set.prototype.add` is native
+    // https://github.com/meta/hermes/issues/2429
+    var BUGGY_ZERO_FROM_ARRAY = CONSTRUCTOR_NAME === 'Set' && ACCEPT_ITERABLES && !fails(function () {
+      return 1 / new NativeConstructor([-0]).entries().next().value[0] !== -Infinity;
+    });
 
     if (!ACCEPT_ITERABLES) {
       Constructor = wrapper(function (dummy, iterable) {
@@ -104,7 +109,7 @@ module.exports = function (CONSTRUCTOR_NAME, wrapper, common) {
       IS_MAP && fixMethod('get');
     }
 
-    if (BUGGY_ZERO || BUGGY_NAN || HASNT_CHAINING) fixMethod(ADDER);
+    if (BUGGY_ZERO || BUGGY_ZERO_FROM_ARRAY || BUGGY_NAN || HASNT_CHAINING) fixMethod(ADDER);
 
     // weak collections should not contains .clear method
     if (IS_WEAK && NativePrototype.clear) delete NativePrototype.clear;

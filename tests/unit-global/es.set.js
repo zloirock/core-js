@@ -302,6 +302,7 @@ QUnit.test('Set & -0', assert => {
   // Hermes can preserve `-0` when constructing a Set from an array.
   // https://github.com/meta/hermes/issues/2429
   set = new Set([-0]);
+  assert.same(set.size, 1);
   set.forEach(key => {
     assert.false(is(key, -0));
   });
