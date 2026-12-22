@@ -26,6 +26,10 @@ QUnit.test('Set#union', assert => {
   assert.deepEqual(from(new Set([1, 2, 3]).union([4, 5])), [1, 2, 3, 4, 5]);
   assert.deepEqual(from(new Set([1, 2, 3]).union([3, 4])), [1, 2, 3, 4]);
   assert.deepEqual(from(new Set([1, 2, 3]).union(createIterable([3, 4]))), [1, 2, 3, 4]);
+  assert.deepEqual(from(new Set([1, 2, 3]).union(function () {
+    // eslint-disable-next-line prefer-rest-params -- required for testing
+    return arguments;
+  }(3, 4))), [1, 2, 3, 4]);
 
   assert.throws(() => new Set([1, 2, 3]).union(), TypeError);
 

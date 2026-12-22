@@ -1,6 +1,7 @@
 'use strict';
 var isCallable = require('../internals/is-callable');
-var classof = require('../internals/classof-raw');
+// TODO: use `classof-raw` in `core-js@4`
+var classof = require('../internals/classof');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var ITERATOR = wellKnownSymbol('iterator');

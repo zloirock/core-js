@@ -25,6 +25,7 @@
 - Fixed pure `WeakMap.prototype.{ delete, get, getOrInsert, getOrInsertComputed, has }` and `WeakSet.prototype.{ delete, has }` ignoring stored symbol keys in engines that support them
 - Fixed pure `WeakMap.prototype.get` returning the second argument for a missing key in Firefox < 38
 - Fixed pure `{ Map, Set }.prototype.forEach` accepting a non-callable argument when the collection is empty, a regression since 3.49.0
+- Fixed global polyfills such as `Map`, `Set` and `Object.fromEntries` and iteration helpers not treating `arguments` as iterable in IE <= 8, a regression since 3.50.0
 - Fixed the `Array.prototype.{ copyWithin, sort, splice, unshift }`, `Reflect.deleteProperty` and `JSON.parse` polyfills failing on missing array elements in Safari <= 5.1
 - Fixed [native `Array.prototype.copyWithin` in Rhino 1.7.11-1.9.3](https://github.com/mozilla/rhino/issues/2655) deleting the target property when copying an explicit `undefined`
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result

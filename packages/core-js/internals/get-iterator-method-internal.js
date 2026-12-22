@@ -1,5 +1,6 @@
 'use strict';
-var classof = require('../internals/classof-raw');
+// TODO: use `classof-raw` in `core-js@4`
+var classof = require('../internals/classof');
 var isNullOrUndefined = require('../internals/is-null-or-undefined');
 var getMethod = require('../internals/get-method');
 var wellKnownSymbol = require('../internals/well-known-symbol');

@@ -1,5 +1,6 @@
 'use strict';
-var classof = require('../internals/classof-raw');
+// TODO: use `classof-raw` in `core-js@4`
+var classof = require('../internals/classof');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var ITERATOR = wellKnownSymbol('iterator');

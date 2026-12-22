@@ -32,6 +32,10 @@ QUnit.test('Set', assert => {
   });
   assert.deepEqual(result, [1, 2, 3]);
   assert.same(new Set(createIterable([1, 2, 3])).size, 3, 'Init from iterable');
+  assert.same(new Set(function () {
+    // eslint-disable-next-line prefer-rest-params -- required for testing
+    return arguments;
+  }(1, 2, 3)).size, 3, 'Init from arguments');
   assert.same(new Set([freeze({}), 1]).size, 2, 'Support frozen objects');
   // eslint-disable-next-line unicorn/no-duplicate-set-values -- test deduplication of NaN
   assert.same(new Set([NaN, NaN, NaN]).size, 1);
