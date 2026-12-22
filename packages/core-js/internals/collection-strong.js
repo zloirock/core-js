@@ -86,10 +86,12 @@ module.exports = {
         var that = this;
         var state = getInternalState(that);
         var entry = state.first;
+        var next;
         while (entry) {
+          next = entry.next;
           entry.removed = true;
-          if (entry.previous) entry.previous = entry.previous.next = null;
-          entry = entry.next;
+          entry.previous = entry.next = entry.index = entry.key = entry.value = null;
+          entry = next;
         }
         state.first = state.last = null;
         state.index = create(null);
@@ -118,6 +120,8 @@ module.exports = {
           entry.removed = true;
           if (prev) prev.next = next;
           if (next) next.previous = prev;
+          // unfinished iterators can hold the removed entry and need only `previous` to return to an existing one
+          entry.next = entry.index = entry.key = entry.value = null;
           if (state.first === entry) state.first = next;
           if (state.last === entry) state.last = prev;
           if (DESCRIPTORS) state.size--;
