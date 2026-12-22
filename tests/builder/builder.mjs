@@ -239,9 +239,11 @@ try {
   runInContext(workspaceBundle, workspaceGlobal);
   strictEqual(workspaceGlobal.loadedFrom, 'local-polyfills', 'bundle loads core-js from the linked workspace');
 
+  // Bash on Windows needs forward slashes
+  const nodePath = process.execPath.replaceAll(path.sep, '/');
   // with this flag Node keeps the link in the resolved path, but Rolldown follows it
   const code = "import build from '@core-js/builder'; console.log((await build({ modules: 'es.array.at', targets: { chrome: 80 }, minify: false })).script);";
-  const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ process.execPath } --preserve-symlinks --input-type=module -e ${ code }`;
+  const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ nodePath } --preserve-symlinks --input-type=module -e ${ code }`;
   ok(stdout.includes('// internals/name.js\n'), 'labels stay inside `core-js` with `--preserve-symlinks`');
 } finally {
   await fs.remove(workspace);
