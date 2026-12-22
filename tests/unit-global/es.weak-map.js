@@ -172,9 +172,11 @@ QUnit.test('WeakMap#set', assert => {
   const object2 = {};
   weakmap.set(object1, 42);
   weakmap.set(object2, 42);
-  freeze(object);
+  freeze(object2);
   assert.same(weakmap.get(object1), 42, 'works with frozen objects #1');
   assert.same(weakmap.get(object2), 42, 'works with frozen objects #2');
+  weakmap.set(object2, 43);
+  assert.same(weakmap.get(object2), 43, 'updates a key frozen after insertion');
   weakmap.delete(object1);
   weakmap.delete(object2);
   assert.same(weakmap.get(object1), undefined, 'works with frozen objects #3');
