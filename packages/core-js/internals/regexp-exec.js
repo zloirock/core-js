@@ -75,7 +75,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       call(nativeExec, $RegExp('a|bc', 'y'), 'xa') !== null;
   });
 
-  // V8 < 4.8, Firefox < 46, Safari < 14, ChakraCore and Rhino 1.7-1.9 reject negative positions instead of starting at zero.
+  // V8 < 4.8, Firefox < 46, Safari < 14, IE, ChakraCore and Rhino 1.7-1.9 reject negative positions instead of starting at zero.
   var BROKEN_LAST_INDEX = fails(function () {
     var re = /a/g;
     re.lastIndex = -1;
