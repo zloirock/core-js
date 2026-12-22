@@ -162,6 +162,24 @@ for (const [key, value] of Object.entries(restore)) {
 
 await fs.remove(sandbox);
 
+// SWC has its own Browserslist lookup, but only compat may read the project config
+const modernOptions = { ...bundleOptions, targets: { chrome: 80 } };
+const modernBundle = await build(modernOptions);
+ok(modernBundle.includes('=>'), 'modern targets keep arrow functions');
+ok(!bundle.includes('=>'), 'bundle ie 11 has no arrow functions');
+try {
+  process.env.BROWSERSLIST = 'ie 11';
+  strictEqual(await build(modernOptions), modernBundle, 'a project config does not change a bundle with explicit targets');
+  process.env.BROWSERSLIST = 'chrome 80';
+  strictEqual(await build({ modules: bundleOptions.modules }), modernBundle, 'omitted targets come from the project config');
+  // SWC aborts the whole process on a config it cannot resolve
+  process.env.BROWSERSLIST = '> 1% in my stats';
+  strictEqual(await build(modernOptions), modernBundle, 'an unresolvable project config does not break a build with explicit targets');
+  strictEqual(await build({ modules: bundleOptions.modules, ignoreBrowserslistConfig: true }), bundle, 'an ignored unresolvable project config does not break a build');
+} finally {
+  delete process.env.BROWSERSLIST;
+}
+
 const context = createContext({});
 
 runInContext('delete Object.groupBy; delete Array.prototype.at;', context);
