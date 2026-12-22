@@ -21,7 +21,8 @@ export default {
     safari: '10',
   },
   'shorthand-properties': {
-    chrome: '43',
+    // V8 < 4.7 parses shorthand `get` and `set` as accessors
+    chrome: '47', // '43',
     edge: '12',
     firefox: '33',
     hermes: '0.7',

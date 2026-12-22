@@ -180,6 +180,13 @@ try {
   delete process.env.BROWSERSLIST;
 }
 
+// V8 < 4.7 parses shorthand `get` and `set` as accessors, a single one makes the whole bundle a syntax error
+const shorthandAccessorName = /[,{]\s*(?:get|set)\s*[,}]/;
+for (const minify of [true, false]) for (const [chrome, expected] of [[46, false], [47, true]]) {
+  const code = await build({ modules: bundleOptions.modules, targets: { chrome }, minify });
+  strictEqual(shorthandAccessorName.test(code), expected, `shorthand \`get\` and \`set\` for chrome ${ chrome }, minify: ${ minify }`);
+}
+
 const context = createContext({});
 
 runInContext('delete Object.groupBy; delete Array.prototype.at;', context);
