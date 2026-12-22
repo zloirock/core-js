@@ -201,8 +201,8 @@ module.exports = {
       while (entry && entry.removed) entry = entry.previous;
       // get next entry
       if (!state.target || !(state.last = entry = entry ? entry.next : state.state.first)) {
-        // or finish the iteration
-        state.target = null;
+        // or finish the iteration and don't keep the collection in memory
+        state.target = state.state = null;
         return createIterResultObject(undefined, true);
       }
       // return step by kind
