@@ -191,6 +191,17 @@ for (const [platform, suffix] of [
   notStrictEqual(webkit.chooseBundle({ ...headers, 'accept-encoding': 'br, zstd' }), webkit.plan.baseline.bundleId, `matcher-3 #5: ${ platform }`);
 }
 
+for (const [route, expected] of [
+  [undefined, '/__core-js/polyfills.js'],
+  ['/', '/polyfills.js'],
+  ['/menu-\u00E9 files/%2Fassets/', '/menu-%C3%A9%20files/%2Fassets/polyfills.js'],
+]) {
+  const fixed = createService({ scope, delivery: 'fixed', route, targets: { chrome: '100', ie: '11' } });
+  strictEqual(fixed.scriptUrl, expected, 'serve-5: encode the route once');
+  strictEqual(fixed.srcFor(mixedCaseHeaders), expected, 'serve-4: fixed URL for Chrome');
+  strictEqual(fixed.srcFor({ 'user-agent': IE }), expected, 'serve-4: fixed URL for IE');
+}
+
 // the address that goes into the tag, at the edge form of the route: one slash, never two
 const mounted = createService({ scope, route: '/', warn: noop });
 
