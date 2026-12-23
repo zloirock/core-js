@@ -997,6 +997,18 @@ QUnit.test('RegExp#@@split preserves left context and full-string exec without n
     },
   }, 'bab');
   assert.notSame(repeatedYFlags.indexOf('yy'), -1, 'preserves repeated y flags for constructor validation');
+
+  if (DESCRIPTORS) {
+    const generic = Object.create(null);
+    generic.flags = '';
+    generic.constructor = {
+      // eslint-disable-next-line object-shorthand -- constructor
+      [Symbol.species]: function (pattern, flags) {
+        return new RegExp('b', flags);
+      },
+    };
+    assert.deepEqual(RegExp.prototype[Symbol.split].call(generic, 'abc'), ['a', 'c'], 'custom species of an object without toString');
+  }
   assert.deepEqual('a\n'.split(/^/m, '10'), ['a\n'], 'trailing newline with multiline start anchor');
   assert.deepEqual('a\nb'.split(/^/m, '10'), ['a\n', 'b'], 'multiline start anchor between lines');
   if (DESCRIPTORS) {

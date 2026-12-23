@@ -8,6 +8,8 @@ var anObject = require('../internals/an-object');
 var classof = require('../internals/classof-raw');
 var hasRegExpMatcher = require('../internals/regexp-has-matcher');
 var isObject = require('../internals/is-object');
+var isRegExp = require('../internals/is-regexp');
+var normalizeStringArgument = require('../internals/normalize-string-argument');
 var requireObjectCoercible = require('../internals/require-object-coercible');
 var speciesConstructor = require('../internals/species-constructor');
 var advanceStringIndex = require('../internals/advance-string-index');
@@ -28,6 +30,7 @@ var regExpExec = require('../internals/regexp-exec-abstract');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var fails = require('../internals/fails');
 
+var MATCH = wellKnownSymbol('match');
 var isSharedLegacyExec = regExpExec.isSharedLegacyExec;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
 var execState = getInternalState(defaultExec);
@@ -41,6 +44,14 @@ var stringSlice = uncurryThis(''.slice);
 var stringIndexOf = uncurryThis(''.indexOf);
 // babel-minify and Closure Compiler can turn RegExp('(?:)', 'u') into /(?:)/u, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
+
+// ES5 constructors reject flags when the pattern is a RegExp.
+// ChakraCore (EdgeHTML) stringifies the RegExp when `@@match` is false.
+var ES5RegExp = fails(function () {
+  var re = /a/;
+  re[MATCH] = false;
+  return String(new RegExp(re, 'i')) !== '/a/i';
+}) && RegExp;
 
 // Chrome 51 has a buggy "split" implementation when RegExp#exec !== nativeExec
 // Weex JS has frozen built-in prototypes, so use try / catch wrapper
@@ -136,7 +147,9 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
       var yIndex = stringIndexOf(flags, 'y');
-      var pattern = UNSUPPORTED_Y ? getRegExpSource(rx) : rx;
+      var pattern = C === ES5RegExp
+        ? normalizeStringArgument(isRegExp(rx) || classof(rx) === 'RegExp' ? getRegExpSource(rx) : rx)
+        : UNSUPPORTED_Y ? getRegExpSource(rx) : rx;
       var globalFlags = flags;
       if (UNSUPPORTED_Y || SKIPS_LAST_INDEX) {
         // Keep duplicate y flags so the constructor throws.
