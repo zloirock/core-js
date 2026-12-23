@@ -7,9 +7,23 @@ var perform = require('../internals/perform');
 var iterate = require('../internals/iterate');
 var PROMISE_STATICS_INCORRECT_ITERATION = require('../internals/promise-statics-incorrect-iteration');
 
+// Rhino adds a leading space to the status of rejected promises
+// https://github.com/mozilla/rhino/issues/2624
+// an error means that the method is missing or does not support custom constructors, that's not this bug
+var INCORRECT_STATUS = !PROMISE_STATICS_INCORRECT_ITERATION && perform(function () {
+  var result;
+  var FakePromise = function (exec) {
+    exec(function (value) { result = value; }, function () { /* empty */ });
+  };
+  FakePromise.resolve = function (it) { return it; };
+  // eslint-disable-next-line es/no-promise, es/no-promise-all-settled, unicorn/no-thenable -- required for testing
+  call(Promise.allSettled, FakePromise, [{ then: function (resolve, reject) { reject(); } }]);
+  return result[0].status === 'rejected';
+}).value === false;
+
 // `Promise.allSettled` method
 // https://tc39.es/ecma262/#sec-promise.allsettled
-$({ target: 'Promise', stat: true, forced: PROMISE_STATICS_INCORRECT_ITERATION }, {
+$({ target: 'Promise', stat: true, forced: PROMISE_STATICS_INCORRECT_ITERATION || INCORRECT_STATUS }, {
   allSettled: function allSettled(iterable) {
     var C = this;
     var capability = newPromiseCapabilityModule.f(C);

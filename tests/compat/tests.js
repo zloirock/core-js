@@ -1929,7 +1929,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Promise.all;
   }],
   'es.promise.all-settled': [PROMISES_SUPPORT, SAFE_ITERATION_CLOSING_SUPPORT, PROMISE_STATICS_ITERATION, function () {
-    return Promise.allSettled;
+    // Rhino adds a leading space to the status of rejected promises
+    // https://github.com/mozilla/rhino/issues/2624
+    var result;
+    function FakePromise(exec) {
+      exec(function (value) { result = value; }, function () { /* empty */ });
+    }
+    FakePromise.resolve = function (it) { return it; };
+    // eslint-disable-next-line unicorn/no-thenable -- required for testing
+    Promise.allSettled.call(FakePromise, [{ then: function (resolve, reject) { reject(); } }]);
+    return result[0].status === 'rejected';
   }],
   'es.promise.any': [PROMISES_SUPPORT, SAFE_ITERATION_CLOSING_SUPPORT, PROMISE_STATICS_ITERATION, function () {
     return Promise.any;

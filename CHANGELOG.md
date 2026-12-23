@@ -69,6 +69,7 @@
 - Fixed `String.prototype.{ match, replace, replaceAll }` not resetting `lastIndex` of a global regexp in Firefox < 34, Safari <= 5.1 and, except for the pure `String.prototype.replaceAll`, IE8
 - Fixed the pure `String.prototype.matchAll` polyfill ignoring `RegExp.prototype[@@matchAll]` for string patterns. In Rhino 1.8.0-1.8.1 this caused string and regexp patterns to return iterators with different prototypes
 - Fixed iterators of native `String.prototype.matchAll` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/pull/2541) missing `Iterator.prototype` methods such as `map`
+- Fixed native `Promise.allSettled` in [Rhino 1.7.15-1.9.3](https://github.com/mozilla/rhino/issues/2624) returning `' rejected'` with a leading space as the status of rejected promises
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings
@@ -89,6 +90,7 @@
   - Marked `JSON.parse` as properly supported from NodeJS 27.0.1 because NodeJS 26.0.0-26.15.0 and early NodeJS 27 alphas can corrupt memory after an error in nested JSON, and compat data does not distinguish these alphas from NodeJS 27.0.0
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result
   - `String.prototype.matchAll` is no longer marked as supported in Rhino because its iterators do not inherit from `Iterator.prototype`
+  - `Promise.allSettled` is no longer marked as supported in Rhino because it adds a leading space to the status of rejected promises
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:
     - `Math.sumPrecise` marked as properly supported after the [fix for negative numbers](https://github.com/WebKit/WebKit/pull/65558)
     - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)

@@ -1853,7 +1853,8 @@ export const data = {
     chrome: '76',
     firefox: '71',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // https://github.com/mozilla/rhino/issues/2624
+    // rhino: '1.7.15',
     safari: '13',
   },
   'es.promise.any': {
