@@ -776,7 +776,15 @@ export function withForeignRegExp(run) {
   const iframe = document.createElement('iframe');
   document.documentElement.appendChild(iframe);
   try {
-    run(iframe.contentWindow.RegExp);
+    // In Firefox 4-14, a RegExp constructed by the parent window inherits from `RegExp.prototype` of the parent window.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=631135
+    run(iframe.contentWindow.eval(`(function () {
+      function ForeignRegExp(pattern, flags) {
+        return new RegExp(pattern, flags);
+      }
+      ForeignRegExp.prototype = RegExp.prototype;
+      return ForeignRegExp;
+    })()`));
   } finally {
     document.documentElement.removeChild(iframe);
   }
