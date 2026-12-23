@@ -1,5 +1,5 @@
 import { STRICT } from '../helpers/constants.js';
-import { createIterator } from '../helpers/helpers.js';
+import { createIterator, createReorderedAsyncIterator } from '../helpers/helpers.js';
 
 QUnit.test('AsyncIterator#asIndexedPairs', assert => {
   const { asIndexedPairs } = AsyncIterator.prototype;
@@ -17,5 +17,16 @@ QUnit.test('AsyncIterator#asIndexedPairs', assert => {
 
   return asIndexedPairs.call(createIterator(['a', 'b', 'c'])).toArray().then(it => {
     assert.deepEqual(it, [[0, 'a'], [1, 'b'], [2, 'c']], 'basic functionality');
+  });
+});
+
+QUnit.test('AsyncIterator#asIndexedPairs, overlapping next() calls, reads settle out of order', assert => {
+  const { asIndexedPairs } = AsyncIterator.prototype;
+  const helper = asIndexedPairs.call(createReorderedAsyncIterator(['a', 'b'], 0, 2));
+  return Promise.all([helper.next(), helper.next()]).then(results => {
+    assert.deepEqual(results, [
+      { value: [0, 'a'], done: false },
+      { value: [1, 'b'], done: false },
+    ]);
   });
 });

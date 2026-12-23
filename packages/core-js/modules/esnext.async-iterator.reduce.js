@@ -3,10 +3,10 @@ var $ = require('../internals/export');
 var call = require('../internals/function-call');
 var aCallable = require('../internals/a-callable');
 var anObject = require('../internals/an-object');
-var isObject = require('../internals/is-object');
 var getBuiltIn = require('../internals/get-built-in');
 var getIteratorDirect = require('../internals/get-iterator-direct');
 var closeAsyncIteration = require('../internals/async-iterator-close');
+var awaitResult = require('../internals/async-iterator-await');
 
 var Promise = getBuiltIn('Promise');
 var $TypeError = TypeError;
@@ -48,13 +48,10 @@ $({ target: 'AsyncIterator', proto: true, real: true, forced: true }, {
                 } else try {
                   var result = reducer(accumulator, value, counter++);
 
-                  var handler = function ($result) {
+                  awaitResult(Promise, result, function ($result) {
                     accumulator = $result;
                     loop();
-                  };
-
-                  if (isObject(result)) Promise.resolve(result).then(handler, ifAbruptCloseAsyncIterator);
-                  else handler(result);
+                  }, ifAbruptCloseAsyncIterator);
                 } catch (error3) { ifAbruptCloseAsyncIterator(error3); }
               }
             } catch (error2) { reject(error2); }

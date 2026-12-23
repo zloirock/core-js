@@ -2,6 +2,9 @@
 ### Unreleased
 - Added a workaround for native `JSON.parse` [corrupting memory after an error in nested JSON](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) (CVE-2026-143945) in NodeJS 26.0.0-26.15.0 and early NodeJS 27 alphas. The native method is not used in these versions, so parsing is slower. It does not replace updating NodeJS since native parsing is still available to code that bypasses the polyfill
 - `AsyncIterator` helpers and `AsyncIterator.prototype[@@asyncDispose]` are now available on native async iterators, including async generators, in [modern engines](https://core-js.io/docs/features/proposals/async-iterator-helpers#h-caveats) without extra configuration
+- Updated [`AsyncIterator` helpers](https://github.com/tc39/proposal-async-iterator-helpers) following the [July](https://github.com/tc39/notes/blob/main/meetings/2026-07/july-21.md) and [October 2026 TC39 meetings](https://github.com/tc39/notes/pull/424):
+  - `filter` and `flatMap` handle overlapping `next()` calls in parallel and keep the order of values. `flatMap` reads in parallel only the current inner iterator
+  - Callback results that are not thenable are used without waiting, including objects
 - Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, reverse, some }` treating array-like lengths as 32-bit integers in older engines, and `Array.prototype.sort` treating negative lengths as positive in older Firefox
 - Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, some }` skipping inherited elements after the callback shortens the array in [V8 3.31-5.0](https://codereview.chromium.org/1706213002) and `Array.prototype.reduceRight` visiting inherited elements beyond the array length in [V8 5.9-6.2](https://chromium-review.googlesource.com/c/v8/v8/+/700676)
 - Fixed `Array.prototype.{ copyWithin, indexOf, lastIndexOf }` missing inherited elements when the conversion of an argument shortens the array in [V8 < 4.7](https://codereview.chromium.org/1295433002)
@@ -23,6 +26,14 @@
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
 - Fixed missed detection of [native `Array.fromAsync` in V8 incorrectly closing iterators](https://issues.chromium.org/issues/511947515) in environments that do not expose the V8 version, like empty NodeJS `vm` contexts
 - Fixed `AsyncIterator.prototype.{ every, find, forEach, reduce, some, toArray }` throwing synchronously instead of returning a rejected promise on validation errors
+- Fixed `AsyncIterator` helpers handling `next()` called before the previous call settles, regressions since 3.28.0:
+  - `drop`, `filter` and `flatMap` lost values or returned them in the wrong order
+  - `map` and `indexed` could use wrong counters
+  - `take` could close the source while previous reads were still pending
+- Fixed `AsyncIterator` helpers handling `return()` during a pending `next()`:
+  - `drop`, `filter` and `flatMap` rejected the pending `next()` with a `TypeError`, a regression since 3.50.0
+  - `flatMap` could leave the inner iterator open, a regression since 3.28.0
+  - `filter`, `flatMap` and `map` closed the source again if the callback failed after that
 - Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
 - Fixed `Array.prototype.includes`, `Map` and `Set` treating some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), and `Map` and `Set` also in V8 < 4.2, [Safari < 13](https://bugs.webkit.org/show_bug.cgi?id=197362) and on x86 in [Hermes 0.13 / React Native < 0.79](https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5)
 - Fixed `Set` keeping `-0` instead of `0` when constructed from an array in [Hermes 250829098.0.0+ / React Native 0.84+](https://github.com/meta/hermes/issues/2429)

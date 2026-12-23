@@ -4,6 +4,7 @@ import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
+import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 import hasOwn from 'core-js-pure/es/object/has-own';
 import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
@@ -143,6 +144,152 @@ export function createIterator(elements, methods) {
   return iterator;
 }
 
+// `run` calls a method of async iterators with a callback and returns a promise of the first result
+export function checkThenableResults(assert, run) {
+  const error = new Error('then');
+  // `Promise` that is used by the method
+  const { constructor } = run(createIterator([1]), () => []);
+
+  // like in `Promise.resolve(result).then()`, `then` of promises of the same constructor is called at once, `then` of other thenables - in a job
+  function fulfills(createResult, expected, message) {
+    const order = [];
+    const result = createResult(order);
+    return run(createIterator([1]), () => {
+      Promise.resolve().then(() => order.push('job of the callback'));
+      return result;
+    }).then(() => {
+      assert.deepEqual(order, expected, message);
+    });
+  }
+
+  function rejects(result, expected, message) {
+    const order = [];
+    return run(createIterator([1], {
+      return() {
+        order.push('close');
+        return { done: true };
+      },
+    }), () => {
+      Promise.resolve().then(() => order.push('job of the callback'));
+      return result;
+    }).then(() => {
+      assert.avoid(message);
+    }, error_ => {
+      assert.same(error_, error, `${ message }, rejected with the error`);
+      assert.deepEqual(order, expected, `${ message }, closes the source once`);
+    });
+  }
+
+  const broken = constructor.resolve();
+  // eslint-disable-next-line unicorn/no-thenable -- required for testing
+  broken.then = () => { throw error; };
+  const checks = [
+    rejects(broken, ['close', 'job of the callback'], '`then` throws'),
+    fulfills(order => {
+      const thenable = {
+        // eslint-disable-next-line unicorn/no-thenable -- required for testing
+        then(resolve) {
+          order.push(this === thenable ? 'then' : 'wrong receiver of `then`');
+          resolve([]);
+        },
+      };
+      return thenable;
+    }, ['job of the callback', 'then'], 'a thenable'),
+    rejects({
+      // eslint-disable-next-line unicorn/no-thenable -- required for testing
+      then(_, reject) { reject(error); },
+    }, ['job of the callback', 'close'], 'a rejected thenable'),
+    fulfills(order => {
+      const promise = constructor.resolve([]);
+      const { then } = promise;
+      promise.constructor = Object;
+      // eslint-disable-next-line unicorn/no-thenable -- required for testing
+      promise.then = function (...args) {
+        order.push('then');
+        return then.apply(this, args);
+      };
+      return promise;
+    }, ['job of the callback', 'then'], 'a promise with another constructor'),
+  ];
+
+  if (DESCRIPTORS) checks.push(
+    rejects(defineProperty(constructor.resolve(), 'then', { get() { throw error; } }), ['close', 'job of the callback'], '`then` getter of a promise throws'),
+    rejects(defineProperty({}, 'then', { get() { throw error; } }), ['close', 'job of the callback'], '`then` getter of an object throws'),
+    fulfills(order => defineProperty({}, 'then', { get() {
+      order.push('get');
+      return resolve => {
+        order.push('then');
+        resolve([]);
+      };
+    } }), ['get', 'job of the callback', 'then'], '`then` getter of a thenable, called once'),
+  );
+
+  return Promise.all(checks).then(() => {
+    if (!DESCRIPTORS) return;
+    // an application can replace `then` of promises after loading of `core-js`
+    let { prototype } = constructor;
+    while (!hasOwn(prototype, 'then')) prototype = getPrototypeOf(prototype);
+    const descriptor = getOwnPropertyDescriptor(prototype, 'then');
+
+    function restore() {
+      defineProperty(prototype, 'then', descriptor);
+    }
+
+    return new Promise(resolve => {
+      resolve(fulfills(order => {
+        const promise = constructor.resolve([]);
+        defineProperty(prototype, 'then', {
+          configurable: true,
+          get() {
+            if (this === prototype) throw new Error('not a promise');
+            return this === promise ? function (...args) {
+              order.push('then');
+              return descriptor.value.apply(this, args);
+            } : descriptor.value;
+          },
+        });
+        return promise;
+      }, ['then', 'job of the callback'], 'replaced `then` of promises'));
+    }).then(restore, error_ => {
+      restore();
+      throw error_;
+    });
+  });
+}
+
+// the same for results without `then` method: objects should not be awaited, like primitives
+export function checkNonThenableResults(assert, run) {
+  const order = [];
+  // eslint-disable-next-line unicorn/no-thenable -- required for testing
+  const object = run(createIterator([1]), () => ({ then: 42 })).then(() => order.push('object'));
+  const primitive = run(createIterator([1]), () => 42).then(() => order.push('primitive'));
+  return Promise.all([object, primitive]).then(() => assert.deepEqual(order, ['object', 'primitive'], 'objects are not awaited'));
+}
+
+// `next()` calls from `start` to `end` settle in the reverse order, as soon as all of them are made
+export function createReorderedAsyncIterator(elements, start, end, methods) {
+  const iterator = createIterator(elements, methods);
+  const { next } = iterator;
+  const pending = [];
+  let calls = 0;
+  iterator.next = () => {
+    const result = next();
+    const call = calls++;
+    return call < start || call >= end ? Promise.resolve(result) : new Promise((resolve, reject) => {
+      // Keep the regression bounded if the calls are not concurrent.
+      const timer = setTimeout(() => reject(new Error('next() calls are not concurrent')), 3e3);
+      pending.unshift(() => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+      if (pending.length === end - start) Promise.resolve().then(() => {
+        for (const settle of pending) settle();
+      });
+    });
+  };
+  return iterator;
+}
+
 export const observableReturn = {
   returnCalls: 0,
   return() {
@@ -260,8 +407,8 @@ export function checkIteratorStepErrorsAsync(assert, consume) {
       assert.avoid();
     }, error => {
       assert.true(expected(error), `${ message }, rejected with the error`);
+      assert.same(returnCalls, 0, `${ message }, does not close the iterator`);
     }));
-    assert.same(returnCalls, 0, `${ message }, does not close the iterator`);
   }
   return Promise.all(promises);
 }

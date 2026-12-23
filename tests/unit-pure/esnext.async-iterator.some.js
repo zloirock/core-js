@@ -1,4 +1,4 @@
-import { createIterator, observableReturn } from '../helpers/helpers.js';
+import { checkNonThenableResults, checkThenableResults, createIterator, observableReturn } from '../helpers/helpers.js';
 import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 import Promise from 'core-js-pure/es/promise';
@@ -82,6 +82,26 @@ QUnit.test('AsyncIterator#some, closing the source', assert => {
       assert.same(iterator.returnCalls, 1, 'match: closed once');
     });
   });
+});
+
+QUnit.test('AsyncIterator#some, results of the callback', assert => {
+  const { some } = AsyncIterator.prototype;
+
+  return Promise.all([
+    some.call(createIterator([1, 2]), it => Promise.resolve(it === 2)).then(it => assert.true(it, 'promise, match')),
+    some.call(createIterator([1, 2]), () => Promise.resolve(false)).then(it => assert.false(it, 'promise, no match')),
+    some.call(createIterator([1, 2]), () => ({})).then(it => assert.true(it, 'object')),
+  ]);
+});
+
+QUnit.test('AsyncIterator#some, thenable results of the callback', assert => {
+  const { some } = AsyncIterator.prototype;
+  return checkThenableResults(assert, (iterator, callback) => some.call(iterator, callback));
+});
+
+QUnit.test('AsyncIterator#some, non-thenable results of the callback', assert => {
+  const { some } = AsyncIterator.prototype;
+  return checkNonThenableResults(assert, (iterator, callback) => some.call(iterator, callback));
 });
 
 QUnit.test('AsyncIterator#some, rejection on validation errors', assert => {

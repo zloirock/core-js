@@ -1,4 +1,4 @@
-import { createIterator, observableReturn } from '../helpers/helpers.js';
+import { checkNonThenableResults, checkThenableResults, createIterator, observableReturn } from '../helpers/helpers.js';
 import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#reduce', assert => {
@@ -66,6 +66,25 @@ QUnit.test('AsyncIterator#reduce, closing the source', assert => {
   return closes(() => { throw error; }, 'reducer exception').then(() => {
     return closes(() => Promise.reject(error), 'reducer rejection');
   });
+});
+
+QUnit.test('AsyncIterator#reduce, results of the callback', assert => {
+  const { reduce } = AsyncIterator.prototype;
+
+  return Promise.all([
+    reduce.call(createIterator([1, 2, 3]), (a, b) => Promise.resolve(a + b)).then(it => assert.same(it, 6, 'promise')),
+    reduce.call(createIterator([1, 2, 3]), (a, b) => ({ sum: a.sum + b }), { sum: 0 }).then(it => assert.deepEqual(it, { sum: 6 }, 'object')),
+  ]);
+});
+
+QUnit.test('AsyncIterator#reduce, thenable results of the callback', assert => {
+  const { reduce } = AsyncIterator.prototype;
+  return checkThenableResults(assert, (iterator, callback) => reduce.call(iterator, callback, 0));
+});
+
+QUnit.test('AsyncIterator#reduce, non-thenable results of the callback', assert => {
+  const { reduce } = AsyncIterator.prototype;
+  return checkNonThenableResults(assert, (iterator, callback) => reduce.call(iterator, callback, 0));
 });
 
 QUnit.test('AsyncIterator#reduce, rejection on validation errors', assert => {

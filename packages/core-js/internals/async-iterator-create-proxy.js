@@ -31,6 +31,8 @@ var createAsyncIteratorProxyPrototype = function (IS_ITERATOR) {
     var state = stateCompletion.value;
 
     if (stateError || (IS_GENERATOR && state.done)) {
+      // the source can be still closing after an error
+      if (!stateError) cleanupState(state);
       return { exit: true, value: stateError ? Promise.reject(state) : Promise.resolve(createIterResultObject(undefined, true)) };
     } return { exit: false, value: state };
   };
@@ -65,6 +67,7 @@ var createAsyncIteratorProxyPrototype = function (IS_ITERATOR) {
       state.done = true;
       var iterator = state.iterator;
       var inner = state.inner;
+      if (state.release) state.release();
       if (IS_GENERATOR) cleanupState(state);
       var returnMethod, result;
       var closeOuterIterator = function () {

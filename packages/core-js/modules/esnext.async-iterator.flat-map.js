@@ -3,73 +3,131 @@ var $ = require('../internals/export');
 var call = require('../internals/function-call');
 var aCallable = require('../internals/a-callable');
 var anObject = require('../internals/an-object');
-var isObject = require('../internals/is-object');
 var getIteratorDirect = require('../internals/get-iterator-direct');
 var createAsyncIteratorProxy = require('../internals/async-iterator-create-proxy');
 var createIterResultObject = require('../internals/create-iter-result-object');
 var getAsyncIteratorFlattenable = require('../internals/get-async-iterator-flattenable');
 var closeAsyncIteration = require('../internals/async-iterator-close');
+var awaitResult = require('../internals/async-iterator-await');
+var Results = require('../internals/async-iterator-results');
 
 var AsyncIteratorProxy = createAsyncIteratorProxy(function (Promise) {
   var state = this;
-  var iterator = state.iterator;
-  var mapper = state.mapper;
+  var results = state.results;
 
-  return new Promise(function (resolve, reject) {
-    var doneAndReject = function (error) {
+  // requests that wait for the next inner iterator
+  var dropRequested = function (rest) {
+    var count = state.requested - rest;
+    state.requested = rest;
+    results.finish(count);
+  };
+
+  var readSource = function () {
+    // the first of waiting requests gets the error
+    var onError = function (error) {
       state.done = true;
-      reject(error);
+      if (!state.requested) return;
+      dropRequested(1);
+      state.requested = 0;
+      results.settle(results.slot(), 'reject', error);
     };
 
     var ifAbruptCloseAsyncIterator = function (error) {
-      closeAsyncIteration(iterator, doneAndReject, error, doneAndReject);
+      if (state.done) return onError(error);
+      state.done = true;
+      dropRequested(1);
+      closeAsyncIteration(state.iterator, onError, error, onError);
     };
 
-    var outerLoop = function () {
+    var onMapped = function (mapped) {
+      var inner;
       try {
-        Promise.resolve(anObject(call(state.next, iterator))).then(function (step) {
-          try {
-            if (anObject(step).done) {
-              state.done = true;
-              resolve(createIterResultObject(undefined, true));
-            } else {
-              var value = step.value;
-              try {
-                var result = mapper(value, state.counter++);
-
-                var handler = function (mapped) {
-                  try {
-                    state.inner = getAsyncIteratorFlattenable(mapped);
-                    innerLoop();
-                  } catch (error4) { ifAbruptCloseAsyncIterator(error4); }
-                };
-
-                if (isObject(result)) Promise.resolve(result).then(handler, ifAbruptCloseAsyncIterator);
-                else handler(result);
-              } catch (error3) { ifAbruptCloseAsyncIterator(error3); }
-            }
-          } catch (error2) { doneAndReject(error2); }
-        }, doneAndReject);
-      } catch (error) { doneAndReject(error); }
+        inner = getAsyncIteratorFlattenable(mapped);
+      } catch (error4) { return ifAbruptCloseAsyncIterator(error4); }
+      // closed while the mapper was working
+      if (state.done) return closeAsyncIteration(inner.iterator, dropRequested, 0, onError);
+      state.inner = inner;
+      var requested = state.requested;
+      state.requested = 0;
+      readInner(inner, requested);
     };
 
-    var innerLoop = function () {
-      var inner = state.inner;
-      if (inner) {
+    try {
+      Promise.resolve(anObject(call(state.next, state.iterator))).then(function (step) {
+        var value, mapped;
         try {
-          Promise.resolve(anObject(call(inner.next, inner.iterator))).then(function (result) {
-            try {
-              if (anObject(result).done) {
-                state.inner = null;
-                outerLoop();
-              } else resolve(createIterResultObject(result.value, false));
-            } catch (error1) { ifAbruptCloseAsyncIterator(error1); }
-          }, ifAbruptCloseAsyncIterator);
-        } catch (error) { ifAbruptCloseAsyncIterator(error); }
-      } else outerLoop();
+          if (anObject(step).done) state.done = true;
+          else if (!state.done) value = step.value;
+        } catch (error2) { return onError(error2); }
+        if (state.done) return dropRequested(0);
+        var mapper = state.mapper;
+        try {
+          mapped = mapper(value, state.counter++);
+        } catch (error3) { return ifAbruptCloseAsyncIterator(error3); }
+        awaitResult(Promise, mapped, onMapped, ifAbruptCloseAsyncIterator);
+      }, onError);
+    } catch (error) { onError(error); }
+  };
+
+  var readInner = function (inner, count) {
+    while (count--) {
+      if (state.done) results.finish(1);
+      else readInnerItem(inner);
+    }
+  };
+
+  var readInnerItem = function (inner) {
+    // the counter identifies the inner iterator, pending reads should not keep it
+    var group = state.counter;
+    var slot = results.slot(group);
+
+    var onError = function (error) {
+      if (slot.dropped) return;
+      var iterator = state.iterator;
+
+      var reject = function () {
+        results.settle(slot, 'reject', error);
+      };
+
+      var closeSource = function () {
+        closeAsyncIteration(iterator, reject, error, reject);
+        iterator = null;
+      };
+
+      if (state.done) return reject();
+      state.done = true;
+      results.confirm(slot);
+      dropRequested(0);
+      // an error of an earlier inner iterator
+      if (state.inner && state.counter !== group) closeAsyncIteration(state.inner.iterator, closeSource, error, closeSource);
+      else closeSource();
     };
 
-    innerLoop();
+    try {
+      Promise.resolve(anObject(call(inner.next, inner.iterator))).then(function (step) {
+        if (slot.dropped) return;
+        var value, done;
+        try {
+          done = !!anObject(step).done;
+          if (!done) value = step.value;
+        } catch (error2) { return onError(error2); }
+        if (!done || slot.request) return results.settle(slot, 'resolve', createIterResultObject(value, done));
+        var count = results.drop(slot, group);
+        if (state.done) results.finish(count);
+        else if (state.inner && state.counter === group) {
+          state.inner = null;
+          state.requested = count;
+          readSource();
+        } else if (state.inner) readInner(state.inner, count);
+        else state.requested += count;
+      }, onError);
+    } catch (error) { onError(error); }
+  };
+
+  return new Promise(function (resolve, reject) {
+    results.request(resolve, reject);
+    if (state.inner) readInnerItem(state.inner);
+    else if (!state.requested++) readSource();
   });
 });
 
@@ -81,7 +139,16 @@ $({ target: 'AsyncIterator', proto: true, real: true, forced: true }, {
     aCallable(mapper);
     return new AsyncIteratorProxy(getIteratorDirect(this), {
       mapper: mapper,
-      inner: null
+      inner: null,
+      requested: 0,
+      results: new Results(),
+      // the first of waiting requests can get an error of the source
+      release: function () {
+        if (this.requested > 1) {
+          this.results.finish(this.requested - 1);
+          this.requested = 1;
+        }
+      }
     });
   }
 });

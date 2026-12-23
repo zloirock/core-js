@@ -4,13 +4,13 @@
 var call = require('../internals/function-call');
 var aCallable = require('../internals/a-callable');
 var anObject = require('../internals/an-object');
-var isObject = require('../internals/is-object');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var getBuiltIn = require('../internals/get-built-in');
 var createProperty = require('../internals/create-property');
 var setArrayLength = require('../internals/array-set-length');
 var getIteratorDirect = require('../internals/get-iterator-direct');
 var closeAsyncIteration = require('../internals/async-iterator-close');
+var awaitResult = require('../internals/async-iterator-await');
 
 var createMethod = function (TYPE) {
   var IS_TO_ARRAY = TYPE === 0;
@@ -73,9 +73,9 @@ var createMethod = function (TYPE) {
                       }
                     };
 
-                    // Array.fromAsync uses Await, while async iterator helpers use AwaitNonPrimitive.
-                    if (IS_TO_ARRAY || isObject(result)) Promise.resolve(result).then(handler, ifAbruptCloseAsyncIterator);
-                    else handler(result);
+                    // `Array.fromAsync` waits for any result, async iterator helpers - only for thenables
+                    if (IS_TO_ARRAY) Promise.resolve(result).then(handler, ifAbruptCloseAsyncIterator);
+                    else awaitResult(Promise, result, handler, ifAbruptCloseAsyncIterator);
                   } else {
                     createProperty(target, counter++, value);
                     loop();

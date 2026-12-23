@@ -11,7 +11,7 @@ var setToStringTag = require('../internals/set-to-string-tag');
 var setSpecies = require('../internals/set-species');
 var aCallable = require('../internals/a-callable');
 var isCallable = require('../internals/is-callable');
-var isObject = require('../internals/is-object');
+var isThenable = require('../internals/is-thenable');
 var anInstance = require('../internals/an-instance');
 var speciesConstructor = require('../internals/species-constructor');
 var task = require('../internals/task').set;
@@ -54,11 +54,6 @@ var UNHANDLED = 2;
 var Internal, OwnPromiseCapability, PromiseWrapper, nativeThen;
 
 // helpers
-var isThenable = function (it) {
-  var then;
-  return isObject(it) && isCallable(then = it.then) ? then : false;
-};
-
 var callReaction = function (reaction, state) {
   var value = state.value;
   var ok = state.state === FULFILLED;
