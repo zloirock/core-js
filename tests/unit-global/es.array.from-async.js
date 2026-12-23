@@ -1,5 +1,5 @@
 import { createAsyncIterable, createIterable/* , createIterator */ } from '../helpers/helpers.js';
-import { DESCRIPTORS, HAS_FALSY_CALLABLE, STRICT_THIS } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZES_ARRAY_LENGTH, FREEZING, HAS_FALSY_CALLABLE, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
@@ -346,3 +346,102 @@ QUnit.test('Array.fromAsync, sync iterator is closed on a rejected element', ass
     assert.same(closed, 1, 'closed only once');
   });
 });
+
+for (const [name, create] of [
+  ['array-like', elements => ({ 0: elements[0], length: elements.length })],
+  ['sync iterable', createIterable],
+  ['async iterable', createAsyncIterable],
+]) {
+  function createSource(elements) {
+    const source = create(elements, {
+      return() {
+        source.closed++;
+        return { done: true };
+      },
+    });
+    source.closed = 0;
+    return source;
+  }
+
+  QUnit.test(`Array.fromAsync, ${ name }, non-constructor receiver`, assert => {
+    const receivers = [undefined, {}];
+    if (!Function.isConstructor?.sham) receivers.push(Function.prototype.call);
+    return Promise.all(receivers.map(receiver => Array.fromAsync.call(receiver, createSource([1])).then(result => {
+      assert.true(Array.isArray(result), 'creates an array');
+      assert.deepEqual(result, [1]);
+    })));
+  });
+
+  QUnit.test(`Array.fromAsync, ${ name }, constructor error`, assert => {
+    const source = createSource([1]);
+    const error = new Error('constructor');
+    function C() { throw error; }
+    return Array.fromAsync.call(C, source).then(() => {
+      assert.avoid();
+    }, error_ => {
+      assert.same(error_, error);
+      if (name !== 'array-like') {
+        assert.true(source.received, 'after getting the iterator');
+        assert.false(source.called, 'before the first step');
+        assert.same(source.closed, 0, 'source is not closed');
+      }
+    });
+  });
+
+  if (DESCRIPTORS) QUnit.test(`Array.fromAsync, ${ name }, defines elements of the result`, assert => {
+    function C() { /* empty */ }
+    Object.defineProperty(C.prototype, 0, { set() { assert.avoid('prototype setter'); } });
+    return Promise.all([undefined, it => it].map(mapfn => Array.fromAsync.call(C, createSource([1]), mapfn).then(result => {
+      assert.deepEqual(Object.getOwnPropertyDescriptor(result, 0), {
+        value: 1,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    })));
+  });
+
+  if (DESCRIPTORS) QUnit.test(`Array.fromAsync, ${ name }, element definition error`, assert => {
+    function C() {
+      if (FREEZING) return Object.preventExtensions({ length: 0 });
+      Object.defineProperty(this, 0, { value: 0 });
+    }
+    return Promise.all([undefined, it => it].map(mapfn => {
+      const source = createSource([1]);
+      return Array.fromAsync.call(C, source, mapfn).then(() => {
+        assert.avoid();
+      }, error => {
+        assert.true(error instanceof TypeError);
+        if (name !== 'array-like') assert.same(source.closed, 1, 'source is closed once');
+      });
+    }));
+  });
+
+  if (DESCRIPTORS) QUnit.test(`Array.fromAsync, ${ name }, length write error`, assert => {
+    const lengthError = new Error('length');
+    function ThrowingLength() {
+      Object.defineProperty(this, 'length', { set() { throw lengthError; } });
+    }
+    function ReadOnlyLength() {
+      Object.defineProperty(this, 'length', { get() { return 0; } });
+    }
+    // Safari < 13 silently ignores writing to the read-only `length` of arrays
+    function FrozenArray() { return Object.freeze([]); }
+    const constructors = [ThrowingLength];
+    if (STRICT) constructors.push(ReadOnlyLength);
+    if (STRICT && FREEZES_ARRAY_LENGTH) constructors.push(FrozenArray);
+    return Promise.all(constructors.map(C => {
+      const source = createSource([]);
+      return Array.fromAsync.call(C, source).then(() => {
+        assert.avoid();
+      }, error => {
+        if (C === ThrowingLength) assert.same(error, lengthError);
+        else assert.true(error instanceof TypeError);
+        if (name !== 'array-like') {
+          assert.true(source.called, 'after the last step');
+          assert.same(source.closed, 0, 'finished source is not closed');
+        }
+      });
+    }));
+  });
+}
