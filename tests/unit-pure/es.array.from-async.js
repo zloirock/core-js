@@ -1,5 +1,5 @@
 import { createAsyncIterable, createIterable/* , createIterator */ } from '../helpers/helpers.js';
-import { DESCRIPTORS, FREEZES_ARRAY_LENGTH, FREEZING, HAS_FALSY_CALLABLE, STRICT, STRICT_THIS } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZES_ARRAY_LENGTH, FREEZING, HAS_FALSY_CALLABLE, MAX_SAFE_INTEGER, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 import Promise from 'core-js-pure/es/promise';
 import fromAsync from 'core-js-pure/es/array/from-async';
@@ -7,6 +7,7 @@ import fromAsync from 'core-js-pure/es/array/from-async';
 
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
+import defineProperties from 'core-js-pure/es/object/define-properties';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
@@ -69,6 +70,9 @@ QUnit.test('Array.fromAsync', assert => {
     return fromAsync('123');
   }).then(it => {
     assert.arrayEqual(it, ['1', '2', '3'], 'string');
+    return fromAsync('𠮷𠮷𠮷');
+  }).then(it => {
+    assert.arrayEqual(it, ['𠮷', '𠮷', '𠮷'], 'string with surrogate pairs');
     return fromAsync.call(C, [1]);
   }).then(it => {
     assert.true(it instanceof C, 'subclassable');
@@ -171,6 +175,116 @@ if (DESCRIPTORS) QUnit.test('Array.fromAsync, array-like length is read once', a
     assert.arrayEqual(log, ['length', 'construct']);
     assert.same(result[0], 1);
     assert.same(result.length, 1);
+  });
+});
+
+QUnit.test('Array.fromAsync, array-like length conversion', assert => {
+  return Promise.all(map.call([
+    [undefined, []],
+    [NaN, []],
+    [-4294967295, []],
+    ['2', [1, 2]],
+    [1.9, [1]],
+  ], ([length, expected]) => {
+    const arrayLike = { 0: 1, 1: 2, length };
+    function C(value) {
+      assert.same(value, expected.length, `${ length }: constructor argument`);
+    }
+    return Promise.all([
+      fromAsync(arrayLike).then(result => {
+        assert.deepEqual(result, expected, `${ length }: array`);
+      }),
+      fromAsync.call(C, arrayLike).then(result => {
+        assert.true(result instanceof C, `${ length }: custom constructor`);
+        assert.same(result.length, expected.length, `${ length }: result length`);
+        assert.arrayEqual(result, expected, `${ length }: elements`);
+        assert.false(expected.length in result, `${ length }: no extra elements`);
+      }),
+    ]);
+  }));
+});
+
+QUnit.test('Array.fromAsync, array-like length limits', assert => {
+  let received;
+  function C(value) {
+    received = value;
+    throw new Error('constructor');
+  }
+  // Keep the regression bounded if the length is not checked.
+  function mapper() { throw new Error('mapper'); }
+  return Promise.all([
+    fromAsync({ 0: 1, length: 2 ** 32 }, mapper).then(() => {
+      assert.avoid();
+    }, error => {
+      assert.true(error instanceof RangeError, 'exceeds the maximum array length');
+    }),
+    fromAsync.call(C, { 0: 1, length: Infinity }, mapper).then(() => {
+      assert.avoid();
+    }, () => {
+      assert.same(received, MAX_SAFE_INTEGER, 'clamps to the maximum safe integer');
+    }),
+  ]);
+});
+
+QUnit.test('Array.fromAsync, non-iterable primitives', assert => {
+  return Promise.all(map.call([0, false], value => fromAsync(value).then(result => {
+    assert.deepEqual(result, [], `${ value }`);
+  })));
+});
+
+QUnit.test('Array.fromAsync, array-like with a missing element', assert => {
+  const calls = [];
+  function mapper(value, index) {
+    calls.push([value, index]);
+    return value;
+  }
+  return Promise.all(map.call([undefined, mapper], mapfn => fromAsync({ 1: 2, length: 2 }, mapfn).then(result => {
+    assert.true(Object.prototype.hasOwnProperty.call(result, 0), 'creates an own property for the missing element');
+    assert.deepEqual(result, [undefined, 2]);
+  }))).then(() => {
+    assert.deepEqual(calls, [[undefined, 0], [2, 1]], 'calls the mapper for the missing element');
+  });
+});
+
+QUnit.test('Array.fromAsync, array-like awaits primitive mapper results', assert => {
+  const arrayLike = { 0: 1, 1: 2, length: 2 };
+  return fromAsync(arrayLike, (value, index) => {
+    if (index === 0) Promise.resolve().then(() => { arrayLike[1] = 3; });
+    return value;
+  }).then(result => {
+    assert.arrayEqual(result, [1, 3], 'awaits the mapper result before reading the next element');
+  });
+});
+
+QUnit.test('Array.fromAsync, array-like element and mapper errors', assert => {
+  const error = new Error('array-like');
+  return Promise.all(map.call([
+    ['rejected element', Promise.reject(error)],
+    ['rejected element with a mapper', Promise.reject(error), () => assert.avoid('mapper is called')],
+    ['mapper exception', 1, () => { throw error; }],
+    ['mapper rejection', 1, () => Promise.reject(error)],
+  ], ([name, element, mapfn]) => {
+    const arrayLike = { 0: element, length: 2 };
+    if (DESCRIPTORS) defineProperty(arrayLike, 1, { get() { assert.avoid(`${ name }: next element is read`); } });
+    return fromAsync(arrayLike, mapfn).then(() => {
+      assert.avoid(name);
+    }, error_ => {
+      assert.same(error_, error, name);
+    });
+  }));
+});
+
+if (DESCRIPTORS) QUnit.test('Array.fromAsync, array-like getter error', assert => {
+  const error = new Error('getter');
+  const arrayLike = defineProperties({ 0: 1, length: 3 }, {
+    // The first element is read inside the promise constructor, which would hide a missed exception.
+    1: { get() { throw error; } },
+    2: { get() { assert.avoid('next element is read'); } },
+  });
+  return fromAsync(arrayLike).then(() => {
+    assert.avoid();
+  }, error_ => {
+    assert.same(error_, error);
   });
 });
 
