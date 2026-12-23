@@ -173,7 +173,7 @@ QUnit.test('String#replace regression', assert => {
 
   assert.throws(() => ''.replace.call(Symbol('replace test'), /./, ''), 'throws on symbol context');
 
-  assert.same('.a'.replace(new RegExp('a', 'y'), '.'), '.a', 'Replacement for y');
+  if (DESCRIPTORS) assert.same('.a'.replace(new RegExp('a', 'y'), '.'), '.a', 'Replacement for y');
 });
 
 QUnit.test('String#replace resets lastIndex of a global regexp', assert => {

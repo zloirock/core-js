@@ -1,4 +1,4 @@
-import { DESCRIPTORS, NODE, RHINO, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, IE8_UNMATCHED_CAPTURES_BUG, NODE, RHINO, STRICT } from '../helpers/constants.js';
 
 QUnit.test('RegExp#exec lastIndex updating', assert => {
   let re = /b/;
@@ -74,7 +74,7 @@ if (NODE) QUnit.test('RegExp#exec starts at zero for negative offsets in NodeJS'
 
 QUnit.test('RegExp#exec capturing groups', assert => {
   assert.deepEqual(/(a?)/.exec('x'), ['', ''], '/(a?)/.exec("x") returns ["", ""]');
-  assert.deepEqual(/(a)?/.exec('x'), ['', undefined], '/(a)?/.exec("x") returns ["", undefined]');
+  if (!IE8_UNMATCHED_CAPTURES_BUG) assert.deepEqual(/(a)?/.exec('x'), ['', undefined], '/(a)?/.exec("x") returns ["", undefined]');
 
   // @nicolo-ribaudo: I don't know how to fix this in IE8. For the `/(a)?/` case it is fixed using
   // #replace, but here also #replace is buggy :(

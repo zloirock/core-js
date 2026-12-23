@@ -94,6 +94,9 @@ const IE_DOCUMENT_MODE = +(GLOBAL.document?.documentMode || 0);
 export const IE8_WINDOW_WRAPPER = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
 // IE8- document modes: native `String#replace` with a global regexp leaves `lastIndex` at the end of the last match.
 export const IE8_REPLACE_LAST_INDEX_BUG = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
+// IE8- document modes of IE11: unmatched captures are empty strings instead of `undefined` in native `RegExp#exec`
+// and in the arguments of the native `String#replace` callback, so the polyfill has nothing to restore `undefined` from.
+export const IE8_UNMATCHED_CAPTURES_BUG = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
 // IE7 and IE8 document modes: a blank iframe has no `RegExp` constructor.
 export const FOREIGN_REGEXP = !!GLOBAL.document && IE_DOCUMENT_MODE !== 7 && IE_DOCUMENT_MODE !== 8;
 
