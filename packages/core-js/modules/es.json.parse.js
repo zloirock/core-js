@@ -30,7 +30,16 @@ var Reflect = globalThis.Reflect;
 var Number = globalThis.Number;
 var $String = String;
 var SyntaxError = globalThis.SyntaxError;
-var nativeParse = JSON && JSON.parse;
+var process = globalThis.process;
+var versions = process && process.versions;
+
+// NodeJS 26.0.0 - 26.15.0 and 27.0.0-alpha.0.0.0 - 27.0.0-alpha.0.3.0 corrupt memory after an error in nested JSON,
+// it can't be probed safely, https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
+// Deno and Electron also report a version of NodeJS, but not its build of V8, and Bun reports both
+var UNSAFE_NATIVE_PARSE = versions && !versions.bun && /-node\./.test(versions.v8)
+  && /^(?:26\.(?:(?:\d|1[0-4])\.|15\.0)|27\.0\.0-alpha\.0\.[0-3]\.)/.test(versions.node);
+
+var nativeParse = !UNSAFE_NATIVE_PARSE && JSON && JSON.parse;
 var reflectDefineProperty = Reflect && Reflect.defineProperty;
 var reflectDeleteProperty = Reflect && Reflect.deleteProperty;
 // TODO: Remove the fallback in `core-js@4`

@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Added a workaround for native `JSON.parse` [corrupting memory after an error in nested JSON](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) (CVE-2026-143945) in NodeJS 26.0.0-26.15.0 and early NodeJS 27 alphas. The native method is not used in these versions, so parsing is slower. It does not replace updating NodeJS since native parsing is still available to code that bypasses the polyfill
 - `AsyncIterator` helpers and `AsyncIterator.prototype[@@asyncDispose]` are now available on native async iterators, including async generators, in [modern engines](https://core-js.io/docs/features/proposals/async-iterator-helpers#h-caveats) without extra configuration
 - Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, reverse, some }` treating array-like lengths as 32-bit integers in older engines, and `Array.prototype.sort` treating negative lengths as positive in older Firefox
 - Fixed `Array.prototype.{ every, forEach, reduce, reduceRight, some }` skipping inherited elements after the callback shortens the array in [V8 3.31-5.0](https://codereview.chromium.org/1706213002) and `Array.prototype.reduceRight` visiting inherited elements beyond the array length in [V8 5.9-6.2](https://chromium-review.googlesource.com/c/v8/v8/+/700676)
@@ -59,6 +60,7 @@
 - Fixed iterators of native `String.prototype.matchAll` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/pull/2541) missing `Iterator.prototype` methods such as `map`
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
+- The `JSON.parse` polyfill uses much less memory for long strings
 - Compat data improvements:
   - Marked `Array.prototype.{ every, forEach, some }` as properly supported from Chrome 51, Edge 15, Firefox 50, Safari and iOS 9.0 and Rhino 1.7.14
   - Marked `Array.prototype.{ reduce, reduceRight }` as properly supported from Firefox 50, NodeJS 6.5 for `reduce` and 10.0 for `reduceRight`, Safari and iOS 9.0 and Rhino 1.7.14
@@ -73,6 +75,7 @@
   - `Array.prototype.copyWithin` is no longer marked as supported in Rhino because it treats an explicit `undefined` as a hole
   - `Array.prototype.toSorted` is no longer marked as supported in Rhino because it treats comparator results of `-0` and `NaN` as nonzero
   - Marked `Array.prototype.sort` as properly supported from [Chrome 76](https://issues.chromium.org/issues/42211906) and [Safari 14.1](https://bugs.webkit.org/show_bug.cgi?id=202582) because earlier versions can change the array before sorting finishes
+  - Marked `JSON.parse` as properly supported from NodeJS 27.0.1 because NodeJS 26.0.0-26.15.0 and early NodeJS 27 alphas can corrupt memory after an error in nested JSON, and compat data does not distinguish these alphas from NodeJS 27.0.0
   - `Array.prototype.flat` is no longer marked as supported in Rhino because it sets `length` on the `@@species` result
   - `String.prototype.matchAll` is no longer marked as supported in Rhino because its iterators do not inherit from `Iterator.prototype`
   - Updated [Bun 1.5.0](https://bun.com/blog/bun-v1.5) compat data:

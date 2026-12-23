@@ -77,6 +77,9 @@ QUnit.test('JSON.parse', assert => {
     assert.same(parse('"\\n"', reviver), '\n', `15.12.1.1-g6-5 ${ note }`);
     assert.same(parse('"\\r"', reviver), '\r', `15.12.1.1-g6-6 ${ note }`);
     assert.same(parse('"\\t"', reviver), '\t', `15.12.1.1-g6-7 ${ note }`);
+    assert.same(parse('"ab\\ncd\\u0065\\\\f"', reviver), 'ab\ncde\\f', `literal and escaped parts ${ note }`);
+    assert.same(parse('"\\"ab\\t"', reviver), '"ab\t', `escaped parts on the edges ${ note }`);
+    assert.throws(() => parse('"ab\\ncd', reviver), SyntaxError, `unterminated after an escaped part ${ note }`);
 
     const nullChars = [
       '"\u0000"',

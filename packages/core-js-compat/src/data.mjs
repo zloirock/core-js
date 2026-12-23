@@ -1131,7 +1131,10 @@ export const data = {
     // enabled in 132 and disabled in 133 because of regression, https://bugzilla.mozilla.org/show_bug.cgi?id=1925334
     firefox: '135', // '132',
     ladybird: '2026.47.7',
-    node: '26.12.1', // also fixed in 24.22.1
+    // NodeJS 26.0.0 - 26.15.0 and 27.0.0-alpha.0.0.0 - 27.0.0-alpha.0.3.0 corrupt memory after an error in nested JSON,
+    // https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
+    // it's fixed in 26.15.1, but the alphas are compared as 27.0.0, so only a later version covers them
+    node: '27.0.1', // '26.15.1', // '26.12.1', the bug with escaped keys is also fixed in 24.22.1
     safari: '18.4',
   },
   'es.json.raw-json': {

@@ -8,6 +8,7 @@ var fromCharCode = String.fromCharCode;
 var at = uncurryThis(''.charAt);
 var slice = uncurryThis(''.slice);
 var exec = uncurryThis(/./.exec);
+var join = uncurryThis([].join);
 
 var codePoints = {
   '\\"': '"',
@@ -27,9 +28,11 @@ var IS_C0_CONTROL_CODE = /^[\u0000-\u001F]$/;
 module.exports = function (source, i) {
   var unterminated = true;
   var value = '';
+  var start = i;
   while (i < source.length) {
     var chr = at(source, i);
     if (chr === '\\') {
+      value += slice(source, start, i);
       var twoChars = slice(source, i, i + 2);
       if (hasOwn(codePoints, twoChars)) {
         value += codePoints[twoChars];
@@ -41,16 +44,19 @@ module.exports = function (source, i) {
         value += fromCharCode($parseInt(fourHexDigits, 16));
         i += 4;
       } else throw new $SyntaxError('Unknown escape sequence: "' + twoChars + '"');
+      start = i;
     } else if (chr === '"') {
+      value += slice(source, start, i);
       unterminated = false;
       i++;
       break;
     } else {
       if (exec(IS_C0_CONTROL_CODE, chr)) throw new $SyntaxError('Bad control character in string literal at: ' + i);
-      value += chr;
       i++;
     }
   }
   if (unterminated) throw new $SyntaxError('Unterminated string at: ' + i);
-  return { value: value, end: i };
+  // make a flat copy: `value` can keep the whole source or a tree of concatenated parts in memory
+  // `slice(' ' + value, 1)` is not enough, JavaScriptCore and old SpiderMonkey return the same `value` from it
+  return { value: slice(join([' ', value], ''), 1), end: i };
 };

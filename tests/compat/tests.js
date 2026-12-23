@@ -55,6 +55,13 @@ var IS_CLOUDFLARE_OR_GAS = USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
 var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node)
   || IS_DENO && /^1\.(?:3[3-9]|4[0-3])\./.test(Deno.version.deno);
 
+// NodeJS 26.0.0 - 26.15.0 and 27.0.0-alpha.0.0.0 - 27.0.0-alpha.0.3.0 corrupt memory after an error in nested JSON,
+// do not probe an error in nested JSON: these NodeJS versions corrupt memory after it,
+// https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
+// Deno and Electron also report a version of NodeJS, but not its build of V8
+var UNSAFE_JSON_PARSE = /-node\./.test(v8)
+  && /^(?:26\.(?:(?:\d|1[0-4])\.|15\.0)|27\.0\.0-alpha\.0\.[0-3]\.)/.test(versions.node);
+
 var WEBKIT_STRING_PAD_BUG = WEBKIT_VERSION === 602;
 
 // do not probe it: such a call crashes Rhino with an out of memory error
@@ -1461,6 +1468,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.json.is-raw-json': NATIVE_RAW_JSON,
   'es.json.parse': function () {
+    if (UNSAFE_JSON_PARSE) return false;
     var unsafeInt = '9007199254740993';
     var source;
     JSON.parse(unsafeInt, function (key, value, context) {
