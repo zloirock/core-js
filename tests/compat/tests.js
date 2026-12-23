@@ -55,8 +55,8 @@ var IS_CLOUDFLARE_OR_GAS = USERAGENT.slice(0, 18) === 'Cloudflare-Workers'
 var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node)
   || IS_DENO && /^1\.(?:3[3-9]|4[0-3])\./.test(Deno.version.deno);
 
-// NodeJS 26.0.0 - 26.15.0 and 27.0.0-alpha.0.0.0 - 27.0.0-alpha.0.3.0 corrupt memory after an error in nested JSON,
-// do not probe an error in nested JSON: these NodeJS versions corrupt memory after it,
+// NodeJS 26.0.0 - 26.15.0 and 27.0.0-alpha.0.0.0 - 27.0.0-alpha.0.3.0 corrupt memory
+// after an error in nested JSON, so do not probe such an error,
 // https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
 // Deno and Electron also report a version of NodeJS, but not its build of V8
 var UNSAFE_JSON_PARSE = /-node\./.test(v8)
