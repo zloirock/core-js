@@ -169,7 +169,7 @@ $({ target: 'String', proto: true, forced: FORCED }, {
       if (USE_NATIVE) return nativeMatchAll(O, regexp);
       matcher = getMethod(regexp, MATCH_ALL);
       // Respect custom matchers and explicitly disabled methods.
-      if (IS_PURE && matcher === undefined && classof(regexp) === 'RegExp' && !(MATCH_ALL in regexp)
+      if (matcher === undefined && classof(regexp) === 'RegExp' && !(MATCH_ALL in regexp)
         || REPLACE_NATIVE_MATCHER && matcher === nativeRegExpMatchAll) matcher = $matchAll;
       if (matcher !== undefined) return call(matcher, regexp, O);
     } else if (USE_NATIVE) return nativeMatchAll(O, regexp);

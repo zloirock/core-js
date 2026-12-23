@@ -3,6 +3,7 @@ import {
   DESCRIPTORS,
   FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
   FIREFOX_REPLACE_UNICODE_SETS_BUG,
+  FOREIGN_REGEXP,
   GLOBAL,
   NATIVE,
   PROTO,
@@ -10,36 +11,38 @@ import {
   STRICT,
   V8_REPLACE_UNICODE_SETS_BUG,
 } from '../helpers/constants.js';
-import { checkNoArraySpecies, withNonSpreadableArrays } from '../helpers/helpers.js';
+import { checkNoArraySpecies, withForeignRegExp, withNonSpreadableArrays } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
-// In IE7 and IE8 document modes, a blank iframe has no RegExp constructor.
-const documentMode = GLOBAL.document?.documentMode;
-
-// In IE11 and Firefox 45 the iframe lacks the parent window's symbol methods.
-if (GLOBAL.document) QUnit[documentMode === 7 || documentMode === 8 ? 'skip' : 'test']('String#replace and String#split with a RegExp from another realm', assert => {
-  const iframe = GLOBAL.document.createElement('iframe');
-  GLOBAL.document.documentElement.appendChild(iframe);
-  try {
-    const re = new iframe.contentWindow.RegExp('b');
+if (FOREIGN_REGEXP) QUnit.test('String#replace and String#split with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    const re = new ForeignRegExp('b');
     assert.same('abc'.replace(re, 'x'), 'axc');
     assert.arrayEqual('abc'.split(re), ['a', 'c']);
+    assert.arrayEqual('aBc'.split(new ForeignRegExp('b', 'i')), ['a', 'c'], 'keeps flags');
+    // The native method of another realm ignores own `exec` in Chrome 50 and loses `$0` in Safari 10-13.0.
+    if (!(Symbol.replace in ForeignRegExp.prototype)) {
+      assert.same('abc'.replace(re, '$0'), 'a$0c', '$0 in the replacement');
+      const custom = new ForeignRegExp('b');
+      custom.exec = () => null;
+      assert.same('abc'.replace(custom, 'x'), 'abc', 'calls own exec');
+    }
     assert.same('abc'.replace(re, {
       toString() {
         re[Symbol.replace] = null;
         return 'x';
       },
     }), 'axc', 'replacement cannot change the selected method');
+    assert.same('/b/'.replace(re, 'x'), 'x', 'null disables @@replace');
     assert.arrayEqual('abc'.split(re, {
       valueOf() {
         re[Symbol.split] = null;
         return 5;
       },
     }), ['a', 'c'], 'limit cannot change the selected method');
-  } finally {
-    GLOBAL.document.documentElement.removeChild(iframe);
-  }
+    assert.arrayEqual('a/b/c'.split(re), ['a', 'c'], 'null disables @@split');
+  });
 });
 
 QUnit.test('String#replace regression', assert => {

@@ -4,8 +4,8 @@
 import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
 import { enforce } from 'core-js-pure/internals/internal-state';
 import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
-import { DESCRIPTORS, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
-import { bufferToArray, createIterator, fromSource, observableReturn, readBlob } from '../helpers/helpers.js';
+import { DESCRIPTORS, FOREIGN_REGEXP, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
+import { bufferToArray, createIterator, fromSource, observableReturn, readBlob, withForeignRegExp } from '../helpers/helpers.js';
 
 import structuredClone from 'core-js-pure/stable/structured-clone';
 import from from 'core-js-pure/es/array/from';
@@ -167,6 +167,14 @@ QUnit.module('structuredClone', () => {
       defineProperty(re, 'source', { get() { return assert.avoid('read public source'); } });
       assert.same(structuredClone(re).exec('b')?.[0], 'b');
     }
+  });
+
+  if (FOREIGN_REGEXP) QUnit.test('RegExp from another realm', assert => {
+    withForeignRegExp(ForeignRegExp => {
+      const clone = structuredClone(new ForeignRegExp('b', 'gi'));
+      assert.true(clone instanceof RegExp);
+      assert.same(String(clone), '/b/gi');
+    });
   });
 
   if (fromSource('ArrayBuffer.prototype.slice || DataView')) {

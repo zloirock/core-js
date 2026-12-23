@@ -1,6 +1,7 @@
 // TODO: fix escaping in regexps
 /* eslint-disable regexp/prefer-regexp-exec -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, FOREIGN_REGEXP, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { withForeignRegExp } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -330,4 +331,22 @@ QUnit.test('String#match with emulated RegExp features', assert => {
     RegExp.prototype.exec = exec;
   }
   assert.same(calls, 1, 'calls a patched RegExp#exec');
+});
+
+if (FOREIGN_REGEXP) QUnit.test('String#match with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    const re = new ForeignRegExp('b', 'g');
+    re.lastIndex = 2;
+    assert.arrayEqual('abcb'.match(re), ['b', 'b']);
+    assert.same(re.lastIndex, 0, 'resets lastIndex');
+    assert.arrayEqual('ABC'.match(new ForeignRegExp('(b)c', 'i')), ['BC', 'B'], 'non-global');
+    // Chrome 50 ignores own `exec` in the native method.
+    if (!(Symbol.match in ForeignRegExp.prototype)) {
+      const custom = new ForeignRegExp('b');
+      custom.exec = () => null;
+      assert.same('/b/'.match(custom), null, 'calls own exec');
+    }
+    re[Symbol.match] = null;
+    assert.arrayEqual('/b/g'.match(re), ['/b/g'], 'null disables @@match');
+  });
 });

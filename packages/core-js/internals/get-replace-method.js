@@ -1,5 +1,5 @@
 'use strict';
-var getMethod = require('../internals/get-method');
+var getMethod = require('../internals/regexp-get-method');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var REPLACE = wellKnownSymbol('replace');

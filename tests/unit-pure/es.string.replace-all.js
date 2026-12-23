@@ -2,12 +2,15 @@ import {
   BUN_VERSION,
   FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
   FIREFOX_REPLACE_UNICODE_SETS_BUG,
+  FOREIGN_REGEXP,
   IE8_REPLACE_LAST_INDEX_BUG,
   STRICT_CALL,
   V8_REPLACE_UNICODE_SETS_BUG,
   WEBKIT_REPLACE_ALL_STICKY_BUG,
 } from '../helpers/constants.js';
+import { withForeignRegExp } from '../helpers/helpers.js';
 
+import defineProperty from 'core-js-pure/es/object/define-property';
 import Symbol from 'core-js-pure/es/symbol';
 import replaceAll from 'core-js-pure/es/string/replace-all';
 
@@ -226,4 +229,18 @@ QUnit.test('String#replaceAll resets lastIndex', assert => {
     },
   };
   if ('compile' in re) assert.same(replaceAll(string, re, () => String(re.lastIndex)), '1ba', 'not after removing the global flag');
+});
+
+if (FOREIGN_REGEXP) QUnit.test('String#replaceAll with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    const re = new ForeignRegExp('b', 'gi');
+    assert.same(replaceAll('aBcb', re, 'x'), 'axcx');
+    // The native method of another realm loses `$0` in Safari 10-13.0.
+    if (!(Symbol.replace in ForeignRegExp.prototype)) assert.same(replaceAll('aBcb', re, '$0'), 'a$0c$0', '$0 in the replacement');
+    assert.throws(() => replaceAll('abc', new ForeignRegExp('b'), 'x'), TypeError, 'non-global');
+    re[Symbol.replace] = null;
+    assert.same(replaceAll('b/b/gi', re, 'x'), 'bx', 'null disables @@replace');
+    defineProperty(ForeignRegExp.prototype, 'flags', { value: '' });
+    assert.throws(() => replaceAll('abc', new ForeignRegExp('b', 'g'), 'x'), TypeError, 'inherited `flags`');
+  });
 });

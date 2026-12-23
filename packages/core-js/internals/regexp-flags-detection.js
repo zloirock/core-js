@@ -44,4 +44,5 @@ var FLAGS_GETTER_IS_CORRECT = !fails(function () {
   return result !== expected || calls !== expected;
 });
 
-module.exports = { correct: FLAGS_GETTER_IS_CORRECT };
+// `es.regexp.flags` updates `correct`, `correctNative` keeps the initial result
+module.exports = { correct: FLAGS_GETTER_IS_CORRECT, correctNative: FLAGS_GETTER_IS_CORRECT };

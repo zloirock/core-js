@@ -769,6 +769,19 @@ export function timeLimitedPromise(time, functionOrPromise) {
   });
 }
 
+// In IE and older browsers, a RegExp from an iframe lacks symbol methods or `flags` added by `core-js` to the parent window.
+// Use it with the `FOREIGN_REGEXP` flag and before removing the iframe.
+export function withForeignRegExp(run) {
+  const { document } = GLOBAL;
+  const iframe = document.createElement('iframe');
+  document.documentElement.appendChild(iframe);
+  try {
+    run(iframe.contentWindow.RegExp);
+  } finally {
+    document.documentElement.removeChild(iframe);
+  }
+}
+
 export function readBlob(blob) {
   return blob.text ? blob.text() : new Promise((resolve, reject) => {
     const reader = new FileReader();

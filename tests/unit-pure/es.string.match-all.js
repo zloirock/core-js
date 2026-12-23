@@ -1,4 +1,5 @@
-import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
+import { DESCRIPTORS, FOREIGN_REGEXP, STRICT_CALL } from '../helpers/constants.js';
+import { withForeignRegExp } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import from from 'core-js-pure/es/array/from';
@@ -222,4 +223,17 @@ if (typeof RegExp.prototype[Symbol.matchAll] == 'function') QUnit.test('String#m
     // eslint-disable-next-line no-extend-native -- required for testing
     RegExp.prototype[Symbol.matchAll] = original;
   }
+});
+
+if (FOREIGN_REGEXP) QUnit.test('String#matchAll with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    const re = new ForeignRegExp('b', 'gi');
+    assert.deepEqual(from(matchAll('aBcb', re), match => match.index), [1, 3]);
+    re.lastIndex = 2;
+    assert.deepEqual(from(matchAll('aBcb', re), match => match.index), [3], 'starts from lastIndex');
+    assert.same(re.lastIndex, 2, 'keeps lastIndex');
+    assert.throws(() => matchAll('abc', new ForeignRegExp('b')), TypeError, 'non-global');
+    re[Symbol.matchAll] = null;
+    assert.deepEqual(from(matchAll('/b/gi', re), match => match[0]), ['/b/gi'], 'null disables @@matchAll');
+  });
 });

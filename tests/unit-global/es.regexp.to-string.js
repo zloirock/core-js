@@ -1,5 +1,6 @@
 /* eslint-disable regexp/sort-flags, regexp/no-useless-flag -- required for testing */
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, FOREIGN_REGEXP, GLOBAL, STRICT } from '../helpers/constants.js';
+import { withForeignRegExp } from '../helpers/helpers.js';
 
 QUnit.test('RegExp#toString', assert => {
   const { toString } = RegExp.prototype;
@@ -90,4 +91,10 @@ QUnit.test('RegExp#toString escapes line terminators', assert => {
     assert.same(String(re), expected);
     assert.same(re.lastIndex, 2);
   }
+});
+
+if (FOREIGN_REGEXP) QUnit.test('RegExp#toString with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    assert.same(RegExp.prototype.toString.call(new ForeignRegExp('b', 'gi')), '/b/gi');
+  });
 });

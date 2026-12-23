@@ -1,4 +1,5 @@
-import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
+import { DESCRIPTORS, FOREIGN_REGEXP, STRICT_CALL } from '../helpers/constants.js';
+import { withForeignRegExp } from '../helpers/helpers.js';
 
 QUnit.test('String#matchAll', assert => {
   const { matchAll } = String.prototype;
@@ -213,4 +214,17 @@ if (DESCRIPTORS) QUnit.test('String#matchAll copies named groups', assert => {
     },
   };
   assert.same('0x1a'.matchAll(re).next().value.groups?.letter, 'a');
+});
+
+if (FOREIGN_REGEXP) QUnit.test('String#matchAll with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    const re = new ForeignRegExp('b', 'gi');
+    assert.deepEqual(Array.from('aBcb'.matchAll(re), match => match.index), [1, 3]);
+    re.lastIndex = 2;
+    assert.deepEqual(Array.from('aBcb'.matchAll(re), match => match.index), [3], 'starts from lastIndex');
+    assert.same(re.lastIndex, 2, 'keeps lastIndex');
+    assert.throws(() => 'abc'.matchAll(new ForeignRegExp('b')), TypeError, 'non-global');
+    re[Symbol.matchAll] = null;
+    assert.deepEqual(Array.from('/b/gi'.matchAll(re), match => match[0]), ['/b/gi'], 'null disables @@matchAll');
+  });
 });

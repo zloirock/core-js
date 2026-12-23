@@ -6,7 +6,6 @@ var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor')
 var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
 var anObject = require('../internals/an-object');
 var classof = require('../internals/classof-raw');
-var hasRegExpMatcher = require('../internals/regexp-has-matcher');
 var isObject = require('../internals/is-object');
 var isRegExp = require('../internals/is-regexp');
 var normalizeStringArgument = require('../internals/normalize-string-argument');
@@ -15,7 +14,7 @@ var speciesConstructor = require('../internals/species-constructor');
 var advanceStringIndex = require('../internals/advance-string-index');
 var toLength = require('../internals/to-length');
 var toString = require('../internals/to-string');
-var getMethod = require('../internals/get-method');
+var getMethod = require('../internals/regexp-get-method');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var hasOwn = require('../internals/has-own-property');
 var wellKnownSymbol = require('../internals/well-known-symbol');
@@ -86,13 +85,6 @@ if (!SKIPS_LAST_INDEX) try {
 
 // @@split logic
 fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegExpSplit, nonDelegating) {
-  // IE, EdgeHTML, V8 < 5.0, Firefox < 49 and Safari < 10 handle RegExp
-  // without `@@split`, even when an older core-js adds symbol delegation.
-  var FALLBACK_TO_REGEXP = nonDelegating || !fails(function () {
-    var re = /a/;
-    re[SPLIT] = undefined;
-    return call(nativeSplit, 'xax', re).length !== 2;
-  });
   var DefaultRegExp = RegExp;
   var RegExpPrototype = DefaultRegExp.prototype;
   var SPECIES = wellKnownSymbol('species');
@@ -118,12 +110,6 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
       var splitter = isObjectSeparator ? getMethod(separator, SPLIT) : undefined;
       if (splitter !== undefined) return call(splitter, separator, O, limit);
       var S = toString(O);
-      // A foreign RegExp can lack `@@split`. An explicit null disables it.
-      if (
-        FALLBACK_TO_REGEXP && isObjectSeparator &&
-        (hasRegExpMatcher ? hasRegExpMatcher(separator) : classof(separator) === 'RegExp') &&
-        !(SPLIT in separator)
-      ) return call(nativeSplit, S, separator, limit);
       // IE8 mode swallows errors from limit.valueOf() and mishandles negative limits.
       var lim = limit === undefined ? undefined : limit >>> 0;
       if (separator === undefined) return lim === 0 ? [] : [S];

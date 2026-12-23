@@ -1,4 +1,5 @@
-import { DESCRIPTORS, GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, FOREIGN_REGEXP, GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
+import { withForeignRegExp } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -254,4 +255,21 @@ QUnit.test('String#search with emulated RegExp features', assert => {
     RegExp.prototype.exec = exec;
   }
   assert.same(calls, 1, 'calls a patched RegExp#exec');
+});
+
+if (FOREIGN_REGEXP) QUnit.test('String#search with a RegExp from another realm', assert => {
+  withForeignRegExp(ForeignRegExp => {
+    const re = new ForeignRegExp('b', 'gi');
+    re.lastIndex = 2;
+    assert.same('aBcb'.search(re), 1);
+    assert.same(re.lastIndex, 2, 'keeps lastIndex');
+    // Chrome 50 ignores own `exec` in the native method.
+    if (!(Symbol.search in ForeignRegExp.prototype)) {
+      const custom = new ForeignRegExp('b');
+      custom.exec = () => null;
+      assert.same('/b/'.search(custom), -1, 'calls own exec');
+    }
+    re[Symbol.search] = null;
+    assert.same('/b/gi'.search(re), 0, 'null disables @@search');
+  });
 });
