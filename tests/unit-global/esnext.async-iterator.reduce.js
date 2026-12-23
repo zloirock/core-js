@@ -1,5 +1,5 @@
 import { createIterator } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#reduce', assert => {
   const { reduce } = AsyncIterator.prototype;
@@ -9,15 +9,6 @@ QUnit.test('AsyncIterator#reduce', assert => {
   assert.name(reduce, 'reduce');
   assert.looksNative(reduce);
   assert.nonEnumerable(AsyncIterator.prototype, 'reduce');
-
-  if (STRICT) {
-    assert.throws(() => reduce.call(undefined, () => { /* empty */ }, 1), TypeError);
-    assert.throws(() => reduce.call(null, () => { /* empty */ }, 1), TypeError);
-  }
-
-  assert.throws(() => reduce.call(createIterator([1]), undefined, 1), TypeError);
-  assert.throws(() => reduce.call(createIterator([1]), null, 1), TypeError);
-  assert.throws(() => reduce.call(createIterator([1]), {}, 1), TypeError);
 
   return reduce.call(createIterator([1, 2, 3]), (a, b) => a + b, 1).then(it => {
     assert.same(it, 7, 'basic functionality, initial');
@@ -50,4 +41,38 @@ QUnit.test('AsyncIterator#reduce', assert => {
   }, error => {
     assert.same(error, 42, 'rejection on a callback error');
   });
+});
+
+QUnit.test('AsyncIterator#reduce, rejection on validation errors', assert => {
+  const { reduce } = AsyncIterator.prototype;
+  const promises = [];
+
+  // promise callbacks convert synchronous errors to rejections, so call the method outside of them
+  function rejects(promise, Type) {
+    promises.push(promise.then(() => assert.avoid(), error => assert.true(error instanceof Type)));
+  }
+
+  if (STRICT) {
+    rejects(reduce.call(undefined, () => { /* empty */ }, 1), TypeError);
+    rejects(reduce.call(null, () => { /* empty */ }, 1), TypeError);
+  }
+
+  rejects(reduce.call(createIterator([1]), undefined, 1), TypeError);
+  rejects(reduce.call(createIterator([1]), null, 1), TypeError);
+  rejects(reduce.call(createIterator([1]), {}, 1), TypeError);
+
+  if (DESCRIPTORS) {
+    let read = false;
+    const iterator = Object.defineProperty({}, 'next', { get() {
+      read = true;
+      throw new RangeError();
+    } });
+
+    rejects(reduce.call(iterator, () => { /* empty */ }, 1), RangeError);
+    assert.true(read, '`next` is read synchronously');
+    // the callback is validated before reading `next`
+    rejects(reduce.call(iterator, {}, 1), TypeError);
+  }
+
+  return Promise.all(promises);
 });

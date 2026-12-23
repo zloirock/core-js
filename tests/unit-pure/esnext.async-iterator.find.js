@@ -1,6 +1,8 @@
 import { createIterator } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
+import Promise from 'core-js-pure/es/promise';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import AsyncIterator from 'core-js-pure/actual/async-iterator';
 
 QUnit.test('AsyncIterator#find', assert => {
@@ -10,15 +12,6 @@ QUnit.test('AsyncIterator#find', assert => {
   assert.arity(find, 1);
   assert.name(find, 'find');
   assert.nonEnumerable(AsyncIterator.prototype, 'find');
-
-  if (STRICT) {
-    assert.throws(() => find.call(undefined, () => { /* empty */ }), TypeError);
-    assert.throws(() => find.call(null, () => { /* empty */ }), TypeError);
-  }
-
-  assert.throws(() => find.call(createIterator([1]), undefined), TypeError);
-  assert.throws(() => find.call(createIterator([1]), null), TypeError);
-  assert.throws(() => find.call(createIterator([1]), {}), TypeError);
 
   const counters = [];
 
@@ -55,4 +48,38 @@ QUnit.test('AsyncIterator#find', assert => {
   }, error => {
     assert.same(error, 42, 'rejection on a callback error even if return() throws');
   });
+});
+
+QUnit.test('AsyncIterator#find, rejection on validation errors', assert => {
+  const { find } = AsyncIterator.prototype;
+  const promises = [];
+
+  // promise callbacks convert synchronous errors to rejections, so call the method outside of them
+  function rejects(promise, Type) {
+    promises.push(promise.then(() => assert.avoid(), error => assert.true(error instanceof Type)));
+  }
+
+  if (STRICT) {
+    rejects(find.call(undefined, () => { /* empty */ }), TypeError);
+    rejects(find.call(null, () => { /* empty */ }), TypeError);
+  }
+
+  rejects(find.call(createIterator([1]), undefined), TypeError);
+  rejects(find.call(createIterator([1]), null), TypeError);
+  rejects(find.call(createIterator([1]), {}), TypeError);
+
+  if (DESCRIPTORS) {
+    let read = false;
+    const iterator = defineProperty({}, 'next', { get() {
+      read = true;
+      throw new RangeError();
+    } });
+
+    rejects(find.call(iterator, () => { /* empty */ }), RangeError);
+    assert.true(read, '`next` is read synchronously');
+    // the callback is validated before reading `next`
+    rejects(find.call(iterator, {}), TypeError);
+  }
+
+  return Promise.all(promises);
 });

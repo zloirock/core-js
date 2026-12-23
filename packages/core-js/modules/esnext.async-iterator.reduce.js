@@ -15,16 +15,19 @@ var $TypeError = TypeError;
 // https://github.com/tc39/proposal-async-iterator-helpers
 $({ target: 'AsyncIterator', proto: true, real: true, forced: true }, {
   reduce: function reduce(reducer /* , initialValue */) {
-    anObject(this);
-    aCallable(reducer);
-    var record = getIteratorDirect(this);
-    var iterator = record.iterator;
-    var next = record.next;
+    var O = this;
     var noInitial = arguments.length < 2;
     var accumulator = noInitial ? undefined : arguments[1];
-    var counter = 0;
 
+    // validation errors should reject the promise
     return new Promise(function (resolve, reject) {
+      anObject(O);
+      aCallable(reducer);
+      var record = getIteratorDirect(O);
+      var iterator = record.iterator;
+      var next = record.next;
+      var counter = 0;
+
       var ifAbruptCloseAsyncIterator = function (error) {
         closeAsyncIteration(iterator, reject, error, reject);
       };

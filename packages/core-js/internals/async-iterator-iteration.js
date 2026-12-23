@@ -19,16 +19,18 @@ var createMethod = function (TYPE) {
   var IS_SOME = TYPE === 3;
   // `Array.fromAsync` passes an iterator record and settles its own promise
   return function (object, fn, target, $resolve, $reject) {
-    anObject(object);
-    var MAPPING = fn !== undefined;
-    if (MAPPING || !IS_TO_ARRAY) aCallable(fn);
-    var record = $resolve ? object : getIteratorDirect(object);
     var Promise = getBuiltIn('Promise');
-    var iterator = record.iterator;
-    var next = record.next;
-    var counter = 0;
 
+    // validation errors should reject the promise
     var executor = function (resolve, reject) {
+      anObject(object);
+      var MAPPING = fn !== undefined;
+      if (MAPPING || !IS_TO_ARRAY) aCallable(fn);
+      var record = $resolve ? object : getIteratorDirect(object);
+      var iterator = record.iterator;
+      var next = record.next;
+      var counter = 0;
+
       var ifAbruptCloseAsyncIterator = function (error) {
         closeAsyncIteration(iterator, reject, error, reject);
       };

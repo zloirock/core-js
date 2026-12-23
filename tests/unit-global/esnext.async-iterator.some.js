@@ -1,5 +1,5 @@
 import { createIterator } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#some', assert => {
   const { some } = AsyncIterator.prototype;
@@ -9,15 +9,6 @@ QUnit.test('AsyncIterator#some', assert => {
   assert.name(some, 'some');
   assert.looksNative(some);
   assert.nonEnumerable(AsyncIterator.prototype, 'some');
-
-  if (STRICT) {
-    assert.throws(() => some.call(undefined, () => { /* empty */ }), TypeError);
-    assert.throws(() => some.call(null, () => { /* empty */ }), TypeError);
-  }
-
-  assert.throws(() => some.call(createIterator([1]), undefined), TypeError);
-  assert.throws(() => some.call(createIterator([1]), null), TypeError);
-  assert.throws(() => some.call(createIterator([1]), {}), TypeError);
 
   const counters = [];
 
@@ -63,4 +54,38 @@ QUnit.test('AsyncIterator#some', assert => {
   }, error => {
     assert.true(error instanceof TypeError, 'rejects when return() yields non-object on normal close');
   });
+});
+
+QUnit.test('AsyncIterator#some, rejection on validation errors', assert => {
+  const { some } = AsyncIterator.prototype;
+  const promises = [];
+
+  // promise callbacks convert synchronous errors to rejections, so call the method outside of them
+  function rejects(promise, Type) {
+    promises.push(promise.then(() => assert.avoid(), error => assert.true(error instanceof Type)));
+  }
+
+  if (STRICT) {
+    rejects(some.call(undefined, () => { /* empty */ }), TypeError);
+    rejects(some.call(null, () => { /* empty */ }), TypeError);
+  }
+
+  rejects(some.call(createIterator([1]), undefined), TypeError);
+  rejects(some.call(createIterator([1]), null), TypeError);
+  rejects(some.call(createIterator([1]), {}), TypeError);
+
+  if (DESCRIPTORS) {
+    let read = false;
+    const iterator = Object.defineProperty({}, 'next', { get() {
+      read = true;
+      throw new RangeError();
+    } });
+
+    rejects(some.call(iterator, () => { /* empty */ }), RangeError);
+    assert.true(read, '`next` is read synchronously');
+    // the callback is validated before reading `next`
+    rejects(some.call(iterator, {}), TypeError);
+  }
+
+  return Promise.all(promises);
 });
