@@ -328,10 +328,11 @@ export const WEAK_SYMBOL_KEYS = (() => {
   return false;
 })();
 
-// FF < 23 bug
+// FF < 23 throws an error, Safari 5.1 leaves `length` writable.
 export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = DESCRIPTORS && !function () {
   try {
-    defineProperty([], 'length', { writable: false });
+    // eslint-disable-next-line es/no-object-getownpropertydescriptor -- detection
+    return Object.getOwnPropertyDescriptor(defineProperty([], 'length', { writable: false }), 'length').writable;
   } catch {
     return true;
   }
