@@ -1,4 +1,4 @@
-import { createIterator } from '../helpers/helpers.js';
+import { createIterator, observableReturn } from '../helpers/helpers.js';
 import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#reduce', assert => {
@@ -32,14 +32,39 @@ QUnit.test('AsyncIterator#reduce', assert => {
       assert.deepEqual(countersNoInit, [1, 2], 'counter without initial value');
     });
   }).then(() => {
-    return reduce.call(createIterator([]), (a, b) => a + b);
-  }).catch(() => {
-    assert.required('reduce an empty iterable with no initial');
     return reduce.call(createIterator([1]), () => { throw 42; }, 1);
   }).then(() => {
     assert.avoid();
   }, error => {
     assert.same(error, 42, 'rejection on a callback error');
+  });
+});
+
+QUnit.test('AsyncIterator#reduce, empty iterator without an initial value', assert => {
+  const { reduce } = AsyncIterator.prototype;
+  return reduce.call(createIterator([]), (a, b) => a + b).then(() => {
+    assert.avoid();
+  }, error => {
+    assert.true(error instanceof TypeError);
+  });
+});
+
+QUnit.test('AsyncIterator#reduce, closing the source', assert => {
+  const { reduce } = AsyncIterator.prototype;
+  const error = new Error('reducer');
+
+  function closes(callback, message) {
+    const iterator = createIterator([1, 2], observableReturn);
+    return reduce.call(iterator, callback, 0).then(() => {
+      assert.avoid(message);
+    }, error_ => {
+      assert.same(error_, error, message);
+      assert.same(iterator.returnCalls, 1, `${ message }: closed once`);
+    });
+  }
+
+  return closes(() => { throw error; }, 'reducer exception').then(() => {
+    return closes(() => Promise.reject(error), 'reducer rejection');
   });
 });
 

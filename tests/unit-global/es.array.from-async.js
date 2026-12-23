@@ -76,26 +76,6 @@ QUnit.test('Array.fromAsync', assert => {
     assert.avoid();
   }, error => {
     assert.same(error, 42, 'rejection on a callback error');
-    return fromAsync(undefined, () => { /* empty */ });
-  }).then(() => {
-    assert.avoid();
-  }, error => {
-    assert.true(error instanceof TypeError);
-    return fromAsync(null, () => { /* empty */ });
-  }).then(() => {
-    assert.avoid();
-  }, error => {
-    assert.true(error instanceof TypeError);
-    return fromAsync([1], null);
-  }).then(() => {
-    assert.avoid();
-  }, error => {
-    assert.true(error instanceof TypeError);
-    return fromAsync([1], {});
-  }).then(() => {
-    assert.avoid();
-  }, error => {
-    assert.true(error instanceof TypeError);
     // sync iterable: return() should be called through AsyncFromSyncIterator on early termination
     const closable = createIterable([1, 2, 3], {
       return() {
@@ -122,6 +102,28 @@ QUnit.test('Array.fromAsync', assert => {
     assert.same(error, 42, 'rejection on a callback error');
     assert.true(closableIterator.closed, 'closes sync iterator on promise rejection');
   }); */
+});
+
+QUnit.test('Array.fromAsync, rejection on validation errors', assert => {
+  const promises = [];
+
+  // promise callbacks convert synchronous errors to rejections, so call the method outside of them
+  function rejects(promise, message) {
+    assert.true(promise instanceof Promise, `${ message }: returns a promise`);
+    promises.push(promise.then(() => assert.avoid(message), error => assert.true(error instanceof TypeError, message)));
+  }
+
+  rejects(Array.fromAsync(undefined, () => { /* empty */ }), 'undefined source');
+  rejects(Array.fromAsync(null, () => { /* empty */ }), 'null source');
+  rejects(Array.fromAsync([1], null), 'null mapper');
+  rejects(Array.fromAsync([1], {}), 'non-callable mapper');
+
+  if (DESCRIPTORS) {
+    const source = Object.defineProperty({}, ASYNC_ITERATOR, { get() { assert.avoid('the mapper is validated before the source'); } });
+    rejects(Array.fromAsync(source, {}), 'non-callable mapper and an observable source');
+  }
+
+  return Promise.all(promises);
 });
 
 if (HAS_FALSY_CALLABLE) QUnit.test('Array.fromAsync, document.all as the mapper', assert => {
@@ -281,6 +283,40 @@ if (DESCRIPTORS) QUnit.test('Array.fromAsync, array-like getter error', assert =
   });
 });
 
+if (DESCRIPTORS) QUnit.test('Array.fromAsync, the async iteration protocol takes precedence', assert => {
+  const source = Object.defineProperty(createAsyncIterable([1, 2]), ITERATOR, {
+    get() { assert.avoid('`Symbol.iterator` is read'); },
+  });
+  return Array.fromAsync(source).then(result => {
+    assert.deepEqual(result, [1, 2]);
+  });
+});
+
+QUnit.test('Array.fromAsync, fallback to the sync iteration protocol', assert => {
+  return Promise.all([undefined, null].map(method => {
+    const source = createIterable([1, 2]);
+    source[ASYNC_ITERATOR] = method;
+    return Array.fromAsync(source).then(result => {
+      assert.deepEqual(result, [1, 2], `${ method }`);
+    });
+  }));
+});
+
+QUnit.test('Array.fromAsync, values of an async iterator are not awaited', assert => {
+  const value = Promise.resolve(1);
+  return Promise.all([
+    Array.fromAsync(createAsyncIterable([value])).then(result => {
+      assert.same(result[0], value, 'without a mapper');
+    }),
+    Array.fromAsync(createAsyncIterable([value]), it => {
+      assert.same(it, value, 'mapper argument');
+      return Promise.resolve(2);
+    }).then(result => {
+      assert.deepEqual(result, [2], 'the mapper result is awaited');
+    }),
+  ]);
+});
+
 QUnit.test('Array.fromAsync, a primitive step of an async iterator is awaited', assert => {
   let called = 0;
   const result = Array.fromAsync(createAsyncIterable([], {
@@ -304,6 +340,28 @@ for (const [name, symbol, create] of [
       return value;
     }).then(result => {
       assert.arrayEqual(result, [1, 3], 'awaits the mapper result before reading the next element');
+    });
+  });
+
+  QUnit.test(`Array.fromAsync, ${ name } iterator method errors`, assert => {
+    function C() { assert.avoid('constructor is called'); }
+    return Promise.all([42, () => 1].map(method => {
+      const message = typeof method == 'function' ? 'primitive iterator' : 'non-callable method';
+      return Array.fromAsync.call(C, { 0: 1, length: 1, [symbol]: method }).then(() => {
+        assert.avoid(message);
+      }, error => {
+        assert.true(error instanceof TypeError, message);
+      });
+    }));
+  });
+
+  QUnit.test(`Array.fromAsync, ${ name } iterator, mapper receiver`, assert => {
+    const receiver = {};
+    return Array.fromAsync(create([1]), function (value) {
+      assert.same(this, receiver);
+      return value;
+    }, receiver).then(result => {
+      assert.deepEqual(result, [1]);
     });
   });
 

@@ -1,4 +1,4 @@
-import { createIterator } from '../helpers/helpers.js';
+import { createIterator, observableReturn } from '../helpers/helpers.js';
 import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#some', assert => {
@@ -53,6 +53,31 @@ QUnit.test('AsyncIterator#some', assert => {
     assert.avoid();
   }, error => {
     assert.true(error instanceof TypeError, 'rejects when return() yields non-object on normal close');
+  });
+});
+
+QUnit.test('AsyncIterator#some, closing the source', assert => {
+  const { some } = AsyncIterator.prototype;
+  const error = new Error('predicate');
+
+  function closes(callback, message) {
+    const iterator = createIterator([1, 2], observableReturn);
+    return some.call(iterator, callback).then(() => {
+      assert.avoid(message);
+    }, error_ => {
+      assert.same(error_, error, message);
+      assert.same(iterator.returnCalls, 1, `${ message }: closed once`);
+    });
+  }
+
+  return closes(() => { throw error; }, 'predicate exception').then(() => {
+    return closes(() => Promise.reject(error), 'predicate rejection');
+  }).then(() => {
+    const iterator = createIterator([1, 2, 3], observableReturn);
+    return some.call(iterator, it => it === 2).then(result => {
+      assert.true(result, 'match');
+      assert.same(iterator.returnCalls, 1, 'match: closed once');
+    });
   });
 });
 

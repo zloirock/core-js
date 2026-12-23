@@ -1,4 +1,4 @@
-import { createIterator } from '../helpers/helpers.js';
+import { createIterator, observableReturn } from '../helpers/helpers.js';
 import { STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#map', assert => {
@@ -57,5 +57,24 @@ QUnit.test('AsyncIterator#map', assert => {
       assert.true(result.done, 'done after next() sync error');
       assert.same(calls, 1, 'next() not called again after sync error');
     });
+  });
+});
+
+QUnit.test('AsyncIterator#map, closing the source', assert => {
+  const { map } = AsyncIterator.prototype;
+  const error = new Error('mapper');
+
+  function closes(callback, message) {
+    const iterator = createIterator([1, 2], observableReturn);
+    return map.call(iterator, callback).toArray().then(() => {
+      assert.avoid(message);
+    }, error_ => {
+      assert.same(error_, error, message);
+      assert.same(iterator.returnCalls, 1, `${ message }: closed once`);
+    });
+  }
+
+  return closes(() => { throw error; }, 'mapper exception').then(() => {
+    return closes(() => Promise.reject(error), 'mapper rejection');
   });
 });

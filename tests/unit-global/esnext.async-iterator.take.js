@@ -55,21 +55,13 @@ QUnit.test('AsyncIterator#take, return() does not pass extra argument', assert =
 });
 
 QUnit.test('AsyncIterator#take, return() result validated as object', assert => {
-  assert.expect(1);
-  const async = assert.async();
+  const { take } = AsyncIterator.prototype;
+  // `AsyncIterator.from` is not used here since its wrapper for sync iterators validates this result itself
+  const iterator = createIterator([1, 2], { return() { return 42; } });
 
-  const iter = {
-    i: 0,
-    next() { return { value: ++this.i, done: false }; },
-    return() { return 42; },
-    [Symbol.iterator]() { return this; },
-  };
-
-  AsyncIterator.from(iter).take(1).toArray().then(() => {
+  return take.call(iterator, 1).toArray().then(() => {
     assert.avoid();
-    async();
-  }).catch(error => {
+  }, error => {
     assert.true(error instanceof TypeError, 'rejects with TypeError when return() gives non-object');
-    async();
   });
 });

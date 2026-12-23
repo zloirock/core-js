@@ -10,7 +10,7 @@ QUnit.test('Iterator#asIndexedPairs', assert => {
   assert.arity(asIndexedPairs, 0);
   assert.nonEnumerable(Iterator.prototype, 'asIndexedPairs');
 
-  assert.arrayEqual(asIndexedPairs.call(createIterator(['a', 'b', 'c'])).toArray().toString(), '0,a,1,b,2,c', 'basic functionality');
+  assert.deepEqual(asIndexedPairs.call(createIterator(['a', 'b', 'c'])).toArray(), [[0, 'a'], [1, 'b'], [2, 'c']], 'basic functionality');
 
   if (STRICT) {
     assert.throws(() => asIndexedPairs.call(undefined), TypeError);

@@ -1,4 +1,4 @@
-import { createIterator } from '../helpers/helpers.js';
+import { createIterator, observableReturn } from '../helpers/helpers.js';
 import { DESCRIPTORS, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#find', assert => {
@@ -44,6 +44,31 @@ QUnit.test('AsyncIterator#find', assert => {
     assert.avoid();
   }, error => {
     assert.same(error, 42, 'rejection on a callback error even if return() throws');
+  });
+});
+
+QUnit.test('AsyncIterator#find, closing the source', assert => {
+  const { find } = AsyncIterator.prototype;
+  const error = new Error('predicate');
+
+  function closes(callback, message) {
+    const iterator = createIterator([1, 2], observableReturn);
+    return find.call(iterator, callback).then(() => {
+      assert.avoid(message);
+    }, error_ => {
+      assert.same(error_, error, message);
+      assert.same(iterator.returnCalls, 1, `${ message }: closed once`);
+    });
+  }
+
+  return closes(() => { throw error; }, 'predicate exception').then(() => {
+    return closes(() => Promise.reject(error), 'predicate rejection');
+  }).then(() => {
+    const iterator = createIterator([1, 2, 3], observableReturn);
+    return find.call(iterator, it => it === 2).then(result => {
+      assert.same(result, 2, 'match');
+      assert.same(iterator.returnCalls, 1, 'match: closed once');
+    });
   });
 });
 

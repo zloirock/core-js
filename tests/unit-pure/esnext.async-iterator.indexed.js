@@ -17,6 +17,6 @@ QUnit.test('AsyncIterator#indexed', assert => {
   }
 
   return indexed.call(createIterator(['a', 'b', 'c'])).toArray().then(it => {
-    assert.same(it.toString(), '0,a,1,b,2,c', 'basic functionality');
+    assert.deepEqual(it, [[0, 'a'], [1, 'b'], [2, 'c']], 'basic functionality');
   });
 });

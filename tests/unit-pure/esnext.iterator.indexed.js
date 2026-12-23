@@ -11,7 +11,7 @@ QUnit.test('Iterator#indexed', assert => {
   assert.arity(indexed, 0);
   assert.nonEnumerable(Iterator.prototype, 'indexed');
 
-  assert.arrayEqual(indexed.call(createIterator(['a', 'b', 'c'])).toArray().toString(), '0,a,1,b,2,c', 'basic functionality');
+  assert.deepEqual(indexed.call(createIterator(['a', 'b', 'c'])).toArray(), [[0, 'a'], [1, 'b'], [2, 'c']], 'basic functionality');
 
   if (STRICT) {
     assert.throws(() => indexed.call(undefined), TypeError);
