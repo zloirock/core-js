@@ -266,6 +266,7 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   for (const [label, source] of [
     ['ordinary', 'const value = user.unknown;'],
     ['optional', 'const value = user?.unknown;'],
+    ['split chain', 'const value = user?.slice?.(1).slice();'],
     ['instantiation', 'const value = (user.unknown<number>)?.(1);'],
     ['plain callee', 'const value = (fn<number>)?.(1);'],
     ['indirect eval', 'const value = (eval<number>)?.(text);'],
@@ -1892,6 +1893,16 @@ async function checkPhaseSnapshotFlow() {
         /\/\/ core-js-disable-next-line\n\s*flat,/.test(retainedOut),
         true,
       );
+    }
+    // The effectful key keeps the head intact. Its static rebindings follow the prologue.
+    {
+      const file = '/retained-parameter.mjs';
+      const source = 'function read([{ of, from, [(effect(), "key")]: other } = Array]) {\n'
+        + '  "use client";\n  "local";\n  return [of(4), from([9]), other];\n}\nread([void 0]);';
+      const once = createPlugin(pureOpts).transform(source, file)?.code ?? source;
+      const twice = createPlugin(pureOpts).transform(once, file)?.code ?? once;
+      check(`parameter rebindings follow directives (${ engine })`, /"use client";\s*"local";\s*of = /.test(once), true);
+      check(`parameter rebindings are emitted once (${ engine })`, twice, once);
     }
     // a single pass is a fixed point over its own output on the same shapes, members included
     {

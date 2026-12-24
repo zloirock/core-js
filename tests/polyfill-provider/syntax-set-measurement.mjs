@@ -15,11 +15,10 @@
 import { transformSync } from '@babel/core';
 import { get as babelHelper, getDependencies as babelHelperDependencies } from '@babel/helpers';
 import generatePackage from '@babel/generator';
-import { parseSync } from 'oxc-parser';
 import { createSyntaxRules, SYNTAX_DOWNGRADE_ENTRIES } from '../../packages/core-js-polyfill-provider/detect-syntax.js';
 import { resolve } from '../../packages/core-js-polyfill-provider/index.js';
 import compatEntries from '../../packages/core-js-compat/entries.json' with { type: 'json' };
-import { createChecker } from './harness.mjs';
+import { createChecker, parseProgram } from './harness.mjs';
 
 const { check, checkDeep, checkTruthy, finish } = createChecker('syntax-set-measurement');
 
@@ -62,8 +61,7 @@ function walk(node, visit) {
 // every built-in read the program makes, as `Global` or `Global.member`. a name the program BINDS
 // itself is the author's own object and never a global read
 function builtInReads(code) {
-  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-  const { program } = parseSync('/p.js', code, { lang: 'jsx', sourceType: 'module' });
+  const program = parseProgram('/p.js', code, { lang: 'jsx', sourceType: 'module' });
   const bound = new Set();
   walk(program.body, node => {
     if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier') bound.add(node.id.name);

@@ -6,7 +6,7 @@ Programmatic bundler: builds a custom core-js bundle for a given set of modules 
 
 The builder itself is build-time only, ESM, Node `^22.18.0 || >=24.11.0`.
 
-The emitted bundle has to hold the runtime baseline. The core-js sources are ES5 already, so the only modern syntax that can reach it comes from `rolldown`'s own wrappers and helpers; `ModernSyntax` in `config.js` is the list of constructs `swc` downlevels for that reason, and only when the requested targets need it. If `rolldown` starts emitting something outside that list, the bundle quietly stops being ES5 - that list is the thing to extend.
+The emitted bundle has to hold the runtime baseline. The core-js sources are ES5 already, so the only modern syntax that can reach it comes from `rolldown`: its own wrappers and helpers, and the escapes of its ASCII output; `ModernSyntax` in `config.js` is the list of constructs `swc` downlevels for that reason, and only when the requested targets need it. If `rolldown` starts emitting something outside that list, the bundle quietly stops being ES5 - that list is the thing to extend.
 
 ## Notes
 

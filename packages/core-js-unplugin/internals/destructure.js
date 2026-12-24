@@ -704,9 +704,8 @@ export default function createAstDestructureEmitter({
     return true;
   }
 
-  // Native registration keeps the source children live for a call rescue and skips
-  // a plain replacement whole. The shared walk has already chosen the leaf and route;
-  // unresolved properties use the same provider literal renderer as every flat synth.
+  // The replacement owns the root. Keep its children live for the retained receiver,
+  // except when the saved guard already owns the probe.
   function registerBranchSynth({
     source: { node: receiver },
     pure,
@@ -739,7 +738,7 @@ export default function createAstDestructureEmitter({
       };
       pendingBranchSynths.set(receiver, pending);
     }
-    if (callBranch) skippedNodes.add(receiver);
+    if (callBranch || !pending.synthGuard) skippedNodes.add(receiver);
     else markSubtreeSkipped(skippedNodes, receiver);
     pending.slots.set(dedupKey, injectPureImport(pure.entry, pure.hintName));
     return true;
@@ -873,33 +872,29 @@ export default function createAstDestructureEmitter({
       // the capture writes the pattern's targets anew: the source host's writes leave the tree
       if (rendered) noteRenderRetiredWrites(defaultPlan.host.node);
       if (rendered?.expression) defaultPlan.host.replaceWith(rendered.expression);
-      else if (rendered?.statements) {
-        const { body } = defaultPlan.site.node;
-        const statements = body.type === 'BlockStatement' ? body.body : [{ type: 'ReturnStatement', argument: body }];
-        defaultPlan.site.get('body').replaceWith({ type: 'BlockStatement', body: [...rendered.statements, ...statements] });
-      } else if (rendered) {
-        if (defaultPlan.body) {
-          if (defaultPlan.host.node.type === 'VariableDeclarator') defaultPlan.host.get('id').replaceWith(rendered.head);
-          else if (defaultPlan.host.node.type === 'CatchClause') defaultPlan.host.get('param').replaceWith(rendered.head);
-          else defaultPlan.host.get('params')[0].replaceWith(rendered.head);
-          const { body } = defaultPlan.site.node;
-          const statements = defaultPlan.preserveBodyScope ? [body] : body.type === 'BlockStatement' ? body.body
-            : defaultPlan.expressionBody ? [{ type: 'ReturnStatement', argument: body }] : [body];
-          defaultPlan.site.get('body').replaceWith({
-            type: 'BlockStatement',
-            body: [
-              ...rendered.mutable.length ? [variableDeclaration('let', rendered.mutable)] : [],
-              // A line directive needs its own statement to survive lowering between passes.
-              ...defaultPlan.target?.nativeReceiver
-                ? rendered.declarations.map(item => variableDeclaration(defaultPlan.kind, [item]))
-                : [variableDeclaration(defaultPlan.kind, rendered.declarations)],
-              ...statements,
-            ],
-          });
-        } else {
-          if (rendered.mutable.length) defaultPlan.host.parentPath.insertBefore([variableDeclaration('let', rendered.mutable)]);
-          for (const declaration of defaultPlan.host.replaceWithMultiple(rendered.declarations)) registerDeclaratorBindings(declaration);
+      else if (rendered && (rendered.statements || defaultPlan.body)) {
+        const { site, host, preserveBodyScope, expressionBody } = defaultPlan;
+        if (!rendered.statements) {
+          if (host.node.type === 'VariableDeclarator') host.get('id').replaceWith(rendered.head);
+          else if (host.node.type === 'CatchClause') host.get('param').replaceWith(rendered.head);
+          else host.get('params')[0].replaceWith(rendered.head);
         }
+        const declarations = rendered.statements ?? [
+          ...rendered.mutable.length ? [variableDeclaration('let', rendered.mutable)] : [],
+          // A line directive needs its own statement to survive lowering between passes.
+          ...defaultPlan.target?.nativeReceiver
+            ? rendered.declarations.map(item => variableDeclaration(defaultPlan.kind, [item]))
+            : [variableDeclaration(defaultPlan.kind, rendered.declarations)],
+        ];
+        const { body } = site.node;
+        if (!preserveBodyScope && body.type === 'BlockStatement') insertBodyExtractDecl(site, declarations);
+        else site.get('body').replaceWith({
+          type: 'BlockStatement',
+          body: [...declarations, expressionBody ? { type: 'ReturnStatement', argument: body } : body],
+        });
+      } else if (rendered) {
+        if (rendered.mutable.length) defaultPlan.host.parentPath.insertBefore([variableDeclaration('let', rendered.mutable)]);
+        for (const declaration of defaultPlan.host.replaceWithMultiple(rendered.declarations)) registerDeclaratorBindings(declaration);
       }
       if (rendered) {
         markRewrite();
@@ -1266,13 +1261,13 @@ export default function createAstDestructureEmitter({
 
   // Insert through live paths so queued siblings keep their indices. Static parameter
   // extractions chain in source order; the first insertion follows the directive prologue.
-  function insertBodyExtractDecl(fnPath, declaration) {
+  function insertBodyExtractDecl(fnPath, declarations) {
     const previous = bodyExtractLastInsert.get(fnPath.node);
-    if (previous) return previous.insertAfter([declaration])[0];
+    if (previous) return previous.insertAfter(declarations).at(-1);
     const body = fnPath.get('body');
     const at = prologueEndIndex(body.node.body);
-    return at === 0 ? body.unshiftContainer('body', [declaration])[0]
-      : body.get('body')[at - 1].insertAfter([declaration])[0];
+    return at === 0 ? body.unshiftContainer('body', declarations).at(-1)
+      : body.get('body')[at - 1].insertAfter(declarations).at(-1);
   }
 
   function captureParameterInstance(metaPath) {
@@ -1303,7 +1298,7 @@ export default function createAstDestructureEmitter({
     if (rendered.padding) plan.fnPath.pushContainer('params', [rendered.padding]);
     for (const item of rendered.declaration.declarations) retainBindingComments(item.id);
     const { body } = plan.fnPath.node;
-    if (body.type === 'BlockStatement') insertBodyExtractDecl(plan.fnPath, rendered.declaration);
+    if (body.type === 'BlockStatement') insertBodyExtractDecl(plan.fnPath, [rendered.declaration]);
     else {
       plan.fnPath.get('body').replaceWith(blockStatement([rendered.declaration, { type: 'ReturnStatement', argument: body }]));
       plan.fnPath.node.expression = false;
@@ -1813,7 +1808,7 @@ export default function createAstDestructureEmitter({
     // `let` (the original was a reassignable parameter binding), past the directive prologue;
     // later extracts chain AFTER earlier ones (babel's insertAfter chain, source order)
     const [declaration] = renderDestructureStatements([{ id: identifier(localId.name), init: identifier(id) }], { kind: 'let' });
-    bodyExtractLastInsert.set(fnPath.node, insertBodyExtractDecl(fnPath, declaration));
+    bodyExtractLastInsert.set(fnPath.node, insertBodyExtractDecl(fnPath, [declaration]));
     if (hasRestSiblingExcept(pattern.properties, prop)) {
       markSubtreeSkipped(skippedNodes, prop.value);
       prop.value = identifier(mintUnusedName());
@@ -1961,7 +1956,14 @@ export default function createAstDestructureEmitter({
     // (`for (var g = (kw = _globalThis, _Map$groupBy), i = 0;` - babel's shape)
     const extraction = writtenLiteralExtractions.get(adapter, prop);
     const nested = extraction?.leaf;
-    if (forInit) {
+    const selection = selectingExtractionPlan({
+      receiver: declarator.init,
+      kind,
+      object: meta?.object,
+      soleBinding,
+      nested: chain.length > 0,
+    }, metaPath);
+    if (forInit && (!selection || selection.captured || selection.kind === 'operand')) {
       // ... and a DEFAULTED leaf comes with it: a static / global claim binds a ponyfill that is
       // always defined, so the source's default is dead and the extraction spells the pure alone
       // (the instance twin keeps its `=== void 0` guard and stays out of this route)
@@ -2049,13 +2051,6 @@ export default function createAstDestructureEmitter({
     // belongs to the mirror / the statically-selected extraction exactly like its
     // undefaulted twin - the flat bail left the claim unrendered
     const selecting = peelTransparentExpr(declarator.init);
-    const selection = selectingExtractionPlan({
-      receiver: declarator.init,
-      kind,
-      object: meta?.object,
-      soleBinding,
-      nested: chain.length > 0,
-    }, metaPath);
     if (selection && !selection.captured) {
       if (selection.kind === 'operand') {
         // Only a consumed, effect-free initializer retires its nested claims.
@@ -2349,7 +2344,8 @@ export default function createAstDestructureEmitter({
       seqPrefix = [...seqPrefix ?? [], initValue];
       initValue = peelTransparentExpr(peelChainRootValue(initValue));
     }
-    const reusableInit = initValue?.type === 'Identifier' || initValue?.type === 'ThisExpression';
+    const reusableInit = initValue?.type === 'ThisExpression'
+      || initValue?.type === 'Identifier' && isReReferenceableAcrossReads(initValue, keyCtx);
     // a DEFAULTED prop keeps its guard here too: the slot's own `=== void 0` decides, and the
     // bodyless drain hosts the ref like every other declaration (`if (c) var { with: w = d }`)
     const defaulted = prop.value.type === 'AssignmentPattern' && prop.value.left?.type === 'Identifier';
@@ -2531,7 +2527,7 @@ export default function createAstDestructureEmitter({
             ? (ref, product) => guardedSlotValue(surfaceLeafValue(null, product), defaultNode, guardRef)
             : (ref, product) => guardedSlotValue(renderDestructureDispatch(
               renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport),
-              needsMemo ? identifier(ref) : cloneNode(liveDispatchReceiver()),
+              needsMemo || ref && !nestedReceiver ? identifier(ref) : cloneNode(liveDispatchReceiver()),
               product,
             ), defaultNode, guardRef),
       },

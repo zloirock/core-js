@@ -1,4 +1,4 @@
-import { restoreProperty } from '../helpers/restore-property.cjs';
+import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 
 // Runtime `self` / `window` aliases for the proxy-hop corpora: Node lacks both, so hop
 // chains need live slots. The rig lives OUTSIDE the generated snippet - an in-module
@@ -11,14 +11,5 @@ import { restoreProperty } from '../helpers/restore-property.cjs';
 const REALM = Function('return this')();
 
 export function withRiggedAliases(fn) {
-  const s = Object.getOwnPropertyDescriptor(REALM, 'self');
-  const w = Object.getOwnPropertyDescriptor(REALM, 'window');
-  REALM.self = REALM;
-  REALM.window = REALM;
-  try {
-    return fn();
-  } finally {
-    restoreProperty(REALM, 'self', s);
-    restoreProperty(REALM, 'window', w);
-  }
+  return withTemporaryProperty(REALM, 'self', REALM, () => withTemporaryProperty(REALM, 'window', REALM, fn));
 }

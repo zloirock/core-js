@@ -1238,6 +1238,25 @@ for (const [name, source, accepted, padding = false, goal = 'module', siblingCla
   }), siblingClaim);
 }, undefined, goal);
 
+// A native sibling moves with the enabled leaf and must be legal as a body binding.
+for (const [body, allowed] of [
+  ['var x = 1;', false],
+  ['if (flag) { var x = 1; }', false],
+  ['function inner() { var x = 1; }', true],
+]) runBoth(`disabled parameter sibling/${ body }`, `function f({ at, x }) { ${ body } return [at, x]; }`, (parser, program, label) => {
+  const [propPath, native] = parser.pickPath(program, 'ObjectPattern').get('properties');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-pure',
+    collectBindingReferences: parser.makeResolver().collectBindingReferences,
+  });
+  check(label, !!planParameterInstanceExtraction({
+    propPath,
+    adapter,
+    resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at' } : null,
+    isDisabledProp: node => node === native.node,
+  }), allowed);
+});
+
 for (const param of ['@dec { at }: number[]', '@dec { at }: number[] = []']) {
   runBoth(`decorated parameter capture/${ param }`, `class Box { read(${ param }) { return at; } }`, (parser, program, label) => {
     const pattern = parser.pickPath(program, 'ObjectPattern');

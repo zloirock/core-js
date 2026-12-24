@@ -166,3 +166,17 @@ QUnit.test('type calls: a returned property forwards the actual argument', asser
   function adopt(x: any): { v: any } { Object.setPrototypeOf(x, Array.prototype); return { v: x }; }
   assert.same(adopt({ 0: 11, length: 1 }).v.at(0), 11);
 });
+
+QUnit.test('generic members retain the caller type and the optional branch', assert => {
+  type Props<T> = { value: T };
+  type Optional<T> = { value?: T };
+  function read<T extends string>(props: Props<T>) {
+    return props.value.includes('x');
+  }
+  function first<T extends string>(props: Optional<T>) {
+    return (props.value ?? [7]).at(0);
+  }
+  assert.true(read({ value: 'ax' }));
+  assert.same(first({ value: 'ab' }), 'a');
+  assert.same(first({}), 7);
+});

@@ -71,3 +71,7 @@ import './mutation-cases/reflect-parameter-installs-static.js';
 import './mutation-cases/factory-writer.js';
 import './mutation-cases/own-call-result.js';
 import './mutation-cases/imported-constructor-writer.js';
+import './mutation-cases/shared-static-installer.js';
+import './mutation-cases/guarded-static.js';
+import './mutation-cases/descriptor-installer.js';
+import './mutation-cases/closed-realm-key-installer.js';

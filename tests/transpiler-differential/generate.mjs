@@ -9786,6 +9786,8 @@ function * generateChains() {
         // native errors, and the full-env three-way agrees on the TypeError no matter what
         // was injected) - so those cells are not emitted
         if (recv.type === null && !opt.at(chain.hops[0], 0).member) continue;
+        // grammar/stmt/array-call/flat/plain already runs this exact stripped program.
+        if (recv.id === 'live' && chain.id === 'slice-flat' && opt.id === 'dot') continue;
         yield { ...snippet(`chain/${ recv.id }/${ chain.id }/${ opt.id }`, renderChain(recv.src, chain.hops, opt)), strip: true };
       }
     }
@@ -10541,9 +10543,12 @@ function * generateProxyImportSlotWrite() {
   }
 }
 
-// expression families (one valid + observable snippet each), weighted to fragile areas
+// cross-function capture: a top-level reassignment before the call must keep super native
+const REBOUND_SUPER = '(() => { let G = globalThis; function make() { const B = G.Array; class C extends B { static m() { return super.of(1); } } return C.m(); } '
+  + 'G = { Array: class { static of() { return "custom"; } } }; return make(); })()';
 const ITERATOR_FROM_INSTALL = '(() => { Iterator.from ||= function () { return "dead"; }; return [Iterator.from([4].values()).next().value]; })()';
 
+// expression families (one valid + observable snippet each), weighted to fragile areas
 const EXPR_FAMILIES = {
   'optional-chain': [
     'arr?.flat?.()',
@@ -11048,9 +11053,7 @@ const EXPR_FAMILIES = {
     '(() => (({ of } = Array) => of(5))(undefined))()',
     // synth-swap keeps the SE prefix of a wrapped live arg (effect runs exactly once)
     '(() => { let n = 0; const r = (({ from }) => from([5]))((n++, Array)); return [r[0], n]; })()',
-    // cross-function capture: a top-level reassignment before the call must keep super native
-    '(() => { let G = globalThis; function make() { const B = G.Array; class C extends B { static m() { return super.of(1); } } return C.m(); } '
-      + 'G = { Array: { of: function () { return "custom"; } } }; return make(); })()',
+    REBOUND_SUPER,
     // aliased key + rest under a single-element array wrapper extracts and keeps rest exclusion
     '(() => { const [{ from: f, ...r }] = [Array]; return [f([8])[0], "from" in r]; })()',
     // assignment-form array wrap + rest flows through the rest-aware cascade on both plugins
@@ -30993,6 +30996,54 @@ function * generateOwnPatternIterators() {
   };
 }
 
+function * generateSharedStaticInstallers() {
+  yield {
+    name: 'shared-static-installer/native',
+    strip: true,
+    isolated: true,
+    code: `${ RESTORE_IMPORT }
+      export const effects = [];
+      export let r;
+      function put(t) { t.of = () => 99; }
+      const method = Object.getOwnPropertyDescriptor(Array, 'of');
+      const other = Object.getOwnPropertyDescriptor(globalThis, 'of');
+      try {
+        put(globalThis);
+        const first = Array.of(1);
+        put(Array);
+        r = [first, Array.of(2)];
+      } finally {
+        restoreProperty(Array, 'of', method);
+        restoreProperty(globalThis, 'of', other);
+      }`,
+  };
+  for (const [name, source, result] of [
+    ['shared', 'function put(t) { t.try = () => 99; } put(globalThis); put(Promise);', 'Promise.try(() => 7)'],
+    ['single', 'function put(t) { t.try = () => 99; } put(Promise);', 'Promise.try(() => 7)'],
+    ['undefined', 'function put(t) { t.try = undefined; } put(globalThis); put(Promise);', 'typeof Promise.try'],
+    ['resolvers', 'function put(t) { t.withResolvers = () => 99; } put(globalThis); put(Promise);', 'Promise.withResolvers()'],
+    [
+      'computed',
+      '(function (root, key) { root[key].try = () => "user"; })(globalThis, "Promise");'
+      + ' let P; try { ({ Promise: P } = globalThis); } finally {}',
+      'P.try(() => 7)',
+    ],
+    [
+      'restore',
+      'const root = globalThis || window; let saved; export function install(value) { saved = root.Promise; root.Promise = value; }'
+      + ' export function uninstall() { root.Promise = saved; } function read() { return root.Promise; }'
+      + ' const first = read(); install(42); const next = read(); uninstall();',
+      '[typeof first, next, read() === first]',
+    ],
+  ]) yield {
+    name: `shared-static-installer/${ name }`,
+    isolated: true,
+    strip: true,
+    missing: ['Promise'],
+    code: `${ source } export const r = ${ result }; export const effects = [];`,
+  };
+}
+
 export function * generate() {
   yield * generateSourceGoals();
   yield * generateLoopAliasOwners();
@@ -31179,7 +31230,7 @@ export function * generate() {
   yield * generateDisableDirectives();
   for (const [family, exprs] of Object.entries(EXPR_FAMILIES)) {
     for (const expr of exprs) {
-      const strip = expr === ITERATOR_FROM_INSTALL || !PURE_FULL_ENV_FAMILIES.has(family) && STRIP_TARGET_RE.test(expr);
+      const strip = expr === ITERATOR_FROM_INSTALL || expr === REBOUND_SUPER || !PURE_FULL_ENV_FAMILIES.has(family) && STRIP_TARGET_RE.test(expr);
       const row = snippet(`${ family }: ${ expr }`, expr);
       // A pure residual does not exempt injection-only usage-global from its own stripped oracle.
       if (expr.includes('restoreProperty(')) row.code = `${ RESTORE_IMPORT }\n${ row.code }`;
@@ -32912,4 +32963,5 @@ export function * generate() {
   yield * generateHoistedSlotKeys();
   yield * generateRepeatedGlobalReads();
   yield * generateOwnPatternIterators();
+  yield * generateSharedStaticInstallers();
 }

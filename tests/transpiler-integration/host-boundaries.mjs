@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
-import { WORKSPACE_ALIASES as aliases, compileWebpack, standaloneOptions, withTmpDir } from './runtime.mjs';
+import { WORKSPACE_ALIASES as aliases, assertMappedMarker, compileWebpack, standaloneOptions, withTmpDir } from './runtime.mjs';
 import { closeRollupBundle } from './warning-policy.mjs';
 
 const { readFile, writeFile } = fs;
@@ -110,7 +110,7 @@ export async function hostBoundaries(run) {
       });
       await run(`esbuild typed loader and map/${ method }`, async () => {
         const file = join(dir, 'typed.js');
-        const input = `const number: number = 3; ${ source(method).replace('[3]', '[number]') }`;
+        const input = `const mapMarker: number = 3; ${ source(method).replace('[3]', '[mapMarker]') }`;
         await writeFile(file, input);
         const result = await esbuild.build({
           entryPoints: [file],
@@ -124,9 +124,10 @@ export async function hostBoundaries(run) {
           plugins: [unplugin.esbuild(opts(method))],
           logLevel: 'silent',
         });
-        verify(result.outputFiles.find(output => output.path.endsWith('.js')).text);
+        const code = result.outputFiles.find(output => output.path.endsWith('.js')).text;
+        verify(code);
         const map = JSON.parse(result.outputFiles.find(output => output.path.endsWith('.map')).text);
-        assert.ok(map.sourcesContent.includes(input));
+        assertMappedMarker(code, map, input, 'typed.js');
       });
       for (const phase of method === 'entry-global' ? ['pre'] : ['pre', 'post', 'pre+post']) {
         await run(`esbuild raw component/${ method }/${ phase }`, async () => {

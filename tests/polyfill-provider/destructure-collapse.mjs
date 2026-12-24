@@ -1776,7 +1776,7 @@ for (const [receiver, expected, flat = false, leaf = 'is'] of [
       paramNode: loop.node.left.declarations[0].id,
       bodyNode: loop.node.body,
       scope: loop.scope,
-      path: loop,
+      path: loop.get('left').get('declarations')[0].get('id'),
       iterableNode: loop.node.right,
       mirrorHosts: true,
       adapter: {
@@ -1803,12 +1803,36 @@ for (const assignment of [false, true]) runBoth(
       paramNode: assignment ? loop.node.left : loop.node.left.declarations[0].id,
       bodyNode: loop.node.body,
       scope: loop.scope,
-      path: loop,
+      path: assignment ? loop.get('left') : loop.get('left').get('declarations')[0].get('id'),
       assignment,
       resolvePure: catchResolvePure,
       walkNode: (root, visit) => walkAstNodes({ root, visit }),
     });
     check(lbl, !!plan, assignment);
+  },
+);
+
+for (const [target, local, separateBody] of [
+  ['box.value', 'box', true],
+  ['(box.value)', 'box', true],
+  ['box[key]', 'key', true],
+  ['box.key', 'key', false],
+  ['box.value', 'other', false],
+]) runBoth(
+  `loop assignment/${ target } beside ${ local }`,
+  `for ({ at: ${ target } } of list) { const ${ local } = 1; }`,
+  (parser, program, label) => {
+    const loop = parser.pickPath(program, 'ForOfStatement');
+    const plan = planCatchClauseExtraction({
+      paramNode: loop.node.left,
+      bodyNode: loop.node.body,
+      scope: loop.scope,
+      path: loop.get('left'),
+      assignment: true,
+      resolvePure: catchResolvePure,
+      walkNode: (root, visit) => walkAstNodes({ root, visit }),
+    });
+    check(label, plan?.separateBody, separateBody);
   },
 );
 
@@ -1828,7 +1852,7 @@ for (const [source, separateBody] of [
     paramNode: loop.node.left.declarations[0].id,
     bodyNode: loop.node.body,
     scope: loop.scope,
-    path: loop,
+    path: loop.get('left').get('declarations')[0].get('id'),
     adapter: {
       isStringLiteral: () => false,
       getStringValue: node => node.value,
@@ -1853,7 +1877,7 @@ function planCatch(adapter, prog) {
     bodyNode: clause.node.body,
     scope: clause.scope,
     adapter: { isStringLiteral: () => false, getStringValue: n => n.value, hasBinding: () => false, getBinding: () => null },
-    path: clause,
+    path: clause.get('param'),
     resolvePure: catchResolvePure,
     walkNode: (root, visit) => {
       const stack = [[root, null]];

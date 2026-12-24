@@ -2339,27 +2339,14 @@ export default function createDestructureEmitter({
       if (after.length) newPattern.trailingComments = orderedComments(newPattern.trailingComments, after);
     }
     if (oldInit && oldInit !== newInit) {
-      const kept = new Set();
-      for (const expr of replayed) {
-        t.traverseFast(expr, node => {
-          for (const field of t.COMMENT_KEYS) {
-            const comments = node[field];
-            if (comments) for (const comment of comments) kept.add(nodeSpan(comment)?.start ?? comment);
-          }
-        });
-      }
+      const kept = new Set(replayed.flatMap(expr => collectPortableComments(t, expr)).map(comment => nodeSpan(comment)?.start ?? comment));
       const initStart = nodeSpan(oldInit)?.start ?? Infinity;
       const before = [];
       const after = [];
-      t.traverseFast(oldInit, node => {
-        for (const field of t.COMMENT_KEYS) {
-          const comments = node[field];
-          if (comments) for (const comment of comments) {
-            if (kept.has(nodeSpan(comment)?.start ?? comment) || isStatementPragma(comment.value, comment.type)) continue;
-            ((nodeSpan(comment)?.start ?? 0) <= initStart ? before : after).push(comment);
-          }
-        }
-      });
+      for (const comment of collectPortableComments(t, oldInit)) {
+        if (kept.has(nodeSpan(comment)?.start ?? comment)) continue;
+        ((nodeSpan(comment)?.start ?? 0) <= initStart ? before : after).push(comment);
+      }
       if (before.length) newInit.leadingComments = orderedComments(before, newInit.leadingComments);
       if (after.length) anchorNode.trailingComments = orderedComments(anchorNode.trailingComments, after);
     }
@@ -5441,7 +5428,7 @@ export default function createDestructureEmitter({
       bodyNode: path.node.body,
       scope: path.scope,
       adapter,
-      path,
+      path: path.get('param'),
       resolvePure: meta => resolvePure(meta, path),
       walkNode: traverseWithParent,
     });
@@ -5457,7 +5444,8 @@ export default function createDestructureEmitter({
     if (originalBody) path.get('body').replaceWith(t.blockStatement([originalBody]));
     path.get('body').unshiftContainer('body', [relocated]);
     path.node.param = estreeToBabel(rendered.head);
-    path.scope.registerBinding('let', path.get('param'), path);
+    if (originalBody) path.scope.crawl();
+    else path.scope.registerBinding('let', path.get('param'), path);
     noteRelocation(path, { slotOwner: path.node, field: 'param', pattern: param, statement: relocated, body: originalBody });
   }
 
@@ -5904,12 +5892,24 @@ export default function createDestructureEmitter({
   function rescuedInitExpression(containerPath, init, probe = null) {
     const { effects, replay } = planDiscardedInit(init, { scope: containerPath.scope, adapter, path: containerPath, resolvePure }, probe);
     if (!effects.length) return null;
-    if (replay) {
-      const value = effects.length === 1 ? effects[0] : t.sequenceExpression(effects);
-      return cloneReplayedEffect(value, containerPath);
+    const value = effects.length === 1 ? effects[0] : t.sequenceExpression(effects);
+    if (replay) return cloneReplayedEffect(value, containerPath);
+    const clone = t.cloneNode(value, true);
+    // A discarded field can own a comment on a getter read that survives it.
+    let index = 0;
+    const properties = unwrapRuntimeExpr(init)?.properties;
+    if (properties) for (const prop of properties) {
+      if (!prop.leadingComments && !prop.trailingComments) continue;
+      while (index < effects.length && nodeSpan(effects[index])?.end <= nodeSpan(prop)?.start) index++;
+      if (prop.value && effects[index] === prop.value) {
+        const target = effects.length === 1 ? clone : clone.expressions[index];
+        for (const field of ['leadingComments', 'trailingComments']) {
+          const notes = prop[field]?.filter(c => !isStatementPragma(c.value, c.type));
+          if (notes?.length) target[field] = orderedComments(target[field], notes);
+        }
+      }
     }
-    const clones = effects.map(node => t.cloneNode(node, true));
-    return clones.length === 1 ? clones[0] : t.sequenceExpression(clones);
+    return clone;
   }
 
   // one expression, lifted to the slot the source ran it in and planted at once, while the host still stands:
@@ -6814,6 +6814,7 @@ export default function createDestructureEmitter({
     }),
     extractCatchClause,
     extractLoopLeft,
+    insertHostDeclarator,
     installCaptureDeclarators,
     handleObjectPropertyResult,
     unwrapExportedHost,

@@ -2,9 +2,9 @@
 import { strict as assert } from 'node:assert';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
+import { TraceMap, encodedMappings } from '@jridgewell/trace-mapping';
 import unplugin from '../../packages/core-js-unplugin/index.js';
-import { WORKSPACE_ALIASES as aliases, standaloneOptions, withTmpDir } from './runtime.mjs';
+import { WORKSPACE_ALIASES as aliases, assertMappedMarker, standaloneOptions, withTmpDir } from './runtime.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const { mkdir, writeFile } = fs;
@@ -15,11 +15,6 @@ function options(method) {
   return standaloneOptions(method, method === 'entry-global' ? { exclude: ['es.json.is-raw-json'] } : undefined);
 }
 function linesOf(source) { return source.split(/\r\n|[\n\r\u2028\u2029]/); }
-
-function markerPosition(code, map, mapUrl) {
-  const prefix = linesOf(code.slice(0, code.indexOf('mapMarker')));
-  return originalPositionFor(new TraceMap(map, mapUrl), { line: prefix.length, column: prefix.at(-1).length });
-}
 
 export async function leadingCommentsAndMaps(run) {
   await withTmpDir(async temp => {
@@ -62,11 +57,9 @@ export async function leadingCommentsAndMaps(run) {
           runInNewContext(`delete Array.prototype.at; delete JSON.isRawJSON;\n${ output }\nJSON.stringify([result, typeof JSON.isRawJSON]);`),
           '[7,"undefined"]',
         );
-        const position = markerPosition(output, map, pathToFileURL(mapFile.path).href);
-        assert.deepEqual([position.line, position.column], [3, 6]);
         // External maps resolve sources from maps/, while inline maps resolve them from input.js.
-        assert.equal(position.source, pathToFileURL(resolve(dir, inline ? '../src/original.ts' : 'src/original.ts')).href);
-        assert.ok(map.sourcesContent.includes(original));
+        const origin = resolve(dir, inline ? '../src/original.ts' : 'src/original.ts');
+        assertMappedMarker(output, map, original, pathToFileURL(origin).href, pathToFileURL(mapFile.path).href);
       });
       const phases = method === 'entry-global' ? [null] : ['pre', 'post', 'pre+post'];
       for (const phase of phases) await run(`vite leading pragma and lines/${ method }${ phase ? `/${ phase }` : '' }`, async () => {
@@ -86,9 +79,7 @@ export async function leadingCommentsAndMaps(run) {
         const [{ output: outputs }] = Array.isArray(result) ? result : [result];
         const chunk = outputs.find(output => output.type === 'chunk' && output.isEntry);
         assert.ok(chunk?.map);
-        const prefix = linesOf(source.slice(0, source.indexOf('mapMarker')));
-        const position = markerPosition(chunk.code, chunk.map);
-        assert.deepEqual([position.line, position.column], [prefix.length, prefix.at(-1).length]);
+        assertMappedMarker(chunk.code, chunk.map, source, pathToFileURL(file).href, pathToFileURL(join(dir, 'dist/view.js.map')).href);
         const output = join(dir, `output-${ method }-${ phase }.mjs`);
         await writeFile(output, `${ chunk.code }\nexport const r = [mapMarker, typeof JSON.isRawJSON]; export const effects = [];`);
         assert.equal(

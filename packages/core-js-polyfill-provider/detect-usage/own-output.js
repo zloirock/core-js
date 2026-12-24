@@ -58,6 +58,7 @@ import {
   peelParenAndTSSlotPath,
   openContinuationEnd,
   pathOfNode,
+  prologueEndIndex,
   pureImportEntryOf,
   staticCaptureName,
   testsOriginalStatic,
@@ -968,7 +969,7 @@ function rebindReadsOurPolyfill(node, stmt, tests, key) {
 // output must not claim the pattern's prop again - the rebind already owns the binding,
 // and re-claiming appended one more rebind per pass. recognized by shape, ahead of the
 // claim routes in both emitters: the ASSIGNMENT-form host statement's NEXT sibling, or
-// the start of a parameter's body, assigns
+// the first statement after the function's directives, assigns
 // the prop's LOCAL from a call whose callee is a DEFAULT import (or require binding) of
 // the pure package - the spelling only our own overwrite channel writes there. a user
 // hand-writing that exact sandwich forfeits the claim with it (the sentinel census's
@@ -977,7 +978,7 @@ function overwriteRebindSibling(path, { localName, key, ...tests }) {
   if (typeof localName !== 'string') return false;
   const { host: stmt, container, list, parameter } = patternExtractionContext(path);
   if (!Array.isArray(list) || !parameter && stmt?.node?.type !== 'ExpressionStatement') return false;
-  const index = parameter ? -1 : list.indexOf(stmt.node);
+  const index = parameter ? prologueEndIndex(list) - 1 : list.indexOf(stmt.node);
   if (!parameter && index === -1) return false;
   // a multi-prop pattern appends ONE rebind per claimed prop - scan the following RUN of
   // rebind-shaped statements, not just the first

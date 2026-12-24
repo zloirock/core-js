@@ -38,7 +38,7 @@ import {
   callArgumentPaths,
   canonicalArrayIndex,
 } from './base.js';
-import { isTypeQueryOverImportType, isUnionType, typeRefName } from './ast-shapes.js';
+import { isTypeQueryOverImportType, isUnionType, typeRefName, withMemberModifiers } from './ast-shapes.js';
 import {
   argumentOverridesSlot,
   effectiveArgsLength,
@@ -447,15 +447,12 @@ export function createReturnType({
       node = unwrapTypeAnnotation(node);
       if (!node) return false;
       switch (babelNodeType(node)) {
+        case 'TSTypeQuery':
         case 'TSTypeReference':
         case 'GenericTypeAnnotation': {
           const name = typeRefName(node);
-          if (name && typeParamNames.has(name)) return true;
-          const params = getTypeArgs(node)?.params;
-          if (params) for (const param of params) {
-            if (hasTypeParamReference(param, typeParamNames, depth + 1)) return true;
-          }
-          return false;
+          return Boolean(name && typeParamNames.has(name))
+            || getTypeArgs(node)?.params?.some(arg => hasTypeParamReference(arg, typeParamNames, depth + 1)) === true;
         }
         case 'TSArrayType':
         case 'ArrayTypeAnnotation':
@@ -467,19 +464,13 @@ export function createReturnType({
         case 'UnionTypeAnnotation':
         case 'TSIntersectionType':
         case 'IntersectionTypeAnnotation':
-          for (const member of node.types) {
-            if (hasTypeParamReference(member, typeParamNames, depth + 1)) return true;
-          }
-          return false;
+        case 'TSTemplateLiteralType':
         case 'TSTupleType':
-        case 'TupleTypeAnnotation': {
-          // no `TSNamedTupleMember` peel here - the recursion re-enters this switch, whose own
-          // named-member case performs it
-          const elements = tupleElements(node);
-          if (elements) for (const element of elements) {
-            if (hasTypeParamReference(element, typeParamNames, depth + 1)) return true;
-          }
-          return false;
+        case 'TupleTypeAnnotation':
+        case 'TSLiteralType': {
+          // Babel 7 nests template holes under literal.expressions. Babel 8 and Oxc use types.
+          const parts = node.type === 'TSLiteralType' ? node.literal?.expressions : tupleElements(node);
+          return parts?.some(part => hasTypeParamReference(part, typeParamNames, depth + 1)) === true;
         }
         case 'TSConditionalType':
           return hasTypeParamReference(node.checkType, typeParamNames, depth + 1)
@@ -489,6 +480,7 @@ export function createReturnType({
         case 'TSIndexedAccessType':
           return hasTypeParamReference(node.objectType, typeParamNames, depth + 1)
             || hasTypeParamReference(node.indexType, typeParamNames, depth + 1);
+        case 'TSTypePredicate':
         case 'TSTypeOperator':
         case 'TSRestType':
         case 'TSOptionalType':
@@ -511,15 +503,7 @@ export function createReturnType({
         case 'TSFunctionType':
         case 'TSConstructorType':
         case 'FunctionTypeAnnotation':
-          // function-type params (`(x: T) => U`) - T in param slot or `...rest: T[]` must
-          // count as referenced so outer-fn subst captures it. each param's annotation is
-          // walked (RestElement carries it via `.argument.typeAnnotation` on babel; oxc
-          // hoists to top-level - `hasParamTypeRef` handles both shapes)
-          {
-            // babel@8 renamed the slot `parameters` -> `params`; oxc/babel@7 use `parameters`
-            const fnParams = functionTypeParams(node);
-            if (hasAnyParamTypeRef(fnParams, typeParamNames, depth + 1)) return true;
-          }
+          if (hasAnyParamTypeRef(functionTypeParams(node), typeParamNames, depth + 1)) return true;
           node = node.returnType ?? node.typeAnnotation;
           depth += 1;
           continue;
@@ -531,10 +515,6 @@ export function createReturnType({
           // a mapped type returned from oxc parser doesn't skip subst on its constraint slot
           return hasTypeParamReference(mappedTypeConstraint(node), typeParamNames, depth + 1)
             || hasTypeParamReference(node.typeAnnotation, typeParamNames, depth + 1);
-        // `typeof x` references the type of a value binding; when x itself is typed by
-        // a type param (rare: `declare const x: T; typeof x`), substitution is needed
-        case 'TSTypeQuery':
-          return typeof node.exprName?.name === 'string' && typeParamNames.has(node.exprName.name);
       }
       return false;
     }
@@ -648,6 +628,18 @@ export function createReturnType({
     if (!typeParams?.length) return null;
     const paramsByName = new Map();
     for (const p of typeParams) paramsByName.set(typeParamName(p), p);
+    // A plain typeof v names a value parameter. Substitute in its annotation,
+    // keeping the undefined alternative of an optional parameter.
+    if (annotationNode?.type === 'TSTypeQuery' && annotationNode.exprName?.type === 'Identifier' && !getTypeArgs(annotationNode)) {
+      const params = functionTypeParams(fnPath.node);
+      if (params) for (const raw of params) {
+        const { param, isRest } = effectiveParam(raw);
+        const id = isRest ? param?.argument ?? param : param;
+        if (id?.name !== annotationNode.exprName.name) continue;
+        annotationNode = withMemberModifiers(unwrapTypeAnnotation(param.typeAnnotation ?? id.typeAnnotation), id);
+        break;
+      }
+    }
     if (!hasTypeParamReference(annotationNode, paramsByName, 0)) return null;
     if (getCallSiteTypeArgs(callPath.node)?.params?.length) {
       // Keep the spelled type tree: a mixed union may have no single family until Extract

@@ -1,5 +1,5 @@
-// `Extract<T, string>` with `T = string | number` must distribute over the union and pick `string`.
-// Without distribution, the unresolvable union forces generic polyfills instead of String-specific ones.
+// Both the parameter type and the returned argument identify a string.
+// The literal also allows body inference to select string at and includes.
 function pick<T>(v: Extract<T, string>): typeof v {
   return v;
 }

@@ -176,7 +176,7 @@ function blankPatternInterior(node) {
     param = param.type === 'AssignmentPattern' ? param.left : param.parameter;
   }
   switch (param?.type) {
-    case 'RestElement': return { ...param, argument: null };
+    case 'RestElement': return { ...param, argument: null, name: param.argument?.name };
     case 'ArrayPattern': return { ...param, elements: [] };
     case 'ObjectPattern': return { ...param, properties: [] };
     default: return param;
@@ -500,6 +500,7 @@ export default function createPlugin(options) {
     getMutationRoots: () => currentMutationRoots,
     // lazy: `packages` is destructured from the resolver below; transforms run after
     getPackages: () => packages,
+    resolveStaticKey: (...args) => typeResolvers.resolveClaimableComputedKeyName(...args),
     parameterCallSites: (...args) => typeResolvers.parameterCallSites(...args),
     collectBindingReferences: (...args) => typeResolvers.collectBindingReferences(...args),
     returnedObjectStaysLocal: (...args) => typeResolvers.returnedObjectStaysLocal(...args),
@@ -537,6 +538,9 @@ export default function createPlugin(options) {
       // regions natively). `path` keeps frame-scope lookups position-aware among same-name shadows
       const binding = closestVisibleNativeBinding(scope, name, path);
       if (!binding) return binding;
+      // the traversal has yet to reach a later declaration, so its path has no scope. a declarator stands in the
+      // scope that declares its name
+      if (binding.path?.type === 'VariableDeclarator') binding.path.scope ??= binding.scope;
       // a namespace- or static-block-scoped binding consulted WITHOUT a position cannot prove the
       // use sits inside its block - drop conservatively (generic dispatch, never a wrong narrow)
       if (!path && varScopeBlockOfBinding(binding)) return null;

@@ -99,6 +99,10 @@ export function checkCorpusCoverage(corpus) {
     const required = name.endsWith('/reentry-realm-member') ? ['Array.from', 'Map.groupBy'] : ['Promise'];
     checkDeep(`${ name } executes in a fresh realm with the observed globals missing`, [strip, isolated, missing], [true, true, required]);
   }
+  const rebound = destructureEdges.filter(row => row.code.includes('class C extends B') && row.code.includes('return make();'));
+  checkDeep('super.of observes the replacement class', rebound.map(row => [row.strip, row.code.includes('class { static of()')]), [[true, true]]);
+  const flat = corpus.find(row => row.name === 'grammar/stmt/array-call/flat/plain');
+  checkDeep('one stripped slice-flat program', corpus.filter(row => row.code === flat?.code).map(row => row.strip), [true]);
   const iteratorInstalls = destructureEdges.filter(row => row.name.includes('Iterator.from ||='));
   checkDeep('destructure edge strips the Iterator.from installation', iteratorInstalls.map(row => row.strip), [true]);
   for (const { name, code, strip, isolated, missing } of corpus) {

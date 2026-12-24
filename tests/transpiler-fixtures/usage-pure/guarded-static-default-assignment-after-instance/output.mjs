@@ -4,7 +4,7 @@ import _Array$of from "@core-js/pure/actual/array/of";
 import _nameMaybeFunction from "@core-js/pure/actual/function/instance/name";
 // A queued instance read precedes the static guards of a discarded assignment.
 // The live default keeps its claims and source write after the pattern slots retire.
-// In pure output, the bindings split adjacent guarded writes into a comma or separate statements.
+// Both emitters capture the original receiver in the first guard and reuse it for the last read.
 export function read(source) {
   var _ref, _ref2;
   const effects = [];

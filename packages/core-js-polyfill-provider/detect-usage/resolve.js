@@ -1674,7 +1674,9 @@ export function proxyGlobalRootName({ node, scope, adapter, path, seen, binding 
       return isPristineProxyGlobal(adapter, node.name) ? node.name : null;
     }
     const nextSeen = new Set(seen).add(node.name);
-    const held = resolveVariableBindingToGlobal({ name: node.name, binding, scope, adapter, seen: nextSeen, path, usageNode, readNode });
+    const via = binding.kind === 'param' && unwrapRuntimeExpr(path?.node.object)?.computed
+      ? resolveGuardedBindingToGlobal : resolveVariableBindingToGlobal;
+    const held = via({ name: node.name, binding, scope, adapter, seen: nextSeen, path, usageNode, readNode });
     if (held) return hintedRealmIsPristine(adapter, held, binding) ? held : null;
     // the REALM narrow the value canon cannot make: the proxy globals are ONE object, so a
     // reassignment the canon bails on still leaves the binding naming that surface when the value
@@ -1754,9 +1756,9 @@ export function globalProxyMemberName({
   function keyOf(member) {
     const key = staticMemberKeyName(member)
       ?? (member.computed && resolveStaticKey
-        ? resolveKey({ node: member.property, computed: true, scope, adapter, path, resolveStaticKey }) : null);
+        ? resolveKey({ member, scope, adapter, path, resolveStaticKey }) : null);
     return adapter?.method === 'usage-pure' && member.computed && POSSIBLE_GLOBAL_OBJECTS.has(key)
-      ? resolveKey({ node: member.property, computed: true, scope, adapter, path, resolveStaticKey, bailOnSideEffectKey: true }) : key;
+      ? resolveKey({ member, scope, adapter, path, resolveStaticKey, bailOnSideEffectKey: true }) : key;
   }
   node = unwrapRuntimeExpr(node);
   if (node?.type !== 'MemberExpression' && node?.type !== 'OptionalMemberExpression') return null;
@@ -2002,29 +2004,28 @@ function resolveGuardedBindingToGlobal({ name, scope, adapter, seen, path, usage
   if (binding?.kind === 'param' && bindingType === 'Identifier' && !binding.constantViolations?.length) {
     const parameter = binding.path ?? binding.declarationPath;
     const candidate = sourceCensusFact(PARAMETER_STATIC_SOURCES, parameter?.node, path);
-    if (typeof candidate !== 'string') {
-      const source = adapter.parameterStaticSources?.get(parameter?.node);
-      return typeof source === 'string' ? source : null;
+    // Cache the original parameter's closed caller proof, including refusals and re-entry.
+    const held = adapter.parameterStaticSources?.get(parameter?.node);
+    if (held !== undefined) return typeof held === 'string' ? held : null;
+    const reads = candidate?.realmArgument ? candidate.keys : null;
+    if (typeof candidate !== 'string' && !reads?.some(key => typeof key !== 'string')) return null;
+    adapter.parameterStaticSources?.set(parameter.node, null);
+    // The census retains computed reads. Require the same key that the scoped member will use.
+    if (reads) for (const key of reads) {
+      const use = typeof key === 'string' ? null : pathOfNode(path, key);
+      const ctx = { adapter, path: use, scope: use?.scope, resolveStaticKey: adapter.resolveStaticKey, computed: true, member: null };
+      const field = typeof key === 'string' ? key : use && resolveKey({ ...ctx, node: key.property, requireInitialized: true });
+      if (!isKnownGlobalName(field) || POSSIBLE_GLOBAL_OBJECTS.has(field)) return null;
     }
-    // The closed-source proof describes the original parameter, like the file census. Own
-    // rewrites and their source clones keep that proof; a new parse gets a new census.
-    // Cache refusals too: an opaque receiver must not rescan the body at every member read.
-    const cache = adapter.parameterStaticSources;
-    if (cache?.has(parameter.node)) {
-      const source = cache.get(parameter.node);
-      return typeof source === 'string' ? source : null;
-    }
-    cache?.set(parameter.node, null);
     const sites = adapter.parameterCallSites?.(parameter, { staticIsMutated: adapter.isMutatedStatic });
-    if (!sites?.length) return null;
     const source = parameterStaticSource(sites, null, (value, { callPath }) => {
       const sourceBinding = value.type === 'Identifier' && adapter.getBinding({ scope: callPath.scope, name: value.name, path: callPath });
-      if (adapter.method !== 'usage-global' && sourceBinding
+      if (!candidate?.realmArgument && adapter.method !== 'usage-global' && sourceBinding
         && !bindingPolyfillHint({ binding: sourceBinding, scope: callPath.scope, name: value.name, adapter })) return null;
       const object = resolveObjectName({ objectNode: value, scope: callPath.scope, adapter, path: callPath, seen: new Set() });
-      return object && (typeof candidate === 'string' ? object === candidate : isKnownGlobalName(object)) ? object : null;
+      return object && (typeof candidate === 'string' ? object === candidate : POSSIBLE_GLOBAL_OBJECTS.has(object)) ? object : null;
     }, adapter.method === 'usage-pure' ? adapter.isOptedOut : null);
-    cache?.set(parameter.node, source);
+    adapter.parameterStaticSources?.set(parameter.node, source);
     return source;
   }
   return null;
@@ -3257,8 +3258,7 @@ function resolveProxyGlobalRoot({ receiver, scope, adapter, seen, path, usageNod
       // proxy-global walk and its intermediate member keys can't exceed the cycle guard
       const memberKey = obj.computed
         ? resolveKey({
-          node: obj.property,
-          computed: true,
+          member: obj,
           scope,
           adapter,
           seen,
@@ -3560,15 +3560,14 @@ function objectNameAt({
   const propertyName = objectNode.computed
     // `seen` shared with the receiver walk, matching the chain-root walker's convention (a shared
     // alias chain across the walk and its member keys must not restart the cycle guard)
-    ? resolveKey({ node: objectNode.property, computed: true, scope, adapter, seen, path, usageNode, resolveStaticKey, keepsKeyNode: true })
+    ? resolveKey({ member: objectNode, scope, adapter, seen, path, usageNode, resolveStaticKey, keepsKeyNode: true })
     : memberKeyName(objectNode);
   if (!propertyName) return null;
   // Pure navigation keeps effectful realm keys in their source slots. Global detection can
   // still name the slot without rewriting it; ordinary static and instance keys are unchanged.
   if (adapter?.method === 'usage-pure' && objectNode.computed && POSSIBLE_GLOBAL_OBJECTS.has(propertyName)
     && !resolveKey({
-      node: objectNode.property,
-      computed: true,
+      member: objectNode,
       scope,
       adapter,
       path,
@@ -3785,10 +3784,8 @@ export function reachableAliasValues({
           const arms = [...slotValues, ...written]
             .flatMap(({ node, scope: valueScope }) => flattenBranchingValueNodes([node], { ctx: { ...ctx, scope: valueScope } })
               .map(arm => [arm, valueScope]));
-          for (const [arm, valueScope] of arms) {
-            yield { value: resolve({ node: arm, readNode: arm, ctx: { ...ctx, scope: valueScope } }) };
-            yield hop(arm, aliasNode.name, false, valueScope);
-          }
+          for (const [arm, valueScope] of arms) yield { value: resolve({ node: arm, readNode: arm, ctx: { ...ctx, scope: valueScope } }) };
+          for (const [arm, valueScope] of arms) yield hop(arm, aliasNode.name, false, valueScope);
         }
       }
     } else if (aliasNode?.type === 'CallExpression' || aliasNode?.type === 'OptionalCallExpression') {
@@ -5690,15 +5687,24 @@ function isNumericLiteralKeyNode(node) {
   return node.type === 'NumericLiteral' || (node.type === 'Literal' && typeof node.value === 'number');
 }
 
-// An unwritten local is an undefined operand of addition. Pure may fold it once its declaration
-// reaches the read. Global injection keeps the source read. A computed member key such as
-// `E.A` off a TS enum is named by the type layer's own key-name resolver,
-// which already owns that fold (its shadowing gate, its merged-enum-block walk). asked as a
-// callback rather than re-derived here: one name must not have two resolvers, and detection had
-// none of its own, so `[3, 4][E.A](0)` stayed raw while every other spelling of that key claimed.
-// the key resolver's other arms keep their method-aware gates - this fills only the shape they
-// never answered
-function resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand) {
+// Only caller facts or alias hints can give an unchanged plain parameter a constructor.
+// For computed keys a fresh local container also needs no caller search for the key.
+export function isLocalMemberReceiver(binding, name, path, adapter, computed = false, scope = path.scope) {
+  const decl = binding?.path ?? binding?.declarationPath;
+  if (!decl || binding.constantViolations?.length !== 0 || binding.guardedAliasHint || binding.guardedAliasHints?.length) return false;
+  if (binding.kind === 'param' && decl.listKey === 'params' && decl.node.type === 'Identifier') {
+    if (sourceCensusFact(PARAMETER_STATIC_SOURCES, decl.node, path) || adapter.parameterStaticSources?.get(decl.node)) return false;
+  } else {
+    const init = computed && unwrapRuntimeExpr(identifierDeclaratorInit(binding));
+    if (init?.type !== 'ObjectExpression' && init?.type !== 'ArrayExpression') return false;
+  }
+  return !bindingPolyfillHint({ binding, scope, name, adapter });
+}
+
+// Pure can fold an unwritten local after initialization. The type resolver
+// owns enum keys and closed parameter values. A static install through a
+// computed receiver does not prove a global replacement or a deletion.
+function resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand, member = path?.node) {
   if (!computed) return null;
   if (node?.type === 'Identifier' && (adapter.method === 'usage-global' || plusOperand)) {
     const binding = adapter.getBinding?.({ scope, name: node.name, path, read: node });
@@ -5718,6 +5724,16 @@ function resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStati
     return plusOperand ? undefined : 'undefined';
   }
   if (!resolveStaticKey) return null;
+  if (node?.type === 'Identifier' && adapter.method === 'usage-pure') {
+    const site = path?.node;
+    if (!isMemberAccessNode(site) && !isCallShape(site) && site?.type !== 'AssignmentExpression') return null;
+    const read = member?.computed && peelReceiverSequenceTail(member.property) === node && unwrapRuntimeExpr(member.object);
+    if (read?.type === 'Identifier' && !isKnownGlobalName(read.name)) {
+      const binding = adapter.getBinding?.({ scope, path, name: read.name, read });
+      if (isLocalMemberReceiver(binding, read.name, path, adapter, true, scope)) return null;
+    }
+    return isMemberWriteHost(path) || deleteHostAboveChain(path, site, unwrapRuntimeExpr) ? null : resolveStaticKey(node, scope, path);
+  }
   if (node?.type !== 'MemberExpression' && node?.type !== 'OptionalMemberExpression') return null;
   const named = resolveStaticKey(node, scope, path);
   if (typeof named !== 'string' || !named) return null;
@@ -5809,9 +5825,11 @@ function iteratorOrFallbackKey({ binding, name, scope, adapter, path, usageNode,
 // an enum member through the type layer. `usageNode` anchors the read an alias hop observes; a key whose
 // evaluation runs code bails under `bailOnSideEffectKey`. A moved key requests `requireInitialized`
 // as well: deferred reads then need their initializer before the actual invocation, not just a hint.
+// Supply the member for a use-site lookup only. Receiver proofs need every key, even under shadowing.
 export function resolveKey({
-  node,
-  computed,
+  member,
+  node = member?.property,
+  computed = member?.computed,
   scope,
   adapter,
   seen,
@@ -5967,7 +5985,7 @@ export function resolveKey({
       });
       if (name && !name.startsWith('Symbol.')) return plusOperand ? null : `Symbol.${ name }`;
     }
-    const key = resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand);
+    const key = resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand, member);
     // Global injection keeps this lookup. The census also knows scalar enum members
     // and the property names produced by adding their values.
     if (key === null && !plusOperand && !bailOnSideEffectKey && adapter.method === 'usage-global' && path

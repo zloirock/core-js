@@ -24,7 +24,7 @@
 // runtime `member-dispatch` and typed `member-resolution` share one closure, so the dispatch
 // consumes `resolveTypedMember` / `resolveIndexSignatureMember` directly without a thunk.
 //
-// `findExpressionAnnotation` / `substituteTypeParams` / `applySubst` / `applyAliasSubstDeep` /
+// `findExpressionAnnotation` / `applySubst` / `applyAliasSubstDeep` /
 // `functionTypeReturnAnnotation` thunk through forward-decl `let` bindings
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import {
@@ -158,7 +158,7 @@ function enumWriteReceiver(write) {
 // A generated dispatcher may have no source span. In that case the
 // original return statement still leads to the current expression.
 function returnedCallPath(fn, call) {
-  if (call && forwardedParamArgument(call.node, fn?.node)) {
+  if (call && forwardedParamArgument(call.node, fn?.node)?.type === 'Identifier') {
     const [receiver] = call.get('arguments');
     return receiver;
   }
@@ -215,7 +215,6 @@ export function createMemberResolve({
   findPatternKeyPath,
   resolveClassMember,
   resolveAnnotatedMember,
-  substituteTypeParams,
   resolveTypeAnnotation,
   findTypeMember,
   findAnnotationGuard,
@@ -485,15 +484,12 @@ export function createMemberResolve({
   }
 
   // Each union alternative must support the call. Its own overloads are selected together.
-  // `chain` is the caller's already-walked result for the TOP annotation, when it has one - the
-  // walk is pure in (annotation, scope) and unmemoized, so re-running it here can only reproduce
-  // it. only depth 0 can be handed one; every recursion peels a different branch and walks its own
-  function resolveMemberCallReturn({ annotation, name, scope, resolve, depth = 0, callPath, chain = null }) {
+  function resolveMemberCallReturn({ annotation, name, scope, resolve, depth = 0, callPath }) {
     if (depth > MAX_DEPTH) return null;
     // peel a leading TSParenthesizedType (`(A | B).m()`) so followTypeAliasChain sees the raw
     // union / intersection instead of bailing on the wrapper (branch-level peel is peelBranch)
     annotation = peelTSParenthesized(annotation);
-    const { node: aliased, subst } = chain?.() ?? followTypeAliasChain(annotation, scope);
+    const { node: aliased, subst } = followTypeAliasChain(annotation, scope);
     // peel TSParenthesizedType so a method call on a parenthesized union / intersection branch
     // (`(A | B).m()`, `A & (B)`) resolves through the branch instead of bailing on the wrapper
     function peelBranch(branch) {
@@ -679,22 +675,9 @@ export function createMemberResolve({
         if (result) return result;
       }
     }
-    // lazily resolve the type-param subst for a generic receiver used without explicit args. follow
-    // the alias CHAIN (not just the top alias): a member of `Outer<string>` where `type Outer<A> =
-    // Inner<A>` belongs to Inner, so the map must key Inner's params (`{X:string}`), not Outer's
-    // (`{A:string}`). keying the top alias lets Outer's `A` binding capture an inner default that
-    // lexically references an unrelated outer `type A` - the chain builder is capture-avoiding and
-    // gates defaults, so the member type's own default resolves in its decl scope instead
-    // ONE walk for both readers: the call lane's first act is this same walk on this same
-    // (annotation, scope). still a thunk, because the property lane below resolves nothing when
-    // the member lookup misses, and the walk rebuilds a subst map per generic hop
-    let chain;
-    function aliasChain() {
-      return chain ??= followTypeAliasChain(peelTSParenthesized(annotation), scope);
-    }
+    // Member lookup has already substituted the alias arguments in the annotation.
     function resolve(p) {
-      const { subst } = aliasChain();
-      return withTypeReferenceScope(p, scope, at => subst ? substituteTypeParams(p, subst, at, 0) : resolveTypeAnnotation(p, at));
+      return withTypeReferenceScope(p, scope, at => resolveTypeAnnotation(p, at));
     }
     // A value read also accounts for a missing runtime index.
     if (!callPath) {
@@ -702,7 +685,7 @@ export function createMemberResolve({
       return memberType && resolve(memberType);
     }
     // method call: merge return types across overloads, recursing into union branches
-    return resolveMemberCallReturn({ annotation, name, scope, resolve, callPath, chain: aliasChain });
+    return resolveMemberCallReturn({ annotation, name, scope, resolve, callPath });
   }
 
   // recover a class NodePath from a type-declaration scan: locates the decl by name (bare) or
@@ -1479,9 +1462,8 @@ export function createMemberResolve({
 
   // A cached reference keeps its source call role when a rewrite clones its receiver into a helper.
   const arrayMemberCallRoles = new WeakMap();
-  // References in the binding's own scope can share a read-only proof across receiver rewrites.
-  // Recrawls of that scope, changed reference bags and resets invalidate it; captured uses and
-  // positional writes never enter it, since a child crawl can preserve the outer bag's identity.
+  // Share a same-scope proof only along the same path to the array. Recrawls and resets invalidate it.
+  // Captures can change role without a recrawl. An alias can depend on the position of the read.
   let arrayElementReadProofs = new WeakMap();
 
   // The operand of ordinary iteration is consumed by the protocol. Object spread enumerates keys.
@@ -1516,7 +1498,7 @@ export function createMemberResolve({
     }
 
     // Follow the holder's references only along the path to this array.
-    let heldKeys;
+    let heldKeys, slot;
     objectPath = peelSkippableWrapperPath(objectPath);
     while (isMemberAccessNode(objectPath?.node)) {
       (heldKeys ??= []).push(memberKeyName(objectPath.node));
@@ -1527,22 +1509,20 @@ export function createMemberResolve({
     if (!binding) return true;
     if (heldKeys && !heldKeys.includes(null)) {
       // A slot initialized from a named array sees writes through that original binding as well.
-      let slot = objectPath;
+      slot = objectPath;
       for (let i = heldKeys.length - 1; slot && i >= 0; i--) slot = walkObjectLiteralPropertyPath(slot, heldKeys[i]);
       if (t.isIdentifier(slot?.node) && arrayElementsMayBeRetyped(slot, anchorPath, { followed: slot.node })) return true;
     }
     const sourceName = elementWrites && objectBindingName(literalPath);
     const sourceBinding = sourceName && getScopeBinding({ scope: literalPath.scope, name: sourceName, path: literalPath });
     if (sourceName && !sourceBinding) return true;
-    const nativeReferences = binding.referencePaths ?? binding.references;
-    const cacheable = elementWrites && !permutes && !followed && sourceBinding === binding
-      && !binding.constantViolations?.length && Array.isArray(nativeReferences);
-    const proof = (cacheable || permutes && literalPath && !followed && !binding.constantViolations?.length)
-      && arrayElementReadProofs.get(literalPath.node);
-    if (proof && proof.binding === binding && proof.references === nativeReferences
-      && proof.size === nativeReferences.length && (!proof.iterations || proof.iterations.every(iteratesValues))) {
-      return !!proof.iterations && !dispatchOnly;
-    }
+    const refs = binding.referencePaths ?? binding.references;
+    const stored = !elementWrites && !dispatchOnly && literalPath && t.isArrayExpression(slot?.node);
+    const stable = !followed && !binding.constantViolations?.length && Array.isArray(refs);
+    const cacheable = stable && !permutes && (stored || elementWrites && sourceBinding === binding);
+    const proof = (cacheable || stable && permutes) && arrayElementReadProofs.get((stored ? slot : literalPath)?.node);
+    if (proof?.binding === binding && proof.references === refs && proof.size === refs.length && proof.path === JSON.stringify(heldKeys)
+      && proof.iterations?.every(iteratesValues) !== false) return proof.retyped || !!proof.iterations && !dispatchOnly;
     let references = collectBindingReferences(binding, anchorPath);
     const lifetimeBinding = sourceBinding || binding;
     const hasAlias = elementWrites && (sourceBinding && sourceBinding !== binding || references?.some(ref => ref.parentPath?.node?.type
@@ -1555,7 +1535,8 @@ export function createMemberResolve({
     // a retyping write may exist and simply be out of reach. reading it as "no references" kept
     // the element narrow alive over writes nobody looked at
     if (!references || references.includes(null)) return true;
-    let iterations = null;
+    let retyped = false,
+        iterations = null;
     let readOnly = !hasAlias && !!binding.scope;
     for (const ref of references) {
       // A for-of RHS belongs to the loop scope even when it reads the immediately enclosing binding.
@@ -1622,6 +1603,7 @@ export function createMemberResolve({
           const parent = use.parentPath;
           if (parent?.node.type === 'VariableDeclarator' && parent.node.init === use.node && t.isIdentifier(parent.node.id)) {
             if (i || arrayElementsMayBeRetyped(parent.get('id'), anchorPath, { followed: use.node })) return true;
+            readOnly = false;
             matches = false;
             break;
           }
@@ -1647,8 +1629,12 @@ export function createMemberResolve({
         if (!matches) continue;
       }
       if (isMemberWriteHost(member)) {
-        readOnly = false;
         if (heldKeys && literalPath && !dispatchOnly && !heldKeys.includes(null) && plainArrayPropertyWrite(member)) continue;
+        if (stored && cacheable) {
+          retyped = true;
+          break;
+        }
+        readOnly = false;
         const write = member.parentPath;
         // A field with its own literal is fresh each time the class is evaluated.
         // A field initialized from an outer binding can survive such a call.
@@ -1708,13 +1694,15 @@ export function createMemberResolve({
         readOnly = false;
       }
     }
-    if (cacheable && readOnly) arrayElementReadProofs.set(literalPath.node, {
+    if (cacheable && readOnly) arrayElementReadProofs.set((stored ? slot : literalPath).node, {
       binding,
-      references: nativeReferences,
-      size: nativeReferences.length,
+      references: refs,
+      size: refs.length,
       iterations,
+      path: JSON.stringify(heldKeys),
+      retyped,
     });
-    return false;
+    return retyped;
   }
 
   // may a binding an alias read reaches the array through retype its elements? `hops` are the references

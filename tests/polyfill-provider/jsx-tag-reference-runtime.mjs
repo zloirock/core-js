@@ -38,7 +38,7 @@ async function valueOf(source) {
     filename: 'case.jsx',
     jsc: {
       parser: { syntax: 'ecmascript', jsx: true },
-      transform: { react: { pragma: 'h', throwIfNamespace: false } },
+      transform: { react: { pragma: 'h', pragmaFrag: 'Fragment', throwIfNamespace: false } },
       target: 'es2022',
     },
     module: { type: 'es6' },
@@ -53,8 +53,8 @@ async function valueOf(source) {
   return JSON.stringify([head, ...value.slice(1)]);
 }
 
-async function runRow(label, jsx) {
-  const source = `${ PRELUDE }${ COMPONENT }export const value = ${ jsx };\n`;
+async function runRow(label, jsx, component = COMPONENT, prelude = PRELUDE) {
+  const source = `${ prelude }${ component }export const value = ${ jsx };\n`;
   let babelCode, unpluginCode;
   try {
     babelCode = (await transformAsync(source, {
@@ -82,6 +82,23 @@ try {
   await runRow('paired tag', '<Component from="SUPPLIED" other={2}></Component>');
   await runRow('tag inside a nested arrow', '(() => <Component from="SUPPLIED" other={2} />)()');
   await runRow('tag behind a conditional', 'true ? <Component from="SUPPLIED" other={2} /> : null');
+
+  // The renderer, the factory and the fragment can all change the alias before the read.
+  // The compiler supplies the factory and fragment names even without a pragma in the source.
+  for (const [name, call] of [
+    ['Component', '<Component />'],
+    ['Component', 'h(Component, null)'],
+    ['h', '<div />'],
+    ['Fragment', '<></>'],
+  ]) {
+    const dynamic = `
+      const fake = { Promise: { try: () => 55 } };
+      let g = globalThis;
+      function ${ name }() { eval("g = fake"); return null; }
+      function read(root, key) { return root[key].try(() => 7); }
+    `;
+    await runRow(`dynamic binding after ${ call }`, `(${ call }, [await read(g, "Promise"), null])`, dynamic, name === 'h' ? '' : PRELUDE);
+  }
 
   // A JSX prop is a runtime value handed to the renderer. Its constructor must carry its statics;
   // the strings naming the element and attribute do not make the expression inert. A fresh process

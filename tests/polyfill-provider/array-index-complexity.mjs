@@ -1,44 +1,55 @@
 // Repeated indexed reads must not rescan the same binding's whole reference set per read.
 // Count member-object and reference-name reads after parsing and scope setup, independently of time.
 import { adapters, createChecker } from './harness.mjs';
+import { collectFileCensus } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
 const { check, checkTruthy, finish } = createChecker('array-index-complexity');
 
-for (const parser of adapters) for (const [kind, setup] of [
+for (const parser of adapters) for (const [kind, setup, source = 'rows', tail = ''] of [
   ['pristine', ''],
+  ['held', 'const box = { rows: [[1]] };', 'box.rows'],
+  ['unrelated write', 'const box = { rows: [[1]], other: 0 }; box.other = 1;', 'box.rows'],
+  ['held write', 'const box = { rows: [[1]] };', 'box.rows', 'box.rows[0] = [2];'],
   ['iterated', 'for (const el of rows) void el; void [...rows];'],
   ['extracted', 'use(rows.includes);'],
 ]) {
   const label = `${ parser.name }/${ kind }`;
   const counts = { members: [], references: [] };
   for (const size of [48, 96, 192]) {
-    const program = parser.parseAndScope(`const rows = [[1]]; ${ setup } ${ 'rows[0].at(0);'.repeat(size) }`);
-    const paths = parser.collectPaths(program, 'MemberExpression', path => path.node.computed);
+    const readsSource = `${ source }[0].at(0);`.repeat(size);
+    const program = parser.parseAndScope(`const rows = [[1]]; ${ setup } ${ readsSource } ${ tail }`);
+    const paths = parser.collectPaths(program, 'MemberExpression', path => path.node.computed
+      && path.parentPath.node.type === 'MemberExpression');
     const resolver = parser.makeResolver({ spellsMemberKey: () => false });
     let reads = 0;
     let names = 0;
     for (const path of paths) {
       const { object } = path.node;
-      const { name } = object;
+      const id = object.object ?? object;
+      const { name } = id;
       Object.defineProperty(path.node, 'object', {
         configurable: true,
         enumerable: true,
         get() { reads++; return object; },
       });
-      Object.defineProperty(object, 'name', {
+      Object.defineProperty(id, 'name', {
         configurable: true,
         enumerable: true,
         get() { names++; return name; },
       });
     }
-    paths.forEach(path => path.node.object.name);
+    paths.forEach(path => {
+      const { object } = path.node;
+      return (object.object ?? object).name;
+    });
     check(`${ label }/${ size }/counter control`, reads, size);
     check(`${ label }/${ size }/reference counter control`, names, size);
     reads = 0;
     names = 0;
     for (const path of paths) {
       if (kind === 'iterated') check(`${ label }/${ size }/indexed dispatcher`, resolver.resolvePropertyUnionHints(path.parentPath)?.has('array'), true);
-      else check(`${ label }/${ size }/indexed receiver`, resolver.resolveNodeType(path)?.constructor, 'Array');
+      else check(`${ label }/${ size }/indexed receiver`, resolver.resolveNodeType(path)?.constructor, tail ? undefined : 'Array');
     }
     checkTruthy(`${ label }/${ size }/analysis reads the members`, reads > 0);
     checkTruthy(`${ label }/${ size }/analysis reads the references`, names > 0);
@@ -103,6 +114,33 @@ for (const parser of adapters) for (const alias of [false, true]) {
   for (const [index, expected] of ['Array', 'string'].entries()) {
     const type = resolver.resolveNodeType(reads[index].get('object'));
     check(`${ parser.name }/${ alias }/slot ${ index }`, type?.primitive ? type.type : type?.constructor, expected);
+  }
+}
+
+// Each spread asks whether the file changed the length of its list. The keys read off that list are not walked again per spread.
+for (const parser of adapters) {
+  const iterator = Object.getPrototypeOf(new Set().values());
+  const { next } = iterator;
+  const steps = [48, 96, 192].map(size => {
+    const reads = Array.from({ length: size }, (_, i) => `use(prev[${ i }].length);`).join(' ');
+    const spreads = Array.from({ length: size }, (_, i) => `const list${ i } = [...prev, row]; list${ i }[0][0] = [7];`).join(' ');
+    const { node } = parser.parseAndScope(`function seed(prev) { prev.push(1); } seed([]); class G { rows = [['ab']];
+      run() { const row = this.rows[0], prev = [['x']]; ${ reads } ${ spreads } return this.rows[0][0].at(0); } } use(new G().run());`);
+    let count = 0;
+    iterator.next = function () {
+      count++;
+      return next.call(this);
+    };
+    try {
+      collectFileCensus(node, [mutationShapesReducer(null), escapedCtorReferencesReducer()]);
+    } finally {
+      iterator.next = next;
+    }
+    return count;
+  });
+  checkTruthy(`${ parser.name }/spread list/counter control`, steps[0] > 0);
+  for (let at = 1; at < steps.length; at++) {
+    checkTruthy(`${ parser.name }/spread list/doubling spreads stays linear/${ at }`, steps[at] <= 2.5 * steps[at - 1], steps.join(' -> '));
   }
 }
 

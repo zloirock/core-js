@@ -12,8 +12,8 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href) : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
 const { check, finish } = createChecker('object-destructuring-order');
-async function outputs(source, method, script = false, typescript = false) {
-  const options = { method, version: '4.0', targets: { ie: 11 } };
+async function outputs(source, method, script = false, typescript = false, overrides = {}) {
+  const options = { method, version: '4.0', targets: { ie: 11 }, ...overrides };
   const filename = typescript ? 'input.ts' : script ? 'input.cjs' : 'input.mjs';
   const babel = await transformAsync(source, {
     configFile: false,
@@ -26,6 +26,71 @@ async function outputs(source, method, script = false, typescript = false) {
   const plugin = createUnplugin(options);
   const first = plugin.transform(source, filename)?.code ?? source;
   return [['native', source], ['babel', babel.code], ['unplugin', first], ['second-pass', plugin.transform(first, filename, 'post')?.code ?? first]];
+}
+
+// The generated key capture and rest copy need the same builtins, even on a second pass.
+const ownKeys = 'reflect/own-keys';
+const descriptors = ['object/define-property', 'object/get-own-property-descriptor'];
+for (const [label, options, setup, imports] of [
+  ['modern', { targets: { chrome: 130 } }, '', []],
+  ['partial', { targets: { chrome: 50 } }, '', descriptors],
+  ['included', { targets: { chrome: 130 }, include: [ownKeys] }, '', [ownKeys]],
+  ['namespace', { targets: { chrome: 130 }, include: ['reflect/namespace'] }, '', [ownKeys]],
+  ['shadowed Reflect', { targets: { chrome: 130 } }, 'const Reflect = null;', [ownKeys]],
+  ['shadowed Object', { targets: { chrome: 130 } }, 'const Object = null;', descriptors],
+  ['patched method', { targets: { chrome: 130 } }, 'Reflect.ownKeys = custom;', [ownKeys]],
+  ['unknown global write', { targets: { chrome: 130 } }, 'globalThis[key] = {};', [ownKeys, ...descriptors]],
+  ['known global write', { targets: { chrome: 130 } }, 'globalThis.other = {};', []],
+  ['legacy', { exclude: [ownKeys] }, '', [ownKeys, ...descriptors]],
+]) {
+  const source = `function copy(user, key) {
+    ${ setup }
+    const { Array: { fromAsync }, [key]: value, ...rest } = user || globalThis;
+    return [fromAsync, value, rest];
+  }`;
+  for (const [host, code] of await outputs(source, 'usage-pure', false, false, options)) {
+    if (host === 'native') continue;
+    check(`rest imports/${ label }/${ host }/method`, code.includes('/array/from-async'), true);
+    for (const entry of [ownKeys, ...descriptors]) {
+      check(`rest imports/${ label }/${ host }/${ entry }`, code.includes(`/${ entry }`), imports.includes(entry));
+    }
+  }
+}
+
+// A user replacement does not turn a namespace read into a static import.
+for (const [label, source, entry, typescript = false] of [
+  [
+    'selected Map',
+    'const b = { C: flag ? Map : user }; if (other) b.C = custom; const C = b.C; C.groupBy([1], key);',
+    '/map/group-by',
+  ],
+  [
+    'selected Promise',
+    'const b = { C: flag ? Promise : user }; if (other) b.C = custom; const C = b.C; C.try(fn);',
+    '/promise/try',
+  ],
+  ['held Map', 'const b = { C: Map }; if (globalThis.flag) b.C = user; const C = b.C; C.groupBy([1], key);', '/map/group-by'],
+  ['wrapped value', 'const b = { C: (Array) }; if (flag) b.C = Object; b.C.groupBy([1], key);', '/object/group-by'],
+  ['cast value', 'const b = { C: Array as any }; if (flag) b.C = Object; b.C.groupBy([1], key);', '/object/group-by', true],
+  ['nested value', 'const b = { x: { C: Array } }; if (flag) b.x.C = Object; const C = b.x.C; C.groupBy([1], key);', '/object/group-by'],
+  ['wrapped Array', 'const b = ({ C: Array }); if (globalThis.flag) b.C = Object; b.C.groupBy([1], key);', '/object/group-by'],
+]) {
+  for (const [host, code] of await outputs(typescript ? scenarioSource(source) : source, 'usage-pure', false, typescript)) {
+    if (host !== 'native') check(`written namespace/${ label }/${ host }`, code.includes(entry), false);
+  }
+}
+
+// A known reader of the holder does not change the row shared with this.rows.
+for (const method of ['usage-pure', 'usage-global']) for (const read of ['Object.keys((b))', 'Array.isArray(b)', 'Reflect.ownKeys(b)']) {
+  const source = `class G { rows = [["ab"]]; run() {
+    const row = this.rows[0], b = {}; b.row = row; ${ read }; return this.rows[0][0].at(0);
+  } } new G().run();`;
+  for (const [host, code] of await outputs(source, method)) {
+    if (host === 'native') continue;
+    const label = `shared row after ${ read }/${ method }/${ host }`;
+    check(label, code.includes(method === 'usage-pure' ? '/string/instance/at' : '/es.string.at'), true);
+    check(`${ label }/array`, code.includes(method === 'usage-pure' ? '/actual/instance/at' : '/es.array.at'), false);
+  }
 }
 
 for (const method of ['usage-pure', 'usage-global']) for (const [statement, value] of [
@@ -70,6 +135,235 @@ for (const [host, code] of await outputs(
 }
 
 const cases = [
+  [
+    'constant computed names select both the constructor and its static',
+    'const a = "Array", b = "Map", f = "from", g = "groupBy"; '
+    + 'const { [a]: { [f]: from }, [b]: { [g]: groupBy }, [after]: x } = flag ? globalThis : user; '
+    + 'return [from([7]), typeof groupBy([7], String), x];',
+    '[read(false, custom, "x"), read(true, custom, "x")]',
+    [[42, 'number', 9], [[7], 'object', '__undefined__']],
+    'const custom = { Array: { from: () => 42 }, Map: { groupBy: () => 77 }, x: 9 };',
+    [],
+    'delete Array.from; delete Map.groupBy;',
+  ],
+  [
+    'a computed static after a dynamic key keeps the selected method in a branch',
+    'const method = "groupBy"; if (user) var { [after]: value, Map: { [method]: group } } = flag ? globalThis : user; '
+    + 'return [value, typeof group([7], String)];',
+    '[read(false, { Map: { groupBy: () => 77 }, x: 9 }, "x"), read(true, {}, "x")]',
+    [[9, 'number'], ['__undefined__', 'object']],
+    '',
+    [],
+    'delete Map.groupBy;',
+  ],
+  ...[
+    '[(after(), "Array")]: { from }, ...rest',
+    '[(after(), "Map")]: { groupBy }, Array: { from }, [flag]: x',
+    '[(after(), "Array")]: { from }, Map: { groupBy }, [flag]: x',
+  ].map(pattern => [
+    `a nullish receiver throws before the first computed constructor key: ${ pattern }`,
+    `try { const { ${ pattern } } = flag ? globalThis : user; return typeof from; } catch (error) { return error.name; }`,
+    '[read(false, null, boom), read(false, undefined, boom), read(false, {}, boom)]',
+    ['TypeError', 'TypeError', 'RangeError'],
+    'function boom() { effects.push("key"); throw new RangeError("boom"); }',
+    ['key'],
+  ]),
+  [
+    'a static after a computed key still reads the selected constructor',
+    'const { [after]: value, Map: { groupBy, ...rest } } = flag ? globalThis : user; '
+    + 'return [value, rest.extra, typeof groupBy([7], String)];',
+    '[read(false, source, "x"), read(true, source, "x")]',
+    [[9, 6, 'number'], ['__undefined__', '__undefined__', 'object']],
+    'const source = { get x() { effects.push("key"); return 9; }, '
+    + 'get Map() { effects.push("map"); return { groupBy: () => 77, extra: 6 }; } };',
+    ['key', 'map'],
+    'delete Map.groupBy;',
+  ],
+  [
+    'a conditional assignment does not give a user method the return type of Array.from',
+    'let value, from; ({ [after]: value, from } = flag ? Array : user); return from([7]).at(0);',
+    '[read(false, { from: () => "abc" }, "x"), read(true, {}, "x")]',
+    ['a', 7],
+    '',
+    [],
+    'delete Array.from; delete String.prototype.at;',
+  ],
+  ...[
+    ['before', 'const { Array: { from }, Map: { groupBy }, [after]: x } = flag ? globalThis : user;', ['array', 'map', 'x']],
+    ['after', 'const { Map: { groupBy }, Array: { from }, 0: x } = flag ? globalThis : user;', ['map', 'array', 'x']],
+    ['bodyless', 'if (user) var { Array: { from }, Map: { groupBy }, [after]: x } = flag ? globalThis : user;', ['array', 'map', 'x']],
+    ['loop', 'for (const { Array: { from }, Map: { groupBy }, [after]: x } = flag ? globalThis : user; ;)', ['array', 'map', 'x']],
+  ].map(([label, code, events]) => [
+    `selected Array and Map keep their own methods and positions: ${ label }`,
+    `${ code } return [from([7]), typeof groupBy([7], String), x];`,
+    '[read(false, custom, "0"), read(true, custom, "0")]',
+    [[42, 'number', 9], [[7], 'object', '__undefined__']],
+    'const custom = { get Array() { effects.push("array"); return { from: () => 42 }; }, '
+    + 'get Map() { effects.push("map"); return { groupBy: () => 77 }; }, get 0() { effects.push("x"); return 9; } };',
+    events,
+    'delete Array.from; delete Map.groupBy;',
+  ]),
+  [
+    'the inner and outer rest copies keep both constructors and exclude their own reads',
+    'const { Array: { from, ...inner }, Map: { groupBy }, ...outer } = flag ? globalThis : user; '
+    + 'return [from([7]), typeof groupBy([7], String), inner.extra, outer.x, "from" in inner, "Array" in outer, "Map" in outer];',
+    '[read(false, source), read(true, source)]',
+    [[42, 'number', 5, 9, false, false, false], [[7], 'object', '__undefined__', '__undefined__', false, false, false]],
+    'const source = { get Array() { effects.push("array"); '
+    + 'return { from: () => 42, get extra() { effects.push("inner"); return 5; } }; }, '
+    + 'get Map() { effects.push("map"); return { groupBy: () => 77 }; }, get x() { effects.push("outer"); return 9; } };',
+    ['array', 'inner', 'map', 'outer'],
+    'delete Array.from; delete Map.groupBy;',
+  ],
+  [
+    'a nested settings object beside the constructor preserves the selected method',
+    'for (const { options: { debug }, Array: { from }, [after]: value } = flag ? globalThis : user; ;) '
+    + 'return [debug, from([7]), value];',
+    '[read(false, { options: { debug: true }, Array: { from: () => 42 }, x: 9 }, "x"), read(true, {}, "x")]',
+    [[true, 42, 9], [false, [7], '__undefined__']],
+    'globalThis.options = { debug: false };',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    ['declaration', 'const', ';'],
+    ['bodyless declaration', 'if (user) var', ';'],
+    ['bodyless sibling', 'if (user) var n = 1,', ';'],
+    ['loop', 'for (const', '; ;)'],
+  ].map(([label, head, end]) => [
+    `a guarded default between two instance reads in a ${ label }`,
+    `let M = flag ? Array : user; ${ head } { at, of = (M = after, 9), name, extra } = M${ end } return [typeof at, of, name, extra];`,
+    'read(false, source, null)',
+    ['function', 9, 'own', 7],
+    'const source = { get at() { effects.push("at"); return () => 1; }, get of() { effects.push("of"); }, '
+    + 'get name() { effects.push("name"); return "own"; }, get extra() { effects.push("extra"); return 7; } };',
+    ['at', 'of', 'name', 'extra'],
+  ]),
+  [
+    'a native property before the final instance read keeps its original receiver',
+    'let M = flag ? Array : user; const { at, of = (M = after, 9), extra, name } = M; return [typeof at, of, extra, name];',
+    'read(false, { at() {}, extra: 7, name: "own" }, null)',
+    ['function', 9, 7, 'own'],
+  ],
+  ...['M = {}', '{ x: M } = { x: {} }', '[M] = [{}]'].map(write => [
+    `a queued assignment keeps its receiver across a default with ${ write }`,
+    'let M = flag ? Array : user; let first, method, tail; '
+    + `({ name: first, of: method = (${ write }, 9), from: tail } = M); return [first, typeof method, tail([7])];`,
+    '[read(false, source), read(true)]',
+    [['own', 'number', 77], ['Array', 'function', [7]]],
+    'const source = { get name() { effects.push("name"); return "own"; }, get of() { effects.push("of"); }, '
+    + 'get from() { effects.push("from"); return () => 77; } };',
+    ['name', 'of', 'from'],
+    'delete Array.from; delete Array.of;',
+  ]),
+  [
+    'a second queued instance default can reassign the receiver before the first static guard',
+    'let M = flag ? Array : user; let name, at, of, from; '
+    + '({ name, at = (M = {}, 9), of, from } = M); return [name, at, of, from];',
+    'read(false, source)',
+    ['own', 9, 44, 77],
+    'const source = { get name() { effects.push("name"); return "own"; }, get at() { effects.push("at"); }, '
+    + 'get of() { effects.push("of"); return 44; }, get from() { effects.push("from"); return 77; } };',
+    ['name', 'at', 'of', 'from'],
+  ],
+  ...['name, ', ''].map(lead => [
+    `a detached guard preserves a second static ${ lead ? 'after' : 'without' } an instance read`,
+    'let M = flag ? Array : user; let name, of, from, extra; '
+    + `({ ${ lead }of = (M = {}, 9), from, extra } = M); return [typeof of, from([7]), extra];`,
+    '[read(false, { name: "own", from: () => 42, extra: 8 }), read(true)]',
+    [['number', 42, 8], ['function', [7], '__undefined__']],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'a selected realm inside an array keeps the object pattern on its own level',
+    'const [{ Map: { groupBy }, [after]: value }] = [flag ? globalThis : user]; return [typeof groupBy, value];',
+    '[read(false, { Map: { groupBy: 42 }, extra: 5 }, "extra"), read(true, {}, "extra")]',
+    [['number', 5], ['function', '__undefined__']],
+  ],
+  [
+    'a selected symbol constructor carries the well-known key beside an outer rest',
+    'const { Symbol: { match }, ...rest } = flag ? globalThis : user; return [typeof match, rest.extra];',
+    '[read(false, { Symbol: { match: 42 }, extra: 5 }), read(true)]',
+    [['number', 5], ['symbol', '__undefined__']],
+  ],
+  [
+    'a selected map constructor carries its static beside an inner rest',
+    'const { Map: { groupBy, ...rest } } = flag ? globalThis : user; return [typeof groupBy, rest.extra, "groupBy" in rest];',
+    '[read(false, { Map: { groupBy: 42, extra: 5 } }), read(true)]',
+    [['number', 5, false], ['function', '__undefined__', false]],
+    '',
+    [],
+    'delete Map.groupBy;',
+  ],
+  [
+    'a detached declaration keeps the static after a second instance read',
+    'let M = flag ? Array : user; const { at, of = (M = after, 9), name, from } = M; return [typeof of, name, from([7])];',
+    '[read(false, { name: "own", from: () => 42 }, null), read(true)]',
+    [['number', 'own', 42], ['function', 'Array', [7]]],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...[
+    ['declaration', 'const { name: label, of = (C = other, 9), extra } = C;'],
+    ['assignment', 'let label, of, extra; ({ name: label, of = (C = other, 9), extra } = C);'],
+    ['bodyless declaration', 'if (user) var { name: label, of = (C = other, 9), extra } = C;'],
+    ['bodyless siblings', 'if (user) var n = 1, { name: label, of = (C = other, 9), extra } = C;'],
+  ].map(([label, code]) => [
+    `an earlier default rebinds the source of a guarded ${ label }`,
+    `const other = { extra: 0 }; let C = flag ? Array : user; ${ code } return [label, of, extra];`,
+    'read(false, { name: "own", extra: 7 })',
+    ['own', 9, 7],
+  ]),
+  ...[
+    ['header', 'for (const { Array: { from }, ...rest } = flag ? globalThis : user; ;) return [from([7]), rest.x];'],
+    ['assignment', 'let from, rest; ({ Array: { from }, ...rest } = flag ? globalThis : user); return [from([7]), rest.x];'],
+    ['pattern with a numeric sibling', 'const { Array: { from }, 0: first, ...rest } = flag ? globalThis : user; return [from([7]), rest.x];'],
+    ['prefix', 'const { Array: { from }, ...rest } = (effects.push("prefix"), flag ? globalThis : user); return [from([7]), rest.x];'],
+  ].map(([label, code]) => [
+    `read the selected method before copying rest in the ${ label }`,
+    code,
+    '[read(false, custom), read(true, custom)]',
+    [[42, 3], [[7], '__undefined__']],
+    'const custom = { get Array() { effects.push("ctor"); return { get from() { effects.push("method"); return () => 42; } }; }, '
+    + 'get x() { effects.push("rest"); return 3; } };',
+    label === 'prefix' ? ['prefix', 'ctor', 'method', 'rest', 'prefix'] : ['ctor', 'method', 'rest'],
+    'delete Array.from;',
+  ]),
+  [
+    'selected realm with an absent constructor and a computed sibling',
+    'for (const { Iterator: { from }, [after]: value } = flag ? globalThis : user; ;) return [typeof from, value];',
+    '[read(false, { Iterator: { from: 42 }, extra: 5 }, "extra"), read(true, {}, "extra")]',
+    [['number', 5], ['function', '__undefined__']],
+    '',
+    [],
+    'delete globalThis.Iterator;',
+  ],
+  [
+    'retained iterator constructor in a branch container',
+    'const { from, extra } = flag ? [Iterator][0] : Set; return [typeof from, extra];',
+    'read(true)',
+    ['function', '__undefined__'],
+    '',
+    [],
+    'delete globalThis.Iterator;',
+  ],
+  ...[
+    ['both defaults', 'const [{ a: { b: { [(effects.push("key"), "c")]: v, at: x } = {} } = {}, d: w }] = [flag ? user : after];'],
+    ['outer default', 'const [{ a: { b: { [(effects.push("key"), "c")]: v, at: x } } = {}, d: w }] = [flag ? user : after];'],
+    ['inner default', 'const [{ a: { b: { [(effects.push("key"), "c")]: v, at: x } = {} }, d: w }] = [flag ? user : after];'],
+    ['plain key', 'const [{ a: { b: { c: v, at: x } = {} } = {}, d: w }] = [flag ? user : after];'],
+  ].map(([label, code]) => [
+    `selected array element with ${ label }`,
+    `${ code } return [v, x.call([7], 0), w];`,
+    'read(true, { a: { b: Object.assign([1], { c: 2 }) }, d: 3 }, {})',
+    [2, 7, 3],
+    '',
+    label === 'plain key' ? [] : ['key'],
+    'delete Array.prototype.at;',
+  ]),
   ...[
     ['parenthesized alias', 'const c = { row: ["abc"] }; let row; ({ row } = c); c.row[0] = [7]; return (row)[0].at(0);'],
     ['selection between names', 'const a = ["abc"], b = ["def"]; a[0] = [7]; const row = user ? (b) : (a); return row[0].at(0);'],
@@ -945,6 +1239,80 @@ const cases = [
       'class Grid { rows = [["abc"]]; first() { for (const [v] of this.rows) return v.at(0); } } '
       + 'const grid = new Grid(); grid.rows[0][0] = [7]; return grid.first();',
     ],
+    ...[
+      'const row = this.rows[0], b = {}; b.row = row; eval("b.row[0] = [7]"); Object.keys(b);',
+      'const row = this.rows[0], b = {}; b.row = row; Object.keys(b).map(k => b[k])[0][0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; Object.keys(b); const r = b.row || []; r.splice(0, 1, [7]);',
+      'const row = this.rows[0], b = {}; b.row = row; Object.freeze(b).row[0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; Object.values(b)[0][0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; Object.setPrototypeOf({}, b).row[0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; JSON.stringify(b, (k, v) => { if (k === "row") v[0] = [7]; return v; });',
+      'const row = this.rows[0], b = {}; function set(p) { p.row = row; } b.row = row; b.row = ["x"]; set(b); b.row[0] = [7];',
+      'const row = this.rows[0], b = {}, h = { set(p) { p.row = row; } }; b.row = row; b.row = ["x"]; h.set(b); b.row[0] = [7];',
+      'const row = this.rows[0], b = {}, w = { b }; b.row = row; b.row = ["x"]; w.b.row = row; b.row[0] = [7];',
+      'const row = this.rows[0], b = { row }, w = [b]; b.row = ["x"]; w[0].row = row; b.row[0] = [7];',
+      'const row = this.rows[0], b = { "0": row }, w = { b }; b[0] = ["x"]; w.b[0] = row; b[0][0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; const a = b.row; b.row = ["x"]; a[0] = [7];',
+      'const row = this.rows[0]; let b = {}; const a = b; b.row = row; b = {}; b.row = ["x"]; a.row[0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; const a = [b.row]; b.row = ["x"]; a[0][0] = [7];',
+      'const row = this.rows[0], b = {}; b.row = row; b.row = b.row || []; b.row[0] = [7];',
+      'const list = this.rows, b = {}; b.list = list; b.list = b.list.filter(Boolean); b.list[0][0] = [7];',
+      'const list = this.rows, b = {}; b.list = list; b.list = [...b.list]; b.list[0][0] = [7];',
+      'const row = this.rows[0], b = { inner: row }, list = [b.inner]; b.inner = ["cd"]; b.inner[0] = "ok"; list[0][0] = [7];',
+      'const row = this.rows[0], box = {}; function set() { box.row[0] = [7]; } box.row = row; set();',
+      'const row = this.rows[0], box = { 0: row }; box[0][0] = [7];',
+      'const row = this.rows[0], box = { [(0)]: row }; box[0][0] = [7];',
+      'const list = this.rows, box = [0, ...list]; box[1][0] = [7];',
+      'const row = this.rows[0], prev = [0], list = [...prev, row]; list[1][0] = [7];',
+    ].map(write => [
+      `a local wrapper passes a shared row through ${ write }`,
+      `class G { rows = [["abc"]]; run() { ${ write } return this.rows[0][0].at(0); } } return new G().run();`,
+    ]),
+    [
+      'a local wrapper passes a shared row restored through a dynamic key',
+      'class G { rows = [["abc"]]; run(k) { const row = this.rows[0], b = {}; b.row = row; b.row = ["x"]; '
+      + 'b[k] = row; b.row[0] = [7]; return this.rows[0][0].at(0); } } return new G().run("row");',
+    ],
+    [
+      'a local wrapper passes a shared row before a replacement',
+      'class G { rows = [["abc"]]; run(set, i) { const row = this.rows[0], box = { row }; set(box.row); '
+      + 'box.row = ["x"]; box.row[i] = [7]; return this.rows[0][0].at(0); } } return new G().run(r => { r[0] = [7]; }, 0);',
+    ],
+    [
+      'a shared row survives reading a parenthesized argument after a write to its source',
+      'const rows = [["ab"], ["cd"]]; function id(v) { return v; } const c = rows.slice(); const x = id((c)); '
+      + 'c[0][0] = [7]; return x[0][0].at(0);',
+    ],
+    [
+      'a property installed before passing a wrapper to another function',
+      'class G { rows = [["abc"]]; run(set) { const row = this.rows[0], box = {}; box.row = row; set(box); '
+      + 'return this.rows[0][0].at(0); } } return new G().run(box => { box.row[0] = [7]; });',
+    ],
+    ...[
+      'function id(value) { return value; } const c = rows.slice(); const x = id((c));',
+      'const x = new Store((rows.slice())).a;',
+      'const c = rows.slice(); const x = new Store((c)).read();',
+      'class H { constructor(a) { this.a = (a); } } const x = new H(rows.slice()).a;',
+      'const x = new Store(rows.slice()).a;',
+      'const x = new Store(rows.slice()).read();',
+      'const t = new Store(rows.slice()); const x = t.read();',
+      'const c = rows.slice(); const x = new Store(c).read();',
+      'const c = rows.slice(); const t = new Store(c); const x = t.read();',
+      'class Holder { a = rows.slice(); } const x = new Holder().a;',
+      'const { r: x } = { r: rows.slice() };',
+      'function id(value) { return value; } const x = id(rows.slice());',
+      'const x = rows.concat();',
+    ].map(copy => [
+      `a shared row survives ${ copy }`,
+      'const rows = [["abc"]]; class Store { constructor(a) { this.a = a; } read() { return this.a; } } '
+      + `${ copy } x[0][0] = [7]; return rows[0][0].at(0);`,
+    ]),
+    ['writing through a temporary copy', 'const rows = [["abc"]]; rows.slice()[0][0] = [7]; return rows[0][0].at(0);'],
+    [
+      'two paths to a shared holder differ at a callback write',
+      'const x = { rows: ["abc"] }, box = { p: { "q,r": x }, "r,p": { q: x } }; box.p["q,r"].rows[0].at(0); '
+      + 'box["r,p"].q.rows.forEach((v, i, a) => { a[0] = [7]; }); return box["r,p"].q.rows[0].at(0);',
+    ],
     [
       'assigned list',
       'const box = { items: ["abc"] }; let items; ({ items } = box); const get = () => box.items; '
@@ -959,6 +1327,120 @@ const cases = [
     [],
     'delete Array.prototype.at; delete String.prototype.at;',
     method,
+  ])),
+  ...[
+    ['{ rows: ["abc"] }', 'box.rows'],
+    ['{ inner: { rows: ["abc"] } }', 'box.inner.rows'],
+    ['[["abc"]]', 'box[0]'],
+  ].flatMap(([init, access]) => ['usage-pure', 'usage-global'].map(method => [
+    `a callback changes an alias between two reads of ${ access } in ${ method }`,
+    `const box = ${ init }, rows = ${ access }; const a = ${ access }[0].at(0); `
+    + `rows.forEach((v, i, arr) => { arr[0] = [7]; }); return [a, ${ access }[0].at(0)];`,
+    'read()',
+    ['a', 7],
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+    method,
+  ])),
+  ...['usage-pure', 'usage-global'].map(method => [
+    'a local wrapper passes a replacement only to the new row',
+    'class G { rows = [["abc"]]; run() { const row = this.rows[0], box = {}; box.row = row; box.row = ["x"]; '
+    + 'box.row[0] = [7]; return [this.rows[0][0].at(0), box.row[0].at(0)]; } } return new G().run();',
+    'read()',
+    ['a', 7],
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+    method,
+  ]),
+  ...['usage-pure', 'usage-global'].map(method => [
+    'a local wrapper passes a shared row unless the selected alias replaces it',
+    'class G { rows = [["abc"]]; run() { const row = this.rows[0], b = {}, spare = {}, a = flag ? b : spare; '
+      + 'b.row = row; a.row = ["x"]; b.row[0] = [7]; return this.rows[0][0].at(0); } } return new G().run();',
+    '[read(false), read(true)]',
+    [7, 'a'],
+    '',
+    [],
+    'delete Array.prototype.at; delete String.prototype.at;',
+    method,
+  ]),
+  [
+    'a conditional constructor after the holder selects an unmodified native',
+    'const box = { Type: flag ? Array : user }; if (after) box.Type = after; const C = box.Type; return C.from("xy");',
+    '[read(true), read(false, { from: () => 42 }), read(true, null, { from: () => 55 })]',
+    [['x', 'y'], 42, 55],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  ...[0, 65].map(count => [
+    `a static changed through a call after ${ count } stores`,
+    'const F = { from: () => 42 }, box = { Type: F }; '
+    + `${ 'box.Type = F; '.repeat(count) }box.Type = Array; user(box.Type); return box.Type.from("ab");`,
+    'read(true, C => { C.from = () => 5; })',
+    5,
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  [
+    'a custom slice does not replace the original constructor',
+    'const obj = { 0: [Array], slice() { return [[{}]]; } }; obj.slice()[0][0] = { from: () => 42 }; return obj[0][0].from("ab");',
+    'read()',
+    ['a', 'b'],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a custom slice leaves a held Array intact',
+    'const rows = [[Array]]; rows.slice = () => [[{}]]; rows.slice()[0][0] = { from: () => 42 }; return rows[0][0].from("ab");',
+    'read()',
+    ['a', 'b'],
+    '',
+    [],
+    'delete Array.from;',
+  ],
+  [
+    'a custom slice does not install a constructor in the original array',
+    'const rows = [[{ from: () => 42 }]]; rows.slice = () => [[{}]]; rows.slice()[0][0] = Array; return rows[0][0].from("ab");',
+    'read()',
+    42,
+  ],
+  ...[63, 64, 65].map(count => [
+    `a direct constructor replacement after ${ count } writes`,
+    'const F = { from: () => 42 }, box = { Type: F }; '
+    + `${ 'box.Type = F; '.repeat(count) }box.Type = Array; return box.Type.from("ab");`,
+    'read()',
+    ['a', 'b'],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  ...[0, 65].map(count => [
+    `a conditional constructor after ${ count } writes to a nested field`,
+    'const F = { from: () => 42 }, box = { inner: { Type: F } }; '
+    + `${ 'box.inner.Type = F; '.repeat(count) }if (flag) box.inner.Type = Array; const C = box.inner.Type; return C.from("ab");`,
+    '[read(false), read(true)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
+  ]),
+  ...[0, 1, 63, 64, 65].flatMap(count => [
+    'return box.Type.from("ab");',
+    'const C = box.Type; return C.from("ab");',
+    'const { Type: C } = box; return C.from("ab");',
+  ].map(read => [
+    `a conditional constructor after ${ count } writes: ${ read }`,
+    'const F = { from: () => 42 }, box = { Type: F }; '
+    + `${ 'box.Type = F; '.repeat(count) }if (flag) box.Type = Array; ${ read }`,
+    '[read(false), read(true)]',
+    [42, ['a', 'b']],
+    '',
+    [],
+    'delete Array.from;',
   ])),
   [
     'a promise can deliver shared rows to the caller',
@@ -1777,6 +2259,15 @@ const cases = [
     'usage-global',
   ],
   [
+    'catch key resolves outside the body const before lowering',
+    'const key = "at"; try { throw [3]; } catch ({ [key]: read }) { const key = "caught"; return [key, read.call([7], 0)]; }',
+    'read()',
+    ['caught', 7],
+    '',
+    [],
+    'delete Array.prototype.at;',
+  ],
+  [
     'loop head RHS in TDZ',
     'const rows = [[1]]; try { for (const { at: rows } of rows) return typeof rows; } catch (e) { return e.name; }',
     'read()',
@@ -2250,6 +2741,43 @@ try {
       await fs.writeFile(driver, `${ host === 'native' ? '' : 'delete Array.of;' }
         const { r, effects } = await import(${ JSON.stringify(pathToFileURL(file).href) }); export { r, effects };`);
       check(`typed initializer/${ init }/${ host }`, await runInWorker(driver, { strip: false }), 'OK|["of",0]|[]');
+    }
+  }
+  for (const method of ['usage-pure', 'usage-global']) {
+    const input = scenarioSource(`const rows: any[][] = [["ab"]];
+      function id(v: any) { return v; }
+      const c = rows.slice(), x = id(c!);
+      c[0][0] = [7];
+      export const r = x[0][0].at(0); export const effects = [];`);
+    for (const [host, code] of await outputs(input, method, false, true)) {
+      if (repeatsDefaultPass(host)) continue;
+      const result = await transformAsync(code, { filename: 'alias.ts', configFile: false, babelrc: false, plugins: [lower] });
+      const file = path.join(directory, `alias-${ index++ }.mjs`);
+      await fs.writeFile(file, result.code);
+      const driver = path.join(directory, `alias-driver-${ index++ }.mjs`);
+      await fs.writeFile(driver, `${ host === 'native' ? '' : 'delete Array.prototype.at;' }
+        const { r, effects } = await import(${ JSON.stringify(pathToFileURL(file).href) }); export { r, effects };`);
+      check(`typed copy argument/${ method }/${ host }`, await runInWorker(driver, { strip: false }), 'OK|7|[]');
+    }
+  }
+  // A repeated read or an effectful key can move the receiver default into the body.
+  for (const declaration of ['enum', 'const enum']) for (const key of ['at', '[(hits++, "at")]']) {
+    const input = scenarioSource(`const row = [1]; let hits = 0;
+      function read({ at, ${ key }: second } = row) {
+        ${ declaration } row { Zero }
+        return [typeof at, at === second, hits];
+      }
+      export const r = read(); export const effects: string[] = [];`);
+    for (const [host, code] of await outputs(input, 'usage-pure', false, true)) {
+      if (repeatsDefaultPass(host)) continue;
+      const result = await transformAsync(code, { filename: 'parameter.ts', configFile: false, babelrc: false, plugins: [lower] });
+      const file = path.join(directory, `enum-default-${ index++ }.mjs`);
+      await fs.writeFile(file, result.code);
+      check(
+        `parameter default/${ declaration }/${ key }/${ host }`,
+        await runInWorker(file, { strip: false }),
+        `OK|["function",true,${ key === 'at' ? 0 : 1 }]|[]`,
+      );
     }
   }
   for (const name of ['Array', 'key', 'Other']) {

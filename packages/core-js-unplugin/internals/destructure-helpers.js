@@ -1439,17 +1439,10 @@ export function splitMultiDeclaratorHost({ program, declarator, declaration, bod
   }
 }
 
-// do the jobs of one declarator all keep an SE-KEY sentinel - the claims the sibling join serves?
-function seKeySentinelJobs(declJobs, adapter = null) {
-  return declJobs.every(job => job.sentinel
-    && computedKeyHasSideEffects(job.prop, { ...nodeSite(job.prop, job.metaPath), adapter }));
-}
-
-// Bodyless claims whose effectful key must precede the receiver read. Ask the source
-// prop: a bodyless job carries no `seKey` flag.
-function bodylessExtractionFollows(job, adapter) {
-  return !!(job.sentinel && job.readsReceiver && job.prop?.computed
-    && computedKeyHasSideEffects(job.prop, { ...nodeSite(job.prop, job.metaPath), adapter }));
+// Registration classifies effectful keys before child rewrites. A detached guard
+// after a native sibling also has to wait for the residual.
+function bodylessExtractionFollows(job) {
+  return job.guardDetach === 'after' || (job.sentinel && job.readsReceiver && job.seKey);
 }
 
 // Bodyless siblings use the ordinary initializer obligations. A memo or a live residual
@@ -1504,7 +1497,8 @@ export function drainBodylessMultiMemo(
     emitDeclaratorMemo({ refName: memoRef, declarator, statements, declJobs, kind: 'const' });
     // A residual without effectful sentinel keys follows its extractions in a separate
     // statement. A static claim beside rest keeps its excluded key in that residual.
-    if (residualLives && !seKeySentinelJobs(declJobs, adapter)) {
+    if (residualLives && declJobs.some(job => !job.sentinel || !job.seKey)
+      && declJobs.every(job => job.guardDetach !== 'after')) {
       statements.push(
         ...declJobs.map((job, at) => variableDeclaration(declaration.kind, [variableDeclarator(jobBindingTarget(job), values[at])])),
         variableDeclaration(declaration.kind, [declarator]),
@@ -1515,10 +1509,10 @@ export function drainBodylessMultiMemo(
     const extracted = declJobs.map((job, at) => ({ job, item: variableDeclarator(jobBindingTarget(job), values[at]) }));
     const joined = [
       ...residualLives ? [declarator] : [],
-      ...extracted.filter(({ job }) => bodylessExtractionFollows(job, adapter)).map(({ item }) => item),
+      ...extracted.filter(({ job }) => bodylessExtractionFollows(job)).map(({ item }) => item),
     ];
     statements.push(
-      ...extracted.filter(({ job }) => !bodylessExtractionFollows(job, adapter))
+      ...extracted.filter(({ job }) => !bodylessExtractionFollows(job))
         .map(({ item }) => variableDeclaration(declaration.kind, [item])),
       ...joined.length ? [variableDeclaration(declaration.kind, joined)] : [],
     );
@@ -1755,7 +1749,7 @@ export function orderResidualDeclarators({ declarator, jobs, values }, { removeC
     declarator.id.properties = [];
   } else if (declarator.id.properties.length) {
     const [first] = declarator.id.properties;
-    if (reanchor(declarator)) {
+    if (reanchor(declarator) || jobs.some(job => job.guardDetach === 'after')) {
       residuals.push({ source: first, anchored: true, item: declarator });
       residualTaken = true;
     }

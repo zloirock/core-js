@@ -1017,9 +1017,10 @@ export function releasedDestructureCaptureTail(init, ctx) {
 
 // A live assignment residual and every extraction share one receiver evaluation. A lifted
 // prefix leaves the tail to these readers. Stable names/this, a proven realm selection, or
-// literal overwrites which keep their own native read require no shared capture. This query
-// runs after consumption and never allocates the ref the binding may need for its answer.
+// literal overwrites which keep their own native read require no shared capture. Check
+// writes before removing properties, then allocate a ref only for the surviving readers.
 export function assignmentNeedsReceiverMemo(assignment, reads, ctx = null) {
+  if (reads.some(read => read.needsMemo)) return true;
   if (reads.every(read => !read.readsReceiver)) return false;
   const whole = peelTransparentExpr(assignment.right);
   const right = reads.some(read => read.seqPrefix?.length) ? peelNestedSequenceExpressions(whole).tail : whole;
@@ -4236,7 +4237,8 @@ export function planLoopHeadExtraction(path, {
   const declarator = assignment ? { id: left.node } : left.node.declarations[0];
   if (declarator.init || !declarator.id || declarator.id.type === 'Identifier') return null;
   const host = assignment ? left : left.get('declarations')[0];
-  const typeProbe = firstPatternProp(assignment ? left : host.get('id'));
+  const pattern = assignment ? left : host.get('id');
+  const typeProbe = firstPatternProp(pattern);
   if (typeProbe) primeDestructureReceiverTypes?.(typeProbe);
   const elementType = path.node.type === 'ForOfStatement' ? resolveForOfResolvedElement?.(path) ?? null
     : typeProbe ? resolvePropertyObjectType?.(typeProbe) ?? null : null;
@@ -4246,7 +4248,7 @@ export function planLoopHeadExtraction(path, {
     bodyNode: path.node.body,
     scope: path.scope,
     adapter,
-    path,
+    path: pattern,
     resolvePure,
     walkNode,
     objectHint: toHint?.(elementType) ?? null,
@@ -4264,7 +4266,7 @@ export function planLoopHeadExtraction(path, {
     const native = Object.create(adapter);
     const isMutated = adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic;
     native.isMutatedStaticSlot = (owner, key, read) => (owner !== 'Reflect' || key !== 'apply') && isMutated(owner, key, read);
-    const ctx = { scope: path.scope, path, adapter };
+    const ctx = { scope: path.scope, path: pattern, adapter };
     const name = resolveObjectName({ objectNode: call, ...ctx, adapter: native });
     // Only the head and outer scope surround a relocated read placed before the original body.
     if (name && guardableSelectionArms([name], adapter).length && !patternBindsName(declarator.id, name)
@@ -4300,6 +4302,7 @@ function scopedHeadPlan(pattern, body, unobservable, bindingsEscape) {
   return { unobservable, separateBody: collision || readsBodyName };
 }
 
+// Pass the pattern path so lookups exclude lexical declarations in the original body.
 // Decide whether a catch or loop pattern needs a declaration inside its body. A computed
 // key with machinery, an observed property or a nested claim can require that host.
 // Claims already served by a receiver mirror stay with it. Returned unobservable props
@@ -4320,6 +4323,7 @@ export function planCatchClauseExtraction({
   assignment = false,
   bindingsEscape = assignment,
 }) {
+  const ctx = { scope, adapter, path };
   // an ARRAY param relocates for a claim under any of its elements: they bind by ITERATION, so the
   // per-prop questions below (which key is resolvable, which rewrite is observable) have no subject
   // here - what the relocation buys is a DECLARATION HOST, and the element rename takes it from
@@ -4329,8 +4333,8 @@ export function planCatchClauseExtraction({
     ? arrayLiteralIterableElements(iterableNode)?.filter(Boolean) ?? [] : [];
   if (paramNode?.type === 'ArrayPattern') {
     // ... unless every claim below is the receiver mirror's, like the object pattern's below
-    const claim = mirrorHosts ? nestedClaimBeyondMirror(paramNode, elementNodes, { scope, adapter, path, resolvePure })
-      : (paramNode.elements ?? []).some(element => patternHoldsClaim(element, resolvePure, true, { scope, adapter, path }));
+    const claim = mirrorHosts ? nestedClaimBeyondMirror(paramNode, elementNodes, { ...ctx, resolvePure })
+      : (paramNode.elements ?? []).some(element => patternHoldsClaim(element, resolvePure, true, ctx));
     return claim ? scopedHeadPlan(paramNode, bodyNode, [], bindingsEscape) : null;
   }
   if (paramNode?.type !== 'ObjectPattern' || !paramNode.properties?.length) return null;
@@ -4345,7 +4349,7 @@ export function planCatchClauseExtraction({
     if (!isPropertyNode(prop)) return false;
     // through the consuming canon: a bound computed key (`{ [k]: { at } }`) names the slot its
     // fold spells, so the relocation buys that claim its host like the literal spelling's
-    const key = consumableHopSlotName(prop, adapter ? { scope, adapter, path } : null);
+    const key = consumableHopSlotName(prop, adapter ? ctx : null);
     if (key === null) return false;
     // Ask the same receiver question as the mirror before the instance fallback. A constructor
     // reached through a call, alias, container or selection still supplies its static in the
@@ -4371,13 +4375,7 @@ export function planCatchClauseExtraction({
     if (spelled) viaElement.push(prop);
     return spelled;
   });
-  const hasMachinery = paramNode.properties.some(prop => computedPropKeyHostsMachinery({
-    propNode: prop,
-    scope,
-    adapter,
-    path,
-    resolvePure,
-  }));
+  const hasMachinery = paramNode.properties.some(prop => computedPropKeyHostsMachinery({ propNode: prop, ...ctx, resolvePure }));
   // ... and a prop whose VALUE is a nested pattern buys the same thing the array param buys: the
   // key here names no member, the claim sits below it, and what it lacks is a declaration host -
   // the relocation gives it one and its own route takes it from there (`catch ({ y: { flat } })`
@@ -4385,23 +4383,23 @@ export function planCatchClauseExtraction({
   // claimed)
   // ... under a key the consume can NAME: a bound computed one folds, an evaluating one stays out
   const nestedClaim = paramNode.properties.some(prop => isPropertyNode(prop)
-    && consumableHopSlotName(prop, adapter ? { scope, adapter, path } : null) !== null
-    && patternHoldsClaim(prop.value, resolvePure, false, { scope, adapter, path }));
+    && consumableHopSlotName(prop, adapter ? ctx : null) !== null
+    && patternHoldsClaim(prop.value, resolvePure, false, ctx));
   // ... and a nested claim the mirror answers on every element is the mirror's, not a host's
   const nestedBeyondMirror = mirrorHosts
-    ? nestedClaimBeyondMirror(paramNode, elementNodes, { scope, adapter, path, resolvePure, nestedOnly: true }) : nestedClaim;
+    ? nestedClaimBeyondMirror(paramNode, elementNodes, { ...ctx, resolvePure, nestedOnly: true }) : nestedClaim;
   if (!hasMachinery && !nestedClaim && !nestedBeyondMirror && !resolvableProps.length) return null;
   // ... so a pattern the mirror HOSTS, whose every claim came from the element channel and whose
   // every key the literal can carry, is left to it: a rest gathers what no read names, a duplicate
   // key would need one property twice, and a key with no static spelling has no slot to sit in
   // ... and whose passthroughs the literal reads in order (`levelPassthroughOutruns`)
   if (mirrorHosts && !hasMachinery && !nestedBeyondMirror && viaElement.length === resolvableProps.length
-    && patternKeysMirrorable({ paramNode, scope, adapter, path })
+    && patternKeysMirrorable({ paramNode, ...ctx })
     && !levelPassthroughOutruns({
       node: paramNode,
       pattern: paramNode,
       literalServes: prop => resolvableProps.includes(prop),
-      ctx: { scope, adapter, path },
+      ctx,
     })) return null;
   // Existing targets and var declarations remain observable after the loop.
   const unobservable = bindingsEscape ? [] : resolvableProps.filter(prop => !catchPropRewriteObservable({

@@ -11,7 +11,7 @@
 // Cluster-private:
 //   resolveTypeArgs                  - phase-1 / phase-2 type-arg resolution with alpha-
 //                                      rename to drop colliding outer entries
-import { MAX_DEPTH, boxForDeclaration, primitiveTypeOf, withDeclarationIdentity } from './base.js';
+import { MAX_DEPTH, boxForDeclaration, nodeRangeContains, primitiveTypeOf, withDeclarationIdentity } from './base.js';
 import {
   collectQualifiedSegments,
   synthInterfaceExtendsRef,
@@ -345,16 +345,13 @@ export function createUserTypeResolve({
     return typeName;
   }
 
-  // inline form of an EXTERNAL declaration named by a sibling-colliding ref, INDEPENDENT of
-  // declaration kind: an alias inlines its body, a non-generic interface its structural members;
-  // any other kind (class / enum / generic interface) has no self-ref-free inline form, so it
-  // collapses to `unknown` - that still breaks the capture chain (the sibling's mapping can no
-  // longer bind the wrong type), trading a wrong recapture for a safe under-resolve. returns null
-  // when no external declaration exists - the colliding name IS the type-param itself (an
-  // intentional sibling reference), to be left for the transitive pass to bind
+  // Keep the caller's own parameter free. Only inline a colliding external
+  // declaration when it has a self-contained representation.
   function externalColliderInline(name, scope) {
     const decl = findTypeDeclaration([name], scope);
     if (!decl) return null;
+    const param = findTypeParameter(name, scope);
+    if (param && !nodeRangeContains(param.scope.block ?? param.scope.path?.node, decl)) return null;
     if (isTypeAlias(decl)) return typeAliasBody(decl) ?? null;
     if (isInterfaceDeclaration(decl) && !decl.typeParameters) {
       const members = interfaceBodyMembers(decl);
@@ -363,19 +360,8 @@ export function createUserTypeResolve({
     return TS_UNKNOWN_TYPE;
   }
 
-  // capture-avoidance for an EXPLICIT usage-arg: a bare type-arg whose name collides with a sibling
-  // type-param refers to an EXTERNAL declaration (the arg is written in the CALLER scope, where the
-  // decl's own params are NOT in scope), yet the transitive substitution in `applyAliasSubstDeep`
-  // would re-capture it through that param's own mapping (`Wrap<string, A>` over `Wrap<A, Q>` makes
-  // Q -> A -> string). resolve the external declaration eagerly so the stored value is concrete and
-  // recapture-free. a collider is not always the WHOLE arg: `Wrap<string, { x: A }>` / `Array<A>` /
-  // tuple / union nest it, where the same recapture rewrites the inner free `A` (the external decl
-  // in TS caller scope) to the sibling's value. resolve nested colliders by delegating to the
-  // canonical `applyAliasSubstDeep` with a `{collider -> external inline}` map built only for names
-  // that HAVE an external decl - a colliding name with none stays untouched (intentional sibling
-  // ref). NB: only explicit args route here; a DEFAULT lives in the DECLARATION scope where sibling
-  // params shadow outer decls, so its colliding refs (bare or nested) must bind to the param, never
-  // the external decl - left untouched for the transitive pass
+  // An explicit argument can name a caller declaration even inside a tuple,
+  // union or object. A default instead sees earlier parameters of this declaration.
   function resolveColliderArg(arg, paramNames, scope) {
     if (!paramNames || !arg || typeof arg !== 'object') return arg;
     // whole-arg bare collider fast path: inline the external decl directly
@@ -400,10 +386,7 @@ export function createUserTypeResolve({
   // name. values are RAW AST nodes (TSTypeReference / TSArrayType / etc.) ready to be
   // spliced into a deep-cloned tree by `applyAliasSubstDeep`. distinct from
   // `resolveTypeArgs` which builds Type-object-valued binding maps for `substituteTypeParams`.
-  // `incomingSubst` (when threaded by the alias-chain walker) seeds the map AND resolves each arg
-  // through prior hops, so a chained generic alias (`type A<T> = B<T>; type B<U> = ...`) carries
-  // T's binding into U - the single capture-avoiding builder both the single-list callers and the
-  // chain walker share
+  // Resolve explicit arguments through the preceding hop before changing scopes.
   function buildSubstMap(declParams, usageArgs, scope, incomingSubst = null) {
     if (!declParams?.length) return incomingSubst;
     // the result maps ONLY this hop's params: prior-hop bindings RESOLVE this hop's args (via
@@ -416,11 +399,6 @@ export function createUserTypeResolve({
       const explicit = usageArgs?.[i];
       let arg = explicit ?? declParams[i].default;
       if (!arg) continue;
-      // capture-avoidance is EXPLICIT-only, for BOTH capture branches: an explicit arg lives in the
-      // CALLER scope (a colliding ref means a prior-hop binding via the chained-rewrite, OR the external
-      // decl via the collider inline); a DEFAULT lives in THIS decl's scope (a colliding ref means the
-      // shadowing sibling param or an outer decl, bound by the transitive pass) - so a default is left
-      // untouched by both branches
       if (explicit) {
         // the CANONICAL deep walk, not a whole-node name test: a prior-hop param can occur NESTED
         // (`B<{ w: T }>`), and a test that only matches a bare reference dropped the chained binding
@@ -428,7 +406,7 @@ export function createUserTypeResolve({
         // identically - it returns the mapped node itself
         const substituted = incomingSubst ? applyAliasSubstDeep(arg, incomingSubst) : arg;
         arg = substituted === arg ? resolveColliderArg(arg, paramNames, scope) : substituted;
-      }
+      } else if (subst.size) arg = applyAliasSubstDeep(arg, subst);
       subst.set(typeParamName(declParams[i]), arg);
     }
     return subst.size ? subst : null;

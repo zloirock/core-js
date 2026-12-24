@@ -686,6 +686,24 @@ for (const [label, meta, options, expected] of [
   checkDeep(`unnamed static entries/${ label }`, resolver.resolveUsage(meta), expected);
 }
 
+// Excluding a source method must not disable the same operation inside generated rest code.
+// Query both orders to catch the helper decision leaking into the ordinary entry cache.
+for (const [object, key, entry] of [
+  ['Reflect', 'ownKeys', 'reflect/own-keys'],
+  ['Object', 'defineProperty', 'object/define-property'],
+  ['Object', 'getOwnPropertyDescriptor', 'object/get-own-property-descriptor'],
+]) for (const [filter, options] of [
+  ['entry', { exclude: [entry] }],
+  ['module', { exclude: /^es\.(?:object|reflect|symbol)\./ }],
+  ['callback', { shouldInjectPolyfill: () => false }],
+]) for (const helperFirst of [true, false]) {
+  const { resolver } = createPolyfillResolver({ ...pureOptions, version: '4.0', targets: { ie: 11 }, ...options }, makeFilterEnv());
+  for (const restHelper of [helperFirst, !helperFirst]) {
+    const read = resolver.resolvePure({ kind: 'property', placement: 'static', object, key, restHelper });
+    check(`rest dependency/${ entry }/${ filter }/${ helperFirst }/${ restHelper }`, read?.entry ?? null, restHelper ? entry : null);
+  }
+}
+
 // Prototype leaves keep a resolved alias, while direct constructors and realm hops
 // still need their own substitution. The metadata names the proven constructor.
 for (const parser of adapters) for (const [source, fallback] of [

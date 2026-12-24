@@ -6,7 +6,7 @@ import { KNOWN_BUNDLERS, isChunkLoaderBundler } from '../../packages/core-js-unp
 import './runtime-tests.mjs';
 import { bundlers } from './bundlers.mjs';
 import { METHODS as methods, phasesFor, pluginOpts as matrixPluginOpts } from './matrix.mjs';
-import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
+import { assertMappedMarker, withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 import { viteHandoff } from './vite-handoff.mjs';
 import { hostBoundaries } from './host-boundaries.mjs';
 import { assetExternals } from './asset-externals.mjs';
@@ -54,7 +54,11 @@ async function verifyInBun(code, label, method) {
     const url = JSON.stringify(pathToFileURL(bundle).href);
     const exp = JSON.stringify(expected);
     const body = method === 'usage-pure' ? `
+      delete Number.prototype.clamp;
+      delete String.cooked;
       const mod = await import(${ url });
+      equal('clamp' in Number.prototype, false);
+      equal('cooked' in String, false);
       deepEqual(mod.clamp, exp.clamp);
       equal(mod.cooked, exp.cooked);
     ` : `
@@ -212,15 +216,6 @@ function meetsFloor(version, floor) {
 }
 let failures = 0;
 
-// structural check on the bundler's final sourcemap - confirms our per-module maps
-// chain through correctly (rollup/vite merge them into a single output map)
-function assertMapShape(label, map) {
-  if (!map) throw new Error('expected a sourcemap but got none');
-  if (map.version !== 3) throw new Error(`map version ${ map.version } (expected 3)`);
-  if (!Array.isArray(map.sources)) throw new Error('map.sources is not an array');
-  if (typeof map.mappings !== 'string') throw new Error('map.mappings is not a string');
-}
-
 // every leg goes through here: a builder that reports failure by killing the process instead of
 // rejecting takes the whole matrix with it - no row for the leg, none of the legs after it, and
 // an exit code with nothing printed. turning the exit into a throw keeps that a named red row.
@@ -264,7 +259,11 @@ for (const name of Object.keys(builders)) {
           const { code, ext, map, verifier } = await builders[name](inputOf(method), method, phase);
           if (verifier === 'bun') await verifyInBun(code, label, method);
           else await verifyInNode(code, label, ext, method);
-          if (name === 'rollup' || name === 'vite') assertMapShape(label, map);
+          if (name === 'rollup' || name === 'vite') {
+            const input = inputOf(method);
+            const base = name === 'vite' ? join(testDir, 'dist/tests') : process.cwd();
+            assertMappedMarker(code, map, await readFile(input, 'utf8'), pathToFileURL(input).href, pathToFileURL(join(base, 'bundle.js.map')).href);
+          }
         });
         echo(`${ cyan(label) } ${ green('passed') }`);
       } catch (error) {

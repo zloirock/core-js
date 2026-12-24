@@ -1,7 +1,7 @@
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.string.at";
 // Evaluating the literal reads the neighbouring getter only in the taken branch.
-// Extracting the instance method must keep that effect.
+// Extracting the instance method must keep that read and the comment on its field.
 let at;
 const box = {
   get side() {
@@ -14,7 +14,7 @@ flag && ({
     at
   }
 } = {
-  b: box.side,
+  /* getter */b: box.side,
   a: arr
 }, 0);
 use(at);

@@ -1860,6 +1860,31 @@ for (const siblings of ['', ', tail']) runBoth(
   },
 );
 
+for (const [source, rest] of [
+  ['const { Array: { from }, [key]: value } = flag ? globalThis : user;', false],
+  ['const { Array: { from }, ...rest } = user || globalThis;', true],
+]) runBoth('nested static on a selected realm', source, (parser, program, label) => {
+  const host = parser.pickPath(program, 'VariableDeclarator');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const pattern = host.node.id;
+  const plan = planRetainedObjectCapture({
+    hostPath: host,
+    pattern,
+    prop: pattern.properties[0].value.properties[0],
+    init: host.node.init,
+    adapter,
+    kind: 'static',
+    entry: 'array/from',
+    meta: { kind: 'property', object: 'Array', placement: 'static', key: 'from' },
+    resolvePure: meta => meta.object === 'Array' && meta.key === 'from' ? { kind: 'static', entry: 'array/from' } : null,
+    planGuardedNarrow: planGuardedStaticNarrow,
+    resolveStaticProp: resolvePolyfillableStaticProp,
+  });
+  const leaf = rest ? plan?.nestedRest?.plan : plan?.innerPlan;
+  check(`${ label } checks the selected constructor`, leaf?.narrow?.branches[0].ctorName, 'Array');
+  check(`${ label } excludes the original hop without re-reading it`, plan?.exclusions?.get(pattern.properties[0]), rest ? 'Array' : undefined);
+});
+
 for (const [capture, expected] of [
   ['const result = ({ from, of = fallback } = source || Array);', true],
   ['({ from, of = fallback } = source || Array);', false],

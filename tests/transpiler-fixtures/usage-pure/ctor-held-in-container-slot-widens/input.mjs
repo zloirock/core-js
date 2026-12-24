@@ -6,8 +6,7 @@ const renamed = { M: Map };
 const { M: { groupBy: viaRenamed }, ...renamedRest } = renamed;
 const indexed = [Map];
 const [{ groupBy: viaIndex, ...indexRest }] = indexed;
-// ... and a SELECTION between values reaches every arm, so a container standing as one arm owes the
-// same entry - the arm a run takes is not the census's to decide
+// Guard groupBy on the realm branch before copying rest. The container still needs its full Map.
 const selected = { Map };
 const { Map: { groupBy: viaSelection }, ...selectionRest } = globalThis.window ?? selected;
 // ... and the two negatives keep the narrow entry. A slot the pattern merely REACHES through stores

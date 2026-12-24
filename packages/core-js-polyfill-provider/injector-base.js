@@ -240,7 +240,8 @@ function aliasBindingPoisoned(binding) {
   return (binding.kind !== 'const' && !isCleanDestructureAliasBinding(binding)) || isGuardedAliasingWrite(binding);
 }
 
-function mayCallBeforeModuleBody(program) {
+// An eager dependency can call a hoisted export before this module initializes its captures.
+export function mayCallBeforeModuleBody(program) {
   return program.sourceType !== 'script' && program.body.some(isEagerModuleDependency) && program.body.some(mayExportHoistedFunction);
 }
 
@@ -345,15 +346,16 @@ export default class ImportInjectorState {
     return { original: cloneNode(capture.original), beforeRead, current: needsRef ? capture.current : null };
   }
 
-  // The program-scoped flag starts unset even when a cyclic importer calls a
-  // hoisted export. Set it after a successful source store, without reading the static.
-  staticWriteFlag(owner, key, sites, injectImport) {
+  // Even on early calls, mark a successful store without reading the static.
+  staticWriteFlag(owner, key, sites, injectImport, served, nativeProgram) {
     const flags = this.#staticWriteFlags ??= new Map();
-    const pair = `${ owner }.${ key }`;
+    const pair = `${ owner }.${ key }${ nativeProgram ? '#native' : '' }`;
     if (!flags.has(pair)) {
       const name = this.uniqueName(staticWriteFlagPrefix(owner, key));
-      const compared = owner === 'globalThis' && sites.some(site => site.receiver) ? injectImport('global-this', 'globalThis') : owner;
-      flags.set(pair, { name, owner: compared, key, sites });
+      const target = nativeProgram
+        ? this.nativeStaticCapture({ owner: 'globalThis', program: nativeProgram }, owner, injectImport).original
+        : identifier(served ? injectImport(served.entry, served.hintName) : owner);
+      flags.set(pair, { name, owner: target, key, sites });
     }
     return flags.get(pair).name;
   }
@@ -450,7 +452,7 @@ export default class ImportInjectorState {
       const effects = marks.map(({ name, owner, receiver, key, keyBinding }) => {
         let set = assignmentExpression('=', identifier(name), literalNode(true));
         if (keyBinding) set = logicalExpression('&&', binaryExpression('===', identifier(keyBinding), literalNode(key)), set);
-        const matches = receiver && binaryExpression('===', identifier(target || receiver), identifier(owner));
+        const matches = receiver && binaryExpression('===', identifier(target || receiver), cloneNode(owner));
         return convert(matches ? logicalExpression('&&', matches, set) : set);
       });
       const store = logical ? assignmentExpression('=', { ...member, object: identifier(target) }, source.right) : source;
@@ -547,6 +549,8 @@ export default class ImportInjectorState {
     const existing = this.existingPureImports.get(source) ?? this.pureImports.get(source)
       ?? (NARROW_ENTRY.test(entry) ? this.pureImports.get(source.replace(NARROW_ENTRY, '')) : null);
     if (existing) return existing;
+    const promoted = this.promotePureImport(`${ entry }/constructor`, entry) ?? this.promotePureImport(`${ entry }/namespace`, entry);
+    if (promoted) return promoted;
     const late = this.#latePureImports?.get(source);
     const use = this.#importUse;
     if (late && use && (late.end === null || use.node.start >= late.end && findNearestVarScopeOwner(use)?.node.type === 'Program')
@@ -566,7 +570,7 @@ export default class ImportInjectorState {
   promotePureImport(entry, nextEntry) {
     const source = `${ this.mode }/${ entry }`;
     const name = this.pureImports.get(source);
-    if (!name) return null;
+    if (!name || this.existingPureImports.has(source)) return null;
     const nextSource = `${ this.mode }/${ nextEntry }`;
     this.pureImports.delete(source);
     this.pureImports.set(nextSource, name);
