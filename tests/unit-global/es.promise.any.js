@@ -91,6 +91,35 @@ QUnit.test('Promise.any, subclassing', assert => {
   }, 'NewPromiseCapability validations, #3');
 });
 
+QUnit.test('Promise.any, uses functions of the custom constructor', assert => {
+  const log = [];
+  let onFulfilled;
+  function resolve(value) {
+    log.push(value);
+  }
+  function CustomPromise(executor) {
+    executor(resolve, ({ errors }) => log.push(errors));
+  }
+  CustomPromise.resolve = it => it;
+  Promise.any.call(CustomPromise, [{
+    // eslint-disable-next-line unicorn/no-thenable -- required for testing
+    then(onResolve, onReject) {
+      onFulfilled = onResolve;
+      onResolve(1);
+      onReject(2);
+      onReject(3);
+    },
+  }, {
+    // eslint-disable-next-line unicorn/no-thenable -- required for testing
+    then(onResolve, onReject) {
+      onReject(4);
+      onResolve(5);
+    },
+  }]);
+  assert.same(onFulfilled, resolve, 'passes the original resolve function to `then`');
+  assert.deepEqual(log, [1, 5, [2, 4]], 'calls of one element do not suppress calls of others');
+});
+
 QUnit.test('Promise.any, iterables', assert => {
   const iterable = createIterable([1, 2, 3]);
   Promise.any(iterable).catch(() => { /* empty */ });

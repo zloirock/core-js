@@ -1,4 +1,4 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, STRICT, STRICT_CALL } from '../helpers/constants.js';
 import { withIndexSetter } from '../helpers/helpers.js';
 
 QUnit.test('Promise.try', assert => {
@@ -79,8 +79,19 @@ QUnit.test('Promise.try, subclassing', assert => {
 
 QUnit.test('Promise.try, without constructor context', assert => {
   const { try: promiseTry } = Promise;
-  assert.throws(() => promiseTry(() => 42), TypeError, 'Throws if called without a constructor context');
-  assert.throws(() => promiseTry.call(null, () => 42), TypeError, 'Throws if called with null as this');
+  let called = false;
+  function callback() {
+    called = true;
+  }
+  assert.throws(() => promiseTry.call(null, callback), TypeError, 'Throws if called with null as this');
+  if (STRICT_CALL) assert.false(called, 'does not call the callback with null as this');
+  called = false;
+  assert.throws(() => promiseTry(callback), TypeError, 'Throws if called without a constructor context');
+  assert.throws(() => promiseTry.call(1, callback), TypeError, 'Throws if called with a primitive as this');
+  if (STRICT) assert.false(called, 'does not call the callback without an object as this');
+  called = false;
+  assert.throws(() => promiseTry.call({}, callback), TypeError, 'Throws if called with a non-constructor object as this');
+  assert.true(called, 'calls the callback with an object as this');
 });
 
 if (DESCRIPTORS) QUnit.test('Promise.try copies arguments over inherited setters', assert => {

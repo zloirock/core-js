@@ -17,24 +17,18 @@ $({ target: 'Promise', stat: true, forced: PROMISE_STATICS_INCORRECT_ITERATION }
     var C = this;
     var AggregateError = getBuiltIn('AggregateError');
     var capability = newPromiseCapabilityModule.f(C);
-    var resolve = capability.resolve;
     var reject = capability.reject;
     var result = perform(function () {
       var promiseResolve = aCallable(C.resolve);
       var errors = [];
       var counter = 0;
       var remaining = 1;
-      var alreadyResolved = false;
       iterate(iterable, function (promise) {
         var index = counter++;
         var alreadyRejected = false;
         remaining++;
-        call(promiseResolve, C, promise).then(function (value) {
-          if (alreadyRejected || alreadyResolved) return;
-          alreadyResolved = true;
-          resolve(value);
-        }, function (error) {
-          if (alreadyRejected || alreadyResolved) return;
+        call(promiseResolve, C, promise).then(capability.resolve, function (error) {
+          if (alreadyRejected) return;
           alreadyRejected = true;
           errors[index] = error;
           --remaining || reject(new AggregateError(errors, PROMISE_ANY_ERROR));

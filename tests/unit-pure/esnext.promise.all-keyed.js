@@ -2,6 +2,7 @@ import { nullProto } from '../helpers/helpers.js';
 
 import $allKeyed from 'core-js-pure/actual/promise/all-keyed';
 import Promise from 'core-js-pure/actual/promise';
+import bind from 'core-js-pure/es/function/bind';
 import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
@@ -134,7 +135,7 @@ QUnit.test('Promise.allKeyed, subclassing', assert => {
   function SubPromise(executor) {
     executor(() => { /* empty */ }, () => { /* empty */ });
   }
-  SubPromise.resolve = resolve.bind(Promise);
+  SubPromise.resolve = bind(resolve, Promise);
   assert.true(allKeyed.call(SubPromise, { a: Promise.resolve(1) }) instanceof SubPromise, 'subclassing, `this` pattern');
 
   function FakePromise1() { /* empty */ }
@@ -144,7 +145,7 @@ QUnit.test('Promise.allKeyed, subclassing', assert => {
   function FakePromise3(executor) {
     executor(() => { /* empty */ }, null);
   }
-  FakePromise1.resolve = FakePromise2.resolve = FakePromise3.resolve = resolve.bind(Promise);
+  FakePromise1.resolve = FakePromise2.resolve = FakePromise3.resolve = bind(resolve, Promise);
   assert.throws(() => {
     allKeyed.call(FakePromise1, { a: Promise.resolve(1) });
   }, 'NewPromiseCapability validations, #1');

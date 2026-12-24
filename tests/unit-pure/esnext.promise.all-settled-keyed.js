@@ -2,6 +2,7 @@ import { nullProto } from '../helpers/helpers.js';
 
 import $allSettledKeyed from 'core-js-pure/actual/promise/all-settled-keyed';
 import Promise from 'core-js-pure/actual/promise';
+import bind from 'core-js-pure/es/function/bind';
 import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
@@ -153,7 +154,7 @@ QUnit.test('Promise.allSettledKeyed, subclassing', assert => {
   function SubPromise(executor) {
     executor(() => { /* empty */ }, () => { /* empty */ });
   }
-  SubPromise.resolve = resolve.bind(Promise);
+  SubPromise.resolve = bind(resolve, Promise);
   assert.true(allSettledKeyed.call(SubPromise, { a: 1, b: 2, c: 3 }) instanceof SubPromise, 'subclassing, `this` pattern');
 
   function FakePromise1() { /* empty */ }
@@ -163,7 +164,7 @@ QUnit.test('Promise.allSettledKeyed, subclassing', assert => {
   function FakePromise3(executor) {
     executor(() => { /* empty */ }, null);
   }
-  FakePromise1.resolve = FakePromise2.resolve = FakePromise3.resolve = resolve.bind(Promise);
+  FakePromise1.resolve = FakePromise2.resolve = FakePromise3.resolve = bind(resolve, Promise);
   assert.throws(() => {
     allSettledKeyed.call(FakePromise1, { a: 1, b: 2, c: 3 });
   }, 'NewPromiseCapability validations, #1');

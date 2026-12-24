@@ -7,6 +7,7 @@ var slice = require('../internals/array-slice-simple');
 var promiseResolve = require('../internals/promise-resolve');
 var newPromiseCapabilityModule = require('../internals/new-promise-capability');
 var aCallable = require('../internals/a-callable');
+var anObject = require('../internals/an-object');
 var perform = require('../internals/perform');
 var fails = require('../internals/fails');
 
@@ -29,12 +30,13 @@ var FORCED = IS_PURE || !Promise || !Promise['try'] || fails(function () {
 // https://tc39.es/ecma262/#sec-promise.try
 $({ target: 'Promise', stat: true, forced: FORCED }, {
   'try': function (callbackfn /* , ...args */) {
+    var C = anObject(this);
     var args = arguments.length > 1 ? slice(arguments, 1) : [];
     var result = perform(function () {
       return apply(aCallable(callbackfn), undefined, args);
     });
-    if (!result.error) return promiseResolve(this, result.value);
-    var promiseCapability = newPromiseCapabilityModule.f(this);
+    if (!result.error) return promiseResolve(C, result.value);
+    var promiseCapability = newPromiseCapabilityModule.f(C);
     var reject = promiseCapability.reject;
     reject(result.value);
     return promiseCapability.promise;
