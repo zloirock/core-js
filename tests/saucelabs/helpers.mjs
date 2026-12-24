@@ -105,14 +105,14 @@ function pageDetail({ url = 'unknown', readyState = 'unknown', title = '', qunit
   return `    page: ${ url } (readyState: ${ readyState }, title: ${ JSON.stringify(title) }, QUnit: ${ qunit ? 'loaded' : 'missing' })`;
 }
 
-async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, session, page, controller) {
+async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, platform, session, page, controller, canReopen) {
   const { signal } = controller;
   const expected = new URL(`${ base }/${ page }`).href;
   const secure = new URL(expected.replace(/^http:/, 'https:')).href;
   await session.execute(`sauce:context=${ page }`);
   signal.throwIfAborted();
   await session.navigate(expected);
-  const start = Date.now();
+  let start = Date.now();
   for (;;) {
     signal.throwIfAborted();
     // the driver of Firefox 48 - 50 cancels a timer of the page on each command, and one
@@ -135,6 +135,7 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
     const info = state ? JSON.parse(state) : {};
     const { url, results, commits = [], bundleCount } = info;
     const loaded = Boolean(results || commits.length);
+    if (url !== 'about:blank') canReopen = false;
     const foreign = COMMIT && [...new Set(commits)].filter(commit => commit !== COMMIT);
     // GitHub Pages upgrades HTTP to HTTPS where the browser supports its TLS
     if (loaded && url !== expected && url !== secure) {
@@ -183,6 +184,14 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
       };
     }
     if (!results && elapsed > REPORTER_TIMEOUT) {
+      // Safari 27 reloads its tabs soon after the launch, which drops a navigation in progress
+      if (canReopen) {
+        canReopen = false;
+        echo(yellow(`${ titled(platform, session.id) }: ${ page } did not open, navigating again`));
+        await session.navigate(expected);
+        start = Date.now();
+        continue;
+      }
       return {
         page,
         commits: loaded ? commits : undefined,
@@ -251,7 +260,7 @@ async function runSession(suite, platform, controller, pages) {
       }
       let result;
       try {
-        result = await runPage(suite, session, page, controller);
+        result = await runPage(suite, platform, session, page, controller, pages.length === start);
       } catch (error) {
         // eslint-disable-next-line unicorn/no-caught-error-message-rewrite -- retries need the original WebDriverError and sessionId
         if (error !== signal.reason) error.message = `${ page }: ${ error.message }`;

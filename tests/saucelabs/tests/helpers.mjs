@@ -31,6 +31,7 @@ async function runFake({
   platforms,
   polling = { pollInterval: 0 },
   latePage = false,
+  blankPolls = [],
   pendingFailures = [],
   wrongDialect = false,
   limitOutages = 0,
@@ -67,6 +68,7 @@ async function runFake({
   const pollDelays = [];
   let navigated;
   let awaitingPoll = false;
+  let polls = 0;
   let hungPage;
   let nextResult = firstResult;
   const started = [];
@@ -160,14 +162,16 @@ async function runFake({
             const now = start + sessions * 16 * 6e4;
             Date.now = () => now;
           }
-          if (wrongPage || noReporter) {
-            const now = Date.now() + 2 * 6e4;
+          const blank = blankPolls.includes(++polls);
+          if (wrongPage || noReporter || blank) {
+            // two blank polls in a row exceed the reporter timeout
+            const now = Date.now() + (blank ? 35e3 : 2 * 6e4);
             Date.now = () => now;
           }
           // a busy browser stays on the hung page, a slow one shows another page at the first poll
-          const href = pageUrl || (wrongPage || latePage && firstPoll ? 'http://example.test/branch/unit-browser/other.html' : hungPage || navigations.at(-1));
-          const window = { location: { href }, bundleCommits: commits, ...!noReporter && { QUnit: {} } };
-          if (!noReporter) window.qunitResults = hungPage
+          const href = blank ? 'about:blank' : pageUrl || (wrongPage || latePage && firstPoll ? 'http://example.test/branch/unit-browser/other.html' : hungPage || navigations.at(-1));
+          const window = { location: { href }, bundleCommits: blank ? [] : commits, ...!noReporter && !blank && { QUnit: {} } };
+          if (!noReporter && !blank) window.qunitResults = hungPage
             ? { done: false, failures: pendingFailures, currentTest: { module: 'Promises', test: 'pending callback' } }
             : nextResult;
           const document = {
@@ -177,7 +181,7 @@ async function runFake({
           };
           const context = quirks === 'no-json' ? { window, document, JSON: undefined } : { window, document };
           payload = { value: runInNewContext(`(function () { ${ script } })()`, context) };
-          if (!hungPage) nextResult = pass;
+          if (!hungPage && !blank) nextResult = pass;
         } else payload = { value: null };
       }
       return { ok: true, text: async () => JSON.stringify(payload) };
@@ -224,7 +228,7 @@ async function runFake({
     }
     if (expectedError) {
       await rejects(run(suite), expectedError);
-      return { output: output.join('\n'), sessions, quits, markerRequests, annotations };
+      return { output: output.join('\n'), sessions, quits, markerRequests, annotations, navigations };
     }
     if (foreignBundles) await rejects(run(suite), new RegExp(`Sauce Labs run stopped: unit-browser/global\\.html: bundles of .* instead of ${ 'a'.repeat(40) }`), 'the run stops on foreign bundles');
     else if (emptyPool || !evaluate(firstResult).passed || noReporter || hangs === 3 || sessionNull || navigationErrors === 3 || wrongPage) await rejects(run(suite), /Sauce Labs run failed/, 'the run fails');
@@ -325,6 +329,27 @@ async function runFake({
 }
 
 {
+  const pages = ['unit-browser/global.html', 'unit-browser/pure.html'];
+  const [global, pure] = pages;
+  const reopened = /test browser: https:\/\/app\.saucelabs\.com\/tests\/test-session-\d: \S+ did not open, navigating again/;
+  const failed = /Sauce Labs run failed/;
+  for (const { name, expected, warns, sessions: expectedSessions = 1, ...options } of [
+    { name: 'waits for a blank tab', blankPolls: [1], expected: [global, pure] },
+    { name: 'navigates again from a blank tab', blankPolls: [1, 2, 3], expected: [global, global, pure], warns: true },
+    { name: 'navigates again only once', blankPolls: [1, 2, 3, 4], expected: [global, global, pure], warns: true, expectedError: failed },
+    { name: 'does not reopen a page that was lost', firstResult: { ...fail, done: false }, blankPolls: [2, 3], expected: [global, pure], expectedError: failed },
+    { name: 'does not reopen a later page of the session', blankPolls: [2, 3], expected: [global, pure], expectedError: failed },
+    { name: 'reopens the first page of a retry', retryPage: pure, navigationErrors: 1, blankPolls: [2, 3], expected: [global, pure, pure, pure], warns: true, sessions: 2 },
+  ]) {
+    const { output, sessions, navigations } = await runFake({ pages, ...options });
+    deepEqual(navigations.map(url => url.replace('http://example.test/branch/', '')), expected, `${ name } #1`);
+    equal(sessions, expectedSessions, `${ name } #2`);
+    equal(reopened.test(output), !!warns, `${ name } #3`);
+    equal(output.includes('all the browsers passed'), !options.expectedError, `${ name } #4`);
+  }
+}
+
+{
   const { output, sessions } = await runFake({ navigationErrors: 3 });
   equal(sessions, 3, 'includes a session link when a page fails after session creation #1');
   match(output, /test browser: https:\/\/app\.saucelabs\.com\/tests\/test-session-3.*session has ended$/m, 'includes a session link when a page fails after session creation #2');
@@ -370,7 +395,8 @@ async function runFake({
 }
 
 {
-  const { output } = await runFake({ noReporter: true });
+  const { output, navigations } = await runFake({ noReporter: true });
+  equal(navigations.length, 1, 'does not reopen a page without a reporter');
   match(output, /global\.html: no results reporter on the page/, 'does not report bundle commits of a page whose reporter is missing #1');
   doesNotMatch(output, /bundles of/, 'does not report bundle commits of a page whose reporter is missing #2');
 }
@@ -409,6 +435,10 @@ async function runFake({
     equal(quits, 1, 'closes the session when the number of bundle markers differs from the finished page');
     deepEqual(annotations, ['sauce:job-result=failed']);
   }
+  const reopened = await runFake({ ...pinned, w3c: true, firstResult: fail, blankPolls: [1, 2, 3], expectedError: /Sauce Labs run failed/ });
+  equal(reopened.sessions, 1, 'keeps the failures of a page opened by the second navigation #1');
+  equal(reopened.navigations.length, 2, 'keeps the failures of a page opened by the second navigation #2');
+  match(reopened.output, /\n {4}compare: first assertion/, 'keeps the failures of a page opened by the second navigation #3');
   const noScripts = await runFake({ ...pinned, bundleCount: 0, commits: [], expectedError: /Sauce Labs run failed/ });
   match(noScripts.output, /no bundle scripts on the page/);
   const pages = ['unit-browser/global.html', 'unit-browser/pure.html'];
@@ -450,11 +480,13 @@ async function runFake({
   const { output: emptyPartial } = await runFake({ ...pinned, commits: [commit, commit], firstResult: { ...pass, total: 0 } });
   match(emptyPartial, /global\.html: no assertions ran \(2 of 3 bundles reported their commit\)/);
   match(emptyPartial, /\n {4}page: http:\/\/example\.test\/branch\/unit-browser\/global\.html \(readyState: complete, title: "core-js", QUnit: loaded\)/);
-  const { output: noQsa, sessions: noQsaSessions } = await runFake({ noReporter: true, quirks: 'no-qsa', pageUrl: 'res://ieframe.dll/dnserrordiagoff.htm', commits: [] });
+  const { output: noQsa, sessions: noQsaSessions, navigations: noQsaNavigations } = await runFake({ noReporter: true, quirks: 'no-qsa', pageUrl: 'res://ieframe.dll/dnserrordiagoff.htm', commits: [] });
   equal(noQsaSessions, 1, 'handles IE quirks error pages without querySelectorAll #1');
+  equal(noQsaNavigations.length, 1, 'does not reopen an error page of the browser');
   match(noQsa, /\n {4}page: res:\/\/ieframe\.dll\/dnserrordiagoff\.htm \(readyState: complete, title: "core-js", QUnit: missing\)/, 'handles IE quirks error pages without querySelectorAll #2');
-  const { output: noJson, sessions: noJsonSessions } = await runFake({ noReporter: true, quirks: 'no-json', pageUrl: 'res://ieframe.dll/dnserrordiagoff.htm', commits: [] });
+  const { output: noJson, sessions: noJsonSessions, navigations: noJsonNavigations } = await runFake({ noReporter: true, quirks: 'no-json', pageUrl: 'res://ieframe.dll/dnserrordiagoff.htm', commits: [] });
   equal(noJsonSessions, 1, 'handles IE quirks error pages without JSON #1');
+  equal(noJsonNavigations.length, 1, 'does not reopen a page without JSON');
   match(noJson, /global\.html: no results reporter on the page/, 'handles IE quirks error pages without JSON #2');
   doesNotMatch(noJson, /\n {4}page: /, 'handles IE quirks error pages without JSON #3');
   await runFake({
