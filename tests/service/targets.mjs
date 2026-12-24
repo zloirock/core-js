@@ -17,7 +17,6 @@ function collect(options) {
 
 const all = collect({});
 
-// no declaration: the lower bound is the floor of core-js itself, so every threshold is an entry
 deepStrictEqual(all.list.map(it => `${ it.engine } ${ it.version }`), [
   'chrome 80',
   'chrome 95',
@@ -25,16 +24,12 @@ deepStrictEqual(all.list.map(it => `${ it.engine } ${ it.version }`), [
   'safari 14.1',
   'safari 15.4',
 ], 'targets-1 #16');
-// node is in the fixture data and must not be in the plan: it never asks us for a page
 strictEqual(all.range, null, 'targets-1 #17');
 
 // Classify new compat engines before they can silently narrow the baseline.
 const unrecognized = new Set(collect({ data: compatData }).list.map(it => it.engine)).difference(RESOLVABLE_ENGINES);
 deepStrictEqual(unrecognized, new Set(['ladybird', 'yandex-android']), 'targets-1 #21');
 
-// an engine of the declaration does not disappear without a word. one key dropped out of several
-// sends its visitors to the baseline; every key dropped leaves an empty declaration, which compat
-// reads as "everything"
 const declared = collect({ declaredTargets: { chrome: '90', wkwebview: '5', node: '20' } });
 
 deepStrictEqual(declared.range, { chrome: '90' }, 'targets-1 #9');
@@ -61,9 +56,7 @@ const intersect = collect({ declaredTargets: { esmodules: 'intersect', browsers:
 deepStrictEqual(intersect.warned.map(([key]) => key), ['targets:server:node'], 'targets-1 #26');
 deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition), ['targets:unknown:ConfigPath'], 'targets-1 #13');
 
-// the same failure seen whole: the dropped keys are reported one by one, but a declaration from
-// which NOTHING survived reports as nothing at all - the plan comes out empty and the service
-// quietly stops doing the one thing it is for
+// An explicit empty range must stay distinct from an omitted declaration.
 const nothing = collect({ declaredTargets: { wkwebview: '5' } });
 
 deepStrictEqual(nothing.range, {}, 'targets-1 #10');
@@ -72,8 +65,7 @@ deepStrictEqual(nothing.warned.map(([condition]) => condition), ['targets:unknow
 deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'], 'targets-1 #6');
 deepStrictEqual(all.warned, [], 'targets-1 #7');
 
-// shares are folded onto the entries by the same nearest-lower rule the matcher uses, so that the
-// warm-up order matches real traffic. taken per threshold instead, most of them read zero
+// Traffic between thresholds contributes to the bundle those visitors receive.
 const shares = collect({
   shares: engine => engine === 'chrome' ? [['80', 1], ['94', 2], ['95', 4], ['120', 8], ['79', 16]] : [],
 });

@@ -249,7 +249,7 @@ strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Servo/1.0 Fire
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/SpecialBrowsers.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
 strictEqual(resolveUA('Mozilla/5.0 () EkiohFlow/6.1.0.37151 Flow/6.1.0 (like Gecko Firefox/89.0 rv:89.0)'), null, 'resolver-6 #20');
-for (const name of ['ArcticFox/46.4', 'Mypal/74.1.4', 'PaleMoon/25.8.1']) {
+for (const name of ['ArcticFox/46.4', 'Mypal/74.1.4', 'PaleMoon/25.8.1', 'Waterfox/109.0']) {
   strictEqual(resolveUA(`Mozilla/5.0 (Windows NT 5.1; rv:52.9) Gecko/20100101 Firefox/52.9 ${ name }`), null, `resolver-6 #56: ${ name }`);
 }
 // Midori 0.x claims a foreign Chrome on an old WebKit, while later versions add their name to an honest string.
@@ -278,9 +278,11 @@ strictEqual(resolveUA('Mozilla/5.0 (X11; Linux i686; en; rv:12.3) Gecko/20000000
   + '(Ubuntu-1.1.5-1ubuntu0.7.10)'), null, 'resolver-6 #16');
 // and the `like Gecko` of Internet Explorer 11 is no Gecko token at all
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Trident/7.0; rv:11.0) like Gecko'), 'ie 11.0', 'resolver-6 #17');
+strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Trident/8.0)'), null, 'resolver-6 #58');
 
 // and a Firefox is still a Firefox: the rule is the token, not the `rv:` or the name
 strictEqual(resolveUA(GOANNA.replace(' Goanna/4.5', '').replace(' Mypal/28.9.1', '')), 'firefox 68.9', 'resolver-6 #12');
+strictEqual(resolveUA(GOANNA.replace('Goanna/4.5', 'Goanna/dev').replace(' Mypal/28.9.1', '')), 'firefox 68.9', 'resolver-6 #59');
 
 // a Mac string with no `Version/` - a WKWebView in a Mac app, or an iPad app, whose WKWebView sends
 // the Mac string by default - still carries the WebKit build, and `605.1.15` is the one WebKit froze

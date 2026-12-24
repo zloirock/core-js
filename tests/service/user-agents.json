@@ -38,7 +38,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15",
     "engine": "safari",
     "version": "27.0",
-    "iosFloor": "11.1",
+    "alternate": { "engine": "ios", "version": "11.1" },
     "note": "desktop Safari and an iPad can send the same string; the iOS candidate uses the WebKit floor"
   },
   {
@@ -79,7 +79,8 @@
     "license": "https://unpkg.com/top-user-agents@2.1.134/LICENSE.md",
     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36 Edg/152.0.0.0",
     "engine": "edge",
-    "version": "152.0.0.0"
+    "version": "152.0.0.0",
+    "alternate": { "engine": "chrome", "version": "152.0.0.0" }
   },
   {
     "browser": "Windows Opera",
@@ -87,7 +88,8 @@
     "license": "https://unpkg.com/top-user-agents@2.1.134/LICENSE.md",
     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36 OPR/135.0.0.0",
     "engine": "opera",
-    "version": "135.0.0.0"
+    "version": "135.0.0.0",
+    "alternate": { "engine": "chrome", "version": "151.0.0.0" }
   },
   {
     "browser": "Android Samsung Internet",
@@ -95,7 +97,8 @@
     "license": "https://unpkg.com/top-user-agents@2.1.134/LICENSE.md",
     "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/30.0 Chrome/143.0.0.0 Mobile Safari/537.36",
     "engine": "samsung",
-    "version": "30.0"
+    "version": "30.0",
+    "alternate": { "engine": "chrome-android", "version": "143.0.0.0" }
   },
   {
     "browser": "iPhone Chrome (CriOS)",
@@ -200,6 +203,7 @@
     "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36 EdgA/153.0.0.0",
     "engine": "edge",
     "version": "153.0.0.0",
+    "alternate": { "engine": "chrome-android", "version": "153.0.0.0" },
     "note": "the compat data has no `edge-android` row, so an Android Edge lands on the desktop `edge` one"
   },
   {
@@ -208,7 +212,8 @@
     "license": "https://unpkg.com/user-agents@2.1.199/LICENSE",
     "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36 OPR/102.0.0.0",
     "engine": "opera-android",
-    "version": "102.0.0.0"
+    "version": "102.0.0.0",
+    "alternate": { "engine": "chrome-android", "version": "152.0.0.0" }
   },
   {
     "browser": "Android UC Browser",
@@ -256,7 +261,8 @@
     "license": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE",
     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Safari/537.36",
     "engine": "samsung",
-    "version": "29.0"
+    "version": "29.0",
+    "alternate": { "engine": "chrome", "version": "136.0.0.0" }
   },
   {
     "browser": "Meta Quest",
@@ -264,7 +270,8 @@
     "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
     "userAgent": "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/36.6.0.9.50.692136875 Chrome/130.0.6723.191 VR Safari/537.36",
     "engine": "quest",
-    "version": "36.6.0.9.50.692136875"
+    "version": "36.6.0.9.50.692136875",
+    "alternate": { "engine": "chrome", "version": "130.0.6723.191" }
   },
   {
     "browser": "Samsung TV (Tizen)",
@@ -289,7 +296,8 @@
     "license": "https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE",
     "userAgent": "Mozilla/5.0 (Linux; Tizen 3.0; SAMSUNG SM-Z400Y) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.0 Chrome/47.0.2526.69 Mobile Safari/537.36",
     "engine": "samsung",
-    "version": "2.0"
+    "version": "2.0",
+    "alternate": { "engine": "chrome", "version": "47.0.2526.69" }
   },
   {
     "browser": "PlayStation",
@@ -342,7 +350,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15 Ddg/26.6.2",
     "engine": "safari",
     "version": "26.6.2",
-    "iosFloor": "11.1",
+    "alternate": { "engine": "ios", "version": "11.1" },
     "note": "a name nothing knows, on a Mac: every browser Apple allows there is Safari's WebKit, and `Version/` beside `Safari/` is that engine's version - without the fallback this falls to the baseline"
   },
   {
@@ -379,6 +387,7 @@
     "userAgent": "Mozilla/5.0 (Linux; U; Android 4.4.4; 2014817 Build/KTU84P; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/33.0.0.0 Mobile Safari/537.36 OPR/30.0.2254.121224",
     "engine": "opera-android",
     "version": "30.0.2254.121224",
+    "alternate": { "engine": "chrome-android", "version": "33.0.0.0" },
     "note": "one string for the path <opera-android chromium-candidate version-token chromium-token webview>, which stands for 66 in the corpora"
   },
   {
@@ -496,7 +505,7 @@
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
     "engine": "safari",
     "version": "11.1",
-    "iosFloor": "11.1",
+    "alternate": { "engine": "ios", "version": "11.1" },
     "note": "no `Version/` and no name - the WebKit build `605.1.15` is the one Apple froze the token at from Safari 11.1 and iOS 11.3 on, so it is a lower bound, and the iPad row travels with it"
   },
   {

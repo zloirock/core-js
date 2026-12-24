@@ -167,6 +167,11 @@ for (const [targets, required] of [
   deepStrictEqual(bucket.modules, required, `matcher-1 #11: WebView on ${ JSON.stringify(targets) }`);
 }
 
+const opera = createService({ targets: { 'opera-android': '20', 'chrome-android': '30' }, scope: ['es.object.set-prototype-of'] });
+const operaUA = corpus.find(row => row.engine === 'opera-android' && row.version.startsWith('30.')).userAgent;
+strictEqual(opera.chooseBundle({ 'user-agent': operaUA }), opera.plan.baseline.bundleId, 'matcher-2 #10: Chrome 33 needs the polyfill');
+notStrictEqual(opera.chooseBundle({ 'user-agent': operaUA.replace('Chrome/33', 'Chrome/37') }), opera.plan.baseline.bundleId, 'matcher-2 #11');
+
 const legacyAndroid = createService({ targets: { 'chrome-android': '30' }, scope: ['es.object.set-prototype-of'] });
 const legacyBrowser = webViewUA.replace('Version/4.0 Chrome/100.0.0.0', 'Version/36.0');
 strictEqual(legacyAndroid.chooseBundle({ 'user-agent': legacyBrowser }), legacyAndroid.plan.baseline.bundleId, 'matcher-1 #13');
