@@ -16,30 +16,20 @@ const { tmpdir } = os;
 const STORED = ['identity', 'gzip'];
 const WITH_BROTLI = ['identity', 'gzip', 'br'];
 
-// the header is parsed in full, not searched for a substring: `gzip` IS in `gzip;q=0`, which is
-// the very case the uncompressed copy is kept for
 strictEqual(negotiate('gzip;q=0', STORED), 'identity', 'serve-2 #19');
 strictEqual(negotiate('gzip, deflate', STORED), 'gzip', 'serve-2 #20');
 strictEqual(negotiate('br;q=0.5, gzip;q=0.9', WITH_BROTLI), 'gzip', 'serve-2 #21');
-// a tie between the client's q values is broken by our own preference
 strictEqual(negotiate('br, gzip', WITH_BROTLI), 'br', 'serve-2 #22');
 strictEqual(negotiate('br, gzip', STORED), 'gzip', 'serve-2 #23');
-// an absent header means any coding is acceptable, not that the client wants it uncompressed
 strictEqual(negotiate(undefined, WITH_BROTLI), 'br', 'serve-2 #24');
-// a proxy asking for the uncompressed form is served it, with no branch of its own
 strictEqual(negotiate('identity', STORED), 'identity', 'serve-2 #25');
 strictEqual(negotiate('*', STORED), 'gzip', 'serve-2 #26');
-// everything refused, `identity` included: nothing left to send
 strictEqual(negotiate('*;q=0', STORED), null, 'serve-2 #27');
 strictEqual(negotiate('gzip;q=0, identity;q=0', STORED), null, 'serve-2 #28');
-// the work per request does not grow with what the client wrote. past the bound the header is not
-// read at all, and what it might have refused being unknowable, the answer is the one representation
-// that is acceptable by default
+
+// Truncating a header could drop a refusal at the end of the list.
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, STORED), 'identity', 'serve-2 #1');
-// a header of an ordinary size is still read in full, however many entries it holds
 strictEqual(negotiate(`${ Array.from({ length: 40 }, (unused, index) => `x${ index }`).join(', ') }, gzip`, STORED), 'gzip', 'serve-2 #2');
-// and `identity` is not a given: a store told to keep only compressed forms still has to answer an
-// unreadable header with something it holds, rather than name a representation it does not have
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, ['gzip']), 'gzip', 'serve-2 #6');
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, ['br', 'gzip']), 'br', 'serve-2 #7');
 const encodingAtLimit = ['gzip', 'x'.repeat(HEADER_LIMIT - 'gzip, '.length)];
@@ -95,14 +85,12 @@ await serve(ok200.request, ok200.response, 'warm');
 
 strictEqual(ok200.response.statusCode, 200, 'a ready bundle returns HTTP 200');
 strictEqual(Buffer.compare(ok200.response.body, GZIP), 0, 'the response contains the selected bytes');
-// the address is promised for a year, which is what the identifier has to be worth
 strictEqual(ok200.response.headers['cache-control'], 'public, max-age=31536000, immutable, no-transform', 'serve-1 #1');
 strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=utf-8', 'script responses use a JavaScript content type');
 strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'script responses disable MIME sniffing');
 strictEqual(ok200.response.headers.vary, 'accept-encoding', 'serve-1 #25');
 strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve-2 #29');
 strictEqual(ok200.response.headers['content-length'], GZIP.length, 'Content-Length matches the response bytes');
-// the encoding is part of the tag: the gzip copy and the uncompressed one are different bytes
 strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve-1 #26');
 
 const raw = answer({ 'accept-encoding': 'gzip;q=0' });
@@ -119,7 +107,6 @@ strictEqual(revalidated.response.statusCode, 304, 'serve-1 #28');
 strictEqual(revalidated.response.headers['cache-control'], ok200.response.headers['cache-control'], 'serve-1 #40');
 strictEqual(revalidated.response.body, undefined, 'serve-1 #29');
 
-// the tag of another representation is not this one
 const stale = answer({ 'accept-encoding': 'gzip', 'if-none-match': raw.response.headers.etag });
 
 await serve(stale.request, stale.response, 'warm');
@@ -127,8 +114,6 @@ strictEqual(stale.response.statusCode, 200, 'serve-1 #30');
 strictEqual(stale.response.headers['content-encoding'], 'gzip', 'serve-2 #33');
 strictEqual(Buffer.compare(stale.response.body, GZIP), 0, 'serve-1 #33: a stale validator returns the current representation');
 
-// the same bound on the other header a client writes. past the bound none of it is read, which
-// costs one full response and never a wrong one
 const flood = answer({
   'accept-encoding': 'gzip',
   'if-none-match': Array(500).fill(ok200.response.headers.etag).join(','),
@@ -136,22 +121,18 @@ const flood = answer({
 
 await serve(flood.request, flood.response, 'warm');
 strictEqual(flood.response.statusCode, 200, 'serve-2 #3');
-// and the same validator inside the bound still revalidates
 const short = answer({ 'accept-encoding': 'gzip', 'if-none-match': `"other", ${ ok200.response.headers.etag }` });
 
 await serve(short.request, short.response, 'warm');
 strictEqual(short.response.statusCode, 304, 'serve-2 #4');
 
-// an unknown identifier is a 404 and nothing else - no building, no searching
 const unknown = answer({}, { 'cache-control': 'public, max-age=600' });
 
 await serve(unknown.request, unknown.response, 'whatever-was-sent');
 strictEqual(unknown.response.statusCode, 404, 'serve-2 #5');
 strictEqual(unknown.response.headers['cache-control'], 'private, no-store', 'serve-2 #40');
 
-// unknown means the STORE does not have it, not that this plan does not name it: a page from the
-// deploy before this one is already in a browser and its tag is parser-blocking, so a bundle still
-// on disk is served whoever planned it. how long that lasts is `retain`, not this branch
+// Cached HTML can still reference a bundle outside the current plan.
 const previous = handler({ ready: ['left-behind gzip'] });
 const outlived = answer();
 
@@ -159,7 +140,6 @@ await previous.serve(outlived.request, outlived.response, 'left-behind');
 strictEqual(outlived.response.statusCode, 200, 'get-bundle-1 #6');
 strictEqual(outlived.response.headers.etag, '"left-behind-gzip-fixture"', 'get-bundle-1 #7');
 
-// A planned bundle waits for this generation to have all its configured encodings.
 const retained = {
   serve: createServe({
     getBundle: createGetBundle(plannedIds, async (bundleId, isCurrentGenerationRequired) => isCurrentGenerationRequired
@@ -176,17 +156,12 @@ await retained.serve(outdated.request, outdated.response, 'warm');
 strictEqual(outdated.response.statusCode, 302, 'get-bundle-1 #8');
 strictEqual(outdated.response.headers.location, 'base.js', 'get-bundle-1 #9');
 
-// and the rule stops at the plan: an identifier this plan does NOT name has no reader of ours to
-// mislead, and the page holding it is already in a browser - it is served from the retained
-// generation, which is the whole point of keeping one
 const inherited = answer();
 
 await retained.serve(inherited.request, inherited.response, 'left-behind');
 strictEqual(inherited.response.statusCode, 200, 'get-bundle-1 #10');
 
-// a bucket that is planned but not warm yet is a REDIRECT to the baseline, never the baseline's
-// bytes under this identifier. this address is `immutable` for a year: a client given the wrong
-// bundle here keeps it for a year, and the warm-up finishing changes nothing for them
+// Serving baseline bytes here could cache them under the immutable bucket URL for a year.
 const cold = answer();
 
 await serve(cold.request, cold.response, 'cold');
@@ -205,8 +180,6 @@ behind.request.baseUrl = '/app';
 await serve(behind.request, behind.response, 'cold');
 strictEqual(new URL(behind.response.headers.location, 'http://host/app/__core-js/cold.js').pathname, '/app/__core-js/base.js', 'serve-5 #5');
 
-// and the baseline itself is never redirected to itself: requests wait for it, so it cannot be
-// cold - but a redirect loop is not the way to find out that it is
 const broken = handler({ ready: [] });
 const loop = answer();
 
@@ -221,14 +194,12 @@ await serve(refused.request, refused.response, 'warm');
 strictEqual(refused.response.statusCode, 406, 'serve-2 #32');
 strictEqual(refused.response.headers['cache-control'], 'private, no-store', 'serve-2 #42');
 
-// `Vary` belongs to the whole stack, not to this route: `cors` puts `Origin` there on every
-// response it sees, and overwriting it lets a shared cache hand one origin's answer to another
+// Other middleware may already vary the response by origin.
 const shared = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin' });
 
 await serve(shared.request, shared.response, 'warm');
 strictEqual(shared.response.headers.vary, 'origin, accept-encoding', 'serve-1 #31');
 
-// and the field is never said twice, whatever case it was written in
 const already = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin, Accept-Encoding' });
 
 await serve(already.request, already.response, 'warm');
@@ -236,7 +207,6 @@ strictEqual(already.response.headers.vary, 'Origin, Accept-Encoding', 'serve-1 #
 
 ok(reported.length === 0, 'valid requests emit no warning');
 
-// the fixed address: one URL for every browser, the bundle chosen when the script is requested
 function fixed({
   ready = ['base identity', 'base gzip', 'warm identity', 'warm gzip'],
   chosen = 'warm',
@@ -265,8 +235,6 @@ const first = answer({ 'accept-encoding': 'gzip', 'user-agent': 'any' });
 await script.serveScript(first.request, first.response);
 strictEqual(first.response.statusCode, 200, 'serve-4 #1');
 strictEqual(Buffer.compare(first.response.body, GZIP), 0, 'serve-4 #2');
-// the bytes behind this address change with the browser, the warm-up and the deploy: the browser may
-// keep them, but has to ask before using them again, and no shared cache keeps them at all
 strictEqual(first.response.headers['cache-control'], 'private, no-cache, no-transform', 'serve-4 #3');
 strictEqual(first.response.headers.vary, 'user-agent, accept-encoding', 'serve-4 #4');
 strictEqual(first.response.headers['content-type'], 'text/javascript; charset=utf-8', 'serve-4 #5');
@@ -325,7 +293,6 @@ await script.serveScript(again.request, again.response);
 strictEqual(again.response.statusCode, 304, 'serve-3 #2');
 strictEqual(again.response.body, undefined, 'serve-3 #3');
 
-// The fixed address must revalidate across generations even when the selected bucket is unchanged.
 const next = fixed({ generation: 'g2' });
 const redeployed = answer({ 'accept-encoding': 'gzip', 'if-none-match': '"g1-warm-gzip-fixture"' });
 
@@ -333,8 +300,6 @@ await next.serveScript(redeployed.request, redeployed.response);
 strictEqual(redeployed.response.statusCode, 200, 'serve-3 #4');
 strictEqual(redeployed.response.headers.etag, '"g2-warm-gzip-fixture"', 'serve-3 #5');
 
-// a bucket that is not warm yet is the baseline's bytes under this same address, not a redirect:
-// the address promises nothing about which bundle it holds
 const warming = fixed({ chosen: 'cold' });
 const early = answer({ 'accept-encoding': 'gzip' });
 
@@ -344,8 +309,6 @@ strictEqual(Buffer.compare(early.response.body, GZIP), 0, 'serve-4 #9');
 strictEqual(early.response.headers.location, undefined, 'serve-4 #10');
 strictEqual(early.response.headers.etag, '"g1-base-gzip-fixture"', 'serve-3 #6');
 
-// and once the bucket is warm, the baseline's tag no longer matches: the browser gets its own bundle
-// on the next page load, with nothing to tell it to
 warming.choose('warm');
 
 const warmed = answer({ 'accept-encoding': 'gzip', 'if-none-match': '"g1-base-gzip-fixture"' });
@@ -354,7 +317,6 @@ await warming.serveScript(warmed.request, warmed.response);
 strictEqual(warmed.response.statusCode, 200, 'serve-3 #7');
 strictEqual(warmed.response.headers.etag, '"g1-warm-gzip-fixture"', 'serve-3 #8');
 
-// no baseline, nothing to send: a failure nobody may cache, rather than a 404 a cache could keep
 const missing = fixed({ ready: [], chosen: 'cold' });
 const empty = answer({ 'accept-encoding': 'gzip' });
 
@@ -370,7 +332,6 @@ await script.serveScript(declined.request, declined.response);
 strictEqual(declined.response.statusCode, 406, 'serve-4 #15');
 strictEqual(declined.response.headers['cache-control'], 'private, no-store', 'serve-4 #20');
 
-// both fields are added to what the rest of the stack already varies by
 const merged = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin' });
 
 await script.serveScript(merged.request, merged.response);
@@ -412,11 +373,111 @@ for (const [header, bundleId] of [
 const directory = await mkdtemp(join(tmpdir(), 'core-js-deployments-'));
 async function deploy(module, compression, options) {
   const runtime = createRuntime({ directory, targets: { ie: '11' }, scope: [module], compression, ...options });
-  await runtime.service.start().warmed;
+  deepStrictEqual((await runtime.service.start().warmed).failed, [], `warm-1: deploy ${ module }`);
   return runtime;
 }
 
+async function requestBundle(service, id, encoding) {
+  const { request, response } = answer({ 'accept-encoding': encoding });
+  await service.serve(request, response, id);
+  return response;
+}
+
+async function checkRetainedGzip(source, nextModule, options) {
+  const id = source.plan.baseline.bundleId;
+  const expected = await requestBundle(source, id, 'gzip, identity;q=0');
+  strictEqual(expected.statusCode, 200, 'bundles-4: the original URL works before deployment');
+  strictEqual(expected.headers['content-encoding'], 'gzip', 'serve-2: the reference is compressed');
+  ok(expected.headers.etag, 'serve-1: the reference has an ETag');
+
+  for (const step of ['deploy', 'restart']) {
+    const { service } = await deploy(nextModule, undefined, options);
+    const actual = await requestBundle(service, id, 'gzip, identity;q=0');
+    const message = `bundles-4: ${ step } preserves the gzip response for ${ id }`;
+    strictEqual(actual.statusCode, 200, message);
+    strictEqual(actual.headers['content-encoding'], 'gzip', message);
+    strictEqual(actual.headers.etag, expected.headers.etag, message);
+    deepStrictEqual(actual.body, expected.body, message);
+  }
+}
+
+async function checkFailedRollback() {
+  const options = { directory: join(directory, 'failed-rollback'), targets: { ie: '11', chrome: '100' }, retain: 1 };
+  const rollback = { ...options, scope: ['es.array.at', 'es.object.group-by'] };
+  const old = createService(rollback);
+  deepStrictEqual((await old.start().warmed).failed, [], 'warm-1: the rollback target was fully built');
+  const { service: lastSuccessful } = await deploy('es.promise.any', undefined, options);
+  const { generation, baseline, buckets } = old.plan;
+  const bucket = buckets.find(item => item.bundleId !== baseline.bundleId && item.modules.length);
+  const folder = generationFolder(join(options.directory, 'core-js-service'), generation);
+  // Keep every filename present so a missing file cannot mask a failed rebuild.
+  await writeFile(join(folder, `${ bucket.bundleId }.js`), 'damaged');
+  const { service, bundles } = createRuntime({ ...rollback, warn() { /* expected rebuild failure */ } });
+  bundles.put = async () => { throw new Error('fixture compression failed'); };
+  deepStrictEqual((await service.start().warmed).failed, [bucket.bundleId], 'warm-1: the damaged bucket failed to rebuild');
+  await checkRetainedGzip(lastSuccessful, 'es.string.replace-all', options);
+}
+
+async function checkRetainedGzipPriority() {
+  const options = { directory: join(directory, 'gzip-priority'), targets: { ie: '11' }, retain: 2 };
+  const compression = { gzip: { level: 0 } };
+  const { service: original } = await deploy('es.array.at', compression, options);
+  const { service: recompressed } = await deploy('es.array.at', { gzip: { level: 9 } }, options);
+  const id = original.plan.baseline.bundleId;
+  strictEqual(recompressed.plan.baseline.bundleId, id, 'bundles-4: both deployments serve the same URL');
+  const reference = await requestBundle(original, id, 'gzip');
+  const alternate = await requestBundle(recompressed, id, 'gzip');
+  strictEqual(alternate.statusCode, 200, 'serve-1: the alternate gzip is available');
+  notStrictEqual(reference.headers.etag, alternate.headers.etag, 'serve-1: the gzip representations differ');
+
+  // Only the confirmation window keeps these copies. The newer activation has the older confirmation.
+  for (const module of ['es.array.at', 'es.promise.any', 'es.string.replace-all']) {
+    const service = createService({ ...options, scope: [module], compression });
+    await service.start({ signal: AbortSignal.abort() }).warmed;
+  }
+  await checkRetainedGzip(original, 'es.object.group-by', options);
+}
+
+async function checkCancelledRollback() {
+  const options = { directory: join(directory, 'cancelled-rollback'), targets: { ie: '11', chrome: '100' }, retain: 1 };
+  const rollback = { ...options, scope: ['es.promise.any'] };
+  const old = createService(rollback);
+  await old.start().warmed;
+  const lastSuccessful = createService({ ...options, scope: ['es.array.at', 'es.object.group-by'] });
+  await lastSuccessful.start().warmed;
+  const { baseline, buckets } = lastSuccessful.plan;
+  const bucket = buckets.find(item => item.bundleId !== baseline.bundleId);
+
+  const cancelled = createService(rollback).start({ signal: AbortSignal.abort() });
+  strictEqual(await cancelled.ready, false, 'bundles-4: the cancelled rollback reused its baseline');
+  await cancelled.warmed;
+
+  for (const step of ['deploy', 'restart']) {
+    const { service } = await deploy('es.string.replace-all', undefined, options);
+    const recent = await requestBundle(service, old.plan.baseline.bundleId, 'identity');
+    strictEqual(recent.statusCode, 200, `bundles-4: ${ step } keeps the most recent baseline`);
+    for (const { bundleId } of [baseline, bucket]) {
+      for (const encoding of ['identity', 'gzip, identity;q=0']) {
+        const expected = await requestBundle(lastSuccessful, bundleId, encoding);
+        const actual = await requestBundle(service, bundleId, encoding);
+        const message = `bundles-4: ${ step } keeps ${ bundleId } in ${ encoding }`;
+        strictEqual(actual.statusCode, 200, message);
+        strictEqual(actual.headers.etag, expected.headers.etag, message);
+        deepStrictEqual(actual.body, expected.body, message);
+      }
+    }
+  }
+
+  await createService(rollback).start().warmed;
+  const { service } = await deploy('es.string.replace-all', undefined, options);
+  const expired = await requestBundle(service, baseline.bundleId, 'identity');
+  strictEqual(expired.statusCode, 404, 'bundles-4: a successful rollback advances both times');
+}
+
 try {
+  await checkCancelledRollback();
+  await checkFailedRollback();
+  await checkRetainedGzipPriority();
   const { service: a, bundles: firstStore } = await deploy('es.array.at');
   const unplannedId = '0123456789abcdef';
   const unplannedScript = 'console.log(1);';
@@ -500,7 +561,6 @@ try {
   const currentFiles = await readdir(generationFolder(join(variants.directory, 'core-js-service'), combined.plan.generation));
   strictEqual(currentFiles.includes(`${ oldId }.js.gz`), false, 'bundles-4 #47');
 
-  // A different gzip level changes the representation at the same bundle URL.
   const originalGzip = answer({ 'accept-encoding': 'gzip' });
   await gzip.serve(originalGzip.request, originalGzip.response, oldId);
   const { service: recompressed } = await deploy('es.array.at', { gzip: { level: 0 } }, variants);
@@ -509,7 +569,6 @@ try {
   strictEqual(updated.response.statusCode, 200, 'serve-1 #2');
   strictEqual(Buffer.compare(updated.response.body, await recompressed.bundles.get(oldId, 'gzip')), 0, 'serve-1 #3');
 
-  // A new replica needs a snapshot of the old bundles before discovery starts.
   const original = { directory: join(directory, 'original'), targets: { chrome: '100', ie: '11' } };
   const { service: initial } = await deploy('es.array.at', undefined, original);
   const replica = { ...original, directory: join(directory, 'replica') };
