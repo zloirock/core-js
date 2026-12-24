@@ -70,6 +70,8 @@
 - Fixed the pure `String.prototype.matchAll` polyfill ignoring `RegExp.prototype[@@matchAll]` for string patterns. In Rhino 1.8.0-1.8.1 this caused string and regexp patterns to return iterators with different prototypes
 - Fixed iterators of native `String.prototype.matchAll` in [Rhino 1.8.0-1.9.3](https://github.com/mozilla/rhino/pull/2541) missing `Iterator.prototype` methods such as `map`
 - Fixed native `Promise.allSettled` in [Rhino 1.7.15-1.9.3](https://github.com/mozilla/rhino/issues/2624) returning `' rejected'` with a leading space as the status of rejected promises
+- Fixed `Promise.try` in the pure version returning a new promise instead of [the promise returned by the callback](https://github.com/tc39/ecma262/pull/3883)
+- Fixed the `Promise.{ resolve, try }` and `Promise.prototype.finally` polyfills failing on objects with an inaccessible `constructor`, like cross-origin windows, and mistaking objects with a promise's `constructor` for promises
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings

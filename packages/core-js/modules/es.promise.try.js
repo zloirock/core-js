@@ -1,5 +1,6 @@
 'use strict';
 var $ = require('../internals/export');
+var IS_PURE = require('../internals/is-pure');
 var globalThis = require('../internals/global-this');
 var apply = require('../internals/function-apply');
 var slice = require('../internals/array-slice-simple');
@@ -12,7 +13,7 @@ var fails = require('../internals/fails');
 var Promise = globalThis.Promise;
 
 var ACCEPT_ARGUMENTS = false;
-var FORCED = !Promise || !Promise['try'] || fails(function () {
+var FORCED = IS_PURE || !Promise || !Promise['try'] || fails(function () {
   var p = Promise.resolve();
   return Promise['try'](function (argument) {
     // avoiding the use of polyfills of the previous iteration of this proposal

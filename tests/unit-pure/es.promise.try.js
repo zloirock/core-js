@@ -2,6 +2,7 @@ import { DESCRIPTORS } from '../helpers/constants.js';
 import { withIndexSetter } from '../helpers/helpers.js';
 import $try from 'core-js-pure/es/promise/try';
 import bind from 'core-js-pure/es/function/bind';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import Promise from 'core-js-pure/es/promise';
 
 QUnit.test('Promise.try', assert => {
@@ -19,6 +20,26 @@ QUnit.test('Promise.try, resolved', assert => {
 QUnit.test('Promise.try, resolved, with args', assert => {
   return Promise.try((a, b) => Promise.resolve(a + b), 1, 2).then(it => {
     assert.same(it, 3, 'resolved with a correct value');
+  });
+});
+
+QUnit.test('Promise.try, resolved, PromiseResolve inside', assert => {
+  const p = Promise.resolve();
+  assert.same(Promise.try(() => p), p, 'PromiseResolve inside');
+  assert.same($try(() => p), p, 'PromiseResolve inside, method from direct entry');
+});
+
+QUnit.test('Promise.try, result with `.constructor` of a promise', assert => {
+  const object = { constructor: Promise.resolve().constructor };
+  return Promise.try(() => object).then(it => {
+    assert.same(it, object, 'not a promise');
+  });
+});
+
+if (DESCRIPTORS) QUnit.test('Promise.try, result with inaccessible `.constructor`', assert => {
+  const object = defineProperty({}, 'constructor', { get() { throw new Error(); } });
+  return Promise.try(() => object).then(it => {
+    assert.same(it, object, 'resolved with a correct value');
   });
 });
 

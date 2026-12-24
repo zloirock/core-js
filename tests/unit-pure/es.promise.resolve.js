@@ -1,3 +1,5 @@
+import { DESCRIPTORS } from '../helpers/constants.js';
+import defineProperty from 'core-js-pure/es/object/define-property';
 import Promise from 'core-js-pure/es/promise';
 import Symbol from 'core-js-pure/es/symbol';
 
@@ -28,6 +30,20 @@ QUnit.test('Promise.resolve, resolves with thenable', assert => {
 QUnit.test('Promise.resolve, returns input if input is already promise', assert => {
   const p = Promise.resolve('ok');
   assert.same(Promise.resolve(p), p, 'resolved with a correct value');
+});
+
+QUnit.test('Promise.resolve, object with `.constructor` of a promise', assert => {
+  const object = { constructor: Promise.resolve().constructor };
+  return Promise.resolve(object).then(it => {
+    assert.same(it, object, 'not a promise');
+  });
+});
+
+if (DESCRIPTORS) QUnit.test('Promise.resolve, object with inaccessible `.constructor`', assert => {
+  const object = defineProperty({}, 'constructor', { get() { throw new Error(); } });
+  return Promise.resolve(object).then(it => {
+    assert.same(it, object, 'resolved with a correct value');
+  });
 });
 
 QUnit.test('Promise.resolve, resolves with undefined', assert => {

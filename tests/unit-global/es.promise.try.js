@@ -26,6 +26,20 @@ QUnit.test('Promise.try, resolved, PromiseResolve inside', assert => {
   assert.same(Promise.try(() => p), p, 'PromiseResolve inside');
 });
 
+QUnit.test('Promise.try, result with `.constructor` of a promise', assert => {
+  const object = { constructor: Promise };
+  return Promise.try(() => object).then(it => {
+    assert.same(it, object, 'not a promise');
+  });
+});
+
+if (DESCRIPTORS) QUnit.test('Promise.try, result with inaccessible `.constructor`', assert => {
+  const object = Object.defineProperty({}, 'constructor', { get() { throw new Error(); } });
+  return Promise.try(() => object).then(it => {
+    assert.same(it, object, 'resolved with a correct value');
+  });
+});
+
 QUnit.test('Promise.try, rejected', assert => {
   return Promise.try(() => {
     throw new Error();

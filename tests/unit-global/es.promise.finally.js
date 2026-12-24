@@ -1,3 +1,5 @@
+import { DESCRIPTORS } from '../helpers/constants.js';
+
 QUnit.test('Promise#finally', assert => {
   assert.isFunction(Promise.prototype.finally);
   assert.arity(Promise.prototype.finally, 1);
@@ -30,6 +32,19 @@ QUnit.test('Promise#finally, rejected', assert => {
   }, () => {
     assert.same(called, 1, 'onFinally function called one time');
     assert.same(argument, undefined, 'onFinally function called with a correct argument');
+  });
+});
+
+QUnit.test('Promise#finally, onFinally result with `.constructor` of a promise', assert => {
+  return Promise.resolve(42).finally(() => ({ constructor: Promise.resolve().constructor })).then(it => {
+    assert.same(it, 42, 'resolved with a correct value');
+  });
+});
+
+if (DESCRIPTORS) QUnit.test('Promise#finally, onFinally result with inaccessible `.constructor`', assert => {
+  const object = Object.defineProperty({}, 'constructor', { get() { throw new Error(); } });
+  return Promise.resolve(42).finally(() => object).then(it => {
+    assert.same(it, 42, 'resolved with a correct value');
   });
 });
 
