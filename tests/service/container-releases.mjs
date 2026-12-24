@@ -26,6 +26,7 @@ function controlledReleases(options) {
   });
   return {
     ...registry,
+    get canScan() { return nextPoll !== undefined; },
     scan() {
       const poll = nextPoll;
       nextPoll = undefined;
@@ -328,7 +329,6 @@ async function checkOutage(path) {
   }
 }
 
-// Interrupt a batch of three while baseline number `held` is being prepared. Nothing else may start.
 async function checkInterruptedBatch(path, interruption, held) {
   const gate = Promise.withResolvers();
   const target = join(path, 'manifest');
@@ -374,6 +374,96 @@ async function checkInterruptedBatch(path, interruption, held) {
   } finally {
     catalog.stop();
     gate.resolve();
+  }
+}
+
+async function checkRegistrationAfterWithdrawal(path, duringBaseline) {
+  const gate = Promise.withResolvers();
+  const finishWithdrawal = Promise.withResolvers();
+  const shutdown = new AbortController();
+  const registrations = [];
+  const overlaps = [];
+  const failures = [];
+  const log = failures.push.bind(failures);
+
+  function createPausedService(release) {
+    if (registrations.some(entry => entry.release === release && !entry.settled)) overlaps.push(release);
+    const first = !registrations.length;
+    const entry = { release, cancelled: false, startedBuckets: false, settled: false };
+    registrations.push(entry);
+
+    function start({ beforeBuckets, signal }) {
+      const ready = duringBaseline && first ? gate.promise : Promise.resolve();
+      async function warm() {
+        await ready;
+        await beforeBuckets();
+        if (signal.aborted) {
+          entry.cancelled = true;
+          await finishWithdrawal.promise;
+        } else {
+          entry.startedBuckets = true;
+          if (first) await gate.promise;
+        }
+        entry.settled = true;
+        return { failed: [] };
+      }
+      return { ready, warmed: warm() };
+    }
+
+    return { start };
+  }
+
+  const catalog = controlledReleases({
+    directory: path,
+    retentionSeconds: 60,
+    now: () => 160000,
+    log,
+    createLifecycle(manifest, release) {
+      return createLifecycle({
+        signal: shutdown.signal,
+        load: () => [],
+        createService: () => createPausedService(release),
+        log,
+      });
+    },
+  });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'first.json'), EMPTY_MANIFEST);
+    if (!duringBaseline) await writeFile(join(path, 'second.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => duringBaseline ? registrations.length : registrations[0]?.startedBuckets);
+    const withdrawn = registrations.at(-1);
+    const { release } = withdrawn;
+    const marker = join(path, `${ release }.retired.100`);
+    await writeFile(marker, '');
+    const withdrawal = catalog.scan();
+    await until(() => duringBaseline ? !catalog.get(release) : withdrawn.cancelled);
+    strictEqual(catalog.get(release), undefined, 'container-releases-5 #16: the registration expired');
+    await rm(marker);
+    // Offer the replacement as soon as the registry allows another scan.
+    if (catalog.canScan) await catalog.scan();
+    gate.resolve();
+    await until(() => withdrawn.cancelled && (duringBaseline || registrations[0].settled));
+    await new Promise(resolve => setImmediate(resolve));
+    finishWithdrawal.resolve();
+    await withdrawal;
+    if (!catalog.get(release)) {
+      await new Promise(resolve => setImmediate(resolve));
+      await catalog.scan();
+    }
+    await until(() => catalog.get(release)?.status().fullyWarmed);
+    deepStrictEqual(overlaps, [], 'container-releases-5 #17: release the previous cache owner before starting its replacement');
+    strictEqual(withdrawn.startedBuckets, false, 'container-releases-5: the withdrawn registration skipped its buckets');
+    strictEqual(withdrawn.settled, true, 'container-releases-5: the withdrawn warm-up settled');
+    const replacement = registrations.find(entry => entry.release === release && entry !== withdrawn);
+    strictEqual(replacement?.startedBuckets, true, 'container-releases-5: the replacement warmed its buckets');
+    deepStrictEqual(failures, [], 'container-releases-5 #18: withdrawal is not a build failure');
+  } finally {
+    catalog.stop();
+    shutdown.abort();
+    gate.resolve();
+    finishWithdrawal.resolve();
   }
 }
 
@@ -432,6 +522,8 @@ try {
   await checkBaselineBatch(join(directory, 'priority-batch'));
   await checkRecoveryWithoutBuckets(join(directory, 'priority-no-buckets'));
   await checkExpiredBucketTurn(join(directory, 'priority-expired'));
+  await checkRegistrationAfterWithdrawal(join(directory, 'withdraw-baseline'), true);
+  await checkRegistrationAfterWithdrawal(join(directory, 'withdraw-buckets'), false);
   await mkdir(releases);
   await mkdir(join(releases, 'current.retired.0'));
   await mkdir(join(releases, 'directory.json'));
@@ -461,7 +553,6 @@ try {
   const expected = process.platform === 'win32' ? ['current', 'previous'] : ['current', 'linked', 'previous', 'withdrawn'];
   await until(() => started.length >= expected.length);
   deepStrictEqual(started.toSorted(), expected, 'container-releases-2 #10');
-  // A rollback cancels the old deadline without restarting a warm release.
   const active = registry.get('current');
   const marker = join(releases, 'current.retired.100');
   await writeFile(marker, '');

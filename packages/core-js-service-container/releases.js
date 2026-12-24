@@ -22,12 +22,12 @@ export default function createReleases({ directory, retentionSeconds, createLife
   let cancelPoll;
   let warming = false;
 
-  function expired(retiredAt) {
+  function isExpired(retiredAt) {
     return now() / 1000 - retiredAt >= retentionSeconds;
   }
 
   function withinRetention(release, retiredAt) {
-    return !expired(Math.min(retiredAt, unconfirmedRetirements.get(release) ?? Infinity));
+    return !isExpired(Math.min(retiredAt, unconfirmedRetirements.get(release) ?? Infinity));
   }
 
   function canWarm(release, entry) {
@@ -41,11 +41,10 @@ export default function createReleases({ directory, retentionSeconds, createLife
     }
   }
 
-  async function warm() {
+  async function warmReleases() {
     warming = true;
     try {
-      // Finish the baselines waiting at the start of each batch before starting another
-      // release's buckets. New arrivals cannot keep an existing batch open indefinitely.
+      // A continuous stream of new releases must not starve prepared releases.
       while (pending.baseline.size || pending.buckets.size) {
         const baselineBatch = [...pending.baseline];
         for (const [release, entry] of baselineBatch) {
@@ -53,15 +52,14 @@ export default function createReleases({ directory, retentionSeconds, createLife
           if (pending.baseline.get(release) !== entry) continue;
           pending.baseline.delete(release);
           if (!canWarm(release, entry)) continue;
-          entry.phase = 'running';
-          const prepared = await entry.lifecycle.prepareBaseline();
-          if (entries.get(release) === entry) queueAfterBaseline(release, entry, prepared);
+          await prepareRelease(release, entry);
         }
         if (stopped || unreadable === null) break;
         const entry = takePreparedRelease();
         deferredReads.clear();
         if (entry) {
           entry.phase = 'running';
+          entry.cancelWarmup = undefined;
           await entry.lifecycle.start();
           entry.phase = 'done';
         }
@@ -72,13 +70,22 @@ export default function createReleases({ directory, retentionSeconds, createLife
     }
   }
 
-  function queueAfterBaseline(release, entry, prepared) {
-    if (prepared === false) {
-      entry.phase = 'retry';
-      deferredReads.add(entry);
-    } else if (prepared) {
+  async function prepareRelease(release, entry) {
+    entry.phase = 'running';
+    const withdrawal = new AbortController();
+    const prepared = await entry.lifecycle.prepareBaseline(withdrawal.signal);
+    if (prepared) {
+      entry.cancelWarmup = () => {
+        withdrawal.abort();
+        return prepared.warmOutcome;
+      };
+      // A scan may have replaced this registration during the build.
+      if (entries.get(release) !== entry) return entry.cancelWarmup();
       entry.phase = 'buckets';
       pending.buckets.set(release, entry);
+    } else if (prepared === false && entries.get(release) === entry) {
+      entry.phase = 'retry';
+      deferredReads.add(entry);
     } else entry.phase = 'done';
   }
 
@@ -89,26 +96,36 @@ export default function createReleases({ directory, retentionSeconds, createLife
   }
 
   function updateEntries(manifests, retired) {
+    const withdrawn = [];
     for (const [release, entry] of entries) {
       entry.retiredAt = retired.get(release) ?? Infinity;
-      // The next scan can append a retry behind the baselines already waiting.
-      const phase = entry.phase === 'retry' && !deferredReads.has(entry) ? 'baseline' : entry.phase;
-      const queue = pending[phase];
-      if (!manifests.has(release) || expired(entry.retiredAt)) {
+      if (!manifests.has(release) || isExpired(entry.retiredAt)) {
         entries.delete(release);
         deferredReads.delete(entry);
-        queue?.delete(release);
-      } else if (queue && !unreadable.has(release)) queue.set(release, entry);
+        pending.baseline.delete(release);
+        pending.buckets.delete(release);
+        // The next scan could register the same ID and reuse its cache.
+        if (entry.cancelWarmup) withdrawn.push(entry.cancelWarmup());
+        continue;
+      }
+      if (unreadable.has(release)) continue;
+      if (entry.phase === 'retry' && !deferredReads.has(entry)) entry.phase = 'baseline';
+      pending[entry.phase]?.set(release, entry);
     }
+    registerNewReleases(manifests, retired);
+    return Promise.all(withdrawn);
+  }
+
+  function registerNewReleases(manifests, retired) {
     for (const release of manifests) {
       if (entries.has(release) || unreadable.has(release)) continue;
       const retiredAt = retired.get(release) ?? Infinity;
-      if (withinRetention(release, retiredAt)) {
-        const path = join(directory, `${ release }.json`);
-        const entry = { retiredAt, phase: 'baseline', lifecycle: createLifecycle(path, release) };
-        entries.set(release, entry);
-        pending.baseline.set(release, entry);
-      }
+      if (!withinRetention(release, retiredAt)) continue;
+      const path = join(directory, `${ release }.json`);
+      const lifecycle = createLifecycle(path, release);
+      const entry = { lifecycle, retiredAt, phase: 'baseline' };
+      entries.set(release, entry);
+      pending.baseline.set(release, entry);
     }
   }
 
@@ -128,10 +145,11 @@ export default function createReleases({ directory, retentionSeconds, createLife
     unconfirmedRetirements = scan.unconfirmed;
     unreadable = scan.unreadable;
 
-    updateEntries(scan.manifests, scan.retired);
+    await updateEntries(scan.manifests, scan.retired);
+    if (stopped) return;
     if (scan.failure) failScan(scan.failure);
     else state = 'ready';
-    if (!warming && (pending.baseline.size || pending.buckets.size)) warm();
+    if (!warming && (pending.baseline.size || pending.buckets.size)) warmReleases();
   }
 
   async function scanFiles(files) {
@@ -142,34 +160,38 @@ export default function createReleases({ directory, retentionSeconds, createLife
     const blocked = new Set();
     let failure;
 
+    // A published name can outlive its target during a projected volume update.
+    function recordLinkError(name, release, retiredAt, error) {
+      const known = knownFiles.has(name);
+      if (!known && error.code === 'ELOOP') return;
+      if (known) seenFiles.add(name);
+
+      if (retiredAt !== Infinity) recordRetirement(unconfirmed, release, retiredAt);
+      const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR';
+      if (!known && missing && !isExpired(retiredAt)) return;
+
+      blocked.add(release);
+      if (retiredAt === Infinity) manifests.add(release);
+      failure ??= error;
+    }
+
     for (const file of files) {
       const match = RELEASE_FILE.exec(file.name);
       if (!match) continue;
       const { release, timestamp } = match.groups;
-      const isManifest = timestamp === undefined;
-      const retiredAt = isManifest ? Infinity : Number(timestamp);
+      const retiredAt = timestamp === undefined ? Infinity : Number(timestamp);
 
       if (file.isSymbolicLink()) {
         try {
           if (!(await stat(join(directory, file.name))).isFile()) continue;
         } catch (error) {
-          // A published filename can outlive its target during a projected volume update.
-          const known = knownFiles.has(file.name);
-          if (!known && error.code === 'ELOOP') continue;
-          if (known) seenFiles.add(file.name);
-          const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR';
-          if (known || !missing || expired(retiredAt)) {
-            blocked.add(release);
-            if (isManifest) manifests.add(release);
-            failure ??= error;
-          }
-          if (!isManifest) recordRetirement(unconfirmed, release, retiredAt);
+          recordLinkError(file.name, release, retiredAt, error);
           continue;
         }
       } else if (!file.isFile()) continue;
 
       seenFiles.add(file.name);
-      if (isManifest) manifests.add(release);
+      if (retiredAt === Infinity) manifests.add(release);
       else recordRetirement(retired, release, retiredAt);
     }
     return { manifests, seenFiles, retired, unconfirmed, unreadable: blocked, failure };

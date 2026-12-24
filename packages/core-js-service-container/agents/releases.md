@@ -13,6 +13,7 @@
 ## Scheduling and planning
 
 - **container-releases-5** - Prepare each batch's waiting baselines first. Enable delivery as each becomes ready. Between batches warm the first eligible prepared release, skipping expired or unreadable entries. Warm one release's buckets at a time.
+- When a release is withdrawn, cancel its warm-up if it is waiting to start its buckets. A replacement registration must wait for the previous warm-up to settle before taking [ownership of its cache](../../core-js-service/agents/warm-up-and-storage.md#cache-ownership-and-retention).
 - Defer new arrivals to the next batch. Retry failed manifest reads behind waiting baselines on a later scan, once a prepared release has had its turn or the batch finishes without one.
 - **container-plan-worker-1** - Reuse one worker for planning off the HTTP thread. Match synchronous plans and warnings. Existing releases keep serving and revalidating during planning.
 - **container-plan-worker-2** - Settle the active request on rejection or worker exit. Replace an exited worker for subsequent plans. Shutdown terminates the worker, settles pending work and lets accepted HTTP requests finish.

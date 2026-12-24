@@ -35,14 +35,15 @@ The [ignore rules](Dockerfile.dockerignore) for this Dockerfile exclude the root
 from the build context. You can also keep the manifest with your application outside the monorepo
 and use its absolute path as the mount source.
 
-The named volume keeps bundles across container replacements. Reuse the volume for the same
-application and set `CORE_JS_CACHE_DIR` to its mount. The image includes a cache key computed at build
+The named volume keeps bundles across container replacements. Set `CORE_JS_CACHE_DIR` to its mount.
+Give each replica its own writable volume or directory. The image includes a cache key computed at build
 time from the packaged service, its dependencies, and the Node runtime. Changes to those inputs
 use a separate directory even when the core-js version stays the same. The `node` user (UID `1000`)
 needs write access if you mount your own directory.
 
 Reserve the `core-js-service/` subdirectory under each cache key or release for the service.
-When the service prunes an old generation, it deletes the entire generation directory and all files inside it.
+Cleanup deletes obsolete copies and all files inside them. The service ignores earlier cache formats.
+Stop all containers using a cache directory before deleting it. For individual releases, follow the [release cleanup instructions](#check-release-status).
 
 An existing deployment can reuse its current cache directory by keeping the explicit
 `CORE_JS_IMAGE_DIGEST` for the same image (`sha256:` and 64 lowercase hexadecimal digits).
@@ -69,7 +70,7 @@ The endpoint always returns HTTP `200`, **including when preparation fails**. In
 |---|---|
 | `state: "started"`, `baselineReady: false` | The manifest, plan, or baseline is still being prepared. |
 | `state: "ready"`, `baselineReady: true`, `fullyWarmed: false` | The baseline works; other bundles are still warming. |
-| `state: "ready"`, `baselineReady: true`, `fullyWarmed: true` | All planned bundles are ready. |
+| `state: "ready"`, `baselineReady: true`, `fullyWarmed: true` | All planned bundles are available in memory. Check the logs for disk cache warnings before relying on reuse. |
 | `state: "error"`, `baselineReady: false` | Preparation failed; the script endpoint is unavailable. |
 | `state: "error"`, `baselineReady: true` | Later warm-up failed; the baseline remains available. |
 
@@ -116,7 +117,7 @@ Expect HTTP `200` with JavaScript, `Vary: User-Agent, Accept-Encoding`, and an `
 
 ## Update the service
 
-For a new manifest or image, start a replacement container without stopping the current one. Wait for your required readiness state, then switch the application's proxy to the replacement. Keep the old instance available until traffic has moved. The container does not perform that switch, and editing the mounted manifest does not update an already running instance.
+For a new manifest or image, start a replacement container without stopping the current one. Use a separate cache or omit `CORE_JS_CACHE_DIR`. In single-manifest mode you can reuse the previous volume once `/status` reports `fullyWarmed: true`. Wait for your required readiness state, then switch the application's proxy to the replacement. Keep the old instance available until traffic has moved. The container does not perform that switch, and editing the mounted manifest does not update an already running instance.
 
 If the new application needs additional modules, add them to the existing manifest and
 roll it out to every container serving `/polyfills.js` before publishing the application.
@@ -154,7 +155,8 @@ that uses it.
 A release stays active indefinitely while its manifest is present and it has no retirement
 marker. For example, terminals pinned to release 41 can keep receiving HTML with
 `/polyfills/release-41.js` while other terminals use `/polyfills/release-42.js` or a later release.
-Keep the manifests for all active releases on every replica.
+Keep the manifests for all active releases on every replica. A new replica can build them from scratch.
+Use separate writable cache directories for containers that run at the same time. Even after warm-up, both containers can discover a new release and start building it.
 Each active release has its own plan and in-memory bundles. Budget memory for all releases that overlap, including retired releases still serving traffic.
 
 The container starts each warm-up batch with the baselines already waiting. Each release can
@@ -173,10 +175,11 @@ touch "release-41.retired.$(date +%s)"
 ```
 
 Set `CORE_JS_RELEASE_RETENTION_SECONDS` to cover how long cached HTML can still be served after
-retirement. The default is seven days (604800 seconds). The container keeps serving the release
-until the recorded time plus the retention period, including across restarts. When removing
-expired releases from the directory, remove the manifest before its marker. Use the same files
-and retention setting across replicas.
+retirement. The default is seven days (604800 seconds). Keep the manifest in place throughout
+this period. Removing it withdraws the release on the next scan that sees it missing.
+The release expires at the earliest marker timestamp plus the retention period, including
+across restarts. After expiry, remove the manifest before its markers. Use the same files and
+retention setting across replicas.
 
 Before rolling back, make sure every replica can see the release manifest and remove all its
 retirement markers. The old deadline still applies until each replica scans the directory
@@ -208,6 +211,7 @@ for every release whose URL still needs to work, including releases in their ret
 Wait for each release to report `baselineReady: true`.
 
 With disk caching enabled, each release has its own cache under
-`<cache-directory>/<cache-key>/releases/<release>`. Before removing a retired release's cache,
-wait until the release has expired on all containers using it and any warm-up in progress has
-finished or the container running it has stopped.
+`<cache-directory>/<cache-key>/releases/<release>`. A `404` for an expired release can precede
+the end of its warm-up. Delete the cache only after the release has expired and its warm-up
+has finished, or after stopping the container. If the release becomes active again, the
+container waits for the old warm-up to settle before reusing its cache.

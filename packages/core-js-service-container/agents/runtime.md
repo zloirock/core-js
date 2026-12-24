@@ -28,5 +28,5 @@
 - Build from the repository root with a pinned supported Node release and locked dependencies. Generate the required inputs during the build.
 - Run as the unprivileged `node` user. Ship only runtime files, licenses and production dependencies. Keep application manifests, development tools and test fixtures out of the final image.
 - **container-config-3** - Scope optional disk caching by the image's runtime-file digest. Validate both the built-in key and explicit override before using either as a directory name.
-- **container-cache-1** - Reuse complete bundles across replacements on the same volume for the same image and plan. Rebuild incomplete bundles. Isolate versioned caches by release.
+- **container-cache-1** - Use a private writable cache per replica. Reuse complete bundles across sequential starts on the same volume for the same image and plan. Rebuild incomplete bundles. Isolate versioned caches by release.
 - Keep the [deployment instructions](../README.md) and [image smoke test](../../../tests/service/container-image.mjs) aligned on the build context, read-only input mounts and a writable cache.

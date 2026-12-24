@@ -9,7 +9,7 @@ async function observe(promise) {
   }
 }
 
-export default function createLifecycle({ load, createService, log, retryManifestRead = false, signal }) {
+export default function createLifecycle({ load, createService, log, retryManifestRead = false, signal: shutdownSignal }) {
   let prepared;
   let started;
   let serveScript;
@@ -21,18 +21,17 @@ export default function createLifecycle({ load, createService, log, retryManifes
     report(() => log(code, detail), `service container ${ code }`, detail);
   }
 
-  // Resolve with the bucket controls on success, false to retry the manifest
-  // on a later scan, or undefined on terminal failure or if shutdown prevents service.start().
-  function prepareBaseline() {
+  // Only false allows the next scan to retry a manifest read.
+  function prepareBaseline(withdrawalSignal) {
     prepared ??= (async () => {
-      const result = await prepare();
+      const result = await prepare(withdrawalSignal);
       if (result === false) prepared = undefined;
       return result;
     })();
     return prepared;
   }
 
-  async function prepare() {
+  async function prepare(withdrawalSignal) {
     let modules;
     try {
       modules = await load();
@@ -45,7 +44,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
       return;
     }
 
-    if (signal?.aborted) return;
+    if (shutdownSignal?.aborted) return;
     errorCode = undefined;
 
     let service;
@@ -56,16 +55,21 @@ export default function createLifecycle({ load, createService, log, retryManifes
       return;
     }
 
-    if (signal?.aborted) return;
+    if (shutdownSignal?.aborted) return;
 
+    const signal = shutdownSignal && withdrawalSignal
+      ? AbortSignal.any([shutdownSignal, withdrawalSignal])
+      : shutdownSignal ?? withdrawalSignal;
     let warmOutcome;
     const buckets = Promise.withResolvers();
+
+    function beforeBuckets() {
+      if (!signal) return buckets.promise;
+      return Promise.race([buckets.promise, aborted(signal, buckets.resolve)]);
+    }
+
     try {
-      const { ready, warmed } = service.start({
-        signal,
-        // A withdrawn release may never reach its bucket phase. Keep the shutdown listener weak.
-        beforeBuckets: () => signal ? Promise.race([buckets.promise, aborted(signal, buckets.resolve)]) : buckets.promise,
-      });
+      const { ready, warmed } = service.start({ signal, beforeBuckets });
       // Warm-up can reject before the baseline settles.
       warmOutcome = observe(warmed);
       await ready;
@@ -89,7 +93,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
       fail('bundle_build_failed', outcome.error);
     } else if (outcome.result.failed.length) {
       fail('bundle_build_failed', outcome.result.failed);
-    } else if (!signal?.aborted) {
+    } else if (!shutdownSignal?.aborted) {
       fullyWarmed = true;
     }
   }
