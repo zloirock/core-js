@@ -8406,10 +8406,11 @@ export function wrapperLiteralEntries(literal, { propertyNodes = false, keyOf = 
     return (spread === -1 ? literal.elements : literal.elements.slice(0, spread)).map((element, index) => [String(index), element]);
   }
   if (literal?.type !== 'ObjectExpression') return [];
-  return literal.properties.map(prop => [
-    prop.type === 'SpreadElement' ? null : keyOf(prop),
-    propertyNodes ? prop : prop.value,
-  ]);
+  return literal.properties.map(prop => {
+    const key = keyOf === foldedPropertyKeyName && unwrapRuntimeExpr(prop.key);
+    const name = prop.type === 'SpreadElement' ? null : typeof key?.value === 'number' ? plainSynthKeyName(key) : keyOf(prop);
+    return [name, propertyNodes ? prop : prop.value];
+  });
 }
 
 // ... and those that hold a container by NAME: `[keyPath, name, node]` - a nested literal's slots under the
@@ -8540,7 +8541,7 @@ export function calleeParameterMemberRead(callee) {
 // Position in the source of a shallow copy. An in-place permutation
 // also loses the position, but it never freezes the array at the call.
 export function shallowCopyCallStep(method, args, iterates = false) {
-  if (method === 'slice') {
+  if (method === 'slice' || method === 'concat' && !args.length) {
     const start = args.length ? unwrapRuntimeExpr(args[0])?.value : 0;
     return { shift: Number.isSafeInteger(start) && start >= 0 ? start : null };
   }
@@ -15230,10 +15231,10 @@ export function paramReturnsTheValue(callee, paramIndex, referencesArguments = u
 // A plain identity call preserves the binding of its first argument.
 // Tags, construction and unknown spreads use different argument layouts.
 export function forwardedParamArgument(call, fn, pair = callPairing) {
-  if (!isCallShape(call) || fn?.params?.length !== 1 || call.arguments[0]?.type !== 'Identifier') return null;
+  if (!isCallShape(call) || fn?.params?.length !== 1 || !call.arguments[0]) return null;
   const pairing = pair(call);
   return !pairing?.argsUnknown && pairing?.args?.[0] === call.arguments[0] && paramReturnsTheValue(fn, 0)
-    ? call.arguments[0] : null;
+    ? unwrapRuntimeExpr(call.arguments[0]) : null;
 }
 
 // Does parameter binding carry work a call discard must preserve? Destructuring may read or

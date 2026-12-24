@@ -22,7 +22,6 @@ import {
 import { planProxyReceiver } from '@core-js/polyfill-provider/detect-usage/members';
 import { isPolyfillableOptional, vestigialReceiverOptionals } from '@core-js/polyfill-provider/detect-usage/annotations';
 import { instanceSynthReceiverPure } from '@core-js/polyfill-provider/detect-usage/destructure';
-import { nodePathInScope } from '@core-js/polyfill-provider/resolve-node-type';
 import {
   calleeParenWrapped,
   TS_EXPR_WRAPPERS,
@@ -201,7 +200,7 @@ export default function createOptionalDispatchChannel(ctx) {
   // The inner lookup of a split chain uses its own source path and receiver type.
   // Undefined means there is no claim; a static claim already has its own lookup.
   function optionalCalleeLookup(callee, metaPath) {
-    const path = nodePathInScope(callee, metaPath.scope, ['MemberExpression']) ?? metaPath;
+    const path = pathOfNode(metaPath, callee) ?? metaPath;
     const key = callee.computed ? resolveKey({
       node: callee.property,
       computed: true,

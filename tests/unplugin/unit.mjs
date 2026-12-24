@@ -266,6 +266,7 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   for (const [label, source] of [
     ['ordinary', 'const value = user.unknown;'],
     ['optional', 'const value = user?.unknown;'],
+    ['split chain', 'const value = user?.slice?.(1).slice();'],
     ['instantiation', 'const value = (user.unknown<number>)?.(1);'],
     ['plain callee', 'const value = (fn<number>)?.(1);'],
     ['indirect eval', 'const value = (eval<number>)?.(text);'],

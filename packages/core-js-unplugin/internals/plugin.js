@@ -538,6 +538,9 @@ export default function createPlugin(options) {
       // regions natively). `path` keeps frame-scope lookups position-aware among same-name shadows
       const binding = closestVisibleNativeBinding(scope, name, path);
       if (!binding) return binding;
+      // the traversal has yet to reach a later declaration, so its path has no scope. a declarator stands in the
+      // scope that declares its name
+      if (binding.path?.type === 'VariableDeclarator') binding.path.scope ??= binding.scope;
       // a namespace- or static-block-scoped binding consulted WITHOUT a position cannot prove the
       // use sits inside its block - drop conservatively (generic dispatch, never a wrong narrow)
       if (!path && varScopeBlockOfBinding(binding)) return null;

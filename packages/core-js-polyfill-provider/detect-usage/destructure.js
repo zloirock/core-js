@@ -409,11 +409,14 @@ export function aliasWriteCtorNames({ name, scope, adapter, path, binding = unde
         return true;
       });
     }
-    return resolveObjectName({ objectNode: node, ...hop.ctx, usageNode: hop.readNode })
-      // ... and a container slot the value reads names its candidate where that read completes: the
-      // guard keeps the read, so the init order a receiver-dropping rewrite owes is not asked here
-      ?? (isMemberAccessNode(node)
-        ? staticContainerReceiverName({ node, ...hop.ctx, adapter: readKeepingAdapter(hop.ctx.adapter) }) : null);
+    const resolved = resolveObjectName({ objectNode: node, ...hop.ctx, usageNode: hop.readNode });
+    if (resolved || !isMemberAccessNode(node)) return resolved;
+    const { root, keys } = containerReadChain(node, hop.ctx);
+    const arms = root && aliasSlotWritten(root, keys, adapter, hop.ctx) ? [] : null;
+    const ctx = arms ? { ...hop.ctx, unionSink: [], selectionSink: arms } : hop.ctx;
+    const found = staticContainerReceiverName({ node, ...ctx, adapter: readKeepingAdapter(hop.ctx.adapter) });
+    if (arms?.length) hints.push(...guardableSelectionArms(arms, adapter));
+    return found;
   }
   const values = reachableAliasValues({
     // A loop head has no declarator initializer; its proven element is a guard candidate.

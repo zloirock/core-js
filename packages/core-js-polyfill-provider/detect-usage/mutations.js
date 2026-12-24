@@ -11227,7 +11227,7 @@ function buildContainerIndex(declared, containerDeclarations, unrootedKeys) {
 // `qualify` resolves a name in its scope chain to its declaration key: the alias and its target
 // root are both keyed that way, so an alias declared in one function never stands for a target
 // declared in another under the same spelling
-function publishPlainAliases(aliasValues, recordEscaped, qualify, containers, grouped) {
+function publishPlainAliases(aliasValues, recordEscaped, qualify, containers, grouped, capture) {
   const plainAliases = new Map();
   for (const [name, values] of aliasValues) {
     for (const item of values) {
@@ -11239,6 +11239,7 @@ function publishPlainAliases(aliasValues, recordEscaped, qualify, containers, gr
     }
   }
   for (const [key, values] of grouped) {
+    if (values.length === 1 && !containers.has(key)) capture(key, values[0]);
     // a name stands for EVERY value it took, so the alias is a LIST of roots - one entry is that list
     // at length one. a SELECTING init contributes one entry per arm, and reading the name then
     // reaches both containers instead of neither. An opaque value stays under the name itself;
@@ -11559,6 +11560,7 @@ function propagateWrapperWrites({
   slotPathMemo,
   index,
   installed,
+  state,
   copyAllowed,
 }) {
   // A held alias names its original container and path, in the scope its literal or write captures it in.
@@ -11576,8 +11578,6 @@ function propagateWrapperWrites({
       slots.push({ name: inner, inners: [[name, keyPath]], back: true, ...wrapperSlotRecords(inner, innerKeys) });
     }
   }
-  let paths;
-  const state = { containers, path: node => syntheticNodeAncestry(index.programNode, node, paths ??= new Map()) };
   function resolveCopySourceKeys(inner, keys, source) {
     if (!keys.length || source?.literals.length !== 1 || writtenContainerSlots.has(containerSlotKey(inner, [keys[0]]))) return keys;
     const [{ literal, scopes }] = source.literals;
@@ -12103,7 +12103,9 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   // entry choice turns on: does this file read a static off the subclass NAME that the subclass
   // does not declare itself - the only reads that land on the INHERITED member
   const memberReadKeys = new Map();
+  const memberReads = [];
   function recordMemberRead(name, key) {
+    memberReads.push([name, key, currentScopes]);
     let keys = memberReadKeys.get(name);
     if (!keys) memberReadKeys.set(name, keys = new Set());
     keys.add(key);
@@ -12509,8 +12511,11 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         continue;
       }
       if (!value) continue;
-      if (target?.type === 'Identifier') recordEscapedContainers([value]);
-      else if (isDestructurePattern(target)) {
+      if (target?.type === 'Identifier') {
+        recordEscapedContainers([value]);
+        const copy = shallowCopySource(unwrapRuntimeExpr(value));
+        if (copy) declareContainerLiteral(target.name, null, value, { copy });
+      } else if (isDestructurePattern(target)) {
         // the plain read of a nested pattern over a binding records its keys like the flat one does
         // (`[{ groupBy }] = [MyMap]` reads the static a subclass inherits)
         recordPatternMemberReads(target, value);
@@ -12867,6 +12872,10 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       if (chain.keys.at(-1) === 'next') (nextReceivers ??= new Set()).add(member.object);
       const { root, keys } = chainSlotPath(chain);
       if (!keys) {
+        const copy = isCallShape(root) && chain.keys.length > 1 && shallowCopySource(root);
+        if (copy && copy.shift === 0 && !copy.nested && copy.projection === undefined && copy.methods.length) {
+          recordSlotWrite(copy.root, [...copy.keys, ...slotPathKeys(chain.keys)], value, currentScopes, write, { copy });
+        }
         const slot = root?.type === 'ThisExpression' && currentThisOwner?.static && staticPrivateThisSlot(member, currentScopes);
         if (slot?.name) recordSlotWrite(slot.name, slot.keys, value, currentScopes.slice(0, slot.at + 1), write, null, currentMutationSite);
         else if (isCallShape(root) && chain.keys.length === 1
@@ -15267,21 +15276,10 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     }
     // A method stored from a constructor argument belongs only to that instance.
     function installedConstructorMethod(init, method, table, inherited) {
-      const slot = table.methods.get('constructor');
-      const ctor = slot?.value ?? slot;
-      const pair = ctor && censusCallPairing(init);
-      if (!pair || pair.argsUnknown || !census.thisReaders.has(ctor)) return null;
-      const refs = census.receiverMembers(ctor);
-      if (writesPastCeiling(refs)) return { fields: [null] };
-      for (const ref of refs) {
-        if (!isMemberAccessNode(ref?.node) || memberKeyName(ref.node) !== method) continue;
-        const store = ref.parentPath.node;
-        if (store.type !== 'AssignmentExpression' || store.left !== ref.node || store.right.type !== 'Identifier') continue;
-        const at = ctor.params.findIndex(param => param.name === store.right.name);
-        const installed = at !== -1 && pair.args[at] && census.localCallee(pair.args[at]);
-        if (installed) return receiverEffects(installed, table.fields, inherited);
-      }
-      return null;
+      const stored = constructorFields(init, table);
+      if (!stored) return { fields: [null] };
+      const installed = stored.map(item => item.key === method && census.localCallee(item.value)).find(Boolean);
+      return installed ? receiverEffects(installed, table.fields, inherited) : null;
     }
 
     function publishConstruction(node, scopes) {
@@ -15398,6 +15396,21 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     }
   }
 
+  // Arguments stored whole on the instance, in source order. Null means the receiver budget ran out.
+  function constructorFields(init, table) {
+    const slot = table.methods.get('constructor');
+    const ctor = slot?.value ?? slot;
+    const census = ESCAPE_CENSUS.get(programNode);
+    const pair = ctor && census?.thisReaders.has(ctor) && censusCallPairing(init);
+    const refs = pair && !pair.argsUnknown ? census.receiverMembers(ctor) : [];
+    return writesPastCeiling(refs) ? null : refs.flatMap(ref => {
+      const store = isMemberAccessNode(ref?.node) && ref.parentPath.node;
+      if (store?.type !== 'AssignmentExpression' || store.left !== ref.node) return [];
+      const value = pair.args[ctor.params.findIndex(param => param.name && param.name === unwrapRuntimeExpr(store.right)?.name)];
+      return value ? { key: memberKeyName(ref.node), value } : [];
+    });
+  }
+
   function fileCallContainers() {
     // a binding of a NAMED invocation holds the container its callee yields, as one of an inline one
     // does: filed now that the escape census has resolved the callees, so a write through the
@@ -15411,9 +15424,9 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     for (const { name, node, call, scopes, kind } of pendingCallContainers) {
       if (!name) continue;
       const arg = forwardedParamArgument(call, calleeOf(call), censusCallPairing);
-      if (arg) {
-        pushMultimap(aliasValues, name, { rawValue: arg, target: { root: arg.name, keys: [] }, scopes });
-      }
+      const copy = arg && shallowCopySource(arg);
+      if (copy) declareContainerLiteral(name, node, arg, { kind, scopes, copy });
+      else if (arg?.type === 'Identifier') pushMultimap(aliasValues, name, { rawValue: arg, target: { root: arg.name, keys: [] }, scopes });
       const yielded = resolvedCallYieldedContainer(call, calleeOf, unwrapExpressionChain);
       if (yielded) declareContainerLiteral(name, node, yielded.literal, { kind, scopes });
       else if (call.type === 'NewExpression' && call.callee.type === 'Identifier') {
@@ -15488,7 +15501,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     if (records) return records;
     prepare();
     const callees = fileCallContainers();
-    const { ownedStoreTargets, assignStores } = fileExplicitStores(CALL_BUILTINS.get(programNode), callees);
+    const builtins = CALL_BUILTINS.get(programNode);
+    const { ownedStoreTargets, assignStores } = fileExplicitStores(builtins, callees);
     // only a root BOUND to a container literal matters: `config.foo = v` over a plain object is
     // ordinary code, and reporting it would deopt every namespace read in the file. ONE published
     // map serves both records: a written slot as `name.key`, a repositioned container as the
@@ -15536,6 +15550,21 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     });
     publishWrittenAliases(qualify, callees, containers);
 
+    // The same keys by declaration, so a namesake in another function adds none.
+    let bindingReadKeys;
+    function keysReadOff(root) {
+      if (!bindingReadKeys) {
+        bindingReadKeys = new Map();
+        for (const [name, key, scopes] of memberReads) {
+          const id = qualify(name, scopes);
+          const keys = bindingReadKeys.get(id);
+          if (keys) keys.add(key);
+          else bindingReadKeys.set(id, new Set([key]));
+        }
+      }
+      return bindingReadKeys.get(root);
+    }
+
     const slotPathMemo = new Map();
     const installedWrappers = [];
     const otherWriteKeys = new Set();
@@ -15582,11 +15611,34 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       }
     }
     const otherWrites = new Map();
-    const readers = ESCAPE_CENSUS.get(programNode)?.thisReaders;
+    const { thisReaders: readers, hasEval } = ESCAPE_CENSUS.get(programNode) ?? {};
     // Snapshot aliasValues after publishWrittenAliases. All sources with rawValue must
     // be in place before grouping for the remaining selected writes.
     const grouped = new Map();
-    const plainAliases = publishPlainAliases(aliasValues, recordEscapedContainers, qualify, containers, grouped);
+    const plainAliases = publishPlainAliases(aliasValues, recordEscapedContainers, qualify, containers, grouped, captureFieldCopy);
+    // A constructor parameter or field initializer can expose a copy directly or through a method.
+    function captureFieldCopy(name, { rawValue, scopes }) {
+      const call = unwrapRuntimeExpr(rawValue);
+      const read = isCallShape(call) ? unwrapRuntimeExpr(call.callee) : call;
+      if (!isMemberAccessNode(read)) return;
+      const owner = unwrapRuntimeExpr(read.object);
+      const entries = owner.type === 'Identifier' && containers.get(qualify(owner.name, scopes))?.literals;
+      const instance = entries?.length === 1 ? entries[0] : { literal: owner, scopes };
+      const cls = constructedClass(instance.literal, instance.scopes);
+      if (!cls) return;
+      const table = receiverMembers(cls.literal, true);
+      const path = isCallShape(call) ? returnedReceiverPath(table.methods.get(memberReadKeyName(read))) : [memberReadKeyName(read)];
+      if (table.opaque || path?.length !== 1 || path[0] === null || table.methods.has(path[0])) return;
+      const stored = constructorFields(instance.literal, table)?.findLast(item => item.key === path[0]);
+      const source = unwrapRuntimeExpr((stored ?? table.fields.get(path[0]))?.value);
+      const home = stored ? instance.scopes : cls.scopes;
+      const saved = source?.type === 'Identifier' && containers.get(qualify(source.name, home))?.literals;
+      const item = saved?.length === 1 ? saved[0] : { literal: source, scopes: home, copy: source && shallowCopySource(source) };
+      if (item.copy) containers.set(name, { name: bindingName(name), container: true, literals: [{ ...item }] });
+    }
+    const state = { containers, path: node => syntheticNodeAncestry(programNode, node, storeKeyPaths ??= new Map()) };
+    // A method can call an earlier function only after assigning the row it writes through.
+    const holds = [];
     // A repeated loop adds a date for the path, not one alias per element.
     // Beyond the budget, mark all lists once without dating later
     // writes to the first store, which might be in a different branch.
@@ -15632,12 +15684,21 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         else known[known.length - 1] = site;
         publishHeld(containers.get(root), tail, site, root, depth + 1);
       }
-      if (path?.length > 1) {
-        const values = writtenContainerSlots.get(containerSlotKey(owner, [path[0]]));
-        if (values && !writesPastCeiling(values)) for (const value of values) {
-          const scopes = value?.type === 'Identifier' && aliasReferenceScopes(CTOR_ALIAS_INITS.get(programNode), value);
-          if (scopes && scopes.some(scope => readers.has(scope))) followHeldSlot(qualify(value.name, scopes), path.slice(1));
-        }
+      const edge = owner && path?.length > 1 && containerSlotKey(owner, [path[0]]);
+      const links = edge ? installedBySlot.get(edge) : path?.[0] === null && installedByOwner.get(owner);
+      if (writesPastCeiling(links) && (edge ? installedBySlot : installedByOwner).delete(edge || owner)) site = null;
+      const { namespace, method, returns: hint, args } = links && !edge && builtins?.get(site) || {};
+      const reader = hint?.inert && hint.type && hint.type !== 'argument' && !hint.mutatesArgument && !hint.exposesArgument
+        && args === site.arguments && !hasEval() && !globalSlots.has(namespace) && !rootNames.has(namespace)
+        && [otherWriteKeys, rawUnrootedKeys, mutationRoots.openKeys].every(keys => !keys?.has(method) && !keys?.has(namespace));
+      // Reading this row back out of the owner can hand it to a writer that has no record of its own.
+      const reads = reader && keysReadOff(owner);
+      if (links) for (const { keyPath, targets: held, scopes, write } of links) {
+        if (scopes.every(scope => !readers.has(scope))) continue;
+        const use = { usagePath: site && state.path(site), bindingScopeNode: declared.resolve(entry.name, scopes) ?? programNode };
+        if (reader && write && !reads?.has(keyPath[0]) && !reads?.has(null) && assignmentValueDiscarded(state.path(write))) continue;
+        if (site && write && noReassignmentReachesUsage({ ...use, reassignmentNodes: [write] })) continue;
+        for (const { root, keys } of held) followHeldSlot(qualify(root, scopes), edge ? [...keys, ...path.slice(1)] : null);
       }
       for (const item of entry.literals) {
         const { literal, scopes, copy } = item;
@@ -15646,12 +15707,33 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
           followHeldSlot(qualify(copy.root, scopes), null);
         }
         if (!CENSUS_CONTAINER_TYPES.has(literal?.type)) continue;
+        const source = literal.type === 'ObjectExpression' && typeof path?.[0] === 'string'
+          ? { type: literal.type, properties: objectPropertiesForKey(literal.properties, path[0]) } : literal;
+        // Preserve the old reachability for named properties, including quoted indices.
+        const id = !depth && edge && (literal.type === 'ArrayExpression'
+          || source.properties?.every(prop => typeof unwrapRuntimeExpr(prop.key)?.value === 'number')) && containerSlotKey(owner, path);
+        if (id && containerSlotIndex.writes.get(id)?.includes(site) && detachedWrapperWrite(id, edge, containerSlotIndex, state)) continue;
         if (literal.type === 'ArrayExpression' && typeof path?.[0] === 'string') {
           const index = canonicalArrayIndex(path[0]);
           if (index !== null && path.length > 1) {
             item.spread ??= literal.elements.findIndex(element => element?.type === 'SpreadElement');
-            if (item.spread !== -1 && index >= item.spread) continue;
-            const value = unwrapRuntimeExpr(literal.elements[index]);
+            let at = index;
+            if (item.spread !== -1 && index >= item.spread) {
+              const arg = unwrapRuntimeExpr(literal.elements[item.spread].argument);
+              const row = arg.type === 'Identifier' && qualify(arg.name, scopes);
+              const entries = containers.get(row)?.literals;
+              const items = entries?.[0]?.literal?.elements;
+              const fixed = items && entries.every(it => it.literal?.elements === items) && items.every(el => el?.type !== 'SpreadElement')
+                && !containerSlotIndex.writes.has(containerSlotKey(row, [null]))
+                && keysReadOff(row)?.isDisjointFrom(ARRAY_REPOSITIONING_METHODS) !== false;
+              if (fixed && index >= item.spread + items.length) at += 1 - items.length;
+              else if (row) followHeldSlot(row, [String(index - item.spread), ...path.slice(1)]);
+              if (!fixed) possibleArrayElements(literal.elements, index, false).forEach(value => {
+                if (value.type === 'Identifier') followHeldSlot(qualify(value.name, scopes), path.slice(1));
+              });
+              if (!fixed || index < item.spread + items.length) continue;
+            }
+            const value = unwrapRuntimeExpr(literal.elements[at]);
             if (value?.type === 'Identifier' || isMemberAccessNode(value)) {
               const { root, keys } = memberChainKeys(value);
               if (root?.type === 'Identifier') followHeldSlot(qualify(root.name, scopes), slotPathKeys([...keys, ...path.slice(1)]));
@@ -15661,12 +15743,10 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
           }
           continue;
         }
-        const source = literal.type === 'ObjectExpression' && typeof path?.[0] === 'string'
-          ? { type: literal.type, properties: objectPropertiesForKey(literal.properties, path[0]) } : literal;
-        for (const [prefix, id] of literalIdentifierSlots(source)) {
+        for (const [prefix, value] of literalIdentifierSlots(source)) {
           if (path && !(path.at(-1) === null || path.length > prefix.length)) continue;
           if (path && prefix.some((key, i) => !(i >= path.length || path[i] === null || path[i] === key))) continue;
-          followHeldSlot(qualify(id, scopes), path && path.length > prefix.length ? path.slice(prefix.length) : null);
+          followHeldSlot(qualify(value, scopes), path && path.length > prefix.length ? path.slice(prefix.length) : null);
         }
       }
     }
@@ -15733,7 +15813,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       if (spreadReceivers && site && !key && (!isKnownGlobalName(name) || keys.length > 1)) {
         otherWriteKeys.add(keys.at(-1) ?? null);
       }
-      if (!key) return;
+      if (!key || escape?.copy && !heldArrayAt(containers.get(key), escape.copy.keys)) return;
       if (keys.at(-1) === '__proto__' && site?.left && keys.length > 1) exposePrototype(null, containers.get(key), keys);
       // A local Symbol may name a numeric key. Only the global protocol slot is disjoint from indices.
       if (typeof keys.at(-1) === 'symbol' && declared.resolve('Symbol', scopes) !== undefined) keys[keys.length - 1] = null;
@@ -15744,7 +15824,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         // a write that stores what can hold a built-in PROMOTES an inert array-literal binding, as
         // the mutator install below does (`const w = [1]; w[0] = Map`)
         const entry = containers.get(root);
-        publishHeld(entry, path, site ?? escape?.call ?? escape?.returnedBy, root, 0, scopes.at(-1));
+        if (readers && (entry || localRows?.has(root))) holds.push([entry, path, site ?? escape?.call ?? escape?.returnedBy, root, scopes]);
         if (write && path?.length > 1 && entry?.literals?.length === 1) {
           const [{ literal, scopes: home }] = entry.literals;
           const cls = constructedClass(literal, home);
@@ -15790,13 +15870,16 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
           root === key || escape?.iteration ? escape : escape?.call ? { ...escape, aliased: true } : null,
         );
         publishInstalledMethod(entry, root, path, value, site, callees, otherWrites, otherWriteKeys);
-        if (write && (root !== key || selectedWrites.has(write))) containerSlotIndex.aliasedWrites.add(write);
+        if (write && (root !== key || escape?.copy || selectedWrites.has(write))) containerSlotIndex.aliasedWrites.add(write);
         if (value) recordWrittenValue(values, installedWriteValue(value), { unknownSlot: !path || path.includes(null), scopes, qualify });
         // ... and a container a write installs makes the slot a wrapper of it (`propagateWrapperWrites`)
         const held = value && path && !path.includes(null) ? aliasTargetsOf(installedWriteValue(value)).filter(Boolean) : [];
-        if (held.length) installedWrappers.push({ name: root, keyPath: path, targets: held, scopes });
+        if (held.length) installedWrappers.push({ name: root, keyPath: path, targets: held, scopes, write });
       }
     });
+    const installedByOwner = Map.groupBy(installedWrappers, item => item.name);
+    const installedBySlot = Map.groupBy(installedWrappers, item => containerSlotKey(item.name, item.keyPath));
+    for (const [entry, path, site, root, scopes] of holds) publishHeld(entry, path, site, root, 0, scopes.at(-1));
     const rowWriters = (function indexRowWriters() {
       const registry = { qualify, containers, receiverMembers, constructedClass, index: containerSlotIndex, publishChosen };
       function publishPendingCallWrite(entry) {
@@ -16011,7 +16094,6 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       const aliases = CTOR_ALIAS_INITS.get(programNode);
       const written = WRITTEN_SLOT_VALUES.get(programNode);
       if (!aliases || !written) return true;
-      const builtins = CALL_BUILTINS.get(programNode);
       const seen = new Set();
       const slots = { roots: new Map(), slots: new Map(), stop: boundary };
       const pending = [...nextReceivers];
@@ -16227,6 +16309,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       slotPathMemo,
       index: containerSlotIndex,
       installed: installedWrappers,
+      state,
       copyAllowed(copy, scopes) {
         if (copy.from && (declared.resolve('Array', scopes) !== undefined
           || globalSlots.has('Array') || rootNames.has('Array'))) return false;
@@ -18825,7 +18908,7 @@ export function createDetectionAdapter({
   }
   // Resolve each RHS in its own scope once per slot and reading frame. The mutation census
   // also needs individual answers when different writes reach different reads.
-  function slotWriteNames(writes, slotKey, usagePath, nameValue, bySite, assignWrites, key) {
+  function slotWriteNames(writes, slotKey, usagePath, nameValue, assignWrites, key) {
     const owner = findNearestVarScopeOwner(usagePath);
     let bySlot = owner && agreedSlotWriteNames.get(owner.node);
     if (owner && !bySlot) agreedSlotWriteNames.set(owner.node, bySlot = new Map());
@@ -18833,20 +18916,21 @@ export function createDetectionAdapter({
     if (bySlot && !byNamer) bySlot.set(slotKey, byNamer = new Map());
     if (byNamer?.has(nameValue)) return byNamer.get(nameValue);
     const paths = owner && ownerWritePathIndex(owner);
-    const names = bySite ? new Map() : null;
+    const names = new Map();
     let agreed;
+    let last = writesPastCeiling(writes) && writes.at(-1);
     for (const write of writes) {
       const assign = assignWrites?.get(write);
       const value = write.operator === '=' ? write.right : assign?.values.get(key);
       const path = paths?.get(write)
         ?? (assign ? pathOfNode(usagePath, write) : enclosingOwnerWritePath(usagePath, write));
       const name = value && path ? nameValue(installedWriteValue(value), path, adapter) ?? null : null;
+      if (last && (!path || findNearestVarScopeOwner(path) !== owner || write !== last && !provablyPrecedes(write, last))) last = null;
       if (agreed === undefined) agreed = name;
       else if (agreed !== name) agreed = null;
-      if (names) names.set(write, name);
-      else if (!agreed) break;
+      names.set(write, name);
     }
-    const answer = { agreed, names };
+    const answer = { agreed, names, last };
     byNamer?.set(nameValue, answer);
     return answer;
   }
@@ -19862,11 +19946,11 @@ export function createDetectionAdapter({
       const prefixes = slotPathPrefixes(key, keyPath);
       if (prefixes.some(prefix => {
         const wildcard = `${ prefix }.*`;
-        // Replacing a member of the selected object does not replace the object itself.
-        if (!slots.has(wildcard) || mutationCensus && prefix === slotKey) return false;
+        const sites = index.escapes?.get(wildcard);
+        // A wide mark does not replace the slot. A real escape can change the selected method.
+        if (!slots.has(wildcard) || prefix === slotKey && (mutationCensus || nameValue && sites?.every(site => site?.wide))) return false;
         // A later call cannot change which object an earlier member assignment selected.
         const binding = mutationCensus && adapter.getBinding({ scope: usagePath.scope, name: ownerNode.id?.name, path: usagePath });
-        const sites = index.escapes?.get(wildcard);
         if (binding && containerEscapesFollowRead(index.iterationSites?.get(wildcard), sites, binding, usagePath, usageNode)) return false;
         // Passing the selected value to this very reader cannot restore its old identity.
         return nameValue || prefix !== slotKey || !sites
@@ -19881,14 +19965,18 @@ export function createDetectionAdapter({
           || adapter.isMutatedStaticSlot(store.namespace, store.method)) return false;
       }
       let replacement = true;
+      let reaching = writes;
       if (nameValue) {
-        const answers = slotWriteNames(writes, slotKey, usagePath, nameValue, mutationCensus, index.assignWrites, keyPath.at(-1));
+        const answers = slotWriteNames(writes, slotKey, usagePath, nameValue, index.assignWrites, keyPath.at(-1));
         replacement = answers.agreed;
-        if (mutationCensus) {
+        if (mutationCensus || method === 'usage-pure' && collectPossibleWrites && !replacement) {
           const binding = adapter.getBinding({ scope: usagePath.scope, name: ownerNode.id?.name, path: usagePath });
           const bindingScopeNode = binding?.scope?.block ?? binding?.scope?.path?.node;
-          let reaching = writes;
-          if (bindingScopeNode && !writesPastCeiling(writes)) {
+          // A last store can cover a long straight sequence. A nested writer might instead run later.
+          if (!mutationCensus && answers.last && !index.aliasedWrites.has(answers.last)
+            && reassignmentDominatesUsage({ reassignmentNodes: [answers.last], usagePath, usageNode, adapter, climb: true })) {
+            reaching = [answers.last];
+          } else if (bindingScopeNode && !writesPastCeiling(writes)) {
             const owner = findNearestVarScopeOwner(usagePath);
             const read = { usagePath, usageNode, bindingScopeNode, bindingAnchor: bindingLoopAnchor(binding) };
             reaching = writes.filter(write => !noReassignmentReachesUsage({
@@ -19921,18 +20009,19 @@ export function createDetectionAdapter({
           }
           // A later store cannot change the identity of an own literal value already passed to a writer.
           const init = unwrapRuntimeExpr(ownerNode.init);
-          if (!reaching.length && (binding?.path?.node ?? binding?.node) === ownerNode && !binding.constantViolations?.length
-            && keyPath.length === 1 && init?.type === 'ObjectExpression'
+          if (mutationCensus && !reaching.length && (binding?.path?.node ?? binding?.node) === ownerNode
+            && !binding.constantViolations?.length && keyPath.length === 1 && init?.type === 'ObjectExpression'
             && !literalHasUnnameableSlot(init)) {
             const [initial] = containerSlotValues(init, keyPath[0], true);
             if (initial?.type === 'ObjectExpression' || initial?.type === 'ArrayExpression') return NO_OTHER_MUTATION_OWNER;
           }
           const names = reaching === writes ? answers.all ??= new Set(answers.names.values())
             : new Set(reaching.map(write => answers.names.get(write)));
-          collectPossibleWrites(names);
+          if (mutationCensus) collectPossibleWrites(names);
+          else if (names.size > 1 && names.has(null)) collectPossibleWrites([...names].filter(Boolean));
           // If all reaching owners were recorded, a dominating store can exclude the initializer even when they differ.
           if (names.size === 1) [replacement] = names;
-          else replacement = names.size && !names.has(null) && NO_OTHER_MUTATION_OWNER;
+          else if (mutationCensus) replacement = names.size && !names.has(null) && NO_OTHER_MUTATION_OWNER;
         }
       }
       if (!replacement) return false;
@@ -19958,6 +20047,7 @@ export function createDetectionAdapter({
       // Re-reading an own data path reaches the same inner container. An accessor, spread
       // or held value does not prove that identity, even when no explicit write was recorded.
       const containers = CLASS_NODE_TYPES.has(ownerNode.type) ? [ownerNode] : heldContainers(ownerNode, usagePath);
+      let initialGlobal = false;
       for (let source of containers) {
         for (const part of keyPath.slice(0, -1)) {
           if (literalHasUnnameableSlot(source)) return false;
@@ -19965,12 +20055,13 @@ export function createDetectionAdapter({
           source = held.length === 1 ? unwrapRuntimeExpr(held[0]) : null;
           if (source?.type !== 'ObjectExpression' && source?.type !== 'ArrayExpression') return false;
         }
-        // Discarding the old candidate requires an own data property: a setter can ignore
-        // the write, and a getter can return anything.
-        if ((nameValue || method === 'usage-pure' || writes.some(write => write.type === 'CallExpression'))
-          && (!CENSUS_CONTAINER_TYPES.has(source?.type) || literalHasUnnameableSlot(source)
-          || CLASS_NODE_TYPES.has(source.type) && !classStaticCallSlot(source, keyPath.at(-1))
-          || containerSlotValues(source, keyPath.at(-1), true).length !== 1)) return false;
+        // A setter can ignore the write, and a getter can return anything.
+        if (!nameValue && method !== 'usage-pure' && writes.every(write => write.type !== 'CallExpression')) continue;
+        if (!CENSUS_CONTAINER_TYPES.has(source?.type) || literalHasUnnameableSlot(source)
+          || CLASS_NODE_TYPES.has(source.type) && !classStaticCallSlot(source, keyPath.at(-1))) return false;
+        const initial = containerSlotValues(source, keyPath.at(-1), true);
+        if (initial.length !== 1) return false;
+        if (nameValue && writes.length === 1) initialGlobal ||= isKnownGlobalName(unwrapRuntimeExpr(initial[0])?.name);
       }
       // Alias expansion names POSSIBLE targets. A dead initializer needs the value captured
       // at this exact write, before any later alias reassignment, and a source that stayed put.
@@ -19983,7 +20074,7 @@ export function createDetectionAdapter({
       if (owner && !bySlot) definiteAliasedWrites.set(owner.node, bySlot = new Map());
       let verdicts = bySlot?.get(slotKey);
       if (bySlot && !verdicts) bySlot.set(slotKey, verdicts = new WeakMap());
-      const definiteWrites = writes.filter(write => {
+      const definiteWrites = (mutationCensus ? writes : reaching).filter(write => {
         if (!index.aliasedWrites.has(write)) return true;
         if (!verdicts) return false;
         if (!verdicts.has(write)) verdicts.set(write, aliasedWriteIsDefinite(write));
@@ -20039,14 +20130,17 @@ export function createDetectionAdapter({
         }
         return false;
       }
-      return reassignmentDominatesUsage({
+      const definite = reassignmentDominatesUsage({
         reassignmentNodes: definiteWrites,
         beforeNode: usageNode ?? usagePath?.node,
         usagePath,
         usageNode,
         adapter,
         climb: !!nameValue,
-      }) && replacement;
+      });
+      if (!definite && !mutationCensus && nameValue && method === 'usage-pure' && writes.length === 1 && !index.aliasedWrites.has(writes[0])
+        && !initialGlobal) collectPossibleWrites?.([replacement]);
+      return definite && replacement;
     },
     // First prefix whose original value a recorded write has replaced at the read.
     firstReplacedSlot(keyPath, ownerNode, usagePath, usageNode) {

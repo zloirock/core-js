@@ -3784,10 +3784,8 @@ export function reachableAliasValues({
           const arms = [...slotValues, ...written]
             .flatMap(({ node, scope: valueScope }) => flattenBranchingValueNodes([node], { ctx: { ...ctx, scope: valueScope } })
               .map(arm => [arm, valueScope]));
-          for (const [arm, valueScope] of arms) {
-            yield { value: resolve({ node: arm, readNode: arm, ctx: { ...ctx, scope: valueScope } }) };
-            yield hop(arm, aliasNode.name, false, valueScope);
-          }
+          for (const [arm, valueScope] of arms) yield { value: resolve({ node: arm, readNode: arm, ctx: { ...ctx, scope: valueScope } }) };
+          for (const [arm, valueScope] of arms) yield hop(arm, aliasNode.name, false, valueScope);
         }
       }
     } else if (aliasNode?.type === 'CallExpression' || aliasNode?.type === 'OptionalCallExpression') {
