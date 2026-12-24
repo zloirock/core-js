@@ -116,4 +116,4 @@ Treat `service.config` and `service.plan` as read-only. They describe the effect
 
 The `@core-js/service/container` and `@core-js/service/container/build-plan` entry points are for the matching version of the standalone container. They may change together with it.
 
-The container accepts a module manifest and serves a script through a same-origin proxy. The application places the blocking tag in its HTML. Single-manifest deployments use `/polyfills.js`. Versioned deployments use `/polyfills/<release>.js`. For manifest format, Docker commands, readiness checks and rollout, see the [container deployment guide](../core-js-service-container/README.md).
+The container accepts a module manifest and serves a script through a same-origin proxy. The application places the blocking tag in its HTML. Single-manifest deployments use `/polyfills.js`. Versioned deployments use `/polyfills/<release>.js`. For manifest format, Docker commands, readiness checks and rollout, see the [container deployment guide](https://github.com/zloirock/core-js/blob/v4/packages/core-js-service-container/README.md).
