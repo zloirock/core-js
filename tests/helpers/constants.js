@@ -88,6 +88,10 @@ export const SAFARI_NAMED_GROUPS_PROTOTYPE_BUG = /Version\/(?:11\.1|12|13\.0)\D.
 // https://bugs.webkit.org/show_bug.cgi?id=178175
 export const SAFARI_NAMED_REFERENCE_BUG = /Version\/(?:11\.1|1[23])\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:11_[34]|1[23])\D/.test(GLOBAL.navigator?.userAgent);
 
+// Depending on JIT, native promises of Safari 11.0-14.0.0 / iOS 11.0-14.1 ignore `document.all` as a handler and as `then`.
+// https://bugs.webkit.org/show_bug.cgi?id=215572
+export const SAFARI_PROMISE_FALSY_CALLABLE_BUG = /Version\/(?:1[1-3]|14\.0(?!\.))\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:1[1-3]|14_[01])\D/.test(GLOBAL.navigator?.userAgent);
+
 const IE_DOCUMENT_MODE = +(GLOBAL.document?.documentMode || 0);
 // IE8- document modes: `window` stored in a property of `window`, like `globalThis` or native `self`,
 // reads back as `document.parentWindow`, a wrapper that is `!== window`.

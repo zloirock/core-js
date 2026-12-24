@@ -12,6 +12,7 @@ var setSpecies = require('../internals/set-species');
 var aCallable = require('../internals/a-callable');
 var isCallable = require('../internals/is-callable');
 var isThenable = require('../internals/is-thenable');
+var V8_VERSION = require('../internals/environment-v8-version');
 var anInstance = require('../internals/an-instance');
 var speciesConstructor = require('../internals/species-constructor');
 var task = require('../internals/task').set;
@@ -51,55 +52,42 @@ var REJECTED = 2;
 var HANDLED = 1;
 var UNHANDLED = 2;
 
-var Internal, OwnPromiseCapability, PromiseWrapper, nativeThen;
+var Internal, OwnPromiseCapability, PromiseWrapper, nativeConstructor, nativeThen;
 
 // helpers
-var callReaction = function (reaction, state) {
-  var value = state.value;
-  var ok = state.state === FULFILLED;
-  var handler = ok ? reaction.ok : reaction.fail;
-  var resolve = reaction.resolve;
-  var reject = reaction.reject;
-  var domain = reaction.domain;
-  var result, then, exited;
-  try {
-    if (handler) {
-      if (!ok) {
-        if (state.rejection === UNHANDLED) onHandleUnhandled(state);
-        state.rejection = HANDLED;
+var enqueueReaction = function (reaction, state) {
+  (state.adopted ? call : microtask)(function () {
+    var value = state.value;
+    var ok = state.state === FULFILLED;
+    var handler = ok ? reaction.ok : reaction.fail;
+    var settle = reaction.resolve;
+    var domain = reaction.domain;
+    if (!ok) {
+      if (state.rejection === UNHANDLED) onHandleUnhandled(state);
+      state.rejection = HANDLED;
+    }
+    // a callable `handler` can be falsy `document.all`
+    if (handler === false) settle = reaction.reject;
+    else if (handler !== true) {
+      if (domain) domain.enter();
+      try {
+        value = handler(value);
+      } catch (error) {
+        value = error;
+        settle = reaction.reject;
       }
-      if (handler === true) result = value;
-      else {
-        if (domain) domain.enter();
-        result = handler(value); // can throw
-        if (domain) {
-          domain.exit();
-          exited = true;
-        }
-      }
-      if (result === reaction.promise) {
-        reject(new TypeError('Promise-chain cycle'));
-      } else if (then = isThenable(result)) {
-        call(then, result, resolve, reject);
-      } else resolve(result);
-    } else reject(value);
-  } catch (error) {
-    if (domain && !exited) domain.exit();
-    reject(error);
-  }
+      if (domain) domain.exit();
+    }
+    settle(value);
+  });
 };
 
 var notify = function (state, isReject) {
-  if (state.notified) return;
-  state.notified = true;
-  microtask(function () {
-    var reactions = state.reactions;
-    var reaction;
-    while (reaction = reactions.get()) {
-      callReaction(reaction, state);
-    }
-    state.notified = false;
-    if (isReject && !state.rejection) onUnhandled(state);
+  var reactions = state.reactions;
+  var reaction;
+  while (reaction = reactions.get()) enqueueReaction(reaction, state);
+  if (isReject && !state.parent) microtask(function () {
+    onUnhandled(state);
   });
 };
 
@@ -148,6 +136,13 @@ var onHandleUnhandled = function (state) {
   });
 };
 
+var setNativeConstructor = function (constructor) {
+  // the prototype can be frozen, for example, by `harden` from SES
+  try {
+    NativePromisePrototype.constructor = constructor;
+  } catch (error) { /* empty */ }
+};
+
 var bind = function (fn, state, unwrap) {
   return function (value) {
     fn(state, value, unwrap);
@@ -169,8 +164,8 @@ var internalResolve = function (state, value, unwrap) {
   if (unwrap) state = unwrap;
   try {
     if (state.facade === value) throw new TypeError("Promise can't be resolved itself");
-    var then = isThenable(value);
-    if (then) {
+    var then = !state.adopted && isThenable(value);
+    if (then !== false) {
       microtask(function () {
         var wrapper = { done: false };
         try {
@@ -215,8 +210,8 @@ if (FORCED_PROMISE_CONSTRUCTOR) {
   Internal = function Promise(executor) {
     setInternalState(this, {
       type: PROMISE,
+      adopted: false,
       done: false,
-      notified: false,
       parent: false,
       reactions: new Queue(),
       rejection: false,
@@ -235,9 +230,7 @@ if (FORCED_PROMISE_CONSTRUCTOR) {
     reaction.fail = isCallable(onRejected) && onRejected;
     reaction.domain = process ? process.domain : undefined;
     if (state.state === PENDING) state.reactions.add(reaction);
-    else microtask(function () {
-      callReaction(reaction, state);
-    });
+    else enqueueReaction(reaction, state);
     return reaction.promise;
   });
 
@@ -256,23 +249,30 @@ if (FORCED_PROMISE_CONSTRUCTOR) {
   };
 
   if (!IS_PURE && isCallable(NativePromiseConstructor) && NativePromisePrototype !== Object.prototype) {
+    nativeConstructor = NativePromisePrototype.constructor;
     nativeThen = NativePromisePrototype.then;
 
     if (!NATIVE_PROMISE_SUBCLASSING) {
       // make `Promise#then` return a polyfilled `Promise` for native promise-based APIs
       defineBuiltIn(NativePromisePrototype, 'then', function then(onFulfilled, onRejected) {
         var that = this;
-        return new PromiseConstructor(function (resolve, reject) {
+        // Hermes and some third-party polyfills recurse or throw in `then` without their own `constructor`
+        setNativeConstructor(nativeConstructor);
+        var promise = new PromiseConstructor(function (resolve, reject) {
           call(nativeThen, that, resolve, reject);
-        }).then(onFulfilled, onRejected);
+        });
+        setNativeConstructor(PromiseConstructor);
+        var result = promise.then(onFulfilled, onRejected);
+        // It is settled in a microtask of the native promise, one more would delay callbacks.
+        // V8 < 4.9 can pass it a promise instead of a value, such a promise should be resolved as usual
+        getInternalPromiseState(promise).adopted = !(V8_VERSION && V8_VERSION < 49);
+        return result;
       // https://github.com/zloirock/core-js/issues/640
       }, { unsafe: true });
     }
 
     // make `.constructor === Promise` work for native promise-based APIs
-    try {
-      delete NativePromisePrototype.constructor;
-    } catch (error) { /* empty */ }
+    setNativeConstructor(PromiseConstructor);
 
     // make `instanceof Promise` work for native promise-based APIs
     if (setPrototypeOf) {

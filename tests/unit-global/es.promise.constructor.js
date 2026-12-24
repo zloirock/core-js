@@ -1,4 +1,12 @@
-import { DESCRIPTORS, GLOBAL, NATIVE, PROTO, STRICT } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  GLOBAL,
+  HAS_FALSY_CALLABLE,
+  NATIVE,
+  PROTO,
+  SAFARI_PROMISE_FALSY_CALLABLE_BUG,
+  STRICT,
+} from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -119,6 +127,55 @@ QUnit.test('Promise#then', assert => {
   assert.throws(() => {
     promise.then(() => { /* empty */ });
   }, 'NewPromiseCapability validations, #3');
+});
+
+QUnit.test('Promise#then, a handler returns an object', assert => {
+  const ready = Promise.resolve();
+  const log = [];
+  let reads = 0;
+  let result;
+  ready.then(() => {
+    log.push('handler');
+    return {
+      // eslint-disable-next-line unicorn/no-thenable -- required for testing
+      then(resolve) {
+        log.push('then');
+        resolve('value');
+      },
+    };
+  }).then(value => log.push(value));
+  const object = {};
+  // eslint-disable-next-line unicorn/no-thenable -- required for testing
+  if (DESCRIPTORS) Object.defineProperty(object, 'then', { get() { reads++; } });
+  ready.then(() => object).then(value => { result = value; });
+  const cycle = ready.then(() => cycle);
+  return ready.then(() => log.push(1)).then(() => log.push(2)).then(() => log.push(3)).then(() => {
+    assert.deepEqual(log, ['handler', 1, 'then', 2, 'value', 3], 'thenable, operations order');
+    assert.same(result, object, 'not a thenable');
+    if (DESCRIPTORS) assert.same(reads, 1, 'not a thenable, `then` is read once');
+    return cycle;
+  }).then(() => assert.avoid(), error => {
+    assert.true(error instanceof TypeError, 'own promise');
+  });
+});
+
+if (HAS_FALSY_CALLABLE && !SAFARI_PROMISE_FALSY_CALLABLE_BUG) QUnit.test('Promise, document.all as a handler and as `then`', assert => {
+  const { all } = document;
+  const ready = Promise.resolve(0);
+  // eslint-disable-next-line unicorn/no-thenable -- required for testing
+  const thenable = { then: all };
+  function avoid() {
+    assert.avoid('document.all as `then` never settles a promise');
+  }
+  Promise.resolve(thenable).then(avoid, avoid);
+  ready.then(() => thenable).then(avoid, avoid);
+  const rejected = Promise.reject(0).then(undefined, all);
+  return ready.then(all).then(value => {
+    assert.same(value, all(0), 'onFulfilled');
+    return rejected;
+  }).then(value => {
+    assert.same(value, all(0), 'onRejected');
+  });
 });
 
 QUnit.test('Promise#@@toStringTag', assert => {
@@ -268,6 +325,22 @@ if (promise) QUnit.test('Native Promise, maybe patched', assert => {
   assert.true(new $Promise(empty).catch(empty) instanceof Promise, '`.catch` returns `Promise` instance #2');
   assert.true(promise.finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #1');
   assert.true(new $Promise(empty).finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #2');
+  const prototype = Object.getPrototypeOf(promise);
+  const { then } = prototype;
+  let calls = 0;
+  // eslint-disable-next-line unicorn/no-thenable -- required for testing
+  prototype.then = function (onFulfilled, onRejected) {
+    calls++;
+    return then.call(this, onFulfilled, onRejected);
+  };
+  try {
+    promise.then(empty);
+  } finally {
+    // eslint-disable-next-line unicorn/no-thenable -- required for testing
+    prototype.then = then;
+  }
+  assert.same(calls, 1, '`.then` does not call itself');
+  assert.same(promise.constructor, Promise, 'proper `.constructor` after `.then` calls');
 });
 
 if (typeof ReadableStream == 'function' && typeof WritableStream == 'function' && typeof TransformStream == 'function') {

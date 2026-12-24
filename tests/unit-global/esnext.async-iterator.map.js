@@ -1,5 +1,5 @@
 import { checkNonThenableResults, checkThenableResults, createIterator, createReorderedAsyncIterator, observableReturn } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
+import { HAS_FALSY_CALLABLE, STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('AsyncIterator#map', assert => {
   const { map } = AsyncIterator.prototype;
@@ -154,4 +154,17 @@ QUnit.test('AsyncIterator#map, the source is closed only once', assert => {
   }
 
   return check(true, 'an error after return()').then(() => check(false, 'return() during the closing'));
+});
+
+if (HAS_FALSY_CALLABLE) QUnit.test('AsyncIterator#map, document.all as `then` of a result', assert => {
+  const { map } = AsyncIterator.prototype;
+  function avoid() {
+    assert.avoid('document.all as `then` never settles a promise');
+  }
+  // eslint-disable-next-line unicorn/no-thenable -- required for testing
+  map.call(createIterator([1]), () => ({ then: document.all })).next().then(avoid, avoid);
+  // completes later than the first helper would do
+  return map.call(createIterator([1, 2]), it => it).toArray().then(result => {
+    assert.arrayEqual(result, [1, 2]);
+  });
 });

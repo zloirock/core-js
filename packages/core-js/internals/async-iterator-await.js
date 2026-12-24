@@ -8,7 +8,7 @@ module.exports = function (Promise, value, resolve, reject) {
   try {
     var then = isThenable(value);
     // own promises are awaited as is, wrapping would delay them
-    if (then) return Promise.resolve(isPrototypeOf(Promise.prototype, value) ? value : {
+    if (then !== false) return Promise.resolve(isPrototypeOf(Promise.prototype, value) ? value : {
       // reading of `then` can start an operation, so it should not be repeated
       // eslint-disable-next-line unicorn/no-thenable -- required, `then` of the result is already read
       then: function ($resolve, $reject) {

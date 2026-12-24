@@ -74,6 +74,13 @@
 - Fixed the `Promise.{ resolve, try }` and `Promise.prototype.finally` polyfills failing on objects with an inaccessible `constructor`, like cross-origin windows, and mistaking objects with a promise's `constructor` for promises
 - Fixed the `Promise.try` polyfill calling the callback before throwing a `TypeError` when called without `this`, a regression since 3.50.0
 - Fixed the `Promise.any` polyfill skipping some calls of the resolve and reject functions of custom promise constructors
+- Fixed the `Promise` polyfill handling `then` callbacks:
+  - Thenables returned from them were adopted too early, so the order of calls differed from native promises. `then` of other returned objects was read twice
+  - `rejectionhandled` was not fired after a late `then` call without a rejection handler
+  - Errors in the resolve and reject functions of custom promise constructors caused an extra call of the reject function and could skip the remaining callbacks of the same promise
+  - `document.all` was ignored as a callback and as a `then` method
+- Fixed handling of native promises, like results of async functions, when the global `Promise` is replaced with the polyfill, except V8 < 4.9: their callbacks ran one microtask late and got a wrong value if a `then` method was added to it after the fulfillment
+- Fixed `then` of native promises in Hermes and of promises from some third-party polyfills, like `promise`, `promise-polyfill` and `lie`, when the global `Promise` is replaced with the polyfill: it recursed until a stack overflow, threw errors or skipped callbacks, a regression since 3.11.1
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings
