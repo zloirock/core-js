@@ -39,22 +39,22 @@ Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User
 
 During a rolling update, a browser can get HTML from one replica and request its script from another. Keep both versions' scripts available for as long as visitors can load either version of the HTML, including from a cache or after a rollback.
 
-**Bundle URLs.** An old replica can return `404` for a new bundle ID, and a new replica with an empty cache can return `404` for an old ID. Set up routing for both versions before publishing new HTML.
+**Bundle URLs.** A new replica can start with an empty cache. It builds the current plan and returns `404` for bundle IDs found only in previous generations. An old replica can also return `404` for new IDs. If visitors can still load cached HTML, choose how to serve both versions before publishing new HTML.
 
 - **Separate routes.** Set `route` to a different path for each version, such as `/polyfills/v1` and `/polyfills/v2`. Have your proxy forward each prefix to the corresponding replicas.
-- **Shared route with a [disk cache](#disk-cache-ownership-and-upgrades).** Follow these steps even if the replicas share a disk.
-  1. Let the old service finish warming without cancellation. Check that `(await service.start().warmed).failed` is empty. `ready` only guarantees the baseline.
-  2. Copy or mount the required generations before calling `createService()` on each new replica. The service scans the cache once, when you create it. Waiting until `start()` can be too late.
+- **Shared route with a [disk cache](#disk-cache-ownership-and-upgrades).** To serve both versions from the new replicas, give each replica its own writable cache directory.
+  1. Let the old service finish warming without cancellation. Check that `(await service.start().warmed).failed` is empty and the service reported no disk warnings. `ready` only guarantees the baseline.
+  2. Before calling `createService()`, reuse a directory containing the required generations or copy a fully warmed cache into an empty directory.
   3. Verify that each new replica serves both versions' URLs, then switch script traffic to those replicas.
 
-`retain` counts previous generations on disk. The default keeps one. If cached HTML can reference bundles from two previous generations, set `retain` to at least `2` before either generation is pruned.
+`retain` counts previous generations on disk. By default it keeps the most recently activated generation and the one with the most recent confirmed activation. These usually coincide. If cached HTML can reference bundles from two previous generations, set `retain` to at least `2` before either generation is pruned.
 
 **Fixed URL.** Use a separate `route` per version if the two versions need different polyfills. To share one URL, make sure every replica's `scope` and `targets` cover both versions and `exclude` removes no module needed by either. Keep these settings while visitors can load either version's HTML, including during a rollback.
 
 ## Startup
 
 Creating the service computes the bundle plan synchronously. The baseline covers all declared browser targets. The service builds separate bundles only for browsers it can identify from request headers.
-Each process keeps its own bundles in memory. On a cold start, each instance builds its own copies. Allow CPU and memory for warm-up on every replica, even when they share a disk cache.
+Each process keeps its own bundles in memory. On a cold start, each instance builds its own copies. Allow CPU and memory for warm-up on every replica.
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
@@ -74,23 +74,31 @@ Each process keeps its own bundles in memory. On a cold start, each instance bui
 | `route` | `'/__core-js'` | Public path for script URLs, including any proxy or mount prefix (for example, `/app/__core-js`). Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
 | `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. The service reads these options at creation. Enable at least one encoding. |
-| `directory` | `null` | Keep bundles in memory. To reuse them across restarts, set a separate directory per application. The service owns the `core-js-service` subdirectory. |
-| `retain` | `1` | Previous generations to keep on disk after a successful warm-up. `0` keeps only the current one. `null` keeps all. |
+| `directory` | `null` | Keep bundles in memory. To reuse them across restarts, set a [private directory](#disk-cache-ownership-and-upgrades) per replica. The service owns the `core-js-service` subdirectory. |
+| `retain` | `1` | Previous generations to keep in each [retention group](#disk-cache-ownership-and-upgrades). `0` keeps only the current one. `null` keeps all. |
 | `warn` | `console.warn` | Receive a message once per condition per service instance. Throw synchronously during configuration to reject setup. Later failures and rejected promises fall back to `console.warn`. |
 
 For HTTP delivery, leave `finishFlush` at its default or set it to `Z_FINISH` for gzip or `BROTLI_OPERATION_FINISH` for Brotli. Brotli requires an empty or omitted `dictionary` and a disabled or omitted `BROTLI_PARAM_LARGE_WINDOW`. The service rejects `BROTLI_OPERATION_EMIT_METADATA` for `br.flush` because it treats the script as metadata. Incompatible settings throw at service creation.
 
 ### Disk cache ownership and upgrades
 
+Use one cache directory per application and replica, including cluster workers. From `createService()` until `start().warmed` settles, the service needs exclusive access to its cache. This includes the time between `ready` and `warmed`. Overlapping starts in one directory are unsupported and can delete bundles needed by another deployment.
+
+Once warm-up finishes, the service answers requests from memory. A replacement can then reuse the directory while the old instance serves traffic. The old instance will not see new bundles. See [updating an application](#updating-an-application) before switching traffic.
+
 The service resolves a relative `directory` against the working directory when you create the service. Changing the working directory later does not move the cache.
 
-If a write fails, the bundle remains available in memory. The service warns once per issue and tries the disk again for subsequent bundles. During overlapping deployments, cleanup protects the newest `retain + 1` generations by activation time and never deletes the generation doing the cleanup.
+A disk write failure leaves the bundle available in memory. The service warns once per issue, tries later writes and skips automatic cleanup for this run. Check for disk warnings even when `(await service.start().warmed).failed` is empty. If the disk is full, you may need to free space before restarting. If the cache has missing or ambiguous generation state, use a fresh cache directory and keep the old route available while pages still need it.
 
-Reserve `<directory>/core-js-service/` for this application's cache. Keep other files outside it. After a successful warm-up, the service deletes each obsolete generation **with all its contents**, including incomplete bundles and any files you added.
+A generation becomes visible once a bundle and its metadata are on disk. Each start records an activation, even when it reuses an existing generation. A successful warm-up confirms that activation if the entire plan is on disk. On each restart it checks the saved bundles and rebuilds any missing or damaged ones in the current plan.
 
-The service ignores everything alongside `core-js-service/`, including generations stored directly under `directory` by earlier versions. Without migration, the first start rebuilds the current bundles and URLs unique to older generations return `404`.
+For a positive `retain`, the service selects the latest `retain` previous generations by activation time and the latest `retain` by confirmed activation time. It loads each selected generation once, in activation order. Completion confirms the original activation order.
 
-To keep older bundle URLs, stop all writers before the first start with the new version. Move only this application's known service generation directories into `<directory>/core-js-service/`, preserving their names and contents. Set `retain` high enough to keep the generations still referenced by cached pages.
+With `retain: 1`, if you start a rollback from B to A and cancel it during warm-up, the next deployment can serve saved bundles from A and the last successful deployment B. This also works when A had completed a previous warm-up. Allow extra memory and disk space for partial deployments. Generations with unreadable activation times load last, outside the limit.
+
+Reserve `<directory>/core-js-service/` for this application's cache. After successful warm-up and disk publication, cleanup keeps the current generation and the previous generations selected at startup. Cleanup deletes each obsolete copy **with all its contents**, including incomplete bundles and any files you added.
+
+The service ignores earlier cache formats. After a format change, expect a cold start. Bundle URLs available only in the old cache can return `404`. Keep the old route available until pages referencing those URLs have expired. Remove the old cache manually once no processes use it.
 
 ## Diagnostics
 

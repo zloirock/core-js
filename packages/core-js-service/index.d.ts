@@ -25,9 +25,9 @@ export interface Options {
   exclude?: readonly (string | RegExp)[];
   /** Whether to minify bundles. Defaults to `true`. */
   minify?: boolean;
-  /** Cache parent for this application. The service owns its `core-js-service` subdirectory. Defaults to `null` for memory-only storage. */
+  /** Cache parent for one replica. Give the service exclusive access from creation through warm-up. Defaults to `null` for memory-only storage. */
   directory?: string | null;
-  /** Number of previous generations to retain on disk. Defaults to `1`. Pass `null` to keep all generations. */
+  /** Keep this many previous generations by activation time and as many by confirmed activation time. Defaults to `1`. Pass `null` to keep all generations. */
   retain?: number | null;
   /** Public script path prefix, including any proxy prefix. Defaults to `'/__core-js'`. */
   route?: string;

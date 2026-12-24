@@ -18,7 +18,7 @@ const options = { scope: [], targets: { chrome: '120' } };
 const planned = await createServiceWithPlanner(options, createBuildPlan);
 for (const instance of [createService(options), createContainerService(options), planned]) {
   strictEqual('warn' in instance, false, 'warning keys are internal');
-  for (const name of ['put', 'prune', 'activate', 'getRepresentations']) {
+  for (const name of ['put', 'prune', 'activate', 'complete', 'getRepresentations']) {
     strictEqual(name in instance.bundles, false, `bundles-1: ${ name } is internal`);
   }
 }

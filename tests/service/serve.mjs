@@ -7,8 +7,9 @@ import createRuntime from '../../packages/core-js-service/service.js';
 import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
 import createServe, { createServeScript, negotiate } from '../../packages/core-js-service/internals/ui/serve.js';
+import { generationFolder, generationName } from './cache-fixtures.mjs';
 
-const { mkdir, mkdtemp, readdir, rm, utimes, writeFile } = fs.promises;
+const { cp, mkdir, mkdtemp, readdir, rm, utimes, writeFile } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
@@ -414,12 +415,13 @@ async function deploy(module, compression, options) {
   await runtime.service.start().warmed;
   return runtime;
 }
+
 try {
   const { service: a, bundles: firstStore } = await deploy('es.array.at');
   const unplannedId = '0123456789abcdef';
   const unplannedScript = 'console.log(1);';
   await firstStore.put(unplannedId, { modules: [], script: unplannedScript });
-  const gzipFile = join(directory, 'core-js-service', a.plan.generation, `${ unplannedId }.js.gz`);
+  const gzipFile = join(generationFolder(join(directory, 'core-js-service'), a.plan.generation), `${ unplannedId }.js.gz`);
   await writeFile(gzipFile, 'corrupt');
   for (const isMissing of [false, true]) {
     if (isMissing) await rm(gzipFile);
@@ -446,11 +448,11 @@ try {
   await b.serve(unsupported.request, unsupported.response, oldId);
   strictEqual(unsupported.response.statusCode, 406, 'get-bundle-1 #14');
 
-  // Set distinct deployment times even on filesystems with a coarse clock.
+  // Make the directory times disagree with the activation order after rollback.
   const earlier = new Date(Date.now() - 120_000);
   const later = new Date(Date.now() - 60_000);
-  await utimes(join(directory, 'core-js-service', a.plan.generation), earlier, earlier);
-  await utimes(join(directory, 'core-js-service', b.plan.generation), later, later);
+  await utimes(generationFolder(join(directory, 'core-js-service'), a.plan.generation), earlier, earlier);
+  await utimes(generationFolder(join(directory, 'core-js-service'), b.plan.generation), later, later);
   await deploy('es.array.at');
   const { service: c } = await deploy('es.string.replace-all');
   strictEqual(Buffer.compare(await c.bundles.get(oldId, 'identity'), await a.bundles.get(oldId, 'identity')), 0, 'bundles-4 #21');
@@ -495,7 +497,7 @@ try {
     await service.serve(plannedIdentity.request, plannedIdentity.response, oldId);
     strictEqual(plannedIdentity.response.statusCode, 406, 'get-bundle-1 #19');
   }
-  const currentFiles = await readdir(join(variants.directory, 'core-js-service', combined.plan.generation));
+  const currentFiles = await readdir(generationFolder(join(variants.directory, 'core-js-service'), combined.plan.generation));
   strictEqual(currentFiles.includes(`${ oldId }.js.gz`), false, 'bundles-4 #47');
 
   // A different gzip level changes the representation at the same bundle URL.
@@ -507,36 +509,26 @@ try {
   strictEqual(updated.response.statusCode, 200, 'serve-1 #2');
   strictEqual(Buffer.compare(updated.response.body, await recompressed.bundles.get(oldId, 'gzip')), 0, 'serve-1 #3');
 
-  const overlap = { directory: join(directory, 'overlap'), targets: { chrome: '100', ie: '11' }, retain: 1 };
-  const { service: initial } = await deploy('es.array.at', undefined, overlap);
-  const { service: slow, bundles } = createRuntime({ ...overlap, scope: ['es.array.at', 'es.object.group-by'] });
-  const writing = Promise.withResolvers();
-  const resume = Promise.withResolvers();
-  const { put } = bundles;
-  bundles.put = async (id, bundle) => {
-    if (id !== slow.plan.baseline.bundleId) {
-      writing.resolve();
-      await resume.promise;
-    }
-    return put(id, bundle);
-  };
-  const { warmed: slowWarm } = slow.start();
-  try {
-    const paused = await Promise.race([writing.promise, slowWarm]);
-    strictEqual(paused, undefined, 'bundles-4 #26');
-    await deploy('es.array.at', undefined, overlap);
-  } finally {
-    resume.resolve();
-    await slowWarm;
-  }
-  // Give the late writes a distinguishable directory mtime even on a coarse filesystem.
-  const future = new Date(Date.now() + 60_000);
-  await utimes(join(overlap.directory, 'core-js-service', slow.plan.generation), future, future);
-  const { service: after } = await deploy('es.string.replace-all', undefined, overlap);
-  const rollbackResponse = answer({ 'accept-encoding': 'identity' });
-  await after.serve(rollbackResponse.request, rollbackResponse.response, initial.plan.baseline.bundleId);
-  strictEqual(rollbackResponse.response.statusCode, 200, 'bundles-4 #24');
-  deepStrictEqual((await readdir(join(overlap.directory, 'core-js-service'))).toSorted(), [after.plan.generation, initial.plan.generation].toSorted(), 'bundles-4 #25');
+  // A new replica needs a snapshot of the old bundles before discovery starts.
+  const original = { directory: join(directory, 'original'), targets: { chrome: '100', ie: '11' } };
+  const { service: initial } = await deploy('es.array.at', undefined, original);
+  const replica = { ...original, directory: join(directory, 'replica') };
+  const replacement = 'es.string.replace-all';
+  const oldBaseline = initial.plan.baseline.bundleId;
+  const freshReplica = await deploy(replacement, undefined, { ...original, directory: join(directory, 'empty') });
+  const unknownOldId = answer({});
+  await freshReplica.service.serve(unknownOldId.request, unknownOldId.response, oldBaseline);
+  strictEqual(unknownOldId.response.statusCode, 404, 'bundles-4: an empty replica cannot serve an unknown ID');
+
+  await cp(original.directory, replica.directory, { recursive: true });
+  const { service: after } = await deploy(replacement, undefined, replica);
+  const cachedPage = answer({ 'accept-encoding': 'identity' });
+  await after.serve(cachedPage.request, cachedPage.response, oldBaseline);
+  strictEqual(cachedPage.response.statusCode, 200, 'bundles-4 #24');
+  deepStrictEqual(cachedPage.response.body, await initial.bundles.get(oldBaseline, 'identity'), 'bundles-4: copied bundle bytes');
+  const remaining = await readdir(join(replica.directory, 'core-js-service'));
+  deepStrictEqual(remaining.toSorted(), [after.plan.generation, initial.plan.generation].map(generationName).toSorted(), 'bundles-4 #25');
+  deepStrictEqual(await readdir(join(original.directory, 'core-js-service')), [generationName(initial.plan.generation)], 'bundles-4: independent caches');
 
   // Recreate a pre-migration disk layout from its public hash inputs.
   const migration = { directory: join(directory, 'migration'), scope: ['es.array.at'], compression: { identity: true }, ignoreBrowserslistConfig: true, retain: 0 };
@@ -551,7 +543,8 @@ try {
     const current = createService({ ...migration, compression });
     notStrictEqual(current.plan.generation, previousGeneration, 'buckets-4 #18: replace caches built with mutable compressor options');
   }
-  const legacy = join(migration.directory, 'core-js-service', legacyId('targets null\nes.array.at\ncompression {"identity":{}}\n'));
+  const root = join(migration.directory, 'core-js-service');
+  const legacy = join(root, legacyId('targets null\nes.array.at\ncompression {"identity":{}}\n'));
   const obsolete = legacyId('es.array.at\n');
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, `${ obsolete }.js`), '/* old bundle */');
@@ -561,7 +554,7 @@ try {
   const obsoleteResponse = answer({ 'accept-encoding': 'identity' });
   await upgraded.serve(obsoleteResponse.request, obsoleteResponse.response, obsolete);
   strictEqual(obsoleteResponse.response.statusCode, 404, 'bundles-4 #27');
-  deepStrictEqual(await readdir(join(migration.directory, 'core-js-service')), [upgraded.plan.generation], 'bundles-4 #28');
+  deepStrictEqual((await readdir(root)).toSorted(), [path.basename(legacy), generationName(upgraded.plan.generation)].toSorted(), 'bundles-4 #28');
 
   // A declaration with no browsers keeps the full-range baseline but drops the browser buckets.
   const baselineOnly = createService({
@@ -576,7 +569,7 @@ try {
   const removed = answer({ 'accept-encoding': 'identity' });
   await baselineOnly.serve(removed.request, removed.response, browserBucket.bundleId);
   strictEqual(removed.response.statusCode, 404, 'bundles-4 #36');
-  deepStrictEqual(await readdir(join(migration.directory, 'core-js-service')), [baselineOnly.plan.generation], 'bundles-4 #37');
+  deepStrictEqual((await readdir(root)).toSorted(), [path.basename(legacy), generationName(baselineOnly.plan.generation)].toSorted(), 'bundles-4 #37');
 } finally {
   await rm(directory, { recursive: true, force: true });
 }

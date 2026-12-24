@@ -82,7 +82,10 @@ function assembleService(config, plan, report) {
     await ready;
     if (beforeBuckets) await beforeBuckets();
     const result = await warm.buckets(signal);
-    if (!signal?.aborted && result.failed.length === 0) await bundles.prune();
+    if (!signal?.aborted && result.failed.length === 0) {
+      const published = await bundles.complete();
+      if (published && !signal?.aborted) await bundles.prune();
+    }
     return result;
   }
 

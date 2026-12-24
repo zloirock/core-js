@@ -6,10 +6,12 @@ import buildPlan from '../../packages/core-js-service/internals/application/buil
 import createMatcher from '../../packages/core-js-service/internals/domain/matcher.js';
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
 import parseUserAgent from '../../packages/core-js-service/internals/infrastructure/ua-bowser.js';
+import { generationFolder, generationName, setState, times } from './cache-fixtures.mjs';
+import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { CHROME, IE } from './user-agent-fixtures.mjs';
 import corpus from './user-agents.json' with { type: 'json' };
 
-const { mkdir, mkdtemp, readdir, rm, utimes } = fs.promises;
+const { mkdtemp, readdir, rm } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
@@ -216,13 +218,14 @@ ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundle
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
 const kept = join(directory, 'core-js-service');
 const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory, warn: noop };
-const diskService = createService(diskOptions);
-const previous = join(kept, '0123456789abcdef');
-const older = join(kept, 'fedcba9876543210');
+const previous = '0123456789abcdef';
+const older = 'fedcba9876543210';
 
-await mkdir(previous, { recursive: true });
-await mkdir(older, { recursive: true });
-await utimes(older, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+for (const [generation, time] of [[older, 1], [previous, 2]]) {
+  const cache = createBundles({ directory, generation, compression: { identity: {} }, warn: noop });
+  await cache.put('old', { modules: [], script: '' });
+  await setState(generationFolder(kept, generation), time);
+}
 
 const { service: interrupted, bundles } = createRuntime(diskOptions);
 const { has } = bundles;
@@ -235,9 +238,10 @@ await partial.ready;
 ok((await partial.warmed).failed.length > 0, 'bundles-4 #1: a later bucket failed');
 deepStrictEqual(
   (await readdir(kept)).toSorted(),
-  [interrupted.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(),
+  [interrupted.plan.generation, previous, older].map(generationName).toSorted(),
   'bundles-4 #2: failed warm-up preserves older generations',
 );
+strictEqual((await times(generationFolder(kept, interrupted.plan.generation)))[1], 0, 'bundles-4 #125');
 
 const cancelled = createService(diskOptions);
 const controller = new AbortController();
@@ -248,12 +252,14 @@ const { warmed: cancelledWarmup } = cancelled.start({
 deepStrictEqual(await cancelledWarmup, { built: [], failed: [] }, 'warm-1 #18: skip unclaimed buckets');
 deepStrictEqual(
   (await readdir(kept)).toSorted(),
-  [cancelled.plan.generation, '0123456789abcdef', 'fedcba9876543210'].toSorted(),
+  [cancelled.plan.generation, previous, older].map(generationName).toSorted(),
   'bundles-4 #58: cancelled warm-up preserves older generations',
 );
+strictEqual((await times(generationFolder(kept, cancelled.plan.generation)))[1], 0, 'bundles-4 #126');
 
 // and the whole of it once more with the bundles actually built: the identifier a request resolves
 // to is one the warm-up has put bytes behind
+const diskService = createService(diskOptions);
 const { ready, warmed } = diskService.start();
 
 await ready;
@@ -277,7 +283,7 @@ strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 // the generations left behind are pruned once the new one is warm, and never before it: a prune
 // that ran first would take the only bundles anything could be served from if this build failed. one
 // stays - the page of the deploy just replaced is in a browser already
-deepStrictEqual((await readdir(kept)).toSorted(), [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'bundles-4 #50');
+deepStrictEqual((await readdir(kept)).toSorted(), [diskService.plan.generation, previous].map(generationName).toSorted(), 'bundles-4 #50');
 
 try {
   await rm(directory, { force: true, recursive: true });
