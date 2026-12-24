@@ -3,17 +3,17 @@
   "type": "module",
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
-    "@eslint/markdown": "^9.0.0",
-    "@stylistic/eslint-plugin": "^6.1.0",
-    "@typescript-eslint/eslint-plugin": "^8.76.0",
-    "@typescript-eslint/parser": "^8.76.0",
+    "@eslint/markdown": "^9.1.0",
+    "@stylistic/eslint-plugin": "^6.1.1",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "confusing-browser-globals": "^1.0.11",
     "eslint": "^10.17.0",
     "eslint-plugin-array-func": "^5.1.1",
     "eslint-plugin-ascii": "^2.0.0",
     "eslint-plugin-depend": "^1.5.0",
     "eslint-plugin-es-x": "^10.1.0",
-    "eslint-plugin-import-x": "^4.20.3",
+    "eslint-plugin-import-x": "^4.20.4",
     "eslint-plugin-jsonc": "^3.4.2",
     "eslint-plugin-math": "^0.13.1",
     "eslint-plugin-n": "^18.6.0",
@@ -29,7 +29,7 @@
     "eslint-plugin-tsdoc": "^0.5.4",
     "eslint-plugin-unicorn": "^81.0.2",
     "eslint-plugin-yml": "^3.10.1",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "typescript": "^6.0.3"
   }
 }

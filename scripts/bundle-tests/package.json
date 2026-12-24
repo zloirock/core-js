@@ -4,7 +4,7 @@
     "@babel/core": "^7.29.21",
     "@slowcheetah/qunitjs-1": "^1.23.1",
     "babel-loader": "^10.1.1",
-    "webpack": "^5.114.1",
+    "webpack": "^5.114.3",
     "webpack-cli": "^7.3.3"
   }
 }
