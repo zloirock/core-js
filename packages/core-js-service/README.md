@@ -31,7 +31,9 @@ Include the public prefix in `route` even if a proxy removes it before forwardin
 
 Bundle ID URLs work in both modes. The service's ETag includes the bundle ID, the selected stored encoding and the SHA-256 digest of that representation. The fixed URL's ETag also includes the generation ID. With a matching `If-None-Match`, GET and HEAD return `304`. Other methods return `412`. HEAD requests receive the corresponding GET headers without a body.
 
-Both handlers return `406` when the client accepts no eligible encoding. For a ready bundle ID URL, the eligible encodings come from that bundle, including retained generations. The fixed URL and unavailable bundle ID URLs use the configured encodings. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` when neither the selected bundle nor the baseline is available. Redirects and errors use `Cache-Control: private, no-store`. A `304` keeps the cache policy of the corresponding `200` response.
+A planned bundle is ready only when the current generation has all configured encodings. For a saved ID outside the plan, the bundle URL can serve encodings from retained generations. In all other cases, including unknown IDs, the handlers negotiate among the configured encodings.
+
+Both handlers return `406` when the client accepts no eligible encoding. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` when neither the selected bundle nor the baseline is available. Redirects and errors use `Cache-Control: private, no-store`. A `304` keeps the cache policy of the corresponding `200` response.
 
 Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User-Agent`, `Accept-Encoding` and `If-None-Match` unchanged. The service uses the browser's advertised `zstd` support to identify some iOS versions.
 
@@ -58,7 +60,7 @@ Each process keeps its own bundles in memory. On a cold start, each instance bui
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
-- To stop background warm-up, pass an `AbortSignal` as `signal` on the first `start()` call. After the baseline and hook finish, workers complete any buckets already claimed. Aborting skips the remaining queue and prevents automatic pruning from starting. If pruning has already started, it runs to completion.
+- To stop background warm-up, pass an `AbortSignal` as `signal` on the first `start()` call. Aborting skips unclaimed buckets. The baseline, hook and any claimed buckets still finish. The service checks for cancellation before confirming the generation on disk and again before cleanup. Neither operation is interrupted once started.
 - A baseline failure rejects both promises. A failed `beforeBuckets` rejects `warmed` and skips bucket builds. A failed bucket leaves the baseline available and skips automatic pruning.
 
 ## Options
@@ -90,13 +92,15 @@ The service resolves a relative `directory` against the working directory when y
 
 A disk write failure leaves the bundle available in memory. The service warns once per issue, tries later writes and skips automatic cleanup for this run. Check for disk warnings even when `(await service.start().warmed).failed` is empty. If the disk is full, you may need to free space before restarting. If the cache has missing or ambiguous generation state, use a fresh cache directory and keep the old route available while pages still need it.
 
-A generation becomes visible once a bundle and its metadata are on disk. Each start records an activation, even when it reuses an existing generation. A successful warm-up confirms that activation if the entire plan is on disk. On each restart it checks the saved bundles and rebuilds any missing or damaged ones in the current plan.
+At startup the service checks saved bundles and rebuilds missing or damaged bundles in the current plan. It records a new activation even when it reuses the whole plan. The previous confirmation stays in place until warm-up succeeds and the service verifies that all planned files are present.
 
-For a positive `retain`, the service selects the latest `retain` previous generations by activation time and the latest `retain` by confirmed activation time. It loads each selected generation once, in activation order. Completion confirms the original activation order.
+For a positive `retain`, the service selects the latest `retain` previous generations by activation time and the latest `retain` by confirmed activation time. It skips directories without bundle metadata and loads each selected generation once, newest activation first.
 
-With `retain: 1`, if you start a rollback from B to A and cancel it during warm-up, the next deployment can serve saved bundles from A and the last successful deployment B. This also works when A had completed a previous warm-up. Allow extra memory and disk space for partial deployments. Generations with unreadable activation times load last, outside the limit.
+For example, with `retain: 1`, start a rollback from B to A and cancel it before the confirmation write. The next deployment can serve saved bundles from A (latest activation) and B (latest confirmed activation). Allow extra memory and disk space for partial deployments. Generations with unreadable activation times load last, outside the limit.
 
-Reserve `<directory>/core-js-service/` for this application's cache. After successful warm-up and disk publication, cleanup keeps the current generation and the previous generations selected at startup. Cleanup deletes each obsolete copy **with all its contents**, including incomplete bundles and any files you added.
+Reserve `<directory>/core-js-service/` for this application's cache. After confirmation, cleanup keeps the current generation and the previous generations selected at startup. It deletes each obsolete directory **with all its contents**, including incomplete bundles and any files you added.
+
+A read error during discovery can delay cleanup until the next start, even if a retry succeeds. With `retain: 0`, the service can still remove accessible generations if it read the cache root on the first attempt.
 
 The service ignores earlier cache formats. After a format change, expect a cold start. Bundle URLs available only in the old cache can return `404`. Keep the old route available until pages referencing those URLs have expired. Remove the old cache manually once no processes use it.
 

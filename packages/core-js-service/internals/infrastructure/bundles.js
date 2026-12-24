@@ -1,9 +1,14 @@
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip } from 'node:zlib';
-import { discover, prune, recordActivation, writeFileAtomically } from './generations.js';
+import {
+  discover as discoverGenerations,
+  prune as pruneGenerations,
+  recordActivation,
+  writeFileAtomically,
+} from './generations.js';
 
 const REPRESENTATIONS = {
   identity: { extension: '.js' },
@@ -32,7 +37,6 @@ export default function createBundles({ directory = null, generation, compressio
     getRepresentations,
     generation,
 
-    // Warm-up requires a complete record in the current generation.
     async has(bundleId) {
       return (await find(bundleId))?.hasAllCurrentEncodings ?? false;
     },
@@ -40,7 +44,7 @@ export default function createBundles({ directory = null, generation, compressio
     async get(bundleId, encoding) {
       const stored = (await getRepresentations(bundleId))?.get(encoding);
       if (stored === undefined) return null;
-      // Copy the bytes to keep the stored representation and its digest in sync.
+      // Callers can mutate the result without invalidating the stored digest.
       const bytes = Buffer.alloc(stored.bytes.length);
       stored.bytes.copy(bytes);
       return bytes;
@@ -79,17 +83,18 @@ export default function createBundles({ directory = null, generation, compressio
       if (root === null) return;
       await loaded;
       try {
-        await activate();
+        await ensureActivated();
       } catch (error) {
         diskWriteFailed = true;
         warn('bundles:no-activation-time', `the current generation's activation time could not be recorded (${ error.message })`);
       }
     },
 
-    async complete() {
+    async complete(signal) {
       if (!activated || diskWriteFailed) return false;
       try {
         await verifyPlan();
+        if (signal?.aborted) return false;
         await recordActivation(current.folder, current.active, current.active);
         return true;
       } catch (error) {
@@ -103,7 +108,7 @@ export default function createBundles({ directory = null, generation, compressio
 
       await loaded;
       if (!activated && !current.files?.length) return [];
-      const { removed, failure } = await prune(root, cleanup);
+      const { removed, failure } = await pruneGenerations(root, cleanup);
       if (failure) {
         warn('bundles:no-prune', `the bundles of the previous generations could not be removed from ${
           directory } (${ failure.message }), they are taking up space until something else clears them`);
@@ -135,17 +140,20 @@ export default function createBundles({ directory = null, generation, compressio
 
   async function loadFromDisk() {
     if (root === null) return;
-    const snapshot = await discover(root, generation, retain);
+    const snapshot = await discoverGenerations(root, generation, retain);
     current = snapshot.current;
     cleanup = snapshot.cleanup;
-    for (const row of [current, ...snapshot.retained]) {
-      if (!row.files) continue;
-      for (const file of row.files) {
-        const id = file.slice(0, -5);
-        if (plannedIds.has(id) && memory.get(id)?.hasAllCurrentEncodings) continue;
-        const bundle = await readStoredBundle(row.folder, id, row === current);
-        if (bundle) mergeStoredBundle(memory, id, bundle);
-      }
+    if (current.files) await loadGeneration(current);
+    for (const previous of snapshot.retained) await loadGeneration(previous);
+  }
+
+  async function loadGeneration(entry) {
+    const { folder, files } = entry;
+    for (const file of files) {
+      const id = basename(file, '.json');
+      if (plannedIds.has(id) && memory.get(id)?.hasAllCurrentEncodings) continue;
+      const bundle = await readStoredBundle(folder, id, entry === current);
+      if (bundle) mergeStoredBundle(id, bundle);
     }
   }
 
@@ -159,7 +167,6 @@ export default function createBundles({ directory = null, generation, compressio
     const { modules, digests } = metadata ?? {};
     if (!Array.isArray(modules) || modules.some(name => typeof name != 'string')) return null;
 
-    // Retained bundles may use other encodings.
     const candidates = isCurrent ? encodings : Object.keys(REPRESENTATIONS);
     const representations = new Map();
     for (const encoding of candidates) {
@@ -173,23 +180,22 @@ export default function createBundles({ directory = null, generation, compressio
     return { modules: Object.freeze(modules), representations, hasAllCurrentEncodings };
   }
 
-  function mergeStoredBundle(bundles, bundleId, bundle) {
-    const newer = bundles.get(bundleId);
+  function mergeStoredBundle(bundleId, bundle) {
+    const newer = memory.get(bundleId);
     if (!newer) {
-      bundles.set(bundleId, bundle);
+      memory.set(bundleId, bundle);
       return;
     }
 
-    // Discovery visits retained generations newest first. An older copy fills only missing encodings.
+    // Different deployments can share a bundle ID but store different encodings.
     for (const [encoding, stored] of bundle.representations) {
       if (!newer.representations.has(encoding)) newer.representations.set(encoding, stored);
     }
   }
 
-  // The first write records the activation before publishing a sidecar. A warm
-  // restart also activates its plan, even when it has nothing to build.
-  async function activate() {
+  async function ensureActivated() {
     if (activated) return;
+    if (current.activationError) throw current.activationError;
     if (!current.files) {
       await mkdir(current.folder, { recursive: true });
       if (!(await lstat(current.folder)).isDirectory()) throw new Error('Invalid generation directory');
@@ -201,7 +207,7 @@ export default function createBundles({ directory = null, generation, compressio
   async function writeBundle(bundleId, { modules, representations }) {
     if (root === null) return;
     try {
-      if (!current.files?.length) await activate();
+      if (!current.files?.length) await ensureActivated();
       const { folder } = current;
       const digests = {};
       for (const [encoding, { bytes, digest }] of representations) {

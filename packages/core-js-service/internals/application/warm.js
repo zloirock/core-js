@@ -8,7 +8,6 @@ export function concurrencyFor(cores) {
 export const CONCURRENCY = concurrencyFor(availableParallelism());
 
 export default function createWarm(plan, { bundles, build, warn, concurrency = CONCURRENCY }) {
-  // Concurrent builds of identical inputs can safely publish the same bundle ID.
   async function ensureBuilt({ bundleId, modules, targets }) {
     if (await bundles.has(bundleId)) return false;
 
@@ -28,7 +27,6 @@ export default function createWarm(plan, { bundles, build, warn, concurrency = C
         .sort((a, b) => b.share - a.share);
       const built = [];
       const failed = [];
-      // Advance the shared cursor before awaiting a build so each worker claims a unique bucket.
       let next = 0;
 
       async function worker() {

@@ -27,7 +27,10 @@ export interface Options {
   minify?: boolean;
   /** Cache parent for one replica. Give the service exclusive access from creation through warm-up. Defaults to `null` for memory-only storage. */
   directory?: string | null;
-  /** Keep this many previous generations by activation time and as many by confirmed activation time. Defaults to `1`. Pass `null` to keep all generations. */
+  /**
+   * Keep this many previous generations by activation time and as many by confirmed activation time.
+   * Defaults to `1`. Use `0` for the current generation only or `null` to load all and disable cleanup.
+   */
   retain?: number | null;
   /** Public script path prefix, including any proxy prefix. Defaults to `'/__core-js'`. */
   route?: string;
@@ -130,8 +133,9 @@ export interface Service {
   serveScript(request: BundleRequest, response: unknown): Promise<void>;
   /**
    * Starts warm-up once. `ready` resolves to `true` if the baseline was built and `false` if reused.
-   * `warmed` tracks the remaining bundles.
+   * `warmed` reports bucket builds and failures. Disk writes can fail with only a warning.
    * Pass `beforeBuckets` on the first call to run a hook after the baseline is ready.
+   * Aborting `signal` skips pending buckets and prevents cleanup from starting.
    */
   start(options?: { beforeBuckets?: () => void | PromiseLike<void>, signal?: { readonly aborted: boolean } }):
     { ready: Promise<boolean>, warmed: Promise<{ built: string[], failed: string[] }> };

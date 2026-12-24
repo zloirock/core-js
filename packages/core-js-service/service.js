@@ -83,8 +83,8 @@ function assembleService(config, plan, report) {
     if (beforeBuckets) await beforeBuckets();
     const result = await warm.buckets(signal);
     if (!signal?.aborted && result.failed.length === 0) {
-      const published = await bundles.complete();
-      if (published && !signal?.aborted) await bundles.prune();
+      const confirmed = await bundles.complete(signal);
+      if (confirmed && !signal?.aborted) await bundles.prune();
     }
     return result;
   }
@@ -111,7 +111,6 @@ function assembleService(config, plan, report) {
   return { service, bundles };
 }
 
-// Mark startup rejections handled even if callers ignore the original promises.
 async function markHandled(promise) {
   try {
     await promise;
