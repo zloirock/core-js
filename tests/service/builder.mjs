@@ -1,5 +1,6 @@
-import { doesNotThrow, ok, strictEqual } from 'node:assert/strict';
+import { doesNotThrow, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
+import builder from '@core-js/builder';
 import { parse } from 'acorn';
 import createBuilder from '../../packages/core-js-service/internals/infrastructure/builder.js';
 
@@ -28,9 +29,15 @@ for (const targets of [{ ie: '11' }, { chrome: '120', ie: '11' }]) {
 const previous = process.env.BROWSERSLIST;
 process.env.BROWSERSLIST = 'chrome 130';
 try {
-  const [minified, readable] = await Promise.all([true, false].map(minify => createBuilder({ minify })({ modules, targets: null })));
-  strictEqual(runInContext('[1, 2, 3].at?.(-1)', loadBundle(minified)), 3, 'builder-1 #4: full range');
-  ok(readable.length > minified.length, 'builder-1 #5: honor `minify: false`');
+  const [minified, readable] = await Promise.all([true, false].map(async minify => {
+    const script = await createBuilder({ minify })({ modules, targets: null });
+    const expected = await builder({ modules, ignoreBrowserslistConfig: true, minify });
+    strictEqual(script, expected.script, `builder-1 #5: minify ${ minify }`);
+    doesNotThrow(() => parse(script, { ecmaVersion: 5 }), `builder-2 #2: full range, minify ${ minify }`);
+    strictEqual(runInContext('[1, 2, 3].at?.(-1)', loadBundle(script)), 3, `builder-1 #4: full range, minify ${ minify }`);
+    return script;
+  }));
+  notStrictEqual(minified, readable, 'builder-1: the fixture distinguishes both minification modes');
 } finally {
   if (previous === undefined) delete process.env.BROWSERSLIST;
   else process.env.BROWSERSLIST = previous;

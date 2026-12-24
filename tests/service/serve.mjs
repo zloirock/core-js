@@ -397,7 +397,7 @@ async function checkRetainedGzip(source, nextModule, options) {
     strictEqual(actual.statusCode, 200, message);
     strictEqual(actual.headers['content-encoding'], 'gzip', message);
     strictEqual(actual.headers.etag, expected.headers.etag, message);
-    deepStrictEqual(actual.body, expected.body, message);
+    strictEqual(Buffer.compare(actual.body, expected.body), 0, message);
   }
 }
 
@@ -463,7 +463,7 @@ async function checkCancelledRollback() {
         const message = `bundles-4: ${ step } keeps ${ bundleId } in ${ encoding }`;
         strictEqual(actual.statusCode, 200, message);
         strictEqual(actual.headers.etag, expected.headers.etag, message);
-        deepStrictEqual(actual.body, expected.body, message);
+        strictEqual(Buffer.compare(actual.body, expected.body), 0, message);
       }
     }
   }
@@ -584,7 +584,7 @@ try {
   const cachedPage = answer({ 'accept-encoding': 'identity' });
   await after.serve(cachedPage.request, cachedPage.response, oldBaseline);
   strictEqual(cachedPage.response.statusCode, 200, 'bundles-4 #24');
-  deepStrictEqual(cachedPage.response.body, await initial.bundles.get(oldBaseline, 'identity'), 'bundles-4: copied bundle bytes');
+  strictEqual(Buffer.compare(cachedPage.response.body, await initial.bundles.get(oldBaseline, 'identity')), 0, 'bundles-4: copied bundle bytes');
   const remaining = await readdir(join(replica.directory, 'core-js-service'));
   deepStrictEqual(remaining.toSorted(), [after.plan.generation, initial.plan.generation].map(generationName).toSorted(), 'bundles-4 #25');
   deepStrictEqual(await readdir(join(original.directory, 'core-js-service')), [generationName(initial.plan.generation)], 'bundles-4: independent caches');
@@ -603,17 +603,19 @@ try {
     notStrictEqual(current.plan.generation, previousGeneration, 'buckets-4 #18: replace caches built with mutable compressor options');
   }
   const root = join(migration.directory, 'core-js-service');
-  const legacy = join(root, legacyId('targets null\nes.array.at\ncompression {"identity":{}}\n'));
+  const legacyGeneration = legacyId('targets null\nes.array.at\ncompression {"identity":{}}\n');
+  const legacy = join(root, legacyGeneration);
   const obsolete = legacyId('es.array.at\n');
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, `${ obsolete }.js`), '/* old bundle */');
   await writeFile(join(legacy, `${ obsolete }.json`), JSON.stringify({ modules: migration.scope }));
   const upgraded = createService(migration);
+  notStrictEqual(upgraded.plan.generation, legacyGeneration, 'buckets-4 #8: isolate the previous bundle ID format');
   await upgraded.start().warmed;
   const obsoleteResponse = answer({ 'accept-encoding': 'identity' });
   await upgraded.serve(obsoleteResponse.request, obsoleteResponse.response, obsolete);
   strictEqual(obsoleteResponse.response.statusCode, 404, 'bundles-4 #27');
-  deepStrictEqual((await readdir(root)).toSorted(), [path.basename(legacy), generationName(upgraded.plan.generation)].toSorted(), 'bundles-4 #28');
+  deepStrictEqual((await readdir(root)).toSorted(), [legacyGeneration, generationName(upgraded.plan.generation)].toSorted(), 'bundles-4 #28');
 
   // A declaration with no browsers keeps the full-range baseline but drops the browser buckets.
   const baselineOnly = createService({
@@ -628,7 +630,11 @@ try {
   const removed = answer({ 'accept-encoding': 'identity' });
   await baselineOnly.serve(removed.request, removed.response, browserBucket.bundleId);
   strictEqual(removed.response.statusCode, 404, 'bundles-4 #36');
-  deepStrictEqual((await readdir(root)).toSorted(), [path.basename(legacy), generationName(baselineOnly.plan.generation)].toSorted(), 'bundles-4 #37');
+  deepStrictEqual((await readdir(root)).toSorted(), [legacyGeneration, generationName(baselineOnly.plan.generation)].toSorted(), 'bundles-4 #37');
 } finally {
-  await rm(directory, { recursive: true, force: true });
+  try {
+    await rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`could not remove ${ directory }: ${ error.message }`);
+  }
 }
