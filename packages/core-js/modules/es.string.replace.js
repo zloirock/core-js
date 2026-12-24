@@ -19,9 +19,12 @@ var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getSubstitution = require('../internals/get-substitution');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var regExpExec = require('../internals/regexp-exec-abstract');
+var unicodeSets = require('../internals/regexp-unicode-sets-advance');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var REPLACE = wellKnownSymbol('replace');
+var BROKEN_UNICODE_SETS = unicodeSets.BROKEN;
+var fixUnicodeSets = unicodeSets.fix;
 // babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
 var max = Math.max;
@@ -123,6 +126,8 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
     // https://tc39.es/ecma262/#sec-string.prototype.replace
     function replace(searchValue, replaceValue) {
       var O = requireObjectCoercible(this);
+      searchValue = fixUnicodeSets(searchValue, REPLACE);
+      if (onlyStringForced && BROKEN_UNICODE_SETS) return apply(nativeReplace, O, [searchValue, replaceValue]);
       var isObjectSearch = isObject(searchValue);
       // Older JSC also needs the Unicode workaround, even if coercion changes the flags.
       if (onlyStringForced && !UNICODE_STRING_BUG && getGlobal && getSticky) {
@@ -231,4 +236,4 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
       return accumulatedResult + stringSlice(S, nextSourcePosition);
     }
   ];
-}, REPLACE_BUGS, UNICODE_STRING_BUG || UNICODE_REMOVAL_BUG || STICKY_STRING_BUG, STICKY_REPLACE_BUG);
+}, REPLACE_BUGS, UNICODE_STRING_BUG || UNICODE_REMOVAL_BUG || STICKY_STRING_BUG || BROKEN_UNICODE_SETS, STICKY_REPLACE_BUG);

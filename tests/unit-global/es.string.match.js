@@ -219,6 +219,13 @@ QUnit.test('String#match delegates to @@match', assert => {
   };
   assert.same(string.match(regexp).value, string);
   assert.same(''.match.call(number, regexp).value, number);
+  if (DESCRIPTORS) {
+    const probed = { lastIndex: 0, toString() { return 'b'; } };
+    Object.defineProperty(probed, 'unicodeSets', {
+      get() { probed.toString = () => 'a'; },
+    });
+    assert.same('abc'.match(probed)?.index, 1, 'does not read `unicodeSets`');
+  }
   // V8 5.0-6.3 calls a null `@@match`.
   const withNull = { toString() { return 'b'; } };
   withNull[Symbol.match] = null;
@@ -290,6 +297,20 @@ QUnit.test('RegExp#@@match global+unicode empty match at string end', assert => 
   } catch { /* no native u flag */ }
   if (unicodeRe) {
     assert.arrayEqual('\uD83D\uDE00'.match(unicodeRe), ['', ''], 'advances past surrogate pair on empty match');
+  }
+  let gvRe;
+  try {
+    // eslint-disable-next-line regexp/no-empty-group -- testing
+    gvRe = RegExp('(?:)', 'gv');
+  } catch { /* no native v flag */ }
+  if (gvRe) {
+    gvRe.lastIndex = 1;
+    assert.arrayEqual('\uD83D\uDE00'.match(gvRe), ['', ''], 'advances past surrogate pair on empty unicodeSets match');
+    assert.same(gvRe.lastIndex, 0, 'unicodeSets resets lastIndex');
+    // eslint-disable-next-line regexp/no-empty-group, sonarjs/stateful-regex -- testing
+    assert.arrayEqual('\uD83D\uDE00'.match(RegExp('(?:)', 'gvy')), ['', ''], 'advances past surrogate pair on empty sticky unicodeSets match');
+    // eslint-disable-next-line regexp/no-useless-set-operand -- testing the `v` syntax
+    assert.arrayEqual('AB\uD83D\uDE00'.match(RegExp('[[ab]&&b]|(?=\uD83D\uDE00)', 'giv')), ['B', ''], 'unicodeSets with a set operation and other flags');
   }
 });
 

@@ -1,8 +1,6 @@
 import {
   BUN_VERSION,
   DESCRIPTORS,
-  FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
-  FIREFOX_REPLACE_UNICODE_SETS_BUG,
   FOREIGN_REGEXP,
   STRICT_CALL,
   V8_REPLACE_UNICODE_SETS_BUG,
@@ -56,7 +54,14 @@ QUnit.test('String#replaceAll', assert => {
   assert.throws(() => 'b.b.b.b.b'.replaceAll(/\./, 'a'), TypeError);
   // eslint-disable-next-line unicorn/prefer-string-replace-all -- required for testing
   assert.same('b.b.b.b.b'.replaceAll(/\./g, 'a'), 'babababab');
-  if (DESCRIPTORS) assert.same('a\nb a\nb'.replaceAll(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll');
+  if (DESCRIPTORS) {
+    assert.same('a\nb a\nb'.replaceAll(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll');
+    const probed = { lastIndex: 0, toString() { return 'b'; } };
+    Object.defineProperty(probed, 'unicodeSets', {
+      get() { probed.toString = () => 'a'; },
+    });
+    assert.same('abc'.replaceAll(probed, 'x'), 'axc', 'does not read `unicodeSets`');
+  }
   // Rhino 1.7.15-1.8.1 ignores `Symbol.match` on ordinary objects.
   const nonGlobalLike = {
     [Symbol.match]: true,
@@ -107,8 +112,8 @@ QUnit.test('String#replaceAll', assert => {
     assert.same(pair.replaceAll(removal, () => ''), pair, 'functional removal');
   }
   // In Safari 17 and Bun 0.7.1-1.1.0, delegating to @@replace would split the pair.
-  // Older V8 and Firefox can loop here. Bun before 0.7.1 also splits pairs in replaceAll.
-  if (!V8_REPLACE_UNICODE_SETS_BUG && !FIREFOX_REPLACE_UNICODE_SETS_BUG && (!BUN_VERSION || BUN_VERSION >= 7001)) {
+  // Older V8 can loop here. Bun before 0.7.1 also splits pairs in replaceAll.
+  if (!V8_REPLACE_UNICODE_SETS_BUG && (!BUN_VERSION || BUN_VERSION >= 7001)) {
     let gvRe;
     try {
       // eslint-disable-next-line regexp/no-empty-group -- testing native support for the v flag
@@ -118,10 +123,13 @@ QUnit.test('String#replaceAll', assert => {
       const pair = '\uD83D\uDE00';
       const expected = '-\uD83D\uDE00-';
       assert.same(pair.replaceAll(gvRe, '-'), expected, 'unicodeSets with a string replacement');
+      assert.same(pair.replaceAll(gvRe, '[$&]'), '[]\uD83D\uDE00[]', 'unicodeSets with a substitution');
+      gvRe.lastIndex = 1;
       assert.same(pair.replaceAll(gvRe, { toString() { return '-'; } }), expected, 'unicodeSets with an object replacement');
-      if (!FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG) {
-        assert.same(pair.replaceAll(gvRe, () => '-'), expected, 'unicodeSets with a functional replacement');
-      }
+      assert.same(gvRe.lastIndex, 0, 'unicodeSets resets lastIndex');
+      assert.same(pair.replaceAll(gvRe, () => '-'), expected, 'unicodeSets with a functional replacement');
+      // eslint-disable-next-line regexp/no-empty-group, regexp/no-missing-g-flag -- required for testing
+      assert.throws(() => pair.replaceAll(RegExp('(?:)', 'v'), '-'), TypeError, 'non-global unicodeSets throws');
     }
   }
   const object = {};

@@ -726,6 +726,23 @@ QUnit.test('RegExp#@@split basic behavior', assert => {
     assert.arrayEqual('a\uD83D\uDE00b1\uD83D\uDE00'.split(boundary), ['a\uD83D\uDE00b', '1\uD83D\uDE00'], 'no boundary inside a surrogate pair');
     assert.arrayEqual('\uD83D\uDE00'.split(unicodeRe), ['\uD83D\uDE00'], 'advances past surrogate pair on empty unicode split');
   }
+  let gvRe;
+  try {
+    gvRe = RegExp('(?:)', 'gv');
+  } catch { /* no native v flag */ }
+  if (gvRe) {
+    gvRe.lastIndex = 1;
+    assert.arrayEqual('a\uD83D\uDE00b'.split(gvRe), ['a', '\uD83D\uDE00', 'b'], 'global unicodeSets preserves surrogate pair');
+    assert.same(gvRe.lastIndex, 1, 'unicodeSets preserves lastIndex');
+    assert.arrayEqual('a\uD83D\uDE00b'.split(gvRe, 2), ['a', '\uD83D\uDE00'], 'unicodeSets with a limit');
+    for (const flags of ['v', 'vy', 'gvy']) {
+      assert.arrayEqual('a\uD83D\uDE00b'.split(RegExp('(?:)', flags)), ['a', '\uD83D\uDE00', 'b'], `${ flags } preserves surrogate pair`);
+    }
+    const ownSourceRe = Object.defineProperty(RegExp('b', 'v'), 'source', { value: 'a' });
+    assert.arrayEqual('abc'.split(ownSourceRe), ['a', 'c'], 'unicodeSets with an own `source`');
+    // eslint-disable-next-line regexp/no-useless-set-operand -- testing the `v` syntax
+    assert.arrayEqual('aB\uD83D\uDE00'.split(RegExp('([[ab]&&b])|(?:)', 'iv')), ['a', 'B', '\uD83D\uDE00'], 'unicodeSets with a capture, a set operation and other flags');
+  }
 });
 
 QUnit.test('String#split delegates to @@split', assert => {
@@ -753,6 +770,11 @@ QUnit.test('String#split delegates to @@split', assert => {
       get() { throw new Error('unexpected @@toStringTag access'); },
     });
     assert.arrayEqual('abc'.split(tagged), ['a', 'c'], 'does not read @@toStringTag');
+    const probed = { lastIndex: 0, toString() { return 'b'; } };
+    Object.defineProperty(probed, 'unicodeSets', {
+      get() { probed.toString = () => 'a'; },
+    });
+    assert.arrayEqual('abc'.split(probed), ['a', 'c'], 'does not read `unicodeSets`');
   }
   // V8 5.0-5.9 and Firefox 49 call a null `@@split`.
   const withNull = { toString() { return 'b'; } };

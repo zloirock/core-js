@@ -2419,7 +2419,9 @@ export const data = {
   },
   'es.string.match': {
     chrome: '64', // '51', V8 5.0-6.3 calls `null` `@@match` instead of treating it as `undefined`
-    firefox: '53', // '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
+    // Firefox 116-131 ignores the `v` flag when advancing after an empty match.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
+    firefox: '132', // '53', '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
     hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.9.0',
@@ -2484,7 +2486,9 @@ export const data = {
     bun: '1.4.0', // '0.7.1', see Safari below
     // V8 5.0-5.9, Firefox 49 and Safari 10-13 call a null `@@replace`.
     chrome: '64',
-    firefox: '78',
+    // Firefox 116-149 ignores the `v` flag when advancing after an empty match.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=2020772
+    firefox: '150', // '78',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.71',
@@ -2503,7 +2507,9 @@ export const data = {
     // see Safari below
     bun: '1.1.1', // '0.7.1',
     chrome: '85',
-    firefox: '77',
+    // Firefox 116-149 ignores the `v` flag when advancing after an empty match.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=2020772
+    firefox: '150', // '77',
     hermes: '0.7',
     ladybird: '2026.47.7',
     // Rhino 1.7.15-1.8.1 ignores `@@replace` on a RegExp (including null) and `@@match` and `@@replace` on ordinary objects
@@ -2539,7 +2545,9 @@ export const data = {
     // https://bugs.webkit.org/show_bug.cgi?id=305277
     bun: '1.4.0', // '0.1.1'
     chrome: '60', // '54', V8 5.0-5.9 calls `null` `@@split` instead of treating it as `undefined`
-    firefox: '50', // '49', calls `null` `@@split` instead of treating it as `undefined`
+    // Firefox 116-149 ignores the `v` flag when advancing after an empty match.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=2020772
+    firefox: '150', // '50', '49' calls `null` `@@split` instead of treating it as `undefined`
     ladybird: '2026.47.7',
     rhino: '1.9.0',
     safari: '27.0', // '11.1', '10.0', sticky alternatives can search ahead with a patched exec

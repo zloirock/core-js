@@ -61,12 +61,6 @@ export const FIREFOX_EMPTY_PROXY_ARRAYS = FIREFOX_VERSION > 0 && FIREFOX_VERSION
 // Native flatMap skips document.all as the mapper in Firefox.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=2108169
 export const FIREFOX_FLAT_MAP_BUG = FIREFOX_VERSION >= 62;
-// Firefox 116-131 ignores the `v` flag when advancing after an empty match and loops on a surrogate pair.
-// https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
-export const FIREFOX_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 116 && FIREFOX_VERSION < 132;
-// Firefox still ignores `v` in the optimized path for functional replacements until Firefox 150.
-// https://bugzilla.mozilla.org/show_bug.cgi?id=2020772
-export const FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG = FIREFOX_VERSION >= 116 && FIREFOX_VERSION < 150;
 
 // Safari 6.1-11.0, iOS 7-11.2 and PhantomJS 2 use push for Object.getOwnPropertyNames, invoking inherited setters.
 // https://github.com/apple-oss-distributions/JavaScriptCore/blob/JavaScriptCore-7605.1.33.0.2/runtime/ObjectConstructor.cpp#L877

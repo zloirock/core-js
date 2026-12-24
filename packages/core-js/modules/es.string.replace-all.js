@@ -2,6 +2,7 @@
 /* eslint-disable es/no-string-prototype-replaceall -- safe */
 var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
+var apply = require('../internals/function-apply');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
@@ -14,10 +15,13 @@ var getReplaceMethod = require('../internals/get-replace-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getSubstitution = require('../internals/get-substitution');
 var fails = require('../internals/fails');
+var unicodeSets = require('../internals/regexp-unicode-sets-advance');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var MATCH = wellKnownSymbol('match');
 var REPLACE = wellKnownSymbol('replace');
+var BROKEN_UNICODE_SETS = unicodeSets.BROKEN;
+var fixUnicodeSets = unicodeSets.fix;
 // babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
 var $TypeError = TypeError;
@@ -53,9 +57,11 @@ var getUnicode = UNICODE_REMOVAL_BUG && uncurryThisAccessor($RegExp.prototype, '
 
 // `String.prototype.replaceAll` method
 // https://tc39.es/ecma262/#sec-string.prototype.replaceall
-$({ target: 'String', proto: true, forced: BROKEN_REPLACE_ALL || UNICODE_REMOVAL_BUG }, {
+$({ target: 'String', proto: true, forced: BROKEN_REPLACE_ALL || UNICODE_REMOVAL_BUG || BROKEN_UNICODE_SETS }, {
   replaceAll: function replaceAll(searchValue, replaceValue) {
     var O = requireObjectCoercible(this);
+    searchValue = fixUnicodeSets(searchValue, REPLACE);
+    if (BROKEN_UNICODE_SETS && nativeReplaceAll && !BROKEN_REPLACE_ALL) return apply(nativeReplaceAll, O, [searchValue, replaceValue]);
     var isObjectSearch = isObject(searchValue);
     // Keep the native path for `v`: JSC's `@@replace` can split pairs even on non-empty replacements.
     if (getUnicode) {

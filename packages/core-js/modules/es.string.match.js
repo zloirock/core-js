@@ -1,5 +1,6 @@
 'use strict';
 var globalThis = require('../internals/global-this');
+var apply = require('../internals/function-apply');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
@@ -13,7 +14,10 @@ var getMethod = require('../internals/regexp-get-method');
 var advanceStringIndex = require('../internals/advance-string-index');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var regExpExec = require('../internals/regexp-exec-abstract');
+var unicodeSets = require('../internals/regexp-unicode-sets-advance');
+var fails = require('../internals/fails');
 
+var fixUnicodeSets = unicodeSets.fix;
 var stringIndexOf = uncurryThis(''.indexOf);
 // babel-minify and Closure Compiler can turn RegExp('(?=.)', 'gu') into /(?=.)/gu, a SyntaxError in engines without `u`.
 var $RegExp = globalThis.RegExp;
@@ -40,13 +44,28 @@ try {
   }
 } catch (error) { /* empty */ }
 
+// The same Firefox bug in `match` is fixed in 132.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
+var UNICODE_SETS_BUG = unicodeSets.BROKEN && fails(function () {
+  var re = $RegExp('(?:)', 'gv');
+  var called = 0;
+  re.exec = function () {
+    return called++ ? null : [''];
+  };
+  // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
+  '\uD83D\uDE00'.match(re);
+  return re.lastIndex !== 2;
+});
+
 // @@match logic
-fixRegExpWellKnownSymbolLogic('match', function (MATCH, nativeMatch, maybeCallNative) {
+fixRegExpWellKnownSymbolLogic('match', function (MATCH, nativeMatch, maybeCallNative, _, onlyStringForced) {
   return [
     // `String.prototype.match` method
     // https://tc39.es/ecma262/#sec-string.prototype.match
     function match(regexp) {
       var O = requireObjectCoercible(this);
+      regexp = fixUnicodeSets(regexp, MATCH);
+      if (onlyStringForced) return apply(nativeMatch, O, [regexp]);
       var matcher = isObject(regexp) ? getMethod(regexp, MATCH) : undefined;
       if (matcher !== undefined) return call(matcher, regexp, O);
       var S = toString(O);
@@ -80,4 +99,4 @@ fixRegExpWellKnownSymbolLogic('match', function (MATCH, nativeMatch, maybeCallNa
       return n === 0 ? null : A;
     }
   ];
-}, BROKEN_UNICODE_ADVANCE);
+}, BROKEN_UNICODE_ADVANCE, UNICODE_SETS_BUG);

@@ -1,8 +1,6 @@
 /* eslint-disable regexp/no-unused-capturing-group, unicorn/prefer-string-replace-all -- required for testing */
 import {
   DESCRIPTORS,
-  FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
-  FIREFOX_REPLACE_UNICODE_SETS_BUG,
   FOREIGN_REGEXP,
   GLOBAL,
   NATIVE,
@@ -240,6 +238,11 @@ QUnit.test('String#replace delegates to @@replace', assert => {
       get() { throw new Error('unexpected @@toStringTag access'); },
     });
     assert.same('abc'.replace(tagged, 'x'), 'axc', 'does not read @@toStringTag');
+    const probed = { lastIndex: 0, toString() { return 'b'; } };
+    Object.defineProperty(probed, 'unicodeSets', {
+      get() { probed.toString = () => 'a'; },
+    });
+    assert.same('abc'.replace(probed, 'x'), 'axc', 'does not read `unicodeSets`');
   }
   // V8 5.0-5.9, Firefox 49 and Safari 10-13 call a null `@@replace`.
   const withNull = { toString() { return 'b'; } };
@@ -462,14 +465,41 @@ QUnit.test('String#replace with emulated RegExp features', assert => {
     } catch { /* no native v flag */ }
     // Bun 0.6.x and 0.7.0 split surrogate pairs even without the sticky flag.
     // Earlier tests patch and restore RegExp.prototype.exec, which can also disable the V8 fast path.
-    if (gvyRe && !V8_REPLACE_UNICODE_SETS_BUG && !FIREFOX_REPLACE_UNICODE_SETS_BUG
-      && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
+    if (gvyRe && !V8_REPLACE_UNICODE_SETS_BUG && !/^0\.(?:[0-6]\.|7\.0$)/.test(GLOBAL.process?.versions?.bun)) {
       assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'global unicodeSets preserves surrogate pair');
+      assert.same('\uD83D\uDE00'.replace(gvRe, '[$&]'), '[]\uD83D\uDE00[]', 'unicodeSets with a substitution');
+      gvRe.lastIndex = 1;
       assert.same('\uD83D\uDE00'.replace(gvRe, { toString() { return '-'; } }), '-\uD83D\uDE00-', 'unicodeSets with an object replacement');
-      if (!FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG) {
-        assert.same('\uD83D\uDE00'.replace(gvRe, () => '-'), '-\uD83D\uDE00-', 'unicodeSets with a functional replacement');
-      }
+      assert.same(gvRe.lastIndex, 0, 'unicodeSets resets lastIndex');
+      assert.same('\uD83D\uDE00'.replace(gvRe, () => '-'), '-\uD83D\uDE00-', 'unicodeSets with a functional replacement');
+      // eslint-disable-next-line regexp/no-useless-set-operand -- testing the `v` syntax
+      assert.same('AB\uD83D\uDE00'.replace(RegExp('[[ab]&&b]|(?=\uD83D\uDE00)', 'giv'), '[$&]'), 'A[B][]\uD83D\uDE00', 'unicodeSets with a set operation and other flags');
       assert.same('\uD83D\uDE00'.replace(gvyRe, '-'), '-\uD83D\uDE00-', 'global sticky unicodeSets preserves surrogate pair');
+      // eslint-disable-next-line es/no-nonstandard-regexp-prototype-properties -- required for testing
+      gvRe.label = 'empty';
+      assert.same('\uD83D\uDE00'.replace(gvRe, '[$&]'), '[]\uD83D\uDE00[]', 'unicodeSets with an own property');
+      const regexpLike = Object.create(RegExp.prototype);
+      regexpLike.lastIndex = 0;
+      regexpLike[Symbol.replace] = () => 'custom';
+      assert.same('a'.replace(regexpLike, 'b'), 'custom', 'object with `RegExp.prototype` and own @@replace');
+      const ownExecRe = RegExp('a', 'gv');
+      Object.defineProperty(ownExecRe, 'exec', {
+        configurable: true,
+        get() {
+          delete this.exec;
+          return () => null;
+        },
+      });
+      assert.same('a'.replace(ownExecRe, '$$'), 'a', 'unicodeSets with an own `exec` getter');
+      const ownIgnoreCaseRe = RegExp('a', 'v');
+      let reads = 0;
+      Object.defineProperty(ownIgnoreCaseRe, 'ignoreCase', {
+        get() {
+          if (reads++) throw new Error('unexpected second `ignoreCase` access');
+          return false;
+        },
+      });
+      assert.same('aa'.replace(ownIgnoreCaseRe, '$$'), '$a', 'unicodeSets reads `flags` once');
       // Safari 17-18.6 and Bun 0.7.1-1.2.2 split pairs in @@replace, but not in String#replace.
       Object.setPrototypeOf(gvRe, Object.create(RegExp.prototype));
       assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'unicodeSets with a different prototype');

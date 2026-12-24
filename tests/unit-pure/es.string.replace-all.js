@@ -1,7 +1,5 @@
 import {
   BUN_VERSION,
-  FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG,
-  FIREFOX_REPLACE_UNICODE_SETS_BUG,
   FOREIGN_REGEXP,
   IE8_REPLACE_LAST_INDEX_BUG,
   STRICT_CALL,
@@ -105,8 +103,8 @@ QUnit.test('String#replaceAll', assert => {
     assert.same(replaceAll(pair, removal, () => ''), pair, 'functional removal');
   }
   // In Safari 17 and Bun 0.7.1-1.1.0, delegating to @@replace would split the pair.
-  // Older V8 and Firefox can loop here. Bun before 0.7.1 also splits pairs in replaceAll.
-  if (!V8_REPLACE_UNICODE_SETS_BUG && !FIREFOX_REPLACE_UNICODE_SETS_BUG && (!BUN_VERSION || BUN_VERSION >= 7001)) {
+  // Older V8 can loop here. Bun before 0.7.1 also splits pairs in replaceAll.
+  if (!V8_REPLACE_UNICODE_SETS_BUG && (!BUN_VERSION || BUN_VERSION >= 7001)) {
     let gvRe;
     try {
       // eslint-disable-next-line es/no-regexp-v-flag, regexp/no-empty-group -- testing native support for the v flag
@@ -116,10 +114,13 @@ QUnit.test('String#replaceAll', assert => {
       const pair = '\uD83D\uDE00';
       const expected = '-\uD83D\uDE00-';
       assert.same(replaceAll(pair, gvRe, '-'), expected, 'unicodeSets with a string replacement');
+      assert.same(replaceAll(pair, gvRe, '[$&]'), '[]\uD83D\uDE00[]', 'unicodeSets with a substitution');
+      gvRe.lastIndex = 1;
       assert.same(replaceAll(pair, gvRe, { toString() { return '-'; } }), expected, 'unicodeSets with an object replacement');
-      if (!FIREFOX_FUNCTIONAL_REPLACE_UNICODE_SETS_BUG) {
-        assert.same(replaceAll(pair, gvRe, () => '-'), expected, 'unicodeSets with a functional replacement');
-      }
+      assert.same(gvRe.lastIndex, 0, 'unicodeSets resets lastIndex');
+      assert.same(replaceAll(pair, gvRe, () => '-'), expected, 'unicodeSets with a functional replacement');
+      // eslint-disable-next-line es/no-regexp-v-flag, regexp/no-empty-group -- required for testing
+      assert.throws(() => replaceAll(pair, RegExp('(?:)', 'v'), '-'), TypeError, 'non-global unicodeSets throws');
     }
   }
   const object = {};

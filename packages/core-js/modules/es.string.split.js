@@ -1,5 +1,6 @@
 'use strict';
 var globalThis = require('../internals/global-this');
+var apply = require('../internals/function-apply');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
@@ -26,12 +27,14 @@ var getInternalState = require('../internals/internal-state').get;
 var defaultExec = RegExp.prototype.exec;
 var exec = require('../internals/regexp-exec');
 var regExpExec = require('../internals/regexp-exec-abstract');
+var unicodeSets = require('../internals/regexp-unicode-sets-advance');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var fails = require('../internals/fails');
 
 var MATCH = wellKnownSymbol('match');
 var isSharedLegacyExec = regExpExec.isSharedLegacyExec;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
+var fixUnicodeSets = unicodeSets.fix;
 var execState = getInternalState(defaultExec);
 // With `useNative`, RegExpExec can still substitute our exec for an older core-js wrapper.
 if (isSharedLegacyExec(defaultExec, execState)) execState = getInternalState(exec);
@@ -84,7 +87,7 @@ if (!SKIPS_LAST_INDEX) try {
 } catch (error) { /* empty */ }
 
 // @@split logic
-fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegExpSplit, nonDelegating) {
+fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegExpSplit, nonDelegating, onlyStringForced) {
   var DefaultRegExp = RegExp;
   var RegExpPrototype = DefaultRegExp.prototype;
   var SPECIES = wellKnownSymbol('species');
@@ -106,6 +109,8 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
     // https://tc39.es/ecma262/#sec-string.prototype.split
     function split(separator, limit) {
       var O = requireObjectCoercible(this);
+      separator = fixUnicodeSets(separator, SPLIT);
+      if (onlyStringForced) return apply(nativeSplit, O, [separator, limit]);
       var isObjectSeparator = isObject(separator);
       var splitter = isObjectSeparator ? getMethod(separator, SPLIT) : undefined;
       if (splitter !== undefined) return call(splitter, separator, O, limit);
@@ -204,4 +209,4 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
       return A;
     }
   ];
-}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE, false, SKIPS_LAST_INDEX);
+}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE, unicodeSets.BROKEN, SKIPS_LAST_INDEX);

@@ -175,6 +175,34 @@ function hasCorrectSymbolFallback(method, symbol) {
   return false;
 }
 
+// Firefox 116-149 ignores the `v` flag when advancing after an empty match before a surrogate pair.
+// Check it without `g` since the string methods can loop there with `g`.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=2020772
+function hasCorrectUnicodeSetsAdvance() {
+  var re;
+  try {
+    // eslint-disable-next-line regexp/no-empty-group -- required for testing
+    re = RegExp('(?:)', 'v');
+  } catch (error) {
+    // no native v flag
+    return true;
+  }
+  return '\uD83D\uDE00'.split(re).length === 1;
+}
+
+// Firefox 132 fixed `match`. Stop after the second call since the native method can loop in older versions.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=1899413
+function hasCorrectUnicodeSetsMatch() {
+  // eslint-disable-next-line regexp/no-empty-group -- required for testing
+  var re = RegExp('(?:)', 'gv');
+  var calls = 0;
+  re.exec = function () {
+    return calls++ ? null : [''];
+  };
+  '\uD83D\uDE00'.match(re);
+  return re.lastIndex === 2;
+}
+
 // V8 5.0-6.3 (match, search), V8 5.0-5.9 (split, replace), Firefox 49 (search, split, replace),
 // and Safari 10-13 (replace) call `null` well-known symbol methods instead of treating them as `undefined`.
 function hasNullMethodFallback(method, symbol) {
@@ -2326,6 +2354,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && execCalled
       // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
       && (!unicodeRe || '\uD83D\uDE00'.match(unicodeRe).length === 2)
+      && (hasCorrectUnicodeSetsAdvance() || hasCorrectUnicodeSetsMatch())
       && hasNullMethodFallback('match', Symbol.match)
       && hasCorrectSymbolFallback('match', Symbol.match);
   },
@@ -2430,6 +2459,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && (!stickyRe || 'aa'.replace(stickyRe, 'b') === 'ab' && stickyRe.lastIndex === 2)
       // Rhino 1.9.1-1.9.3 starts global sticky replacements at lastIndex.
       && (!globalStickyRe || globalStickyRe[Symbol.replace]('aa', 'b') === 'bb' && globalStickyRe.lastIndex === 0)
+      && hasCorrectUnicodeSetsAdvance()
       && hasNullMethodFallback('replace', Symbol.replace);
   },
   'es.string.replace-all': function () {
@@ -2450,7 +2480,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     } catch (error) { return true; }
     return '\uD83D\uDE00'.replaceAll(unicodeRe, '-') === '-\uD83D\uDE00-'
       // https://bugs.webkit.org/show_bug.cgi?id=267011
-      && '\uD83D\uDE00'.replaceAll(RegExp('^|.', 'gu'), '') === '\uD83D\uDE00';
+      && '\uD83D\uDE00'.replaceAll(RegExp('^|.', 'gu'), '') === '\uD83D\uDE00'
+      && hasCorrectUnicodeSetsAdvance();
   },
   'es.string.search': function () {
     var O = {};
@@ -2519,6 +2550,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && result[0] === 'a'
       && result[1] === 'b'
       && (!unicodeRe || '\uD83D\uDE00'.split(unicodeRe).length === 1)
+      && hasCorrectUnicodeSetsAdvance()
       // A patched exec makes native @@split repeat a forward search at each position in Safari 10-11.0.
       && (sticky.exec('xa') === null || NCG_SUPPORT())
       && hasNullMethodFallback('split', Symbol.split);
