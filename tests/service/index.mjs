@@ -28,10 +28,17 @@ if (process.platform !== 'win32') suites.push('container-process.mjs');
 
 const failures = [];
 for (const suite of suites) {
+  function unfinished() {
+    console.error(`Service test did not finish: ${ suite }`);
+    process.exitCode = 1;
+  }
+  process.once('beforeExit', unfinished);
   try {
     await import(`./${ suite }`);
   } catch (error) {
     failures.push(new Error(suite, { cause: error }));
+  } finally {
+    process.off('beforeExit', unfinished);
   }
 }
 

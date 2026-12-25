@@ -9,18 +9,24 @@ const { mkdtemp, rm } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
-function within(promise) {
+async function within(promise, label = 'plan') {
+  // Worker exit can leave no other handle keeping the test process alive.
+  let timer;
   const timeout = new Promise((resolve, reject) => {
-    AbortSignal.timeout(10000).addEventListener('abort', () => reject(new Error('release planner test timed out')), { once: true });
+    timer = setTimeout(() => reject(new Error(`release planner timed out: ${ label }`)), 10000);
   });
-  return Promise.race([promise, timeout]);
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const planner = createReleasePlanner();
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-planner-'));
 try {
   const invalid = createServiceWithPlanner({ scope: ['not.a.module'], targets: { ie: '11' } }, planner.plan);
-  await rejects(within(invalid), TypeError, 'container-plan-worker-2 #9: the real worker reports a rejected plan');
+  await rejects(() => within(invalid), TypeError, 'container-plan-worker-2 #9: the real worker reports a rejected plan');
   // The worker itself warns about targets without a browser.
   for (const [scope, targets] of [
     [['es.array.at'], { node: '22' }],
@@ -76,7 +82,7 @@ try {
     ...options,
     compression: { identity: true, gzip: Object.create(gzipPrototype) },
   }, planner.plan));
-  const plain = createService({ ...options, compression: { identity: true, gzip: { level: 9 } } });
+  const plain = createService({ ...options, directory: null, compression: { identity: true, gzip: { level: 9 } } });
   strictEqual(delegated.plan.generation, plain.plan.generation, 'buckets-4 #16: hash inherited compressor options');
   notStrictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #17: changing the level starts a generation');
   await delegated.start().warmed;
@@ -100,17 +106,17 @@ function warn() { /* the fault fixture emits no warnings */ }
 try {
   const first = await within(faulty.plan('read', warn));
   strictEqual(await within(faulty.plan('read', warn)), first, 'container-plan-worker-1 #4: reuse the worker');
-  await rejects(within(faulty.plan('reject', warn)), /plan rejected/, 'container-plan-worker-2 #1');
+  await rejects(() => within(faulty.plan('reject', warn)), /plan rejected/, 'container-plan-worker-2 #1');
   strictEqual(await within(faulty.plan('read', warn)), first, 'container-plan-worker-2 #2: a rejected plan leaves the worker usable');
-  await rejects(within(faulty.plan('crash', warn)), /planning worker crashed/, 'container-plan-worker-2 #3');
+  await rejects(() => within(faulty.plan('crash', warn), 'worker crash'), /planning worker crashed/, 'container-plan-worker-2 #3');
   const replacement = await within(faulty.plan('read', warn));
   notStrictEqual(replacement, first, 'container-plan-worker-2 #4: replace a crashed worker');
-  await rejects(within(faulty.plan('exit', warn)), /exited with code 0/, 'container-plan-worker-2 #5');
+  await rejects(() => within(faulty.plan('exit', warn), 'worker exit'), /exited with code 0/, 'container-plan-worker-2 #5');
   notStrictEqual(await within(faulty.plan('read', warn)), replacement, 'container-plan-worker-2 #6: recover from exit without a reply');
-  const cancelled = rejects(within(faulty.plan('wait', warn)), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #7: shutdown settles the pending plan');
+  const cancelled = rejects(() => within(faulty.plan('wait', warn), 'shutdown'), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #7: shutdown settles pending work');
   await faulty.close();
   await cancelled;
-  await rejects(within(faulty.plan('read', warn)), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #8: shutdown prevents a new worker');
+  await rejects(() => within(faulty.plan('read', warn)), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #8: shutdown prevents a new worker');
 } finally {
   await faulty.close();
 }
