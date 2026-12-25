@@ -5,6 +5,7 @@ import {
   GLOBAL,
   NATIVE,
   PROTO,
+  RHINO,
   RHINO_ACCEPTS_INVALID_EXEC_RESULT,
   RHINO_UNBOXES_STRING_RECEIVER,
   STRICT,
@@ -202,6 +203,26 @@ QUnit.test('String#replace resets lastIndex of a global regexp', assert => {
   single.lastIndex = 1;
   assert.same('aba'.replace(single, 'c'), 'cba', 'a non-global regexp');
   assert.same(single.lastIndex, 1, 'keeps lastIndex of a non-global regexp');
+});
+
+// Rhino 1.9.1-1.9.3 sets lastIndex to the end of the match before calling the replacer, or to 0 on a miss.
+// https://github.com/mozilla/rhino/issues/2680
+if (!RHINO) QUnit.test('String#replace and RegExp#@@replace preserve lastIndex without g or y', assert => {
+  const re = /a/;
+  re.lastIndex = 7;
+  assert.same('aa'.replace(re, 'x'), 'xa');
+  assert.same(re.lastIndex, 7, 'after a match');
+  re.lastIndex = 7;
+  assert.same(re[Symbol.replace]('aa', () => String(re.lastIndex)), '7a', 'inside the replacer');
+  assert.same(re.lastIndex, 7, 'after the replacer');
+
+  // Older V8 versions reset lastIndex on a miss in exec itself.
+  re.lastIndex = 7;
+  re.exec('bb');
+  if (re.lastIndex === 7) {
+    assert.same('bb'.replace(re, 'x'), 'bb');
+    assert.same(re.lastIndex, 7, 'after a miss');
+  }
 });
 
 QUnit.test('RegExp#@@replace appearance', assert => {
