@@ -30,6 +30,7 @@ try {
   // The worker itself warns about targets without a browser.
   for (const [scope, targets] of [
     [['es.array.at'], { node: '22' }],
+    [['es.object.group-by'], { chrome: '120', electron: '22', node: '22' }],
     [['es.array.at'], { chrome: '90', ie: '11', node: '22' }],
     [['es.array.at', 'es.object.group-by'], { chrome: '90', ie: '11', node: '22' }],
   ]) {

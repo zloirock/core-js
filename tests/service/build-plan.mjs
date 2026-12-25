@@ -24,6 +24,18 @@ const versions = { coreJS: '4.0.0', compat: '4.0.0' };
 
 function noop() { /* the warnings of a well-formed configuration are not what this suite is about */ }
 
+const electronTargets = { chrome: '120', electron: '22' };
+for (const targets of [electronTargets, { browsers: electronTargets }, { electron: '22' }, 'electron 22.0']) {
+  const warnings = [];
+  const service = createService({ targets, scope: ['es.array.at', 'es.object.group-by'], warn: message => warnings.push(message) });
+  const { baseline, byEngine } = service.plan;
+  deepStrictEqual(warnings, [], 'targets-1: Electron is a browser target');
+  deepStrictEqual(baseline.modules, ['es.object.group-by'], 'build-plan-1: Electron 22 runs Chromium 108');
+  strictEqual(byEngine.has('electron'), false, 'build-plan-1: no Electron-specific visitor index');
+  const id = service.chooseBundle({ 'user-agent': 'Mozilla/5.0 Chrome/108.0.5359.215 Electron/22.3.27 Safari/537.36' });
+  deepStrictEqual(id, baseline.bundleId, 'build-plan-1: the Electron visitor gets the required polyfill');
+}
+
 function plan(targets) {
   return buildPlan({ targets, versions, minify: true, scope: [] }, {
     data,

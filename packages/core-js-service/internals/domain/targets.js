@@ -2,7 +2,7 @@ import targetsParser from '@core-js/compat/targets-parser';
 import { RESERVED_TARGET_KEYS, canonicalEngine, compareVersions, nearestNotAbove } from './target.js';
 
 // Exclude non-browser targets from visitor-specific plans.
-const SERVER_ENGINES = new Set(['bun', 'cloudflare', 'deno', 'electron', 'gas', 'hermes', 'node', 'react-native', 'rhino']);
+const SERVER_ENGINES = new Set(['bun', 'cloudflare', 'deno', 'gas', 'hermes', 'node', 'react-native', 'rhino']);
 
 // Module requirements change at compat thresholds, so one entry covers the interval to the next.
 function collectThresholds(data) {
@@ -10,7 +10,8 @@ function collectThresholds(data) {
 
   for (const engines of Object.values(data)) {
     for (const [engine, version] of Object.entries(engines)) {
-      if (SERVER_ENGINES.has(engine)) continue;
+      // Electron contributes to the declared baseline but identifies as Chromium on requests.
+      if (SERVER_ENGINES.has(engine) || engine === 'electron') continue;
       let versions = thresholds.get(engine);
       if (!versions) thresholds.set(engine, versions = new Set());
       versions.add(version);
@@ -97,7 +98,7 @@ export default function collectTargets({ data, declaredTargets = null, shares = 
     }
   }
 
-  if (declaredTargets !== null && !list.length) {
+  if (range !== null && !Object.keys(range).length) {
     warn('targets:empty', 'the declared targets name no engine that can be a visitor, so no bundle is '
       + 'built per browser and every visitor gets the baseline');
   }
