@@ -699,6 +699,24 @@ QUnit.test('String#split regression', assert => {
   assert.throws(() => ''.split.call(Symbol('split test'), /./), 'throws on symbol context');
 });
 
+QUnit.test('String#split ignores an empty match at the end of the string', assert => {
+  assert.arrayEqual('ab'.split(/$/), ['ab'], 'end anchor');
+  assert.arrayEqual('a\nb'.split(/$/m), ['a', '\nb'], 'multiline end anchor');
+  assert.arrayEqual('a\n'.split(/^/m), ['a\n'], 'multiline start anchor');
+  assert.arrayEqual('ab'.split(/\b/), ['ab'], 'word boundary');
+  assert.arrayEqual('a,b'.split(/,|$/), ['a', 'b'], 'alternative');
+  assert.arrayEqual('ab'.split(/($)/), ['ab'], 'captures');
+  assert.arrayEqual('ab'.split(/$/, 1), ['ab'], 'limit of 1');
+  assert.arrayEqual('ab'.split(/$/, 2), ['ab'], 'limit of 2');
+  assert.arrayEqual('a,b'.split(/,|$/, 2), ['a', 'b'], 'limit that cuts the match off');
+  assert.arrayEqual('ab'.split(/(x)?$/, 2), ['ab'], 'limit inside captures');
+  assert.arrayEqual(''.split(/$/), [], 'empty string');
+  // The last match is not empty here.
+  assert.arrayEqual('ab '.split(/\s*$/), ['ab', ''], 'usual match at the end');
+  assert.arrayEqual('a,b,'.split(/,|$/), ['a', 'b', ''], 'usual match before the end anchor');
+  assert.arrayEqual('a,b,'.split(/,/, 3), ['a', 'b', ''], 'usual match at the end, limit of 3');
+});
+
 QUnit.test('RegExp#@@split appearance', assert => {
   const split = /./[Symbol.split];
   assert.isFunction(split);
@@ -713,6 +731,7 @@ QUnit.test('RegExp#@@split basic behavior', assert => {
   assert.same(/\s/[Symbol.split]('a b c de f', undefined).length, 5);
   assert.same(/\s/[Symbol.split]('a b c de f', 1).length, 1);
   assert.same(/\s/[Symbol.split]('a b c de f', 10).length, 5);
+  assert.arrayEqual(/$/[Symbol.split]('ab'), ['ab'], 'empty match at the end');
 
   // ChakraCore can split surrogate pairs after empty Unicode matches.
   let unicodeRe;

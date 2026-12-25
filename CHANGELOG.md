@@ -58,6 +58,7 @@
 - Fixed `Array.prototype.push` writing items to array-like objects in [ChakraCore](https://github.com/chakra-core/ChakraCore/blob/97e68c9174209413f621deb2f963941550ef6f22/lib/Runtime/Library/JavascriptArray.cpp#L5287-L5393) when the new length would exceed `2 ** 53 - 1`
 - Fixed `Array.from` losing the mapper error when the iterator's `return` getter throws in [V8](https://issues.chromium.org/issues/42200403) and [WebKit](https://bugs.webkit.org/show_bug.cgi?id=212378)
 - Fixed `RegExp.prototype[@@split]` reading or converting the length of a custom `exec` result more than once in the polyfill and in [Safari < 27.0 and Bun < 1.4.0](https://bugs.webkit.org/show_bug.cgi?id=305277)
+- Fixed `String.prototype.split` adding an extra empty string and captured groups when a regular expression [matches an empty string at the end](https://bugs.webkit.org/show_bug.cgi?id=138129), for example, `'ab'.split(/$/)`, in Safari <= 8
 - Fixed `String.prototype.split` throwing a `TypeError` on regular expressions in Firefox <= 38 when the `RegExp` constructor polyfill is not loaded, for example, with only `core-js/es/string/split`, a regression since 3.52.0
 - Fixed handling of regular expressions from another realm, for example, an iframe, in engines without native symbol methods or `flags`:
   - `String.prototype.{ match, search }` in IE, EdgeHTML, V8 < 5.0, Firefox < 49 and Safari < 10 and `String.prototype.matchAll` in V8 4.9-7.2, Firefox 37-66 and Safari 9-12 could ignore their flags and, since 3.52.0, treated them as strings

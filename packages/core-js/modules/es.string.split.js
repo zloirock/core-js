@@ -94,7 +94,11 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
   var speciesGetter = nativeRegExpSplit && !SKIPS_LAST_INDEX && (getOwnPropertyDescriptor(DefaultRegExp, SPECIES) || {}).get;
   var getGlobal = speciesGetter && uncurryThisAccessor(RegExpPrototype, 'global', 'get');
   var $nativeRegExpSplit = getGlobal && uncurryThis(nativeRegExpSplit);
-  var legacySplit = nonDelegating && !BUGGY && nativeSplit;
+  // Safari <= 8 adds an empty match at the end of the string.
+  // https://bugs.webkit.org/show_bug.cgi?id=138129
+  var legacySplit = UNSUPPORTED_Y && nonDelegating && !BUGGY && call(nativeSplit, 'a', /$/).length < 2 && nativeSplit;
+  // Only the native split, a broken sticky search and an exec other than our wrapper without y need the per-call check.
+  var CHECK_ORDINARY = legacySplit || SKIPS_LAST_INDEX || UNSUPPORTED_Y && defaultExec !== exec;
   var isDefaultRegExp = function (C) {
     if (C === DefaultRegExp) return true;
     var source = getInternalState(C).source;
@@ -152,20 +156,18 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
       var splitter = new C(pattern, UNSUPPORTED_Y ? globalFlags : ~yIndex ? flags : flags + 'y');
       var lim = limit === undefined ? MAX_UINT32 : limit >>> 0;
       if (lim === 0) return [];
-      // ES5 split can execute an ordinary copy directly. A custom species or exec needs the loop.
+      // A custom species or exec needs the loop. Check exec after construction and limit coercion.
+      var ordinary = CHECK_ORDINARY && isDefaultRegExp(C) && hasDefaultProtoExec();
+      // ES5 split can execute an ordinary copy directly.
       if (
-        UNSUPPORTED_Y && legacySplit && isDefaultRegExp(C) && typeof pattern == 'string' &&
+        legacySplit && ordinary && typeof pattern == 'string' &&
         (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's') &&
-        !(BROKEN_UNICODE_ADVANCE && unicodeMatching) &&
-        hasDefaultProtoExec()
-      ) {
-        return call(legacySplit, S, splitter, lim);
-      }
+        !(BROKEN_UNICODE_ADVANCE && unicodeMatching)
+      ) return call(legacySplit, S, splitter, lim);
       if (S.length === 0) return regExpExec(splitter, S) === null ? [S] : [];
-      // A broken sticky search can scan the whole suffix at each position. Check exec after
-      // construction and limit coercion. With gu, V8 and Safari can split a surrogate pair.
-      var searcher = SKIPS_LAST_INDEX && !unicodeMatching && isDefaultRegExp(C) && hasDefaultProtoExec() &&
-        new C(getRegExpSource(splitter), globalFlags);
+      // A broken sticky search can scan the whole suffix at each position.
+      // With gu, V8 and Safari can split a surrogate pair.
+      var searcher = SKIPS_LAST_INDEX && !unicodeMatching && ordinary && new C(getRegExpSource(splitter), globalFlags);
       var p = 0;
       var q = 0;
       var A = [];
@@ -179,7 +181,8 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
         splitter.lastIndex = q;
         var z = regExpExec(splitter, S, UNSUPPORTED_Y);
         var e, zIndex;
-        if (z === false) break;
+        // The native exec, kept by the configurator, ends a search without y with null.
+        if (z === false || UNSUPPORTED_Y && ordinary && z === null) break;
         if (z === null || (UNSUPPORTED_Y && typeof (zIndex = z.index) == 'number' && (zIndex < q || zIndex % 1 !== 0))) {
           q = advanceStringIndex(S, q, unicodeMatching);
           continue;
