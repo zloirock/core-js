@@ -1,7 +1,10 @@
 import {
+  BUN,
+  DENO,
   DESCRIPTORS,
   GLOBAL,
   HAS_FALSY_CALLABLE,
+  NODE,
   PROTO,
   RHINO,
   SAFARI_PROMISE_FALSY_CALLABLE_BUG,
@@ -239,6 +242,45 @@ if (PROTO) QUnit.test('Promise subclassing', assert => {
   promise3.then(assert.async(), error => {
     assert.avoid(error);
   });
+});
+
+if (
+  !NODE && !BUN && !DENO && GLOBAL.window
+  && GLOBAL.document?.createEvent && GLOBAL.dispatchEvent && !GLOBAL.PromiseRejectionEvent
+) QUnit.test('Promise rejection events', assert => {
+  assert.expect(6);
+  const resume = assert.async();
+  const hadUnhandled = 'onunhandledrejection' in GLOBAL;
+  const hadHandled = 'onrejectionhandled' in GLOBAL;
+  const { onunhandledrejection, onrejectionhandled } = GLOBAL;
+  const { config } = QUnit;
+  const { ignoreUnhandledRejections } = config;
+  // QUnit 3 reports the intentional rejection as a global failure.
+  if ('ignoreUnhandledRejections' in config) config.ignoreUnhandledRejections = true;
+  const rejected = Promise.reject(42);
+  const timer = setTimeout(finish, 3e3);
+  function finish() {
+    clearTimeout(timer);
+    if (hadUnhandled) GLOBAL.onunhandledrejection = onunhandledrejection;
+    else delete GLOBAL.onunhandledrejection;
+    if (hadHandled) GLOBAL.onrejectionhandled = onrejectionhandled;
+    else delete GLOBAL.onrejectionhandled;
+    if ('ignoreUnhandledRejections' in config) config.ignoreUnhandledRejections = ignoreUnhandledRejections;
+    resume();
+  }
+  GLOBAL.onunhandledrejection = function (event) {
+    assert.same(event.promise, rejected, 'unhandledrejection, promise');
+    assert.same(this, GLOBAL, 'onunhandledrejection, receiver');
+    assert.true(event.cancelable, 'unhandledrejection is cancelable');
+    // Handling it during dispatch would suppress rejectionhandled.
+    setTimeout(() => rejected.catch(() => { /* empty */ }), 0);
+  };
+  GLOBAL.onrejectionhandled = function (event) {
+    assert.same(event.promise, rejected, 'rejectionhandled, promise');
+    assert.same(this, GLOBAL, 'onrejectionhandled, receiver');
+    assert.false(event.cancelable, 'rejectionhandled is not cancelable');
+    finish();
+  };
 });
 
 // qunit@2.5 strange bug

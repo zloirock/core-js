@@ -97,10 +97,10 @@ var dispatchEvent = function (name, promise, reason) {
     event = document.createEvent('Event');
     event.promise = promise;
     event.reason = reason;
-    event.initEvent(name, false, true);
+    event.initEvent(name, false, name === UNHANDLED_REJECTION);
     globalThis.dispatchEvent(event);
   } else event = { promise: promise, reason: reason };
-  if (!NATIVE_PROMISE_REJECTION_EVENT && (handler = globalThis['on' + name])) handler(event);
+  if (!NATIVE_PROMISE_REJECTION_EVENT && (handler = globalThis['on' + name])) call(handler, globalThis, event);
   else if (name === UNHANDLED_REJECTION) hostReportErrors('Unhandled promise rejection', reason);
 };
 

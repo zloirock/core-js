@@ -80,6 +80,7 @@
 - Fixed pure `Promise.prototype.finally` wrapping promises of the same constructor returned from the callback and settling two microtasks late when `Promise` is replaced with the polyfill, but native `finally` is available, for example, in Firefox 58-68 and NodeJS 10.0-10.3
 - Fixed the `Promise.try` polyfill calling the callback before throwing a `TypeError` when called without `this`, a regression since 3.50.0
 - Fixed the `Promise.any` polyfill skipping some calls of the resolve and reject functions of custom promise constructors
+- Fixed the `Promise` polyfill calling `onunhandledrejection` and `onrejectionhandled` without the global object as `this` and making `rejectionhandled` events cancelable
 - Fixed the `Promise` polyfill handling `then` callbacks:
   - Thenables returned from them were adopted too early, so the order of calls differed from native promises. `then` of other returned objects was read twice
   - `rejectionhandled` was not fired after a late `then` call without a rejection handler
