@@ -2,16 +2,36 @@
 import { PROTO } from '../helpers/constants.js';
 import { checkErrorStack } from '../helpers/helpers.js';
 
+import map from 'core-js-pure/es/array/map';
 import path from 'core-js-pure/es/error';
+import isError from 'core-js-pure/es/error/is-error';
 import create from 'core-js-pure/es/object/create';
+import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 
 function runErrorTestCase($Error, ERROR_NAME, WEB_ASSEMBLY) {
   QUnit.test(`${ ERROR_NAME } constructor with 'cause' param`, assert => {
     assert.isFunction($Error);
     assert.arity($Error, 1);
     assert.name($Error, ERROR_NAME);
+    if (PROTO || $Error === path.Error) assert.same($Error.isError, isError);
 
     checkErrorStack(assert, () => new $Error(1, { cause: 7 }));
+
+    // Compare the same call site in JavaScriptCore with writable source locations.
+    for (const construct of [true, false]) {
+      const [native, wrapped] = map([Error, $Error], C => {
+        // eslint-disable-next-line sonarjs/prefer-immediate-return -- keep this frame in JavaScriptCore
+        const error = construct ? new C() : C();
+        return error;
+      });
+      if (native.sourceURL && typeof native.stack == 'string' && native.stack.split('\n', 1)[0].indexOf(native.sourceURL) !== -1
+        && getOwnPropertyDescriptor(native, 'line')?.writable) {
+        assert.same(wrapped.stack.split('\n', 1)[0], native.stack.split('\n', 1)[0]);
+        assert.same(wrapped.sourceURL, native.sourceURL);
+        assert.same(wrapped.line, native.line);
+        assert.same(wrapped.column, native.column);
+      }
+    }
 
     if (PROTO && $Error !== path.Error) {
       // eslint-disable-next-line no-prototype-builtins -- safe
@@ -39,6 +59,15 @@ function runErrorTestCase($Error, ERROR_NAME, WEB_ASSEMBLY) {
     assert.same(error.cause, 7, 'instance cause');
     // eslint-disable-next-line no-prototype-builtins -- safe
     assert.true(error.hasOwnProperty('cause'), 'cause is own');
+
+    const probe = new Error('probe').stack;
+    if (typeof probe == 'string' && probe.indexOf('Error: probe') === 0) {
+      const { stack } = new $Error('stack-message', { cause: 7 });
+      assert.notSame(stack.indexOf('stack-message'), -1, 'stack keeps the message');
+    }
+
+    assert.same($Error(undefined).message, '', 'undefined message without new');
+    assert.same(new $Error(undefined).message, '', 'undefined message with new');
 
     error = $Error();
     assert.same(error.message, '', 'default instance message');

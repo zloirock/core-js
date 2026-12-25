@@ -1,12 +1,21 @@
 'use strict';
 var uncurryThis = require('../internals/function-uncurry-this');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 
 var $Error = Error;
 var indexOf = uncurryThis(''.indexOf);
 var replace = uncurryThis(''.replace);
 var stringSlice = uncurryThis(''.slice);
 
-var TEST = (function (arg) { return String(new $Error(arg).stack); })('zxcasd');
+var HAS_LOCATION;
+var TEST = (function (arg) {
+  var error = new $Error(arg);
+  var stack = String(error.stack);
+  // Safari 9 exposes read-only source locations.
+  var line = getOwnPropertyDescriptor(error, 'line');
+  HAS_LOCATION = line && line.writable && 'column' in error;
+  return stack;
+})('zxcasd');
 // eslint-disable-next-line redos/no-vulnerable -- safe
 var V8_OR_CHAKRA_STACK_ENTRY = /\n\s*at [^:]*:[^\n]*/;
 var IS_V8_OR_CHAKRA_STACK = V8_OR_CHAKRA_STACK_ENTRY.test(TEST);
@@ -27,6 +36,9 @@ module.exports = function (stack, dropEntries, header) {
     return start ? stringSlice(stack, 0, start) + frames : frames;
   } return stack;
 };
+
+// Bun has the same location properties but uses V8-style stacks.
+module.exports.IS_JSC_STACK = HAS_LOCATION && !IS_V8_OR_CHAKRA_STACK && !HAS_STACK_HEADER;
 
 // Without captureStackTrace the cause wrapper formats the stack before DOMException can set the name.
 module.exports.UnwrappedError = $Error.captureStackTrace ? undefined : $Error;

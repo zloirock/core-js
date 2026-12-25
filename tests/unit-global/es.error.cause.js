@@ -44,6 +44,15 @@ function runErrorTestCase($Error, ERROR_NAME) {
     // eslint-disable-next-line no-prototype-builtins -- safe
     assert.true(error.hasOwnProperty('cause'), 'cause is own');
 
+    const probe = new Error('probe').stack;
+    if (typeof probe == 'string' && probe.indexOf('Error: probe') === 0) {
+      const { stack } = new $Error('stack-message', { cause: 7 });
+      assert.notSame(stack.indexOf('stack-message'), -1, 'stack keeps the message');
+    }
+
+    assert.same($Error(undefined).message, '', 'undefined message without new');
+    assert.same(new $Error(undefined).message, '', 'undefined message with new');
+
     error = $Error();
     assert.same(error.message, '', 'default instance message');
     assert.same(error.cause, undefined, 'default instance cause undefined');

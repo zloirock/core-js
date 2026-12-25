@@ -48,6 +48,15 @@ QUnit.test('AggregateError', assert => {
   // eslint-disable-next-line no-prototype-builtins -- safe
   assert.true(error.hasOwnProperty('cause'), 'cause is own');
 
+  const probe = new Error('probe').stack;
+  if (typeof probe == 'string' && probe.indexOf('Error: probe') === 0) {
+    const { stack } = new AggregateError([1], 'stack-message', { cause: 7 });
+    assert.notSame(stack.indexOf('stack-message'), -1, 'stack keeps the message');
+  }
+
+  assert.same(AggregateError([1], undefined).message, '', 'undefined message without new');
+  assert.same(new AggregateError([1], undefined).message, '', 'undefined message with new');
+
   error = AggregateError([1]);
   assert.deepEqual(error.errors, [1]);
   assert.same(error.message, '', 'default instance message');

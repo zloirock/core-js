@@ -1,3 +1,4 @@
+import { PROTO } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 QUnit.test('Error.isError', assert => {
@@ -7,6 +8,11 @@ QUnit.test('Error.isError', assert => {
   assert.name(isError, 'isError');
   assert.looksNative(isError);
   assert.nonEnumerable(Error, 'isError');
+
+  if (PROTO) {
+    assert.same(AggregateError.isError, isError);
+    assert.same(SuppressedError.isError, isError);
+  }
 
   assert.true(isError(new Error('error')));
   assert.true(isError(new TypeError('error')));

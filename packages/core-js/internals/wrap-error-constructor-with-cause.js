@@ -1,4 +1,6 @@
 'use strict';
+var $ = require('../internals/export');
+var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var hasOwn = require('../internals/has-own-property');
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
@@ -13,53 +15,78 @@ var installErrorStack = require('../internals/error-stack-install');
 var DESCRIPTORS = require('../internals/descriptors');
 var IS_PURE = require('../internals/is-pure');
 
-module.exports = function (FULL_NAME, wrapper, FORCED, IS_AGGREGATE_ERROR) {
-  var STACK_TRACE_LIMIT = 'stackTraceLimit';
-  var OPTIONS_POSITION = IS_AGGREGATE_ERROR ? 2 : 1;
-  var path = FULL_NAME.split('.');
-  var ERROR_NAME = path[path.length - 1];
-  var OriginalError = getBuiltIn.apply(null, path);
+var WEB_ASSEMBLY = 'WebAssembly';
 
-  if (!OriginalError) return;
+module.exports = function (ERROR_NAME, wrapper, FORCED, IS_WEB_ASSEMBLY) {
+  var arity = ERROR_NAME === 'AggregateError' ? 2 : 1;
+  var target = IS_WEB_ASSEMBLY ? globalThis[WEB_ASSEMBLY] : globalThis;
+  if (!target || (arity === 1 && !target[ERROR_NAME])) return;
+  var OriginalError = IS_WEB_ASSEMBLY ? getBuiltIn(WEB_ASSEMBLY, ERROR_NAME) : getBuiltIn(ERROR_NAME);
+  // Avoid wrapping the pure AggregateError twice on engines without cause support.
+  if (IS_PURE && FORCED && arity === 2) OriginalError = globalThis.AggregateError || OriginalError;
 
-  var OriginalErrorPrototype = OriginalError.prototype;
+  var prototype = OriginalError && OriginalError.prototype;
 
   // V8 9.3- bug https://issues.chromium.org/issues/42201981
-  if (!IS_PURE && hasOwn(OriginalErrorPrototype, 'cause')) delete OriginalErrorPrototype.cause;
+  if (!IS_PURE && prototype && hasOwn(prototype, 'cause')) delete prototype.cause;
 
-  if (!FORCED) return OriginalError;
+  var WrappedError = OriginalError;
+  if (FORCED && OriginalError) {
+    var STACK_TRACE_LIMIT = 'stackTraceLimit';
+    var BaseError = getBuiltIn('Error');
+    WrappedError = wrapper(function (that, message, args, errors) {
+      var stringMessage = normalizeStringArgument(message, undefined);
+      var result;
+      if (stringMessage === undefined) result = arity === 2 ? new OriginalError(errors) : new OriginalError();
+      else {
+        // V8 can keep the original message in the stack even after captureStackTrace.
+        result = arity === 2 ? new OriginalError(errors, stringMessage) : new OriginalError(stringMessage);
+        createNonEnumerableProperty(result, 'message', stringMessage);
+      }
+      installErrorStack(result, WrappedError, 2);
+      if (that && isPrototypeOf(prototype, that)) inheritIfRequired(result, that, WrappedError);
+      if (args.length > arity) installErrorCause(result, args[arity]);
+      return result;
+    });
 
-  var BaseError = getBuiltIn('Error');
+    WrappedError.prototype = prototype;
 
-  var WrappedError = wrapper(function (a, b) {
-    var message = normalizeStringArgument(IS_AGGREGATE_ERROR ? b : a, undefined);
-    var result = IS_AGGREGATE_ERROR ? new OriginalError(a) : new OriginalError();
-    if (message !== undefined) createNonEnumerableProperty(result, 'message', message);
-    installErrorStack(result, WrappedError, 2);
-    if (this && isPrototypeOf(OriginalErrorPrototype, this)) inheritIfRequired(result, this, WrappedError);
-    if (arguments.length > OPTIONS_POSITION) installErrorCause(result, arguments[OPTIONS_POSITION]);
-    return result;
-  });
+    if (ERROR_NAME !== 'Error') {
+      if (setPrototypeOf) setPrototypeOf(WrappedError, BaseError);
+      else copyConstructorProperties(WrappedError, BaseError, { name: true });
+    } else if (DESCRIPTORS && STACK_TRACE_LIMIT in OriginalError) {
+      proxyAccessor(WrappedError, OriginalError, STACK_TRACE_LIMIT);
+      proxyAccessor(WrappedError, OriginalError, 'prepareStackTrace');
+    }
 
-  WrappedError.prototype = OriginalErrorPrototype;
+    if (IS_PURE && ERROR_NAME === 'Error') {
+      // Preserve an earlier isError export and let the polyfill replace a frozen native method.
+      var isError = getBuiltIn('Error', 'isError');
+      if (isError || hasOwn(OriginalError, 'isError')) createNonEnumerableProperty(WrappedError, 'isError', isError);
+    }
 
-  if (ERROR_NAME !== 'Error') {
-    if (setPrototypeOf) setPrototypeOf(WrappedError, BaseError);
-    else copyConstructorProperties(WrappedError, BaseError, { name: true });
-  } else if (DESCRIPTORS && STACK_TRACE_LIMIT in OriginalError) {
-    proxyAccessor(WrappedError, OriginalError, STACK_TRACE_LIMIT);
-    proxyAccessor(WrappedError, OriginalError, 'prepareStackTrace');
+    copyConstructorProperties(WrappedError, OriginalError);
   }
 
-  copyConstructorProperties(WrappedError, OriginalError);
+  var O = {};
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  O[ERROR_NAME] = WrappedError;
+  if (IS_WEB_ASSEMBLY) $({ target: WEB_ASSEMBLY, stat: true, constructor: true, arity: 1, forced: FORCED }, O);
+  else $({ global: true, wrap: ERROR_NAME === 'Error', constructor: true, arity: arity, forced: FORCED }, O);
 
-  if (!IS_PURE) try {
-    // Safari 13- bug: WebAssembly errors does not have a proper `.name`
-    if (OriginalErrorPrototype.name !== ERROR_NAME) {
-      createNonEnumerableProperty(OriginalErrorPrototype, 'name', ERROR_NAME);
+  // Only update the shared prototype if the export installed the wrapper.
+  if (!IS_PURE && FORCED && WrappedError && target[ERROR_NAME] === WrappedError) try {
+    // Safari 13- bug: WebAssembly errors have incorrect names.
+    if (prototype.name !== ERROR_NAME) createNonEnumerableProperty(prototype, 'name', ERROR_NAME);
+    prototype.constructor = WrappedError;
+    // Some entries replace Error but keep a native AggregateError without cause support.
+    if (ERROR_NAME === 'Error' && setPrototypeOf) {
+      var Aggregate = globalThis.AggregateError;
+      // eslint-disable-next-line es/no-object-getprototypeof -- safe
+      var getPrototypeOf = Object.getPrototypeOf;
+      if (getPrototypeOf && typeof Aggregate == 'function' && getPrototypeOf(Aggregate) === OriginalError) {
+        setPrototypeOf(Aggregate, WrappedError);
+      }
     }
-    OriginalErrorPrototype.constructor = WrappedError;
   } catch (error) { /* empty */ }
-
-  return WrappedError;
 };

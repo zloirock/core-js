@@ -93,6 +93,10 @@
   - `document.all` was ignored as a callback and as a `then` method
 - Fixed handling of native promises, like results of async functions, when the global `Promise` is replaced with the polyfill, except V8 < 4.9: their callbacks ran one microtask late and got a wrong value if a `then` method was added to it after the fulfillment
 - Fixed `then` of native promises in Hermes and of promises from some third-party polyfills, like `promise`, `promise-polyfill` and `lie`, when the global `Promise` is replaced with the polyfill: it recursed until a stack overflow, threw errors or skipped callbacks, a regression since 3.11.1
+- Fixed `core-js-pure` adding `isError` to the global `Error` constructor or losing the method when it was imported first
+- Fixed `AggregateError` and `SuppressedError` missing inherited `Error.isError`. The `Promise` and `Promise.any` entries now load the `Error` constructor with `cause` support before `AggregateError`
+- Fixed error stacks and source locations pointing to the constructor wrapper instead of the caller in JavaScriptCore (Safari 10+)
+- Fixed a stack overflow when the `Error` polyfill captured a stack trace in Rhino 1.7.14-1.7.15.1
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings

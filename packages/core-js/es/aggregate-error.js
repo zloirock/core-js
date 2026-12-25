@@ -1,5 +1,6 @@
 'use strict';
 require('../modules/es.error.cause');
+require('../modules/es.error.is-error');
 require('../modules/es.aggregate-error');
 require('../modules/es.aggregate-error.cause');
 require('../modules/es.array.iterator');
