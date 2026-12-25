@@ -48,11 +48,19 @@ function releaseIdleStdin() {
   stdin.unref?.();
 }
 
+// Node only checks for unsettled top-level await in its entry point, which is zx.
+function reportUnfinishedScript() {
+  process.stderr.write(`Unsettled top-level await in ${ FILE }\n`);
+  process.exitCode ||= 13;
+}
+
+process.once('beforeExit', reportUnfinishedScript);
 const start = Date.now();
 
 try {
   await import(`../${ FILE }`);
 } finally {
+  process.off('beforeExit', reportUnfinishedScript);
   releaseIdleStdin();
 }
 
