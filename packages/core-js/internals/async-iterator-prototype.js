@@ -39,7 +39,10 @@ var AsyncIteratorPrototype = shared.AsyncIteratorPrototype
   || getPrototype(function () {
     // usually native even if `ReadableStream` is polyfilled, but experimental without it, like `buffer.Blob` in NodeJS 16-17
     // skip polyfills like `blob-polyfill`, they can call `pull` immediately, see below
-    if (isCallable(globalThis.ReadableStream) && !globalThis.Blob.prototype.stream.prototype) return new globalThis.Blob(['x']).stream();
+    if (isCallable(globalThis.ReadableStream) && !globalThis.Blob.prototype.stream.prototype) {
+      // Even an empty string part invalidates V8's ArrayBufferDetaching protector in NodeJS.
+      return new globalThis.Blob([]).stream();
+    }
   })
   || getPrototype(function () {
     // `Blob#stream` is not allowed in the global scope of Cloudflare Workers
