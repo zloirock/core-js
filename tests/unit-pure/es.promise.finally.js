@@ -39,7 +39,8 @@ QUnit.test('Promise#finally, rejected', assert => {
     argument = it;
   }).then(() => {
     assert.avoid();
-  }, () => {
+  }, error => {
+    assert.same(error, 42, 'rejected with the original reason');
     assert.same(called, 1, 'onFinally function called one time');
     assert.same(argument, undefined, 'onFinally function called with a correct argument');
   });

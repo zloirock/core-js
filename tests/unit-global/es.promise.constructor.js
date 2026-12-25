@@ -1,4 +1,5 @@
 import {
+  BUN_VERSION,
   DESCRIPTORS,
   GLOBAL,
   HAS_FALSY_CALLABLE,
@@ -343,7 +344,9 @@ if (promise) QUnit.test('Native Promise, maybe patched', assert => {
 });
 
 if (typeof ReadableStream == 'function' && typeof WritableStream == 'function' && typeof TransformStream == 'function') {
-  QUnit.test('Promise, native stream interoperability', assert => {
+  // Bun < 0.5.0 has a broken native `ReadableStream#pipeTo`.
+  // https://github.com/oven-sh/bun/commit/3d60b870ee0d206d79eb4dda22dec7da55d91184
+  QUnit[BUN_VERSION > 0 && BUN_VERSION < 5000 ? 'skip' : 'test']('Promise, native stream interoperability', assert => {
     const values = [];
     const readable = new ReadableStream({
       start(controller) {
