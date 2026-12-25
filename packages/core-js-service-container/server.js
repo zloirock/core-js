@@ -25,6 +25,7 @@ export default function createServer({ lifecycle, releases, fastify, log = error
     }
   }
 
+  fastify.removeAllContentTypeParsers();
   fastify.get('/status', GET_ONLY, (request, reply) => reply.header('cache-control', 'no-store').send((releases ?? lifecycle).status()));
 
   if (releases) {

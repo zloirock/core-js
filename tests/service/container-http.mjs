@@ -14,6 +14,13 @@ const { tmpdir } = os;
 
 const decompress = promisify(gunzip);
 
+async function checkUnsupportedPost(app, url) {
+  for (const payload of ['{}', '{']) {
+    const result = await app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json' }, payload });
+    strictEqual(result.statusCode, 404, `container-http-2: ignore the JSON body of POST ${ url }`);
+  }
+}
+
 async function listen(lifecycle) {
   const app = createServer({ lifecycle, fastify: fastify({ logger: false }) });
   await app.listen({ host: '127.0.0.1', port: 0 });
@@ -91,6 +98,8 @@ try {
   strictEqual((await server.get('/polyfills.js', {}, 'HEAD')).status, 404, 'container-http-2 #11');
   strictEqual((await server.get('/status', {}, 'POST')).status, 404, 'container-http-2 #34');
   strictEqual((await server.get('/polyfills.js', {}, 'POST')).status, 404, 'container-http-2 #35');
+  await checkUnsupportedPost(server.app, '/status');
+  await checkUnsupportedPost(server.app, '/polyfills.js');
   strictEqual(requests.length, 2, 'container-http-2 #12');
   Object.assign(status, { state: 'ready', fullyWarmed: true });
   deepStrictEqual(JSON.parse((await server.get('/status')).body), status, 'container-http-1 #8');
@@ -121,6 +130,7 @@ const versioned = createServer({
 const releasePreparation = release.start();
 try {
   await releaseBuildStarted.promise;
+  await checkUnsupportedPost(versioned, '/polyfills/release-1.js');
   const pending = await versioned.inject({ url: '/polyfills/release-1.js' });
   strictEqual(pending.statusCode, 503, 'container-http-1 #15: release building its baseline');
   strictEqual(pending.headers['cache-control'], 'no-store', 'container-http-1 #16');

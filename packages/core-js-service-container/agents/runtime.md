@@ -25,6 +25,7 @@
 
 ## Image and cache
 
+- Before each container release, check the pinned Node image and locked Fastify version for security updates.
 - Build from the repository root with a pinned supported Node release and locked dependencies. Generate the required inputs during the build.
 - Run as the unprivileged `node` user. Ship only runtime files, licenses and production dependencies. Keep application manifests, development tools and test fixtures out of the final image.
 - **container-config-3** - Scope optional disk caching by the image's runtime-file digest. Validate both the built-in key and explicit override before using either as a directory name.
