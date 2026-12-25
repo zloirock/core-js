@@ -19,6 +19,9 @@ if (FOREIGN_REGEXP) QUnit.test('String#replace and String#split with a RegExp fr
     assert.same('abc'.replace(re, 'x'), 'axc');
     assert.arrayEqual('abc'.split(re), ['a', 'c']);
     assert.arrayEqual('aBc'.split(new ForeignRegExp('b', 'i')), ['a', 'c'], 'keeps flags');
+    if (!(Symbol.split in ForeignRegExp.prototype)) {
+      assert.arrayEqual('a/b/cb'.split(new ForeignRegExp('(b)'), 2), ['a/', 'b'], 'limit reached on a capture');
+    }
     // The native method of another realm ignores own `exec` in Chrome 50 and loses `$0` in Safari 10-13.0.
     if (!(Symbol.replace in ForeignRegExp.prototype)) {
       assert.same('abc'.replace(re, '$0'), 'a$0c', '$0 in the replacement');

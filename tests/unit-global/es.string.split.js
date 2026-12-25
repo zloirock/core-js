@@ -717,6 +717,21 @@ QUnit.test('String#split ignores an empty match at the end of the string', asser
   assert.arrayEqual('a,b,'.split(/,/, 3), ['a', 'b', ''], 'usual match at the end, limit of 3');
 });
 
+QUnit.test('String#split counts captures toward the limit', assert => {
+  const re = /(,)/;
+  assert.arrayEqual('a,b,c'.split(re, 0), []);
+  assert.arrayEqual('a,b,c'.split(re, 1), ['a'], 'before a capture');
+  assert.arrayEqual('a,b,c'.split(re, 2), ['a', ','], 'on a capture');
+  assert.arrayEqual('a,b,c'.split(re, 2 ** 32 + 2), ['a', ','], 'wrapped limit');
+  assert.arrayEqual('a,b,c'.split(re, -1), ['a', ',', 'b', ',', 'c'], 'above the result length');
+  assert.arrayEqual('a/b/c/b/d'.split(/(b)(.)/, 2), ['a/', 'b'], 'between captures');
+  assert.arrayEqual('a/b/c/b/d'.split(/(b)(.)/, 3), ['a/', 'b', '/'], 'after both captures');
+  assert.arrayEqual('abc'.split(/()/, 2), ['a', ''], 'empty match');
+  if (!IE8_UNMATCHED_CAPTURES_BUG) {
+    assert.arrayEqual('a/b/cb'.split(/(b)(x)?/, 3), ['a/', 'b', undefined], 'unmatched capture');
+  }
+});
+
 QUnit.test('RegExp#@@split appearance', assert => {
   const split = /./[Symbol.split];
   assert.isFunction(split);
@@ -732,6 +747,7 @@ QUnit.test('RegExp#@@split basic behavior', assert => {
   assert.same(/\s/[Symbol.split]('a b c de f', 1).length, 1);
   assert.same(/\s/[Symbol.split]('a b c de f', 10).length, 5);
   assert.arrayEqual(/$/[Symbol.split]('ab'), ['ab'], 'empty match at the end');
+  assert.arrayEqual(/(b)/[Symbol.split]('a/b/cb', 2), ['a/', 'b'], 'limit reached on a capture');
 
   // ChakraCore can split surrogate pairs after empty Unicode matches.
   let unicodeRe;

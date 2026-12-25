@@ -96,7 +96,12 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
   var $nativeRegExpSplit = getGlobal && uncurryThis(nativeRegExpSplit);
   // Safari <= 8 adds an empty match at the end of the string.
   // https://bugs.webkit.org/show_bug.cgi?id=138129
-  var legacySplit = UNSUPPORTED_Y && nonDelegating && !BUGGY && call(nativeSplit, 'a', /$/).length < 2 && nativeSplit;
+  var legacySplit = UNSUPPORTED_Y && nonDelegating && !BUGGY && call(nativeSplit, 'a', /$/).length < 2 && function (S, splitter, lim) {
+    // IE9-11 can add another substring when a capture reaches the limit.
+    var result = call(nativeSplit, S, splitter, lim);
+    if (result.length > lim) result.length = lim;
+    return result;
+  };
   // Only the native split, a broken sticky search and an exec other than our wrapper without y need the per-call check.
   var CHECK_ORDINARY = legacySplit || SKIPS_LAST_INDEX || UNSUPPORTED_Y && defaultExec !== exec;
   var isDefaultRegExp = function (C) {
@@ -163,7 +168,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, nativeRegEx
         legacySplit && ordinary && typeof pattern == 'string' &&
         (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's') &&
         !(BROKEN_UNICODE_ADVANCE && unicodeMatching)
-      ) return call(legacySplit, S, splitter, lim);
+      ) return legacySplit(S, splitter, lim);
       if (S.length === 0) return regExpExec(splitter, S) === null ? [S] : [];
       // A broken sticky search can scan the whole suffix at each position.
       // With gu, V8 and Safari can split a surrogate pair.
