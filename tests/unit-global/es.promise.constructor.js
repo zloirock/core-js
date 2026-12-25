@@ -5,6 +5,7 @@ import {
   HAS_FALSY_CALLABLE,
   NATIVE,
   PROTO,
+  RHINO,
   SAFARI_PROMISE_FALSY_CALLABLE_BUG,
   STRICT,
 } from '../helpers/constants.js';
@@ -29,9 +30,9 @@ QUnit.test('Promise', assert => {
 });
 
 if (DESCRIPTORS) QUnit.test('Promise operations order', assert => {
-  let $resolve, $resolve2;
+  let $resolve;
   assert.expect(1);
-  const EXPECTED_ORDER = 'DEHAFGBC';
+  const EXPECTED_ORDER = RHINO ? 'HABC' : 'DEHAFGBC';
   const async = assert.async();
   let result = '';
   // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
@@ -54,24 +55,28 @@ if (DESCRIPTORS) QUnit.test('Promise operations order', assert => {
     assert.same(result, EXPECTED_ORDER);
     async();
   });
-  // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
-  const promise2 = new Promise(resolve => {
-    $resolve2 = resolve;
-  });
-  // eslint-disable-next-line unicorn/no-thenable -- required for testing
-  $resolve2(Object.defineProperty({}, 'then', {
-    get() {
-      result += 'D';
-      throw new Error();
-    },
-  }));
-  result += 'E';
-  promise2.catch(() => {
-    result += 'F';
-  });
-  promise2.catch(() => {
-    result += 'G';
-  });
+  // Rhino 1.7.14-1.9.3 throws synchronously instead of rejecting when the `then` getter throws.
+  if (!RHINO) {
+    let $resolve2;
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- testing the Promise constructor
+    const promise2 = new Promise(resolve => {
+      $resolve2 = resolve;
+    });
+    // eslint-disable-next-line unicorn/no-thenable -- required for testing
+    $resolve2(Object.defineProperty({}, 'then', {
+      get() {
+        result += 'D';
+        throw new Error();
+      },
+    }));
+    result += 'E';
+    promise2.catch(() => {
+      result += 'F';
+    });
+    promise2.catch(() => {
+      result += 'G';
+    });
+  }
   result += 'H';
   // the fallback only exists for an order that never reaches `C`, so disarm it on the order
   // that does: in node an armed timer keeps the process alive for its whole delay
