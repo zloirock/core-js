@@ -24,6 +24,7 @@
 - Fixed the `Function.prototype.bind`, `Iterator.zip`, `Object.{ assign, create, defineProperties }`, `Reflect.{ getMetadataKeys, ownKeys }`, `RegExp.prototype[@@replace]` and `String.prototype.replace` polyfills using `Array[@@species]` and failing when `Array.prototype[@@isConcatSpreadable]` is `false`
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
 - Fixed a hang on exit in Deno 1.12-2.3 after loading the `setImmediate`, `clearImmediate`, `queueMicrotask` or `Promise` polyfill on the main thread
+- Fixed the `setImmediate`, `queueMicrotask` and `Promise` polyfills losing callbacks in sandboxed documents, a regression since 3.1.0 in browsers without `MessageChannel` and 3.3.0 on iOS
 - Fixed unnecessary replacement of native `Array.fromAsync`, `Array.prototype.toSorted` and `JSON.parse` in Bun `vm` contexts with `process` but without `Bun` or `navigator`
 - Fixed missed detection of [native `Array.fromAsync` in V8 incorrectly closing iterators](https://issues.chromium.org/issues/511947515) in environments that do not expose the V8 version, like empty NodeJS `vm` contexts
 - Fixed `AsyncIterator.prototype.{ every, find, forEach, reduce, some, toArray }` throwing synchronously instead of returning a rejected promise on validation errors

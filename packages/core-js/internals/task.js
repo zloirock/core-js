@@ -50,7 +50,7 @@ var eventListener = function (event) {
 };
 
 var globalPostMessageDefer = function (id) {
-  // old engines have not location.origin
+  // Old engines lack `location.origin`
   globalThis.postMessage(String(id), $location.protocol + '//' + $location.host);
 };
 
@@ -95,11 +95,14 @@ if (!set || !clear) {
     isCallable(globalThis.postMessage) &&
     !globalThis.importScripts &&
     $location && $location.protocol !== 'file:' &&
+    // Sandboxed documents can silently drop messages addressed to the URL origin.
+    // Use a fallback when `window.origin` differs or is missing.
+    globalThis.origin === $location.protocol + '//' + $location.host &&
     !fails(globalPostMessageDefer)
   ) {
     defer = globalPostMessageDefer;
     globalThis.addEventListener('message', eventListener, false);
-  // IE8-
+  // IE9-
   } else if (ONREADYSTATECHANGE in createElement('script')) {
     defer = function (id) {
       html.appendChild(createElement('script'))[ONREADYSTATECHANGE] = function () {
