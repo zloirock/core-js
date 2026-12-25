@@ -9,6 +9,7 @@ var html = require('../internals/html');
 var arraySlice = require('../internals/array-slice-simple');
 var createElement = require('../internals/document-create-element');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
+var ENVIRONMENT = require('../internals/environment');
 var IS_IOS = require('../internals/environment-is-ios');
 var IS_NODE = require('../internals/environment-is-node');
 
@@ -80,8 +81,9 @@ if (!set || !clear) {
     };
   // Browsers with MessageChannel, includes WebWorkers
   // except iOS - https://github.com/zloirock/core-js/issues/624
-  // and NodeJS, where an active port keeps the process alive
-  } else if (MessageChannel && !IS_IOS && !IS_NODE) {
+  // An active port keeps NodeJS and the Deno main thread alive.
+  // Keep it in Deno workers (identified by `postMessage`) since older `node:worker_threads` can exit before timers run.
+  } else if (MessageChannel && !IS_IOS && !IS_NODE && (ENVIRONMENT !== 'DENO' || 'postMessage' in globalThis)) {
     channel = new MessageChannel();
     port = channel.port2;
     channel.port1.onmessage = eventListener;
