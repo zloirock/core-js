@@ -68,6 +68,13 @@ var nativeExecState = getInternalState(nativeExec);
 
 // reuse an already-installed compatible core-js wrapper; upgrade an older core-js wrapper even if feature probes pass
 if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
+  // In IE8 mode, es5-shim's `replace` calls `exec` again for optional groups.
+  var FIX_NPCG = NPCG_INCLUDED && !fails(function () {
+    var re = /a(b)?/;
+    re.exec = function () { throw new $TypeError(); };
+    call(nativeReplace, 'a', re, toString);
+  });
+
   // V8 4.9-5.6 and Rhino 1.7.15-1.8.1 can skip ahead with `$`, Safari 10-11.0 with alternatives of different lengths.
   var BROKEN_STICKY_POSITION = !UNSUPPORTED_Y && fails(function () {
     var $RegExp = globalThis.RegExp;
@@ -191,7 +198,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
     } else if (UPDATES_LAST_INDEX_WRONG && match) {
       re.lastIndex = re.global ? match.index + match[0].length : lastIndex;
     }
-    if (NPCG_INCLUDED && match && match.length > 1) {
+    if (FIX_NPCG && match && match.length > 1) {
       // The sticky copy always uses `g`, so its flags are never empty.
       reCopy = new RegExp('^' + getRegExpSource(re) + '$(?!\\s)', flags || call(regexpFlags, re));
       // Fix browsers whose `exec` methods don't consistently return `undefined`
