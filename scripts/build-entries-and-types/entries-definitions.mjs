@@ -282,23 +282,30 @@ const typedArrayNamespaceEntries = {
   ),
 };
 
+function errorEntries(kebab, name, constructorModule = 'es.error.cause') {
+  return {
+    [`${ kebab }/index`]: {
+      modules: [constructorModule, 'es.error.is-error'],
+      template: $namespace,
+      name,
+      pureType: `typeof CoreJS.CoreJS${ name } & Pick<CoreJS.CoreJSErrorConstructor, 'isError'>`,
+    },
+    [`${ kebab }/constructor`]: {
+      modules: [constructorModule],
+      template: $namespace,
+      name,
+    },
+    [`${ kebab }/is-error`]: {
+      modules: ['es.error.is-error'],
+      template: $static,
+      namespace: 'Error',
+      name: 'isError',
+    },
+  };
+}
+
 export const features = {
-  'aggregate-error/index': {
-    modules: [/^(?:es|esnext)\.aggregate-error\./, 'es.error.is-error'],
-    template: $namespace,
-    name: 'AggregateError',
-  },
-  'aggregate-error/constructor': {
-    modules: [/^(?:es|esnext)\.aggregate-error\./],
-    template: $namespace,
-    name: 'AggregateError',
-  },
-  'aggregate-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
+  ...errorEntries('aggregate-error', 'AggregateError', /^(?:es|esnext)\.aggregate-error\./),
   'array/index': {
     modules: [/^(?:es|esnext)\.array\./],
     template: $namespace,
@@ -1223,22 +1230,7 @@ export const features = {
     namespace: 'Error',
     name: 'isError',
   },
-  'eval-error/index': {
-    modules: ['es.error.cause', 'es.error.is-error'],
-    template: $namespace,
-    name: 'EvalError',
-  },
-  'eval-error/constructor': {
-    modules: ['es.error.cause'],
-    template: $namespace,
-    name: 'EvalError',
-  },
-  'eval-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
+  ...errorEntries('eval-error', 'EvalError'),
   'function/index': {
     modules: [/^(?:es|esnext)\.function\./],
     template: $namespace,
@@ -2399,38 +2391,8 @@ export const features = {
     name: 'withResolvers',
     arity: 0,
   },
-  'range-error/index': {
-    modules: ['es.error.cause', 'es.error.is-error'],
-    template: $namespace,
-    name: 'RangeError',
-  },
-  'range-error/constructor': {
-    modules: ['es.error.cause'],
-    template: $namespace,
-    name: 'RangeError',
-  },
-  'range-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
-  'reference-error/index': {
-    modules: ['es.error.cause', 'es.error.is-error'],
-    template: $namespace,
-    name: 'ReferenceError',
-  },
-  'reference-error/constructor': {
-    modules: ['es.error.cause'],
-    template: $namespace,
-    name: 'ReferenceError',
-  },
-  'reference-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
+  ...errorEntries('range-error', 'RangeError'),
+  ...errorEntries('reference-error', 'ReferenceError'),
   'reflect/index': {
     modules: [/^(?:es|esnext)\.reflect\./],
     template: $namespace,
@@ -3259,38 +3221,8 @@ export const features = {
     template: $instanceString,
     name: 'trimStart',
   },
-  'syntax-error/index': {
-    modules: ['es.error.cause', 'es.error.is-error'],
-    template: $namespace,
-    name: 'SyntaxError',
-  },
-  'syntax-error/constructor': {
-    modules: ['es.error.cause'],
-    template: $namespace,
-    name: 'SyntaxError',
-  },
-  'syntax-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
-  'suppressed-error/index': {
-    modules: [/^(?:es|esnext)\.suppressed-error\./, 'es.error.is-error'],
-    template: $namespace,
-    name: 'SuppressedError',
-  },
-  'suppressed-error/constructor': {
-    modules: [/^(?:es|esnext)\.suppressed-error\./],
-    template: $namespace,
-    name: 'SuppressedError',
-  },
-  'suppressed-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
+  ...errorEntries('syntax-error', 'SyntaxError'),
+  ...errorEntries('suppressed-error', 'SuppressedError', /^(?:es|esnext)\.suppressed-error\./),
   'symbol/index': {
     modules: [
       /^(?:es|esnext)\.symbol\./,
@@ -3451,40 +3383,10 @@ export const features = {
     namespace: 'Symbol',
     name: 'unscopables',
   },
-  'type-error/index': {
-    modules: ['es.error.cause', 'es.error.is-error'],
-    template: $namespace,
-    name: 'TypeError',
-  },
-  'type-error/constructor': {
-    modules: ['es.error.cause'],
-    template: $namespace,
-    name: 'TypeError',
-  },
-  'type-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
+  ...errorEntries('type-error', 'TypeError'),
   ...typedArrayIndividualEntries,
   ...typedArrayNamespaceEntries,
-  'uri-error/index': {
-    modules: ['es.error.cause', 'es.error.is-error'],
-    template: $namespace,
-    name: 'URIError',
-  },
-  'uri-error/constructor': {
-    modules: ['es.error.cause'],
-    template: $namespace,
-    name: 'URIError',
-  },
-  'uri-error/is-error': {
-    modules: ['es.error.is-error'],
-    template: $static,
-    namespace: 'Error',
-    name: 'isError',
-  },
+  ...errorEntries('uri-error', 'URIError'),
   'url/index': {
     modules: [/^web\.url(?:-search-params)?\./],
     template: $namespace,

@@ -1,4 +1,5 @@
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.error.cause";
 import "core-js/modules/es.aggregate-error.constructor";
 import "core-js/modules/es.promise.catch";
 import "core-js/modules/es.promise.finally";
@@ -49,7 +50,7 @@ let any;
 ({
   Promise: {
     any
-  } = Error
+  } = URL
 } = globalThis);
 const {
   Promise: {

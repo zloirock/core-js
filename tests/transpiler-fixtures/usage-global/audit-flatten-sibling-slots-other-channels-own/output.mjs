@@ -7,6 +7,7 @@ import "<CWD>/packages/core-js/modules/es.object.keys.js";
 import "<CWD>/packages/core-js/modules/es.object.to-string.js";
 import "<CWD>/packages/core-js/modules/es.object.values.js";
 import "<CWD>/packages/core-js/modules/es.reflect.own-keys.js";
+import "<CWD>/packages/core-js/modules/es.error.cause.js";
 import "<CWD>/packages/core-js/modules/es.aggregate-error.constructor.js";
 import "<CWD>/packages/core-js/modules/es.promise.constructor.js";
 import "<CWD>/packages/core-js/modules/es.promise.catch.js";

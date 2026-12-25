@@ -7,6 +7,7 @@ import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.reflect.namespace";
 import "core-js/modules/es.reflect.has";
 import "core-js/modules/es.reflect.own-keys";
+import "core-js/modules/es.error.cause";
 import "core-js/modules/es.suppressed-error.constructor";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.sort";

@@ -8,6 +8,8 @@ QUnit.test('Error.isError', assert => {
   assert.isFunction(isError);
   assert.arity(isError, 1);
   assert.name(isError, 'isError');
+  assert.same(AggregateError.isError, isError);
+  assert.same(SuppressedError.isError, isError);
 
   assert.true(isError(new Error('error')));
   assert.true(isError(new TypeError('error')));
@@ -15,6 +17,10 @@ QUnit.test('Error.isError', assert => {
   assert.true(isError(new SuppressedError(1, 2, 'error')));
   assert.true(isError(new DOMException('error')));
   if (nativeSubclass) {
+    const SubAggregateError = nativeSubclass(AggregateError);
+    const SubSuppressedError = nativeSubclass(SuppressedError);
+    assert.true(new SubAggregateError([]) instanceof SubAggregateError);
+    assert.true(new SubSuppressedError(1, 2) instanceof SubSuppressedError);
     const SubDOMException = nativeSubclass(DOMException);
     assert.true(isError(new SubDOMException('error')));
   }
