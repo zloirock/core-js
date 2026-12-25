@@ -99,7 +99,7 @@ Once warm-up finishes, the service answers requests from memory. A replacement c
 
 The service resolves a relative `directory` against the working directory when you create the service. Changing the working directory later does not move the cache.
 
-A disk write failure leaves the bundle available in memory. The service warns once per issue, tries later writes and skips automatic cleanup for this run. Check for disk warnings even when `(await service.start().warmed).failed` is empty. If the disk is full, you may need to free space before restarting. If the cache has missing or ambiguous generation state, use a fresh cache directory and keep the old route available while pages still need it.
+A disk write failure leaves the bundle available in memory. The service warns once per issue, tries later writes and skips automatic cleanup for this run. Check for disk warnings even when `(await service.start().warmed).failed` is empty. If the disk is full, you may need to free space before restarting. If undated generations accumulate, remove them only after their URLs are no longer needed and no process is using the cache.
 
 At startup the service checks saved bundles and rebuilds missing or damaged bundles in the current plan. It records a new activation even when it reuses the whole plan. The previous confirmation stays in place until warm-up succeeds and the service verifies that all planned files are present.
 
@@ -109,7 +109,7 @@ For example, with `retain: 1`, start a rollback from B to A and cancel it before
 
 Reserve `<directory>/core-js-service/` for this application's cache. After confirmation, cleanup keeps the current generation and the previous generations selected at startup. It deletes each obsolete directory **with all its contents**, including incomplete bundles and any files you added.
 
-A read error during discovery can delay cleanup until the next start, even if a retry succeeds. With `retain: 0`, the service can still remove accessible generations if it read the cache root on the first attempt.
+The service retries failed disk reads once. After a complete scan it can remove obsolete dated generations even if other generations have no usable date. It warns when undated generations are kept beyond a positive limit. An incomplete directory scan defers cleanup. With `retain: 0`, the service can still remove accessible generations after a successful scan of the cache root.
 
 The service ignores earlier cache formats. After a format change, expect a cold start. Bundle URLs available only in the old cache can return `404`. Keep the old route available until pages referencing those URLs have expired. Remove the old cache manually once no processes use it.
 

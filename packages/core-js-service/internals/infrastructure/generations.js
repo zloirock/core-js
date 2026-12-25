@@ -49,18 +49,14 @@ export function recordActivation(folder, active, confirmed) {
   return writeFileAtomically(join(folder, 'state'), JSON.stringify({ active, confirmed }));
 }
 
-async function readWithRetry(read, path) {
-  let retryCause;
-  try {
-    return { value: await read(path) };
-  } catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return {};
-    retryCause = error;
-  }
-  try {
-    return { value: await read(path), retryCause };
-  } catch (error) {
-    return { error };
+export async function readWithRetry(read, path) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return { value: await read(path) };
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'EISDIR') return {};
+      if (attempt === 2) return { error };
+    }
   }
 }
 
@@ -70,7 +66,7 @@ async function scanGenerations(root, generation, retain) {
   const current = { folder: join(root, currentName), confirmed: 0, activationError: listing.error };
   const previous = [];
   const interrupted = [];
-  let { error: failure, retryCause } = listing;
+  let failure = listing.error;
   let latestActivation = 0;
 
   async function readGenerationMetadata(folder, isCurrent) {
@@ -80,11 +76,13 @@ async function scanGenerations(root, generation, retain) {
     const error = directory.error ?? state.error;
 
     // Overwriting unreadable state could erase the last successful rollback target.
-    if (error && (isCurrent || retain !== 0)) current.activationError = error;
+    if (error) {
+      if (isCurrent || retain !== 0) current.activationError = error;
+      else current.orderUnknown = true;
+    }
     if (!isCurrent) {
       // At retain: 0, an older generation can be deleted without knowing its age.
       failure ??= retain === 0 ? directory.error : error;
-      if (retain !== 0) retryCause ??= directory.retryCause ?? state.retryCause;
     }
     if (isDirectory) return state.value ?? { active: -Infinity, confirmed: 0 };
   }
@@ -96,13 +94,15 @@ async function scanGenerations(root, generation, retain) {
 
     latestActivation = Math.max(latestActivation, state.active);
     if (isCurrent) current.confirmed = state.confirmed;
-    try {
-      const files = (await readdir(folder)).filter(file => file.endsWith('.json'));
-      if (isCurrent) current.files = files;
-      else previous.push({ id, folder, files, ...state });
-    } catch (error) {
-      if (!isCurrent && error.code !== 'ENOENT') failure ??= error;
+    const entries = await readWithRetry(readdir, folder);
+    if (!entries.value) {
+      if (isCurrent) current.files = [];
+      else failure ??= entries.error;
+      return;
     }
+    const files = entries.value.filter(file => file.endsWith('.json'));
+    if (isCurrent) current.files = files;
+    else previous.push({ id, folder, files, ...state });
   }
 
   for (const name of listing.value ?? [currentName]) {
@@ -114,7 +114,7 @@ async function scanGenerations(root, generation, retain) {
 
   // Keep activation order even if the clock moves back between restarts.
   current.active = Math.max(Date.now(), latestActivation + 1);
-  return { current, previous, interrupted, failure, retryCause };
+  return { current, previous, interrupted, failure };
 }
 
 // An interrupted rollback can be the most recent activation without being the last successful one.
@@ -128,7 +128,7 @@ function selectRetainedGenerations(published, retain) {
 
 // Exclusive ownership lets cleanup reuse the startup snapshot.
 export async function discover(root, generation, retain) {
-  const { current, previous, interrupted, failure, retryCause } = await scanGenerations(root, generation, retain);
+  const { current, previous, interrupted, failure } = await scanGenerations(root, generation, retain);
   // An interrupted first write can leave a state file but no published bundle.
   const published = retain === 0 ? [] : previous.filter(row => row.files.length);
   published.sort((a, b) => b.active - a.active || b.id.localeCompare(a.id, 'en'));
@@ -136,12 +136,9 @@ export async function discover(root, generation, retain) {
   const retained = published.filter(row => selected.has(row));
   const obsolete = previous.filter(row => !selected.has(row)).map(({ id, folder }) => ({ id, folder }));
 
-  const cleanup = { obsolete, interrupted, failure };
-  if (obsolete.length) cleanup.failure ??= retryCause;
-  if (retain && published.length > retain && published.at(-1).active === -Infinity) {
-    cleanup.failure ??= new Error('Unknown generation order');
-  }
-  if (cleanup.failure && (retain !== 0 || retryCause)) cleanup.obsolete = [];
+  const undated = retain > 0 && published.length > retain && published.at(-1).active === -Infinity;
+  // A complete listing can prove a dated generation obsolete even when other dates are missing.
+  const cleanup = { obsolete: failure && retain !== 0 ? [] : obsolete, interrupted, failure, undated };
   return { current, retained, cleanup };
 }
 
