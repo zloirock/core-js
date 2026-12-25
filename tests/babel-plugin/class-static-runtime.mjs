@@ -2019,12 +2019,19 @@ const cases = [
   [
     'inherited-borrowed-receiver',
     `class C extends RangeError { static check(x) { return this.isError(x); } }
-    function read(flag) { if (flag) Error.isError = () => 7; return C.check(0); }
+    function read(flag) {
+      if (flag) { Error.isError = () => 7; effects.push(Error.isError(0)); }
+      return C.check(0);
+    }
     const proxy = new Proxy({ isError() { return this === proxy; } }, {
       get(object, key) { effects.push(key); return object[key]; }, has() { throw Error(); }, getPrototypeOf() { throw Error(); },
     }); return [read(false), C.check.call(proxy, 0), read(true)];`,
     [false, true, 7],
-    ['isError'],
+    ['isError', 7],
+    true,
+    // a pure error constructor is a wrapper apart from the native on every engine, and the write lands on the
+    // global `Error` (the logged read sees it): the substituted base keeps the `isError` it started with
+    [false, true, false],
   ],
   ...[
     ['anonymous', 'const fn = (class extends C {}).check;'],
@@ -2036,11 +2043,14 @@ const cases = [
     `class C extends RangeError { static check(x) { return this.isError(x); } }
     class D extends C { static isError() { return 99; } } ${ extraction }
     function read(flag) {
-      if (flag) Error.isError = () => 23;
+      if (flag) { Error.isError = () => 23; effects.push(Error.isError(0)); }
       try { return fn.call({}, 0); } catch (error) { return [error.name, C.check(0), D.check(0)]; }
     } return [read(false), read(true)];`,
     [['TypeError', false, 99], ['TypeError', 23, 99]],
-    [],
+    [23],
+    true,
+    // as above: the write lands on the global `Error` and does not reach the substituted base
+    [['TypeError', false, 99], ['TypeError', false, 99]],
   ]),
   [
     'inherited-conditional-exported-range-error',
