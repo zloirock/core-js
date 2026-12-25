@@ -5,6 +5,7 @@ import {
   GLOBAL,
   NATIVE,
   PROTO,
+  RHINO_ACCEPTS_INVALID_EXEC_RESULT,
   RHINO_UNBOXES_STRING_RECEIVER,
   STRICT,
   V8_REPLACE_UNICODE_SETS_BUG,
@@ -295,7 +296,7 @@ QUnit.test('RegExp#@@replace delegates to exec', assert => {
   re = /a/;
   // Does not return an object, should throw
   re.exec = () => 3;
-  assert.throws(() => re[Symbol.replace]('abc', 'f'));
+  if (!RHINO_ACCEPTS_INVALID_EXEC_RESULT) assert.throws(() => re[Symbol.replace]('abc', 'f'));
 
   // ChakraCore can read `exec` again through an earlier core-js wrapper, even without `u`.
   if (GLOBAL.process?.jsEngine === 'chakracore') {

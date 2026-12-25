@@ -1,6 +1,13 @@
 // TODO: fix escaping in regexps
 /* eslint-disable regexp/prefer-regexp-exec -- required for testing */
-import { DESCRIPTORS, FOREIGN_REGEXP, GLOBAL, IE8_UNMATCHED_CAPTURES_BUG, STRICT } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  FOREIGN_REGEXP,
+  GLOBAL,
+  IE8_UNMATCHED_CAPTURES_BUG,
+  RHINO_ACCEPTS_INVALID_EXEC_RESULT,
+  STRICT,
+} from '../helpers/constants.js';
 import { withForeignRegExp } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -252,7 +259,7 @@ QUnit.test('RegExp#@@match delegates to exec', assert => {
   re = /a/;
   // Does not return an object, should throw
   re.exec = () => 3;
-  assert.throws(() => re[Symbol.match]('abc'));
+  if (!RHINO_ACCEPTS_INVALID_EXEC_RESULT) assert.throws(() => re[Symbol.match]('abc'));
 
   // The ChakraCore Unicode workaround also handles plain regexps.
   if (DESCRIPTORS) {

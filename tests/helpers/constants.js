@@ -104,6 +104,10 @@ export const FOREIGN_REGEXP = !!GLOBAL.document && IE_DOCUMENT_MODE !== 7 && IE_
 // Rhino's Reflect.ownKeys moves proxy symbol keys after string keys.
 export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototype) === '[object Continuation]';
 
+// Rhino 1.9.0-1.9.3 accepts primitive exec results in @@match, @@replace and @@split.
+// RegExp#unicode was added in Rhino 1.9.0.
+export const RHINO_ACCEPTS_INVALID_EXEC_RESULT = RHINO && 'unicode' in /./;
+
 export const NATIVE = GLOBAL.NATIVE || false;
 
 export const DENO = !!GLOBAL.Deno?.version?.deno;

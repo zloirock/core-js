@@ -1,6 +1,14 @@
 /* eslint-disable regexp/no-empty-group, regexp/no-empty-capturing-group -- required for testing */
 /* eslint-disable regexp/optimal-lookaround-quantifier, regexp/no-lazy-ends -- required for testing */
-import { DESCRIPTORS, GLOBAL, IE8_UNMATCHED_CAPTURES_BUG, NATIVE, RHINO_UNBOXES_STRING_RECEIVER, STRICT } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  GLOBAL,
+  IE8_UNMATCHED_CAPTURES_BUG,
+  NATIVE,
+  RHINO_ACCEPTS_INVALID_EXEC_RESULT,
+  RHINO_UNBOXES_STRING_RECEIVER,
+  STRICT,
+} from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 // In Safari 11.1-13.1, even a restored RegExp prototype can disable the native split fast path.
@@ -923,7 +931,7 @@ QUnit.test('RegExp#@@split delegates to exec', assert => {
       return re2;
     },
   };
-  assert.throws(() => re[Symbol.split]('123451234'));
+  if (!RHINO_ACCEPTS_INVALID_EXEC_RESULT) assert.throws(() => re[Symbol.split]('123451234'));
 });
 
 if (DESCRIPTORS) QUnit.test('RegExp#@@split preserves named groups in the splitter', assert => {
