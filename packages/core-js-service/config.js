@@ -11,6 +11,9 @@ export const SCRIPT_NAME = 'polyfills.js';
 // Break ties between equal encoding weights.
 export const ENCODING_PREFERENCE = ['br', 'gzip', 'identity'];
 
+// Without Accept-Encoding, keep Brotli as a last resort for compatibility with older clients.
+export const ABSENT_ENCODING_PREFERENCE = ['gzip', 'identity', 'br'];
+
 export const COMPRESSION_DEFAULT = { identity: true, gzip: true };
 
 export const RETAIN_DEFAULT = 1;

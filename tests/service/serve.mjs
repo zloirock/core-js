@@ -21,8 +21,10 @@ strictEqual(negotiate('gzip, deflate', STORED), 'gzip', 'serve-2 #20');
 strictEqual(negotiate('br;q=0.5, gzip;q=0.9', WITH_BROTLI), 'gzip', 'serve-2 #21');
 strictEqual(negotiate('br, gzip', WITH_BROTLI), 'br', 'serve-2 #22');
 strictEqual(negotiate('br, gzip', STORED), 'gzip', 'serve-2 #23');
-strictEqual(negotiate(undefined, WITH_BROTLI), 'br', 'serve-2 #24');
+strictEqual(negotiate(undefined, WITH_BROTLI), 'gzip', 'serve-2 #24');
 strictEqual(negotiate('identity', STORED), 'identity', 'serve-2 #25');
+strictEqual(negotiate('gzip;q=0, *', STORED), 'identity', 'serve-2: a wildcard cannot undo a refusal');
+strictEqual(negotiate('', ['gzip', 'br']), null, 'serve-2: an empty field requires identity');
 strictEqual(negotiate('*', STORED), 'gzip', 'serve-2 #26');
 strictEqual(negotiate('*;q=0', STORED), null, 'serve-2 #27');
 strictEqual(negotiate('gzip;q=0, identity;q=0', STORED), null, 'serve-2 #28');
@@ -71,8 +73,15 @@ function answer(headers = {}, set = {}) {
   const response = { statusCode: 0, headers: { ...set }, body: undefined };
 
   response.getHeader = name => response.headers[name];
-  response.setHeader = (name, value) => { response.headers[name] = value; };
-  response.end = body => { response.body = body; };
+  response.setHeader = (name, value) => {
+    strictEqual(response.ended, undefined, 'serve-1: write headers before ending the response');
+    response.headers[name] = value;
+  };
+  response.end = body => {
+    strictEqual(response.ended, undefined, 'serve-1: end the response once');
+    response.ended = true;
+    response.body = body;
+  };
 
   return { request: { headers }, response };
 }
@@ -280,7 +289,11 @@ for (const [send, get] of [[serve, ok200], [script.serveScript, first]]) {
     strictEqual(response.statusCode, status, 'serve-1 #12');
     if (status === 200) strictEqual(Buffer.compare(response.body, GZIP), 0, 'serve-1 #13');
     else strictEqual(response.body, undefined, 'serve-1 #13');
-    if (status === 412) {
+    strictEqual(response.ended, true, 'serve-1: finish conditional requests');
+    if (status === 304) {
+      const { etag, vary } = get.response.headers;
+      deepStrictEqual(response.headers, { etag, vary, 'cache-control': get.response.headers['cache-control'] }, 'serve-1: revalidate without representation headers');
+    } else if (status === 412) {
       strictEqual(response.headers['content-encoding'], undefined, 'serve-1 #14');
       strictEqual(response.headers['cache-control'], 'private, no-store', 'serve-1 #15');
     }
@@ -351,6 +364,29 @@ const unwarmed = createService({ targets: { ie: '11', chrome: '100' }, scope: ['
 const planned = answer({ 'accept-encoding': 'identity' });
 await unwarmed.serve(planned.request, planned.response, chromeBundleId);
 strictEqual(planned.response.statusCode, 302, 'get-bundle-1 #22: a planned bundle redirects before its warm-up');
+
+for (const [compression, encoding] of [
+  [{ br: true, identity: true, gzip: true }, 'gzip'],
+  [{ br: true, identity: true }, 'identity'],
+  [{ br: true }, 'br'],
+]) {
+  const service = createService({ scope: ['es.array.at'], targets: { ie: '11' }, compression });
+  await service.start().warmed;
+  const id = service.plan.baseline.bundleId;
+  for (const send of [service.serve, service.serveScript]) {
+    const explicit = answer({ 'accept-encoding': 'gzip, br' });
+    await send(explicit.request, explicit.response, id);
+    strictEqual(explicit.response.headers['content-encoding'], 'br', 'serve-2: explicitly accepted Brotli wins ties');
+    const { request, response } = answer({ 'if-none-match': explicit.response.headers.etag });
+    await send(request, response, id);
+    strictEqual(response.statusCode, encoding === 'br' ? 304 : 200, 'serve-2: validate the selected encoding');
+    const fresh = answer();
+    await send(fresh.request, fresh.response, id);
+    strictEqual(fresh.response.headers['content-encoding'], encoding === 'identity' ? undefined : encoding, 'serve-2: no encoding field');
+    strictEqual(Buffer.compare(fresh.response.body, await service.bundles.get(id, encoding)), 0, 'serve-2: send the preferred bytes');
+    strictEqual(response.headers.etag, fresh.response.headers.etag, 'serve-2: same representation validator');
+  }
+}
 
 const iosService = createService({ targets: { ios: '16' }, scope: ['es.promise.with-resolvers'] });
 await iosService.start().warmed;
@@ -501,7 +537,7 @@ try {
   }
   const { service: b } = await deploy('es.object.group-by', { br: true, gzip: true, identity: true });
   const oldId = a.plan.baseline.bundleId;
-  for (const [header, expected] of [['identity', undefined], ['br, gzip', 'gzip']]) {
+  for (const [header, expected] of [['identity', undefined], ['br, gzip', 'gzip'], [undefined, 'gzip']]) {
     const result = answer({ 'accept-encoding': header });
     await b.serve(result.request, result.response, oldId);
     strictEqual(result.response.statusCode, 200, 'get-bundle-1 #11');

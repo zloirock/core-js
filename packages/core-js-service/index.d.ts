@@ -110,7 +110,6 @@ type RequestHeaders = Readonly<Record<string, string | readonly string[] | undef
 export interface BundleRequest {
   headers: RequestHeaders;
   method?: string | undefined;
-  baseUrl?: string | undefined;
 }
 
 export interface Service {
@@ -120,7 +119,7 @@ export interface Service {
   /** Returns the URL path for a bundle ID. */
   urlOf(bundleId: string): string;
   /** Fixed URL path served by `serveScript`. */
-  scriptUrl: string;
+  readonly scriptUrl: string;
   /** Returns the script URL path for the configured delivery mode. */
   srcFor(headers: RequestHeaders): string;
   /** Identifies the visitor's engine and version. Returns `null` for an unrecognized visitor. */

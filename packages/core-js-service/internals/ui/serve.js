@@ -2,7 +2,7 @@ import normalizeHeaders from './normalize-headers.js';
 import varyBy from './vary.js';
 import parseAcceptEncoding from '../domain/accept-encoding.js';
 import readListHeader from '../domain/read-list-header.js';
-import { CACHE_CONTROL, CONTENT_TYPE, ENCODING_PREFERENCE } from '../../config.js';
+import { ABSENT_ENCODING_PREFERENCE, CACHE_CONTROL, CONTENT_TYPE, ENCODING_PREFERENCE } from '../../config.js';
 
 // Rank implicit identity below explicitly accepted encodings.
 const IMPLICIT_IDENTITY = 0.0001;
@@ -15,8 +15,10 @@ function selectEncoding(quality, stored) {
   // Use a fallback encoding when the header exceeds the parsing limit.
   if (quality === null && stored.includes('identity')) return 'identity';
 
-  // RFC 9110 permits any available coding when Accept-Encoding is absent.
-  if (!quality) return ENCODING_PREFERENCE.find(it => stored.includes(it)) ?? null;
+  if (!quality) {
+    const order = quality === undefined ? ABSENT_ENCODING_PREFERENCE : ENCODING_PREFERENCE;
+    return order.find(it => stored.includes(it)) ?? null;
+  }
 
   let chosen = null;
   let best = 0;
@@ -99,13 +101,12 @@ function send({ method = 'GET', headers }, response, { bytes, digest }, encoding
   const isMatch = matches(headers['if-none-match'], etag);
   if (isMatch && method !== 'GET' && method !== 'HEAD') return end(response, 412);
 
+  response.setHeader('etag', etag);
+  if (isMatch) return end(response, 304);
+
   response.setHeader('content-type', CONTENT_TYPE);
   response.setHeader('x-content-type-options', 'nosniff');
-  response.setHeader('etag', etag);
-
   if (encoding !== 'identity') response.setHeader('content-encoding', encoding);
-
-  if (isMatch) return end(response, 304);
 
   response.statusCode = 200;
   response.setHeader('content-length', bytes.length);

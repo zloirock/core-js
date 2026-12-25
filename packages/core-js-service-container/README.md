@@ -80,19 +80,51 @@ On `SIGTERM` or `SIGINT`, the container stops scheduling background bundles. Bui
 
 ## Proxy the script through your application origin
 
-Make `/polyfills.js` on your application's origin forward to the container's `/polyfills.js`. For example, if NGINX runs on the same host as the container above, add this location to the application's server block:
+Make `/polyfills.js` on your application's origin forward to the container's `/polyfills.js`. The following example uses NGINX on the same host and the njs HTTP module. The built-in `$http_accept_encoding` loses the distinction between an absent header and an empty one. Some NGINX versions also drop repeated fields.
+
+Save this module as `/etc/nginx/selection.js`. An empty field requests uncompressed bytes. For an absent field, returning an empty string tells NGINX to omit the header.
+
+```js
+function acceptEncoding(request) {
+  const values = [];
+  request.rawHeadersIn.forEach(field => {
+    if (field[0].toLowerCase() === 'accept-encoding') values.push(field[1]);
+  });
+  if (!values.length) return '';
+  return values.join(', ') || 'identity';
+}
+
+export default { acceptEncoding };
+```
+
+Load `ngx_http_js_module` once at the top level of the NGINX configuration and register the function in `http`.
+
+```plaintext
+load_module modules/ngx_http_js_module.so;
+
+http {
+    js_import selection from /etc/nginx/selection.js;
+    js_set $script_encoding selection.acceptEncoding;
+    # ...
+}
+```
+
+Add this location to the application's server block.
 
 ```plaintext
 location = /polyfills.js {
     proxy_pass http://127.0.0.1:3000/polyfills.js;
+    proxy_pass_request_headers off;
     proxy_set_header User-Agent $http_user_agent;
-    proxy_set_header Accept-Encoding $http_accept_encoding;
+    proxy_set_header Accept-Encoding $script_encoding;
     proxy_set_header If-None-Match $http_if_none_match;
     proxy_cache off;
 }
 ```
 
-Forward the visitor's `User-Agent`, `Accept-Encoding`, and `If-None-Match` without adding encodings that the browser did not request. Do not put a shared cache in front of this path or generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache, no-transform`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
+Forward the original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare direct and proxied requests with no `Accept-Encoding`, an empty field and two fields such as `br, identity;q=0` followed by `gzip`. Check the status, encoding and `ETag`. Verify that cookies, credentials and custom headers do not reach the container. The service uses explicit support for `zstd` to identify some iOS versions even though it never sends zstd. Adding it can leave older devices without required polyfills. Removing it can increase the bundle size. Rewriting other encodings can result in an unreadable response or a `406`.
+
+Disable shared caching for script paths, including any positive minimum TTL on CloudFront. Remove inherited `CDN-Cache-Control` and `Surrogate-Control` overrides even on errors. Do not generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache, no-transform`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
 
 ## Add the script to your HTML
 

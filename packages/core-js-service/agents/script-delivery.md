@@ -12,6 +12,6 @@
 ## Headers
 
 - Read names case-insensitively. The last spelling wins. Preserve field values and the caller's headers. Merge `Vary` fields case-insensitively and preserve `*`.
-- Respect encoding weights and wildcards. Rank implicit identity last. Distinguish an absent field from an empty one. Keep the tie order in [config.js](../config.js).
+- Respect encoding weights and wildcards. Rank implicit identity last. With no field, prefer gzip, then identity, then Brotli. An empty field accepts only identity. Keep the tie order in [config.js](../config.js).
 - Apply `HEADER_LIMIT` before parsing a user agent, encoding list or validator. Count the separators between repeated list fields. Ignore oversized values in full to avoid changing a weight, browser version or validator by truncation.
 - On overflow use the baseline for identification, prefer available identity for encoding and send the full ready response for validation. An oversized encoding field supplies no iOS version signal.

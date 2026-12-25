@@ -35,7 +35,13 @@ A planned bundle is ready only when the current generation has all configured en
 
 Both handlers return `406` when the client accepts no eligible encoding. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` when neither the selected bundle nor the baseline is available. Redirects and errors use `Cache-Control: private, no-store`. A `304` keeps the cache policy of the corresponding `200` response.
 
-Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User-Agent`, `Accept-Encoding` and `If-None-Match` unchanged. The service uses the browser's advertised `zstd` support to identify some iOS versions.
+Without `Accept-Encoding`, the service prefers gzip, then identity, then Brotli. An empty field accepts only identity. For equal explicit weights, Brotli takes priority over gzip and identity.
+
+Forward the visitor's original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare the headers at the browser and at the service, including on HTML requests that select a bundle. Normalizing the encoding list can cause an unsupported encoding or a `406`.
+
+The service uses explicit, positive `zstd` support as an iOS version signal even though it never sends zstd. A proxy that adds this token can cause missing polyfills on older iPhones. If the original field is unavailable, the service cannot distinguish that case. Dropping the token can increase the bundle size. Some iOS browsers report a frozen OS version, and Firefox can send the same `Version/...` and `Mobile/...` tokens as Safari. Without a stronger signal, Safari can receive polyfills for older versions.
+
+Honor `Vary` and `Cache-Control`. Disable shared caching for fixed URLs, including any positive minimum TTL on CloudFront. Remove inherited `CDN-Cache-Control` and `Surrogate-Control` overrides on all responses, including redirects and errors.
 
 ### Updating an application
 
