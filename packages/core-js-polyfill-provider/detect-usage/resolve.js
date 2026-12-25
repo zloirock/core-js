@@ -31,6 +31,7 @@ import {
   bodyRunsAtInvocation,
   bindingPolyfillHint,
   bindsModuleDefault,
+  borrowsReceiverSpan,
   boundModuleDefaultSource,
   calleeYieldedContainer,
   prototypeChainMayLend,
@@ -43,6 +44,7 @@ import {
   callArgumentMayBeObserved,
   collectFoldedReceiverSideEffects,
   collectParamBindingNames,
+  createInstanceNodeCache,
   definedBranchOfGuardConditional,
   deleteHostAboveChain,
   findNodeSlot,
@@ -97,6 +99,7 @@ import {
   mutatedStaticKey,
   navComputedKeyEffects,
   nodeCarriesSourceSpan,
+  nodePositionKey,
   noReassignmentReachesUsage,
   pathOfNode,
   patternLevelKeepsSentinels,
@@ -4459,6 +4462,61 @@ export function inlineCallReturnExpression(hop, {
   return null;
 }
 
+// the arguments being paired with a parameter's pattern, those whose pairing came back to itself (`var { value: x } = read(x)`)
+// and the reads minted for their slots: minted anew on every turn, such a read never meets a guard keyed by nodes
+const argumentsInFlight = new Set();
+const selfReadArguments = createInstanceNodeCache();
+const selfReadSlots = createInstanceNodeCache();
+
+// the adapter an instance was created with, whichever view of it asks (`readKeepingAdapter`, a value proof's)
+function instanceAdapter(adapter) {
+  let instance = adapter;
+  for (let above = Object.getPrototypeOf(instance); above && above !== Object.prototype; above = Object.getPrototypeOf(above)) {
+    instance = above;
+  }
+  return instance;
+}
+
+// the marks of one build, an instance's own: a tree transformed again, edited in between, is judged anew, and so is
+// a node another file holds as well. Babel's table of bindings stands for the build: the late walk over what the
+// siblings left crawls the program into a new one, and an argument a sibling has edited is judged anew there
+function buildMarks(marks, { adapter, path }) {
+  const instance = instanceAdapter(adapter);
+  const build = path?.ctx ?? path?.hub?.file?.scope?.bindings ?? path?.hub ?? instance;
+  let nodes = marks.get(instance, build);
+  if (!nodes) marks.set(instance, build, nodes = new WeakSet());
+  return nodes;
+}
+
+// the slot a destructured parameter reads off its argument. a pairing that asks for itself finds nothing, and
+// neither does such a one reached from another: each arm of a selection between such calls would go round again.
+// a pairing that reads none of itself, a reader standing after the loop, still follows it
+function argumentSlotValue(pattern, { node, ctx, seen }, name) {
+  const selfRead = buildMarks(selfReadArguments, ctx);
+  if (argumentsInFlight.has(node)) selfRead.add(node);
+  if (selfRead.has(node) && [...argumentsInFlight].some(arg => selfRead.has(arg))) {
+    refuseReentry();
+    return null;
+  }
+  argumentsInFlight.add(node);
+  try {
+    const value = withReentrantQuestion(() => certainPairedSlotValue({ pattern, init: node, name, ctx, seen }), 'lookup');
+    // a slot the source spells out is a node of its own, which the walk knows already. a minted read borrows the
+    // span of its receiver, or has none where the receiver has none
+    if (value && selfRead.has(node) && (nodePositionKey(value.node) === null || borrowsReceiverSpan(value.node))) {
+      buildMarks(selfReadSlots, ctx).add(value.node);
+    }
+    return value;
+  } finally {
+    argumentsInFlight.delete(node);
+  }
+}
+
+// what a walk keeps a folded nav by: the reads minted for the slots of self-reading arguments are all one to it
+export function navIdentity(ctx, node) {
+  return buildMarks(selfReadSlots, ctx).has(node) ? selfReadSlots : node;
+}
+
 function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
   const callee = resolved.node;
   // a return that reads no parameter, nor the arguments object, hands back the same value whatever
@@ -4551,7 +4609,7 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
         && !paramReturnsTheValue(callee, dropLeadingThisParam(callee.params).indexOf(param)) ? null : source;
     }
     // ... while a destructured parameter's leaf holds the slot its pattern names, read at the call
-    const value = certainPairedSlotValue({ pattern: target, init: source.node, name: tail.name, ctx: source.ctx, seen: source.seen });
+    const value = argumentSlotValue(target, source, tail.name);
     return value ? { ...source, node: value.node, ctx: { ...source.ctx, scope: value.scope } } : null;
   }
   // a body that never READS a param yields the same value for every argument (`(x) => globalThis`,

@@ -66,3 +66,54 @@ QUnit.test('a nullable realm parameter keeps the order of its static call', asse
   assert.same(read(foreign), 29);
   assert.deepEqual(events, ['owner', 'get', 'key', 'method', 'arg']);
 });
+
+QUnit.test('an arrow returning a function hands on its name', assert => {
+  const handler = prefix => function onClick() { return prefix; };
+  const model = title => class Model { static label = title; };
+  const { name } = handler('menu');
+  assert.same(name.at(0), 'o');
+  assert.same(handler(['menu'])().at(-1), 'menu');
+  assert.same(model('menu').label.at(0), 'm');
+});
+
+QUnit.test('a call can read the variable it initializes', assert => {
+  function read({ value }) { return value; }
+  function init(ready) {
+    if (ready) return 'ok'.at(0);
+    var state = read(state);
+    return state.at(0);
+  }
+  function open(ready) {
+    if (ready) return ['ok'].at(-1);
+    var { view } = { view: read(view) };
+    return view.at(0);
+  }
+  assert.same(init(true), 'o');
+  assert.same(open(true), 'ok');
+  assert.throws(() => init(false), TypeError);
+  assert.throws(() => open(false), TypeError);
+});
+
+QUnit.test('a factory called through a local of the same name hands on its method', assert => {
+  function make() { return { get: () => Math }; }
+  function build() { return { tools: make() }; }
+  function run() {
+    const make = build;
+    const { tools: { get } } = make();
+    return get().fround(1.1);
+  }
+  assert.same(run(), 1.100000023841858);
+});
+
+QUnit.test('an argument with the name of the local its call goes through is the outer value', assert => {
+  const tools = { math: Math };
+  function pick({ math }) { return math; }
+  function build() { return pick(tools); }
+  const services = { tools: build };
+  function run() {
+    const { tools } = services;
+    const math = tools();
+    return math.fround(1.1);
+  }
+  assert.same(run(), 1.100000023841858);
+});

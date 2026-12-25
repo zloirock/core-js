@@ -4983,7 +4983,7 @@ export function escapedCtorReferencesReducer({
     let summary = returnedWriteSummaries.get(callee);
     if (summary === undefined) {
       summary = null;
-      const returned = unwrapRuntimeExpr(callee.body?.body?.at(-1)?.argument);
+      const returned = callee.body?.type === 'BlockStatement' && unwrapRuntimeExpr(callee.body.body.at(-1)?.argument);
       const params = dropLeadingThisParam(callee.params ?? []);
       const index = returned?.type === 'Identifier' ? params.findIndex(param => param.name === returned.name) : -1;
       if (index >= 0) {

@@ -203,7 +203,9 @@ import {
 } from '../helpers/ast-patterns.js';
 import {
   canonicalArrayIndex,
+  hasRange,
   literalNodeValue,
+  nodeRangeContains,
   PATTERN_WRAPPERS,
   PRIMITIVE_WRAPPERS,
   toHint as receiverTypeHint,
@@ -225,6 +227,7 @@ import {
   certainPairedSlotValue,
   callYieldedLiteral,
   yieldedSlotValue,
+  navIdentity,
   pairedYieldedContainer,
   peelChainRootValue,
   realmYieldingCallView,
@@ -5315,6 +5318,13 @@ function slotReadAffectsCycle({ hop, binding, name, walk }, identity, values) {
   return false;
 }
 
+// does the literal hold the node, where neither carries a span to tell by: asked once a walk for each pair
+function heldInLiteral(stateTokens, literal, node) {
+  const held = contextAnswerTable(stateTokens, subtreeContainsNode, [literal]);
+  if (!held.has(node)) held.set(node, subtreeContainsNode(literal, node));
+  return held.get(node);
+}
+
 // the union half of the reassigned-hop continuation: a NON-dominating reassignment leaves the
 // init live (the primary keeps walking it), but the read may see any enumerable written value
 // too - each walks the SAME remaining path into the union sink (usage-global over-inject; the
@@ -5340,6 +5350,11 @@ function collectReassignedHopUnion(step, identity) {
   if (identity && walk.stateTokens) {
     const { walkPath, privateKey, yieldedArgs, getterReceiver } = walk;
     const read = slotReadAffectsCycle(step, identity, values) ? walk.slotReadNode : null;
+    // the arguments of a call tell apart the reads inside the literal it yields, and no others. a node is inside
+    // by its span, a read minted off a receiver by the span it borrows; one without a span is looked for there
+    const literal = yieldedArgs?.paramArgs.literal;
+    const inLiteral = literal && (hasRange(literal) && hasRange(identity)
+      ? nodeRangeContains(literal, identity) : heldInLiteral(walk.stateTokens, literal, identity));
     // Destructured bindings share their declaration node. Inherited getters
     // can read different properties on each receiver at the same declaration.
     const context = [
@@ -5348,7 +5363,7 @@ function collectReassignedHopUnion(step, identity) {
       getterReceiver?.walk.slotReadNode,
       read,
       privateKey,
-      yieldedArgs,
+      inLiteral ? yieldedArgs : null,
       walkPath.length,
       ...walkPath,
     ];
@@ -6099,9 +6114,11 @@ function memberNavFold(node, ctx) {
 // a getter re-entering its own class at another key is no cycle. Re-folding a nav this path has
 // already folded is one - two bindings written with reads off each other (`a = b.next` beside
 // `b = a.prev`) fold each other's navs at every level of their reassignment unions, and the depth
-// cap bounds such a walk's length, not its branching
+// cap bounds such a walk's length, not its branching. a nav minted anew on every turn has no node to
+// know it by (`navIdentity`)
 function foldNavIntoWalk({ hop, walk }, node) {
-  if (cycleGuardHas(walk.foldedNavs, node)) return null;
+  const nav = navIdentity(hop.ctx, node);
+  if (cycleGuardHas(walk.foldedNavs, nav)) return null;
   const fold = memberNavFold(node, hop.ctx);
   if (!fold) return null;
   const { adapter } = hop.ctx;
@@ -6111,7 +6128,7 @@ function foldNavIntoWalk({ hop, walk }, node) {
     walkPath: [...fold.keys, ...walkPath],
     privateKey: fold.privateKey,
     depth: depth + 1,
-    foldedNavs: new Set(walk.foldedNavs).add(node),
+    foldedNavs: new Set(walk.foldedNavs).add(nav),
     // the fold's keys are the RECEIVER EXPRESSION's own: a discard drops that text whole and the
     // caller replays it whole, so a getter read at one of them is rescuable. the keys the PATTERN
     // consumes below them are not - erasing one of those leaves no text to replay it
@@ -6944,6 +6961,8 @@ function walkStaticContainerSlot({ hop, walk }) {
     walkPath: walkPath.slice(1),
     privateKey: false,
     getterReceiver: null,
+    // an argument stands at the call site, outside the literal whose parameters the call fills
+    yieldedArgs: slotHop.node === value ? walk.yieldedArgs : null,
     depth: depth + 1,
     containerPath: [...containerPath, walkPath[0]],
     navKeys: navKeys > 0 ? navKeys - 1 : 0,

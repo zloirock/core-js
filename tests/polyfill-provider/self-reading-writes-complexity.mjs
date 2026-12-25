@@ -3,13 +3,15 @@
 // itself adds nothing to what a reader of the binding's values walks (`readsOffBindingItself`). count the binding
 // lookups the detection makes over k blocks and over 2k - the census pre-pass and every member read, both parsers,
 // both methods: a reader walking the binding again through each such write grows with a power of the blocks, and a
-// union folding them into itself with their factorial
+// union folding them into itself with their factorial. And a variable a destructuring initializes from calls reading
+// it, one call per arm of a selection: the arms add nothing to one another, while a reader free to follow them in any
+// order, or to go round through them for as long as its depth cap allows, never finishes
 import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import { collectFileCensus } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
-import { adapters, createChecker, resolvePure } from './harness.mjs';
+import { adapters, createChecker, findNode, resolvePure } from './harness.mjs';
 
 const { checkTruthy, finish } = createChecker('self-reading-writes-complexity');
 
@@ -29,10 +31,57 @@ function cursorSource(blocks, memberWrite) {
   return `export function walk(list) {\n  let node = null;\n  for (const item of list) {\n${ body.join('\n') }\n  }\n}`;
 }
 
-// the binding lookups and the claims detecting `blocks` blocks makes, the lookups cut short past `budget` - an
-// unbounded walk must fail this suite, not hang it (`lookups: null`)
-function detect({ parser, method, memberWrite, blocks, budget = Infinity }) {
-  const program = parser.parseAndScope(cursorSource(blocks, memberWrite));
+// `count` arms of one selection, every one chosen by its own mode
+function selection(count, arm) {
+  return Array.from({ length: count }, (unused, index) => index < count - 1 ? `mode === ${ index } ? ${ arm(index) } : ` : arm(index)).join('');
+}
+
+// what the variable reaches a call through: the only argument, the same of a call awaited, a slot of its own in each
+// callee, an argument beside another one, the closure of the callee, or a variable read off it
+const INITIALIZERS = {
+  'only argument': arms => `function read({ value }) { return value; }
+var { value: rows } = ${ selection(arms, () => 'read(rows)') };
+rows.at(0);`,
+  'awaited call': arms => `function read({ value }) { return value; }
+async function run() {
+  var { value: rows } = ${ selection(arms, () => 'await read(rows)') };
+  return rows.at(0);
+}`,
+  'positional slot': arms => `${ Array.from({ length: arms }, (unused, index) => `const read${ index } = ([${ ', '.repeat(index) }item]) => item;`).join('\n') }
+for (const seed of seeds) {
+  var { value: rows } = rows ? ${ Array.from({ length: arms }, (unused, index) => `read${ index }(rows)`).join(' || ') } : seed;
+}
+rows.at(0);`,
+  'argument beside another': arms => `function wrap(value, label) { return { value, label }; }
+for (const seed of seeds) {
+  var { value: rows, label } = rows ? ${ selection(arms, index => `wrap(rows, ${ index })`) } : seed;
+}
+rows.at(0);`,
+  'another variable': arms => `function wrap(value) { return { value }; }
+var { value: { next: rows } } = tail;
+var { value: tail } = ${ selection(arms, index => index ? 'wrap(rows)' : '{ value: rows }') };
+rows.at(0);`,
+  closure: arms => `function wrap(label) { return { value: rows, label }; }
+for (const seed of seeds) {
+  var { value: rows, label } = rows ? ${ selection(arms, index => `wrap(${ index })`) } : seed;
+}
+rows.at(0);`,
+};
+
+// the binding lookups and the claims detecting `source` makes, the lookups cut short past `budget` - an
+// unbounded walk must fail this suite, not hang it (`lookups: null`). `bare` takes the positions off every node,
+// the way a tree another plugin has rebuilt comes, and `halved` leaves the arguments of the calls their `start`
+// alone, the way one copying a single offset to the node it makes does
+function detect({ parser, method, source, budget = Infinity, bare = false, halved = false }) {
+  const program = parser.parseAndScope(source);
+  if (bare) findNode(program.node, node => {
+    for (const key of ['start', 'end', 'loc', 'range']) delete node[key];
+    return false;
+  });
+  if (halved) findNode(program.node, node => {
+    if (node.type === 'CallExpression') for (const argument of node.arguments) for (const key of ['end', 'loc', 'range']) delete argument[key];
+    return false;
+  });
   let mutated = null;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
     method,
@@ -65,10 +114,10 @@ function detect({ parser, method, memberWrite, blocks, budget = Infinity }) {
 for (const parser of adapters) for (const method of ['usage-pure', 'usage-global']) {
   for (const [spelling, memberWrite] of Object.entries(MEMBER_WRITES)) {
     const label = `${ parser.name }/${ method }/${ spelling }`;
-    const short = detect({ parser, method, memberWrite, blocks: 6 });
+    const short = detect({ parser, method, source: cursorSource(6, memberWrite) });
     // twice the blocks: a detection quadratic in them makes about four times the lookups, one walking the cursor
     // again per such write eight times and more, one folding them into their own union thousands of times
-    const long = detect({ parser, method, memberWrite, blocks: 12, budget: short.lookups * 5 });
+    const long = detect({ parser, method, source: cursorSource(12, memberWrite), budget: short.lookups * 5 });
     checkTruthy(`${ label }/the member reads claim`, short.claims > 0, `${ short.claims } claims`);
     checkTruthy(`${ label }/doubled member reads claim`, long.claims > short.claims, `${ short.claims } -> ${ long.claims } claims`);
     checkTruthy(
@@ -82,6 +131,76 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
       `${ short.lookups } -> ${ long.lookups ?? `past ${ short.lookups * 5 }` }`,
     );
   }
+  for (const [spelling, source] of Object.entries(INITIALIZERS)) {
+    const label = `${ parser.name }/${ method }/${ spelling }`;
+    // three arms make at most a few thousand lookups, and six up to five times as many: following the arms in any
+    // order makes a hundred times as many and more
+    const short = detect({ parser, method, source: source(3), budget: 1e4 });
+    const long = detect({ parser, method, source: source(6), budget: (short.lookups ?? 0) * 6 });
+    checkTruthy(`${ label }/the read of the variable claims`, short.claims > 0, `${ short.claims } claims`);
+    checkTruthy(`${ label }/lookups of three arms are bounded`, short.lookups !== null, 'past 10000');
+    checkTruthy(
+      `${ label }/doubled arms make a bounded factor of lookups`,
+      long.lookups !== null && long.claims > 0,
+      `${ short.lookups } -> ${ long.lookups ?? `past ${ (short.lookups ?? 0) * 6 }` }, ${ long.claims } claims`,
+    );
+    // a read minted for a slot has no span to be known by there, and the walk still has to end. it makes up to an
+    // order more lookups than one that can tell where a read stands
+    const bare = detect({ parser, method, source: source(3), budget: 1e5, bare: true });
+    checkTruthy(`${ label }/lookups without positions are bounded`, bare.lookups !== null && bare.claims > 0, `${ bare.claims } claims`);
+    const halved = detect({ parser, method, source: source(3), budget: 1e5, halved: true });
+    checkTruthy(`${ label }/lookups with half a span on the arguments are bounded`, halved.lookups !== null && halved.claims > 0, `${ halved.claims } claims`);
+  }
+}
+
+// A table beside the value a call yields, the value a search has narrowed turn by turn. Whether a read stands inside
+// the literal the call yields is told by spans, and in a tree without them is asked of the literal itself: once for
+// each read of a walk. Asked on every question, it reads the table again for each turn, twice as often and more
+function tableSource(steps, entries) {
+  const turns = Array.from({ length: steps }, (unused, index) => `  const a${ index + 1 } = path[${ index }] ? a${ index }?.left : a${ index }?.right;`);
+  return `export function search(path, id) {
+  const config = ${ '{ right: '.repeat(steps) }{ math: Math }${ ' }'.repeat(steps) };
+  const initial = config, tree = initial, a0 = tree;
+${ turns.join('\n') }
+  function snapshot(id) { return { node: a${ steps }, id, ${ Array.from({ length: entries }, (unused, index) => `k${ index }: ${ index }`).join(', ') } }; }
+  return snapshot(id).node?.math.fround(1.25);
+}`;
+}
+
+function tableReads(parser, steps, entries, bare) {
+  const program = parser.parseAndScope(tableSource(steps, entries));
+  let reads = 0;
+  let claims = 0;
+  findNode(program.node, node => {
+    if (bare) for (const key of ['start', 'end', 'loc', 'range']) delete node[key];
+    if (typeof node.type === 'string' && /^k\d+$/.test(node.key?.name)) {
+      const { type } = node;
+      Object.defineProperty(node, 'type', {
+        configurable: true,
+        get() {
+          reads++;
+          return type;
+        },
+      });
+    }
+    return false;
+  });
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global', resolvePure });
+  const core = createUsageHandlerCore({ adapter, method: 'usage-global', resolvePure, onUsage() { claims++; } });
+  for (const path of parser.collectPaths(program, 'MemberExpression')) core.emitMemberUsage(path);
+  return { reads, claims };
+}
+
+for (const parser of adapters) for (const [steps, entries] of [[4, 32], [8, 64]]) {
+  const label = `${ parser.name }/table beside a yielded value/${ steps } turns`;
+  const spans = tableReads(parser, steps, entries, false);
+  const bare = tableReads(parser, steps, entries, true);
+  checkTruthy(`${ label }/its entries are read`, spans.reads > entries && spans.claims > 0, `${ spans.reads } reads, ${ spans.claims } claims`);
+  checkTruthy(
+    `${ label }/a tree without positions reads them at most 1.5x as often`,
+    bare.claims > 0 && bare.reads <= spans.reads * 1.5,
+    `${ spans.reads } -> ${ bare.reads } reads`,
+  );
 }
 
 finish();

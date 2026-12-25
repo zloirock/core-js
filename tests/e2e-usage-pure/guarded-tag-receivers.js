@@ -108,3 +108,15 @@ QUnit.test('guarded static calls capture receiver before getter rebinds the vari
   assert.same(callGroupBy(false), 81);
   assert.deepEqual(callGroupBy(true), [1]);
 });
+
+QUnit.test('a tag with a receiver bound on the spot calls the bound function', assert => {
+  function css(parts, size) {
+    this.style = parts[0];
+    return parts.at(-1) + size;
+  }
+  const box = {};
+  const list = Array;
+  assert.same(css.bind(box)`red${ 1 }px`, 'px1');
+  assert.same(box.style.at(0), 'r');
+  assert.deepEqual(Array.from.bind(list)`ab`, ['ab']);
+});

@@ -91,3 +91,14 @@ QUnit.test('async: optional constructor call keeps await lowerable', async asser
   async function read(arr) { return new (arr.at?.(await Promise.resolve(0)))(7); }
   assert.same((await read([C])).value, 7);
 });
+
+QUnit.test('async: a call behind await can read the variable it initializes', async assert => {
+  async function load({ value }) { return value; }
+  async function open(ready) {
+    if (ready) return ['ok'].at(-1);
+    var data = await load(data);
+    return data.at(0);
+  }
+  assert.same(await open(true), 'ok');
+  await assert.rejects(open(false), TypeError);
+});
