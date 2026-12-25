@@ -1,11 +1,12 @@
-import { STRICT } from '../helpers/constants.js';
+import { GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
 
 QUnit.test('Date#@@toPrimitive', assert => {
   const toPrimitive = Date.prototype[Symbol.toPrimitive];
   assert.isFunction(toPrimitive);
   assert.arity(toPrimitive, 1);
   assert.nonEnumerable(Date.prototype, Symbol.toPrimitive);
-  assert.nonWritable(Date.prototype, Symbol.toPrimitive);
+  // Rhino 1.8.0 added both Proxy and the native method, which is writable through 1.9.3.
+  if (!RHINO || typeof GLOBAL.Proxy != 'function') assert.nonWritable(Date.prototype, Symbol.toPrimitive);
   const date = new Date();
   assert.same(date[Symbol.toPrimitive]('string'), date.toString(), 'generic, hint "string"');
   assert.same(date[Symbol.toPrimitive]('number'), +date, 'generic, hint "number"');
