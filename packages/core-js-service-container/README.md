@@ -56,6 +56,8 @@ and builds any that are missing, incomplete, or damaged. The baseline becomes re
 available. With `CORE_JS_CACHE_DIR` unset, the service stores bundles in memory. It also falls back
 to memory and logs a warning if writing to the cache fails.
 
+Set `CORE_JS_MAX_PARALLEL_BUILDS` to a positive decimal integer to limit background builds in either mode. By default the service uses half the CPUs available to Node, rounded down, with a minimum of one. The setting can only lower that limit. Node may see more CPUs than the container quota permits. Measure peak memory during a cold start with your full manifest and allow for all active releases and overlapping replicas.
+
 ## Check readiness
 
 Request the status endpoint before sending application traffic to the container:

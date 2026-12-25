@@ -59,7 +59,8 @@ try {
     const first = direct.start();
     strictEqual(await first.ready, true, 'warm-1 #1: build the baseline with these settings');
     await first.warmed;
-    const delegated = await within(createServiceWithPlanner(serviceOptions, planner.plan));
+    const delegated = await within(createServiceWithPlanner({ ...serviceOptions, maxParallelBuilds: 1 }, planner.plan));
+    deepStrictEqual(delegated.plan, direct.plan, 'warm-3: the build limit does not affect the plan');
     strictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #13: worker preserves compression settings');
     const second = delegated.start();
     strictEqual(await second.ready, false, 'warm-1 #2: reuse the baseline across planners');

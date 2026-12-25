@@ -58,6 +58,13 @@ deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ diges
 throws(() => configFromEnv(cache, `sha256:../${ digest }`), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #8');
 
 const versioned = { CORE_JS_RELEASES_DIR: 'deploy/releases' };
+for (const input of [{ CORE_JS_MANIFEST_PATH: 'manifest.json' }, versioned]) {
+  deepStrictEqual(configFromEnv({ ...input, CORE_JS_MAX_PARALLEL_BUILDS: '2' }).maxParallelBuilds, 2, 'container-config-2: parse the build limit');
+  for (const value of ['', '0', '-1', '01', '1.5', '1e3', ' 2', '9007199254740992', 2]) {
+    throws(() => configFromEnv({ ...input, CORE_JS_MAX_PARALLEL_BUILDS: value }), /CORE_JS_MAX_PARALLEL_BUILDS/, 'container-config-2: invalid build limit');
+  }
+}
+
 deepStrictEqual(configFromEnv(versioned), {
   releases: { directory: 'deploy/releases', retentionSeconds: 604800 },
   cacheDirectory: null,

@@ -16,7 +16,7 @@ const plan = {
   ],
 };
 
-function fake({ fails = [], concurrency = 1 } = {}) {
+function fake({ fails = [], concurrency = 1, maxParallelBuilds } = {}) {
   const store = new Map();
   const order = [];
   const reported = [];
@@ -24,6 +24,7 @@ function fake({ fails = [], concurrency = 1 } = {}) {
   let peak = 0;
 
   const warm = createWarm(plan, {
+    maxParallelBuilds,
     ...concurrency === null ? null : { concurrency },
     warn(condition, message) { reported.push([condition, message]); return true; },
     bundles: {
@@ -109,6 +110,26 @@ const drained = await byDefault.warm.buckets();
 // them by that very identifier - and with workers in flight neither sees the other's `put` in time
 deepStrictEqual([...new Set(drained.built)].toSorted(), ['busy', 'middling', 'rare'], 'warm-3 #6');
 strictEqual(byDefault.peak(), Math.min(CONCURRENCY, plan.buckets.length), 'warm-3 #7');
+
+for (const [concurrency, maxParallelBuilds, expected] of [[1, 2, 1], [3, 1, 1], [3, 2, 2], [3, 3, 3], [3, Number.MAX_SAFE_INTEGER, 3]]) {
+  const limited = fake({ concurrency, maxParallelBuilds });
+  await limited.warm.buckets();
+  strictEqual(limited.peak(), expected, 'warm-3: a limit can only reduce parallelism');
+  deepStrictEqual(limited.store.keys().toArray().toSorted(), ['busy', 'middling', 'rare'], 'warm-3: finish the whole queue');
+}
+
+const capped = createRuntime({ scope: ['es.array.at', 'es.object.group-by'], targets: { chrome: '80' }, maxParallelBuilds: 1 });
+let pending = 0;
+let checked = 0;
+capped.bundles.has = async () => {
+  strictEqual(++pending, 1, 'warm-3: the service applies the limit to its bucket queue');
+  await Promise.resolve();
+  pending--;
+  checked++;
+  return true;
+};
+deepStrictEqual((await capped.service.start().warmed).failed, [], 'warm-3: no overlapping claims at a limit of one');
+ok(checked >= 3, 'warm-3: check the baseline and at least two other buckets');
 
 const stopping = fake();
 const controller = new AbortController();

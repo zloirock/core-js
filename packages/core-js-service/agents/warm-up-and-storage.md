@@ -5,7 +5,7 @@
 - **configure-4** - Compression options replace the entire set of encodings. Default to identity and gzip. Capture codec options and dictionary bytes at service creation so planning and compression use the same inputs. Reject configurations that cannot deliver a complete, independently decodable response. See [compression validation](../internals/application/resolve-compression.js).
 - **warm-1** - Start once and reuse both promises. Baseline failure rejects both. After `ready`, await the optional `beforeBuckets` hook, then build in descending traffic share. Hook failure rejects `warmed`. Record failed bucket IDs and continue. On cancellation finish claimed work and skip pruning unless it has already started.
 - **warm-2** - Skip complete bundles in the current generation. Allow parallel bucket writes within a single warm-up.
-- **warm-3** - Bound parallel builds by half the available CPUs, rounded down with a minimum of one. Leave room for parallel work inside the builder.
+- **warm-3** - Bound parallel builds by half the available CPUs, rounded down with a minimum of one. Apply `maxParallelBuilds` as a further cap on background builds per instance. Keep it out of cache identities.
 - **get-bundle-1** - A planned ID is ready only with all current representations. Otherwise it is cold. An unplanned ID is ready if stored and unknown otherwise. Serve only the requested ID's bytes at its immutable URL.
 
 ## Cache ownership and retention

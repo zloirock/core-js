@@ -32,6 +32,7 @@ const service = createService({
   ignoreBrowserslistConfig: false,
   exclude: [/^es\.math\./],
   minify: true,
+  maxParallelBuilds: 2,
   directory: './cache',
   retain: 1,
   compression: { identity: true, gzip: { level: 9 }, br: false },
@@ -40,6 +41,8 @@ const service = createService({
   warn: (message: string) => console.warn(message),
 });
 
+// @ts-expect-error The build limit is numeric.
+createService({ scope: [], maxParallelBuilds: '1' });
 const id: string = service.plan.baseline.bundleId;
 const floor: string | undefined = service.plan.baseline.targets?.chrome;
 const threshold: string | undefined = service.plan.byEngine.get('chrome')?.[0].version;

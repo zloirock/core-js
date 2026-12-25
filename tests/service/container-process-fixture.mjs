@@ -34,7 +34,8 @@ if (disappearingManifest) {
 }
 
 await startContainer({
-  createService() {
+  createService({ maxParallelBuilds }) {
+    if (process.env.CONTAINER_REPORT_LIMIT) process.send({ maxParallelBuilds });
     if (process.env.CONTAINER_PLAN_FAILURE) throw new Error('fixture plan failure');
     return {
       start({ signal }) {

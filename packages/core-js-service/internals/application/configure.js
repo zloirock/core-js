@@ -42,6 +42,7 @@ export default function configure(options, { warn, resolveVersions }) {
     ignoreBrowserslistConfig = false,
     exclude = [],
     minify = true,
+    maxParallelBuilds,
     directory = null,
     retain = RETAIN_DEFAULT,
     compression = COMPRESSION_DEFAULT,
@@ -61,6 +62,10 @@ export default function configure(options, { warn, resolveVersions }) {
 
   if (!Array.isArray(exclude)) throw new TypeError('[core-js] `exclude` has to be an array');
   if (typeof minify != 'boolean') throw new TypeError('[core-js] `minify` has to be a boolean');
+
+  if (maxParallelBuilds !== undefined && (!Number.isSafeInteger(maxParallelBuilds) || maxParallelBuilds < 1)) {
+    throw new TypeError('[core-js] `maxParallelBuilds` has to be a positive safe integer');
+  }
 
   if (typeof route != 'string' || !route.startsWith('/')) {
     throw new TypeError('[core-js] `route` has to be a path starting with `/`');
@@ -83,6 +88,7 @@ export default function configure(options, { warn, resolveVersions }) {
     exclude: Object.freeze([...exclude]),
     targets: resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }),
     minify,
+    maxParallelBuilds,
     directory: directory === null ? null : resolve(directory),
     retain,
     compression: resolveCompression(compression),

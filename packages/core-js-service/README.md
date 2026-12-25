@@ -64,7 +64,7 @@ Browserslist resolves relative dates at service creation, including queries in t
 ## Startup
 
 Creating the service computes the bundle plan synchronously. The baseline covers all declared browser targets. The service builds separate bundles only for browsers it can identify from request headers.
-Each process keeps its own bundles in memory. On a cold start, each instance builds its own copies. Allow CPU and memory for warm-up on every replica.
+Each process keeps its own bundles in memory. On a cold start, each instance builds its own copies. Measure peak memory during a cold start with the full application scope and allow for overlapping replicas. Node can see more CPUs than the container quota permits. Lower `maxParallelBuilds` to reduce concurrent work. A single build can still use several threads.
 
 - `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
 - After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
@@ -81,6 +81,7 @@ Each process keeps its own bundles in memory. On a cold start, each instance bui
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
 | `minify` | `true` | Minify generated bundles. |
+| `maxParallelBuilds` | Automatic | Positive safe integer that caps simultaneous background builds per instance. The automatic limit is half the CPUs available to Node, rounded down, with a minimum of one. |
 | `route` | `'/__core-js'` | Public path for script URLs, including any proxy or mount prefix (for example, `/app/__core-js`). Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
 | `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. The service reads these options at creation. Enable at least one encoding. |

@@ -58,6 +58,18 @@ throws(() => resolve({ scope: [], minify: 'yes' }), /`minify`/, 'minify requires
 // `null` is "keep every generation", `0` is "keep only the one being served": both ends of the
 // range are reachable, because the difference is a directory that grows forever against a page that
 // loses its polyfills the moment it is deployed over
+class LimitedBuilds {
+  scope = [];
+  get maxParallelBuilds() { return 1; }
+}
+strictEqual(createService(new LimitedBuilds()).config.maxParallelBuilds, 1, 'warm-3: read a limit from a getter');
+const limited = await createServiceWithPlanner(new LimitedBuilds(), createBuildPlan);
+strictEqual(limited.config.maxParallelBuilds, 1, 'warm-3: preserve a getter limit with a delegated planner');
+
+for (const maxParallelBuilds of [null, false, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '2']) {
+  throws(() => resolve({ scope: [], maxParallelBuilds }), /maxParallelBuilds/, 'warm-3: reject an invalid build limit');
+}
+strictEqual(resolve({ scope: [], maxParallelBuilds: 2 }).config.maxParallelBuilds, 2, 'warm-3: keep the requested limit');
 strictEqual(resolve({ scope: [] }).config.retain, 1, 'bundles-4 #55');
 strictEqual(resolve({ scope: [], retain: null }).config.retain, null, 'bundles-4 #56');
 strictEqual(resolve({ scope: [], retain: 0 }).config.retain, 0, 'bundles-4 #57');

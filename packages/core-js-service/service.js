@@ -26,8 +26,9 @@ export async function createServiceWithPlanner(options, preparePlan) {
   return assembleService(config, plan, warn).service;
 }
 
-function configureService({ warn: warnSink, ...options }) {
+function configureService({ warn: warnSink, maxParallelBuilds, ...options }) {
   const warn = createWarn(warnSink);
+  options.maxParallelBuilds = maxParallelBuilds;
   return { config: configure(options, { warn, resolveVersions }), warn };
 }
 
@@ -43,7 +44,7 @@ function assembleService(config, plan, report) {
     warn,
   });
   const resolve = createResolver({ parseUserAgent });
-  const warm = createWarm(plan, { bundles, build: createBuilder(config), warn });
+  const warm = createWarm(plan, { bundles, build: createBuilder(config), maxParallelBuilds: config.maxParallelBuilds, warn });
   const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
   const serveOptions = {

@@ -25,6 +25,8 @@ export interface Options {
   exclude?: readonly (string | RegExp)[];
   /** Whether to minify bundles. Defaults to `true`. */
   minify?: boolean;
+  /** Positive safe integer limiting background builds per instance. Cannot raise the automatic CPU limit. */
+  maxParallelBuilds?: number;
   /** Cache parent for one replica. Give the service exclusive access from creation through warm-up. Defaults to `null` for memory-only storage. */
   directory?: string | null;
   /**
@@ -58,6 +60,7 @@ export interface Configuration {
   readonly exclude: readonly (string | RegExp)[];
   readonly targets: Readonly<Targets> | null;
   readonly minify: boolean;
+  readonly maxParallelBuilds: number | undefined;
   readonly directory: string | null;
   readonly retain: number | null;
   readonly compression: Readonly<Record<string, object>>;

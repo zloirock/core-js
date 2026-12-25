@@ -23,6 +23,7 @@ try {
   await writeFile(validPath, '{"modules":["es.array.at","es.object.group-by"]}');
   await checkPassiveImport();
   await checkInvalidManifest();
+  await checkBuildLimit();
   await checkSingleManifest();
   await checkVersionedReleases();
   await checkManifestRecovery();
@@ -63,6 +64,7 @@ function launch(manifestPath, port, extra = {}, { script = entry, ipc = false, p
       CORE_JS_MANIFEST_PATH: manifestPath,
       // Keep the test processes out of any cache configured by the invoking shell.
       CORE_JS_CACHE_DIR: undefined,
+      CORE_JS_MAX_PARALLEL_BUILDS: undefined,
       CORE_JS_IMAGE_DIGEST: undefined,
       CORE_JS_RELEASES_DIR: undefined,
       CORE_JS_RELEASE_RETENTION_SECONDS: undefined,
@@ -192,6 +194,24 @@ async function checkInvalidManifest() {
   deepStrictEqual(await stop(disconnected), { code: 0, signal: null }, 'container-process-2: shutdown after stderr closes');
 }
 
+async function checkBuildLimit() {
+  const folder = join(directory, 'limited');
+  await mkdir(folder);
+  await publishRelease(folder, 'app', []);
+  for (const versioned of [false, true]) {
+    for (const limit of [undefined, 2]) {
+      const instance = launch(versioned ? undefined : validPath, await freePort(), {
+        CORE_JS_RELEASES_DIR: versioned ? folder : undefined,
+        CORE_JS_MAX_PARALLEL_BUILDS: limit?.toString(),
+        CONTAINER_REPORT_LIMIT: '1',
+      }, { script: fixtureEntry, ipc: true });
+      const [options] = await within(once(instance.child, 'message'), 'service configuration');
+      strictEqual(options.maxParallelBuilds, limit, `warm-3: pass the build limit to the ${ versioned ? 'release' : 'single' } service`);
+      await stop(instance);
+    }
+  }
+}
+
 async function checkSingleManifest() {
   const validPort = await freePort();
   const valid = launch(validPath, validPort, { ...cache, BROWSERSLIST: 'chrome 140' });
@@ -219,6 +239,7 @@ async function checkVersionedReleases() {
   const versions = {
     CORE_JS_RELEASES_DIR: releases,
     CORE_JS_RELEASE_RETENTION_SECONDS: '3600',
+    CORE_JS_MAX_PARALLEL_BUILDS: '1',
     ...cache,
   };
   const versionedPort = await freePort();

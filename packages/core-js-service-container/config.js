@@ -6,6 +6,7 @@ export function configFromEnv(env, builtCacheKey) {
   const manifestPath = env.CORE_JS_MANIFEST_PATH;
   const releasesDir = env.CORE_JS_RELEASES_DIR;
   const retention = env.CORE_JS_RELEASE_RETENTION_SECONDS;
+  const limit = env.CORE_JS_MAX_PARALLEL_BUILDS;
   const cacheRoot = env.CORE_JS_CACHE_DIR;
   const host = env.HOST === undefined ? '0.0.0.0' : env.HOST;
   const portValue = env.PORT === undefined ? '3000' : env.PORT;
@@ -24,6 +25,9 @@ export function configFromEnv(env, builtCacheKey) {
     throw new TypeError('CORE_JS_MANIFEST_PATH must be a nonempty string');
   } else if (retention !== undefined) {
     throw new TypeError('CORE_JS_RELEASE_RETENTION_SECONDS requires CORE_JS_RELEASES_DIR');
+  }
+  if (limit !== undefined && (typeof limit !== 'string' || !POSITIVE_DECIMAL.test(limit) || !Number.isSafeInteger(Number(limit)))) {
+    throw new TypeError('CORE_JS_MAX_PARALLEL_BUILDS must be a positive decimal integer');
   }
   if (typeof host !== 'string' || !host) {
     throw new TypeError('HOST must be a nonempty string');
@@ -44,5 +48,11 @@ export function configFromEnv(env, builtCacheKey) {
     cacheDirectory = join(cacheRoot, cacheKey.slice('sha256:'.length));
   }
 
-  return { ...releases ? { releases } : { manifestPath }, cacheDirectory, host, port: Number(portValue) };
+  return {
+    ...releases ? { releases } : { manifestPath },
+    ...limit === undefined ? null : { maxParallelBuilds: Number(limit) },
+    cacheDirectory,
+    host,
+    port: Number(portValue),
+  };
 }

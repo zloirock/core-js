@@ -7,7 +7,7 @@ export function concurrencyFor(cores) {
 
 export const CONCURRENCY = concurrencyFor(availableParallelism());
 
-export default function createWarm(plan, { bundles, build, warn, concurrency = CONCURRENCY }) {
+export default function createWarm(plan, { bundles, build, warn, concurrency = CONCURRENCY, maxParallelBuilds = concurrency }) {
   async function ensureBuilt({ bundleId, modules, targets }) {
     if (await bundles.has(bundleId)) return false;
 
@@ -43,7 +43,7 @@ export default function createWarm(plan, { bundles, build, warn, concurrency = C
         }
       }
 
-      await Promise.all(Array.from({ length: concurrency }, worker));
+      await Promise.all(Array.from({ length: Math.min(concurrency, maxParallelBuilds, queue.length) }, worker));
 
       return { built, failed };
     },

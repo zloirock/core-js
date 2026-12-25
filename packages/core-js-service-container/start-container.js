@@ -14,7 +14,7 @@ import createServer from './server.js';
 export default async function startContainer({ createService: serviceFactory = createService } = {}) {
   const { env } = process;
   const cacheKey = env.CORE_JS_CACHE_DIR && env.CORE_JS_IMAGE_DIGEST === undefined ? await loadCacheKey() : undefined;
-  const { manifestPath, releases, cacheDirectory, host, port } = configFromEnv(env, cacheKey);
+  const { manifestPath, releases, cacheDirectory, maxParallelBuilds, host, port } = configFromEnv(env, cacheKey);
   const shutdownController = new AbortController();
   const { signal } = shutdownController;
   const app = fastify({ logger: false });
@@ -49,6 +49,7 @@ export default async function startContainer({ createService: serviceFactory = c
       createService(scope) {
         const options = {
           scope,
+          maxParallelBuilds,
           directory,
           delivery: 'fixed',
           route: '/',
