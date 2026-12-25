@@ -90,6 +90,8 @@
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings
+- `core-js-compat` and `core-js-builder`
+  - Engine versions set to `undefined` in `targets` and `targets.browsers` objects are now ignored instead of throwing a `RangeError`
 - Compat data improvements:
   - Marked `Array.prototype.{ every, forEach, some }` as properly supported from Chrome 51, Edge 15, Firefox 50, Safari and iOS 9.0 and Rhino 1.7.14
   - Marked `Array.prototype.{ reduce, reduceRight }` as properly supported from Firefox 50, NodeJS 6.5 for `reduce` and 10.0 for `reduceRight`, Safari and iOS 9.0 and Rhino 1.7.14

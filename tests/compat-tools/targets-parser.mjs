@@ -64,6 +64,18 @@ deepEqual(targetsParser({ browsers: { Chrome: 50, IOS_SAF: '12.2' } }), new Map(
   ['ios', '12.2'],
 ]), 'engine names in a targets.browsers object are case-insensitive');
 
+for (const targets of [
+  { chrome: 0, ie: undefined },
+  { browsers: { chrome: 0, ie: undefined, node: undefined } },
+  { chrome: 0, browsers: { chrome: undefined } },
+  { chrome: 0, IE: 11, ie: undefined },
+]) {
+  deepEqual(targetsParser(targets), new Map([['chrome', '0']]), 'undefined engine versions are ignored, zero is kept');
+}
+
+deepEqual(targetsParser({ ie: undefined }), new Map(), 'only an undefined engine version');
+deepEqual(targetsParser({ browsers: { node: undefined } }), new Map(), 'only an undefined browsers.node version');
+
 deepEqual(targetsParser({ esmodules: true }), new Map([
   ['android', '61'],
   ['bun', '0.1.1'],
@@ -223,6 +235,9 @@ deepEqual(targetsParser('supports es6-module').get('safari'), '10.1', 'supports 
 doesNotThrow(() => targetsParser('unreleased versions'), 'unreleased versions including Safari TP');
 
 for (const [targets, engine, version] of [
+  [{ ie: null }, 'ie', 'null'],
+  [{ browsers: { ie: null } }, 'ie', 'null'],
+  [{ browsers: { ie: 'undefined' } }, 'ie', 'undefined'],
   [{ safari: 'no!' }, 'safari', 'no!'],
   [{ browsers: { ios_saf: 'beta' } }, 'ios', 'beta'],
   [{ node: true }, 'node', 'true'],

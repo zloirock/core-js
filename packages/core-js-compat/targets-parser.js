@@ -65,7 +65,9 @@ module.exports = function (targets) {
   const { browsers, esmodules, node } = targets;
 
   // TODO: Use object rest in core-js@4
-  const list = entries(targets).filter(([key]) => key !== 'browsers' && key !== 'esmodules' && key !== 'node');
+  const list = entries(targets).filter(([key, value]) => {
+    return key !== 'browsers' && key !== 'esmodules' && key !== 'node' && value !== undefined;
+  });
 
   const normalizedESModules = esmodules === 'intersect' ? 'intersect' : !!esmodules;
 
@@ -73,7 +75,7 @@ module.exports = function (targets) {
     if (typeof browsers == 'string' || Array.isArray(browsers)) {
       list.push(...browserslist(browsers, { mobileToDesktop: true }).map(it => it.split(' ')));
     } else {
-      list.push(...entries(toLowerKeys(browsers)));
+      list.push(...entries(toLowerKeys(browsers)).filter(([, value]) => value !== undefined));
     }
   }
 
