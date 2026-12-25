@@ -32,6 +32,9 @@ export default function createLifecycle({ load, createService, log, retryManifes
   }
 
   async function prepare(withdrawalSignal) {
+    const signal = shutdownSignal && withdrawalSignal
+      ? AbortSignal.any([shutdownSignal, withdrawalSignal])
+      : shutdownSignal ?? withdrawalSignal;
     let modules;
     try {
       modules = await load();
@@ -44,22 +47,22 @@ export default function createLifecycle({ load, createService, log, retryManifes
       return;
     }
 
-    if (shutdownSignal?.aborted) return;
+    if (signal?.aborted) return;
     errorCode = undefined;
 
     let service;
     try {
       service = await createService(modules);
+      if (signal?.aborted) {
+        // Construction already started reading the cache. Finish before handing it to a replacement.
+        await service.bundles.has(service.plan.baseline.bundleId);
+        return;
+      }
     } catch (error) {
       fail('plan_failed', error);
       return;
     }
 
-    if (shutdownSignal?.aborted) return;
-
-    const signal = shutdownSignal && withdrawalSignal
-      ? AbortSignal.any([shutdownSignal, withdrawalSignal])
-      : shutdownSignal ?? withdrawalSignal;
     let warmOutcome;
     const buckets = Promise.withResolvers();
 
@@ -79,7 +82,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
     }
 
     serveScript = (...args) => service.serveScript(...args);
-    return { startBuckets: buckets.resolve, warmOutcome };
+    return { startBuckets: buckets.resolve, warmOutcome, signal };
   }
 
   async function completeWarmup() {
@@ -93,7 +96,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
       fail('bundle_build_failed', outcome.error);
     } else if (outcome.result.failed.length) {
       fail('bundle_build_failed', outcome.result.failed);
-    } else if (!shutdownSignal?.aborted) {
+    } else if (!baseline.signal?.aborted) {
       fullyWarmed = true;
     }
   }

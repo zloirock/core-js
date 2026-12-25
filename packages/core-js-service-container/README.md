@@ -247,5 +247,5 @@ Wait for each release to report `baselineReady: true`.
 With disk caching enabled, each release has its own cache under
 `<cache-directory>/<cache-key>/releases/<release>`. A `404` for an expired release can precede
 the end of its warm-up. Delete the cache only after the release has expired and its warm-up
-has finished, or after stopping the container. If the release becomes active again, the
+has finished. If you cannot confirm that after a `404`, stop the container before deleting the cache. If the release becomes active again, the
 container waits for the old warm-up to settle before reusing its cache.

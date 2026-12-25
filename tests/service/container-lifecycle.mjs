@@ -81,6 +81,16 @@ strictEqual(hasResumed, true, 'container-lifecycle-1 #13: shutdown releases the 
 await paused.start();
 deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, 'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
 
+const withdrawn = fixture();
+const withdrawal = new AbortController();
+const preparing = withdrawn.lifecycle.prepareBaseline(withdrawal.signal);
+withdrawn.ready.resolve();
+await preparing;
+withdrawal.abort();
+withdrawn.warmed.resolve({ failed: [] });
+await withdrawn.lifecycle.start();
+strictEqual(withdrawn.lifecycle.status().fullyWarmed, false, 'container-lifecycle-1: withdrawal interrupts warm-up');
+
 const normal = fixture();
 deepStrictEqual(normal.lifecycle.status(), { state: 'started', baselineReady: false, fullyWarmed: false }, 'container-lifecycle-1 #1');
 strictEqual(normal.lifecycle.serveScript, undefined, 'container-lifecycle-2 #1');

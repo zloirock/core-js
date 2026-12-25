@@ -1,5 +1,5 @@
-import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readdir, stat } from 'node:fs/promises';
+import { sep } from 'node:path';
 import report from './report.js';
 
 const RELEASE_FILE = /^(?<release>[0-9a-z][-0-9a-z]{0,63})\.(?:json|retired\.(?<timestamp>0|[1-9]\d{0,11}))$/;
@@ -73,6 +73,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
   async function prepareRelease(release, entry) {
     entry.phase = 'running';
     const withdrawal = new AbortController();
+    entry.cancelWarmup = () => withdrawal.abort();
     const prepared = await entry.lifecycle.prepareBaseline(withdrawal.signal);
     if (prepared) {
       entry.cancelWarmup = () => {
@@ -116,12 +117,17 @@ export default function createReleases({ directory, retentionSeconds, createLife
     return Promise.all(withdrawn);
   }
 
+  // Let the filesystem resolve '..' after symlinks, as it does for readdir(directory).
+  function entryPath(name) {
+    return `${ directory }${ sep }${ name }`;
+  }
+
   function registerNewReleases(manifests, retired) {
     for (const release of manifests) {
       if (entries.has(release) || unreadable.has(release)) continue;
       const retiredAt = retired.get(release) ?? Infinity;
       if (!withinRetention(release, retiredAt)) continue;
-      const path = join(directory, `${ release }.json`);
+      const path = entryPath(`${ release }.json`);
       const lifecycle = createLifecycle(path, release);
       const entry = { lifecycle, retiredAt, phase: 'baseline' };
       entries.set(release, entry);
@@ -130,16 +136,16 @@ export default function createReleases({ directory, retentionSeconds, createLife
   }
 
   async function refresh() {
-    let files;
+    let scan;
     try {
-      files = await readdir(directory, { withFileTypes: true });
+      const names = await readdir(directory);
+      if (stopped) return;
+      scan = await scanFiles(names);
     } catch (error) {
       unreadable = null;
       failScan(error);
       return;
     }
-    if (stopped) return;
-    const scan = await scanFiles(files);
     if (stopped) return;
     knownFiles = scan.seenFiles;
     unconfirmedRetirements = scan.unconfirmed;
@@ -152,7 +158,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
     if (!warming && (pending.baseline.size || pending.buckets.size)) warmReleases();
   }
 
-  async function scanFiles(files) {
+  async function scanFiles(names) {
     const manifests = new Set();
     const seenFiles = new Set();
     const retired = new Map();
@@ -161,7 +167,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
     let failure;
 
     // A published name can outlive its target during a projected volume update.
-    function recordLinkError(name, release, retiredAt, error) {
+    function recordEntryError(name, release, retiredAt, error) {
       const known = knownFiles.has(name);
       if (!known && error.code === 'ELOOP') return;
       if (known) seenFiles.add(name);
@@ -175,22 +181,35 @@ export default function createReleases({ directory, retentionSeconds, createLife
       failure ??= error;
     }
 
-    for (const file of files) {
-      const match = RELEASE_FILE.exec(file.name);
+    // Cleanup removes the manifest before its retirement marker. Read them in reverse order.
+    const markers = names.filter(name => name.includes('.retired.'));
+    for (const name of markers.concat(names.filter(file => file.endsWith('.json')))) {
+      if (stopped) return;
+      const match = RELEASE_FILE.exec(name);
       if (!match) continue;
       const { release, timestamp } = match.groups;
       const retiredAt = timestamp === undefined ? Infinity : Number(timestamp);
 
-      if (file.isSymbolicLink()) {
-        try {
-          if (!(await stat(join(directory, file.name))).isFile()) continue;
-        } catch (error) {
-          recordLinkError(file.name, release, retiredAt, error);
+      const path = entryPath(name);
+      let entry;
+      try {
+        entry = await lstat(path);
+        if (stopped) return;
+        if (entry.isSymbolicLink()) entry = await stat(path);
+      } catch (error) {
+        if (stopped) return;
+        // Losing the whole mount must not withdraw every registration.
+        if (!entry && error.code === 'ENOTDIR') throw error;
+        if (!entry && error.code === 'ENOENT') {
+          if (!(await stat(directory)).isDirectory()) throw error;
           continue;
         }
-      } else if (!file.isFile()) continue;
+        recordEntryError(name, release, retiredAt, error);
+        continue;
+      }
+      if (!entry.isFile()) continue;
 
-      seenFiles.add(file.name);
+      seenFiles.add(name);
       if (retiredAt === Infinity) manifests.add(release);
       else recordRetirement(retired, release, retiredAt);
     }
