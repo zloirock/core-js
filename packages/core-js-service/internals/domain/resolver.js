@@ -26,14 +26,14 @@ const ON_ANDROID = new Map([
 export const RESOLVABLE_ENGINES = new Set([...ENGINES.values(), ...ON_ANDROID.values(), 'ios', 'quest']);
 
 // A bare iOS version belongs to a platform field. App product names can end in iOS.
-const IOS_SYSTEM_TOKEN = /(?:\bCPU OS|\biPhone OS|[(;]\s*iOS)[ /](?<version>\d+(?:[._]\d+)*)/;
+const IOS_SYSTEM_TOKEN = /(?:\bcpu os|\biphone os|[(;]\s*ios)[ /](?<version>\d+(?:[._]\d+)*)|os (?<like>\d+(?:[ ._]\d+)*) like mac os x/i;
 // Frozen iOS tokens establish a lower bound for WebKit.
 const FROZEN_IOS_VERSIONS = new Set(['18.6', '18.6.2', '18.7']);
 // Accept an app-reported `iOS` field after a device model. Facebook uses `FBSV/`.
 const REPORTED_IOS_TOKEN = /\bFBSV\/(?<facebook>\d+(?:\.\d+)*)|\((?:iPad|iPhone)\d+,\d+; iOS (?<model>\d+(?:_\d+)*);/;
 // Read Safari's version after the platform group to exclude app versions.
-const IOS_SAFARI_VERSION_TOKEN = /\)\s*Version\/(?<version>\d+(?:\.\d+)*)/;
-const APPLE_DEVICE = /\blike Mac OS X\b/;
+const IOS_SAFARI_VERSION_TOKEN = /\)\s*version\/(?<version>\d+(?:\.\d+)*)/i;
+const APPLE_DEVICE = /\blike mac os x\b/i;
 const IOS_BROWSER_TOKEN = /\b(?:CriOS|EdgiOS|FxiOS|OPiOS)\/\d/;
 // Firefox 147+ reports a fixed OS token. Use its supported iOS floor.
 // Focus reports the device OS and writes only its major app version.
@@ -96,7 +96,7 @@ export default function createResolver({ parseUserAgent }) {
 
     // A confirmed Apple device without a usable iOS version falls back to the baseline.
     if (system === 'ios') {
-      const target = onIOS(userAgent, parsed.os.version, asksForZstd(headers, acceptedEncodings));
+      const target = onIOS(userAgent, asksForZstd(headers, acceptedEncodings));
 
       if (target !== null || APPLE_DEVICE.test(userAgent)) return target;
     }
@@ -149,10 +149,12 @@ function lowerVersion(one, other) {
   return compareVersions(one, other) <= 0 ? one : other;
 }
 
-function iosVersion(userAgent, parsedVersion, zstd) {
+function iosVersion(userAgent, zstd) {
   // A desktop string can carry a fixed app version instead of the OS version.
   const appleDevice = APPLE_DEVICE.test(userAgent);
-  const system = IOS_SYSTEM_TOKEN.exec(userAgent)?.groups.version.replaceAll('_', '.') ?? (appleDevice ? parsedVersion : null);
+  // Bowser can substitute the browser version for a frozen OS version.
+  const { version, like } = IOS_SYSTEM_TOKEN.exec(userAgent)?.groups ?? {};
+  const system = (version ?? like)?.replaceAll(/[ _]/g, '.');
   const stated = /^\d/.test(system) && !FROZEN_IOS_VERSIONS.has(system) ? system : undefined;
   const { facebook, model } = REPORTED_IOS_TOKEN.exec(userAgent)?.groups ?? {};
   const reported = facebook ?? model?.replaceAll('_', '.');
@@ -176,7 +178,7 @@ function asksForZstd(headers, acceptedEncodings = parseAcceptEncoding(headers['a
   return acceptedEncodings?.get('zstd') > 0;
 }
 
-function onIOS(userAgent, parsedVersion, zstd) {
+function onIOS(userAgent, zstd) {
   const firefoxMajor = Number(FIREFOX_IOS_TOKEN.exec(userAgent)?.groups.version);
 
   // Firefox 20 hardcodes iOS 13.0 on devices down to iOS 11.4.
@@ -185,7 +187,7 @@ function onIOS(userAgent, parsedVersion, zstd) {
     return toTarget('ios', zstd ? ZSTD_IOS_SINCE : FIREFOX_IOS_FLOOR);
   }
 
-  return toTarget('ios', iosVersion(userAgent, parsedVersion, zstd));
+  return toTarget('ios', iosVersion(userAgent, zstd));
 }
 
 function onMac(userAgent, system, namedVersion, zstd) {

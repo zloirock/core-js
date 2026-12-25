@@ -9,7 +9,7 @@
 - **resolver-5** - Map iOS browsers to iOS, including desktop-shaped UAs with iOS product tokens. Require a reliable WebKit bound on that path.
 - **resolver-6** - Use Bowser for browser and OS information. Check the original UA for engine overrides, untracked browsers, embedded WebViews and compatibility tokens. Keep the token rules in [resolver.js](../internals/domain/resolver.js) and [their tests](../../../tests/service/resolver.mjs).
 - **resolver-7** - Require a usable version for a named browser. A device model can mask the engine name, so retain the engine token fallback.
-- **resolver-8** - For the macOS Safari fallback, match whole tokens and require a known WebKit floor.
+- **resolver-8** - For the macOS Safari fallback, match whole tokens and require a known WebKit floor. Use the WebKit floor for Safari-shaped WebKitGTK strings on Linux or X11 only when the WebKit build is known to be frozen.
 - **user-agents-3** - Pin Bowser to an exact version. When changing detection or updating Bowser, check the [UA corpus](../../../tests/service/agents/user-agents.md) and run the service suite.
 
 ## Matching

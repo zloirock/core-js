@@ -352,7 +352,7 @@ const planned = answer({ 'accept-encoding': 'identity' });
 await unwarmed.serve(planned.request, planned.response, chromeBundleId);
 strictEqual(planned.response.statusCode, 302, 'get-bundle-1 #22: a planned bundle redirects before its warm-up');
 
-const iosService = createService({ delivery: 'fixed', targets: { ios: '16' }, scope: ['es.promise.with-resolvers'] });
+const iosService = createService({ targets: { ios: '16' }, scope: ['es.promise.with-resolvers'] });
 await iosService.start().warmed;
 const iosUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 '
   + '(KHTML, like Gecko) Version/26.4 Mobile/15E148 Safari/604.1';
@@ -363,8 +363,11 @@ for (const [header, bundleId] of [
   [['gzip', 'zstd;q=0.1'], modernId],
   ['gzip, zstd;q=0, zstd', baselineId],
   ['gzip, *', baselineId],
+  ['gzip', baselineId],
 ]) {
   const { request, response } = answer({ 'user-agent': iosUA, 'accept-encoding': header });
+  strictEqual(iosService.identify(request.headers).version, bundleId === modernId ? '26.2' : '15.0', 'resolver-4: iOS version bound');
+  strictEqual(iosService.srcFor(request.headers), iosService.urlOf(bundleId), 'resolver-4: HTML and script select the same bundle');
   await iosService.serveScript(request, response);
   strictEqual(response.headers['content-encoding'], 'gzip', 'serve-4: negotiate the stored encoding');
   strictEqual(Buffer.compare(response.body, await iosService.bundles.get(bundleId, 'gzip')), 0, 'resolver-4: only explicit zstd raises the iOS floor');

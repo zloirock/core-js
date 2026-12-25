@@ -50,10 +50,26 @@ strictEqual(resolveUA(IOS_CHROME_DESKTOP.replaceAll('605.1.15', '604.4.7')), nul
 for (const token of ['EdgiOS', 'OPiOS']) {
   strictEqual(resolveUA(IOS_CHROME_DESKTOP.replace('CriOS', token)), 'ios 11.1', `resolver-5 #11: ${ token }`);
 }
+
+for (const platform of ['CPU iPad OS', 'CPU iPadOS', 'CPU iOS', 'CPU iPhone OS', 'CPU iPhoneOS']) {
+  const safari = IOS_SAFARI.replace('CPU iPhone OS', platform);
+  const stated = safari.replace('18_7', '13_3_1');
+  strictEqual(resolveUA(stated), 'ios 13.3.1', `resolver-2: stated ${ platform }`);
+  strictEqual(resolveUA(stated.toLowerCase()), 'ios 13.3.1', `resolver-2: lowercase stated ${ platform }`);
+  strictEqual(resolveUA(safari), 'ios 15.0', `resolver-2: frozen ${ platform }`);
+  strictEqual(resolveUA(safari.toLowerCase()), 'ios 15.0', `resolver-2: lowercase ${ platform }`);
+  for (const browser of ['Chrome/140', 'Edg/140']) {
+    strictEqual(resolveUA(safari.replace('Version/26.1', browser).toLowerCase()), 'ios 18.7', `resolver-5: lowercase ${ browser }`);
+  }
+}
+
 // an Apple device - `like Mac OS X` is what WebKit writes on iOS - with no version of that WebKit
 // anywhere in the string: the name beside it is not the answer, and Firefox on an iPad is no Gecko
 const IOS_NO_VERSION = IOS_SAFARI.replace('CPU iPhone OS 18_7 ', '');
 
+for (const browser of ['Chrome/140', 'Edg/140']) {
+  strictEqual(resolveUA(IOS_NO_VERSION.replace('Version/26.1', browser).toLowerCase()), null, `resolver-5: no iOS version for ${ browser }`);
+}
 strictEqual(resolveUA(IOS_NO_VERSION.replace('Version/26.1', 'Firefox/120.0')), null, 'resolver-5 #5');
 strictEqual(resolveUA(IOS_NO_VERSION.replace('Version/26.1', 'CriOS/140.0.7339.100')), null, 'resolver-5 #6');
 // while an Android phone with an iPhone in its model name is not an Apple device at all
@@ -317,6 +333,11 @@ const LINUX_WEBKIT = `${ MAC_WEBVIEW.replace('Macintosh; Intel Mac OS X 10_15_7'
 
 deepStrictEqual(resolve({ 'user-agent': LINUX_WEBKIT }), { engine: 'safari', version: '11.1' }, 'resolver-8 #6');
 strictEqual(resolveUA(LINUX_WEBKIT.replace('X11; Linux x86_64', 'PlayStation; PlayStation 5/2.50').replace('60.5', '17.0')), 'safari 17.0', 'resolver-8 #7');
+for (const platform of ['X11', 'Linux']) {
+  const webkit = LINUX_WEBKIT.replace('X11; Linux x86_64', platform);
+  strictEqual(resolveUA(webkit), 'safari 11.1', `resolver-8: frozen WebKit on ${ platform }`);
+  strictEqual(resolveUA(webkit.replace('AppleWebKit/605.1.15', 'AppleWebKit/604.1')), 'safari 60.5', `resolver-8: other WebKit on ${ platform }`);
+}
 strictEqual(resolveUA(`${ LINUX_WEBKIT } Midori/6`), 'safari 11.1', 'resolver-8 #8');
 
 // every failure to identify leads to the baseline, never past it. a confident wrong answer costs a
