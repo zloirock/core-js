@@ -2,6 +2,7 @@
 var parent = require('../../actual/typed-array/methods');
 require('../../modules/es.map');
 require('../../modules/es.promise');
+require('../../modules/es.promise.finally');
 require('../../modules/esnext.typed-array.from-async');
 // TODO: Remove from `core-js@4`
 require('../../modules/esnext.typed-array.at');

@@ -19,6 +19,7 @@ require('../../modules/es.array.includes');
 require('../../modules/es.array.index-of');
 require('../../modules/es.array.iterator');
 require('../../modules/es.promise');
+require('../../modules/es.promise.finally');
 require('../../modules/es.array.from-async');
 require('../../modules/es.array.join');
 require('../../modules/es.array.last-index-of');

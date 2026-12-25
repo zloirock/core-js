@@ -1,6 +1,7 @@
 'use strict';
 require('../../modules/es.object.to-string');
 require('../../modules/es.promise');
+require('../../modules/es.promise.finally');
 require('../../modules/esnext.async-iterator.constructor');
 require('../../modules/esnext.async-iterator.as-indexed-pairs');
 

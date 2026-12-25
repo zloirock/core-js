@@ -73,6 +73,10 @@
 - Fixed native `Promise.allSettled` in [Rhino 1.7.15-1.9.3](https://github.com/mozilla/rhino/issues/2624) returning `' rejected'` with a leading space as the status of rejected promises
 - Fixed `Promise.try` in the pure version returning a new promise instead of [the promise returned by the callback](https://github.com/tc39/ecma262/pull/3883)
 - Fixed the `Promise.{ resolve, try }` and `Promise.prototype.finally` polyfills failing on objects with an inaccessible `constructor`, like cross-origin windows, and mistaking objects with a promise's `constructor` for promises
+- Fixed the pure version replacing native `Promise.prototype.{ catch, finally }` when the `usePolyfill` option forces them, a regression since 3.27.0
+- Fixed `finally` of promises from separate entries, like `promise/any` or `array/from-async`: it was missing where `Promise` is polyfilled, even if the native method was available, for example, in Firefox 58-68 and NodeJS 10.0-10.3, and was not fixed in [Safari 11.1-13.0](https://bugs.webkit.org/show_bug.cgi?id=200829) and with [`zone.js`](https://github.com/angular/angular/issues/43206)
+- Fixed `promise/finally` entries of the pure version throwing an error on native promises when `zone.js` is loaded between them and other `Promise` entries
+- Fixed pure `Promise.prototype.finally` wrapping promises of the same constructor returned from the callback and settling two microtasks late when `Promise` is replaced with the polyfill, but native `finally` is available, for example, in Firefox 58-68 and NodeJS 10.0-10.3
 - Fixed the `Promise.try` polyfill calling the callback before throwing a `TypeError` when called without `this`, a regression since 3.50.0
 - Fixed the `Promise.any` polyfill skipping some calls of the resolve and reject functions of custom promise constructors
 - Fixed the `Promise` polyfill handling `then` callbacks:

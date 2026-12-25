@@ -316,15 +316,14 @@ if (promise) QUnit.test('Native Promise, maybe patched', assert => {
   assert.isFunction(promise.then);
   assert.arity(promise.then, 2);
   assert.looksNative(promise.then);
-  const $Promise = promise.constructor;
-  assert.nonEnumerable($Promise.prototype, 'then');
+  const pending = Function('return (async function () { await { then: function () { /* empty */ } }; })()')();
   function empty() { /* empty */ }
   assert.true(promise.then(empty) instanceof Promise, '`.then` returns `Promise` instance #1');
-  assert.true(new $Promise(empty).then(empty) instanceof Promise, '`.then` returns `Promise` instance #2');
+  assert.true(pending.then(empty) instanceof Promise, '`.then` returns `Promise` instance #2');
   assert.true(promise.catch(empty) instanceof Promise, '`.catch` returns `Promise` instance #1');
-  assert.true(new $Promise(empty).catch(empty) instanceof Promise, '`.catch` returns `Promise` instance #2');
+  assert.true(pending.catch(empty) instanceof Promise, '`.catch` returns `Promise` instance #2');
   assert.true(promise.finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #1');
-  assert.true(new $Promise(empty).finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #2');
+  assert.true(pending.finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #2');
   const prototype = Object.getPrototypeOf(promise);
   const { then } = prototype;
   let calls = 0;

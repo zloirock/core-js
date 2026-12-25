@@ -2,6 +2,7 @@
 require('../../modules/es.object.create');
 require('../../modules/es.object.to-string');
 require('../../modules/es.promise');
+require('../../modules/es.promise.finally');
 require('../../modules/es.reflect.own-keys');
 require('../../modules/esnext.promise.all-settled-keyed');
 var call = require('../../internals/function-call');

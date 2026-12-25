@@ -54,13 +54,13 @@ const promise = (() => {
   } catch { /* empty */ }
 })();
 
-if (promise && promise.constructor !== Promise) QUnit.test('Native Promise, patched', assert => {
+if (promise) QUnit.test('Native Promise, maybe patched', assert => {
   assert.isFunction(promise.finally);
   assert.arity(promise.finally, 1);
   assert.looksNative(promise.finally);
-  const $Promise = promise.constructor;
-  assert.nonEnumerable($Promise.prototype, 'finally');
+  assert.same(promise.finally, Promise.prototype.finally, 'the same method');
+  const pending = Function('return (async function () { await { then: function () { /* empty */ } }; })()')();
   function empty() { /* empty */ }
   assert.true(promise.finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #1');
-  assert.true(new $Promise(empty).finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #2');
+  assert.true(pending.finally(empty) instanceof Promise, '`.finally` returns `Promise` instance #2');
 });

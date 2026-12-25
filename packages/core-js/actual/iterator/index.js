@@ -1,6 +1,7 @@
 'use strict';
 var parent = require('../../stable/iterator');
 require('../../modules/es.promise');
+require('../../modules/es.promise.finally');
 require('../../modules/esnext.iterator.constructor');
 require('../../modules/esnext.iterator.chunks');
 require('../../modules/esnext.iterator.concat');

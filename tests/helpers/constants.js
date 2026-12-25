@@ -27,6 +27,9 @@ export const OBJECT_NAMES_ORDER = (() => {
 
 export const GLOBAL = Function('return this')();
 
+// It should be read before loading the pure `Promise`, so don't import it above.
+export const NATIVE_PROMISE_FINALLY = GLOBAL.Promise?.prototype?.finally;
+
 // In Ladybird 2026.48.2, document.all is falsy but not callable.
 export const HAS_FALSY_CALLABLE = (() => {
   const all = GLOBAL.document?.all;
