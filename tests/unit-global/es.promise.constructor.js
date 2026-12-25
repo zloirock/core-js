@@ -255,7 +255,9 @@ const BROWSER_REJECTIONS = !NODE && !BUN && !DENO && GLOBAL.window && GLOBAL.doc
   // Chromium suppresses rejection events from external scripts on file: pages.
   && !(GLOBAL.PromiseRejectionEvent && GLOBAL.location?.protocol === 'file:' && /Chrom(?:e|ium)\//.test(GLOBAL.navigator?.userAgent));
 
-if (PROCESS_REJECTIONS || BROWSER_REJECTIONS) QUnit.test('Unhandled rejection tracking', assert => {
+const rejectionHandlers = PROCESS_REJECTIONS || BROWSER_REJECTIONS ? ['catch', 'then'] : [];
+for (const method of rejectionHandlers) QUnit.test(`Unhandled rejection tracking, late ${ method }`, assert => {
+  // eslint-disable-next-line qunit/no-async-in-loops -- each iteration registers a separate test
   const resume = assert.async();
   const { config } = QUnit;
   const { ignoreUnhandledRejections } = config;
@@ -269,12 +271,17 @@ if (PROCESS_REJECTIONS || BROWSER_REJECTIONS) QUnit.test('Unhandled rejection tr
     resume();
   }
 
+  function handle() {
+    if (method === 'then') rejected.then(() => { /* empty */ }).catch(() => { /* empty */ });
+    else rejected.catch(() => { /* empty */ });
+  }
+
   if (PROCESS_REJECTIONS) {
     assert.expect(3);
     function onUnhandledRejection(reason, promise) {
       assert.same(promise, rejected, 'unhandledRejection, promise');
       assert.same(reason, 42, 'unhandledRejection, reason');
-      rejected.catch(() => { /* empty */ });
+      handle();
     }
     function onRejectionHandled(promise, second) {
       // Deno passes the reason before the promise.
@@ -291,27 +298,40 @@ if (PROCESS_REJECTIONS || BROWSER_REJECTIONS) QUnit.test('Unhandled rejection tr
     const events = GLOBAL.document.createEvent && GLOBAL.dispatchEvent && GLOBAL.addEventListener;
     const hadUnhandled = 'onunhandledrejection' in GLOBAL;
     const hadHandled = 'onrejectionhandled' in GLOBAL;
-    const { onunhandledrejection, onrejectionhandled } = GLOBAL;
-    assert.expect(events ? 12 : 4);
+    const { console, onunhandledrejection, onrejectionhandled } = GLOBAL;
+    const cancelInListener = events && method === 'then';
+    const error = cancelInListener && console?.error;
+    const hadError = error && Object.hasOwn(console, 'error');
+    if (events) assert.expect(cancelInListener ? 8 : 12);
+    else assert.expect(4);
     function listener(event) {
       assert.same(event.promise, rejected, `addEventListener(${ event.type }), promise`);
       assert.same(event.reason, 42, `addEventListener(${ event.type }), reason`);
+      if (cancelInListener && event.type === 'unhandledrejection') {
+        event.preventDefault();
+        catchTimer = setTimeout(handle, 0);
+      }
     }
     if (events) {
       GLOBAL.addEventListener('unhandledrejection', listener, false);
       GLOBAL.addEventListener('rejectionhandled', listener, false);
     }
-    GLOBAL.onunhandledrejection = function (event) {
-      assert.same(event.promise, rejected, 'onunhandledrejection, promise');
-      assert.same(event.reason, 42, 'onunhandledrejection, reason');
-      if (events) {
-        assert.same(this, GLOBAL, 'onunhandledrejection, receiver');
-        assert.true(event.cancelable, 'unhandledrejection is cancelable');
-        event.preventDefault();
-      }
-      // Handling it during dispatch would suppress rejectionhandled.
-      catchTimer = setTimeout(() => rejected.catch(() => { /* empty */ }), 0);
-    };
+    if (cancelInListener) {
+      if (hadUnhandled) GLOBAL.onunhandledrejection = null;
+      if (typeof error == 'function') console.error = () => assert.avoid('Canceled rejection reported');
+    } else {
+      GLOBAL.onunhandledrejection = function (event) {
+        assert.same(event.promise, rejected, 'onunhandledrejection, promise');
+        assert.same(event.reason, 42, 'onunhandledrejection, reason');
+        if (events) {
+          assert.same(this, GLOBAL, 'onunhandledrejection, receiver');
+          assert.true(event.cancelable, 'unhandledrejection is cancelable');
+          event.preventDefault();
+        }
+        // Handling it during dispatch would suppress rejectionhandled.
+        catchTimer = setTimeout(handle, 0);
+      };
+    }
     GLOBAL.onrejectionhandled = function (event) {
       assert.same(event.promise, rejected, 'onrejectionhandled, promise');
       assert.same(event.reason, 42, 'onrejectionhandled, reason');
@@ -327,6 +347,10 @@ if (PROCESS_REJECTIONS || BROWSER_REJECTIONS) QUnit.test('Unhandled rejection tr
       if (events) {
         GLOBAL.removeEventListener('unhandledrejection', listener, false);
         GLOBAL.removeEventListener('rejectionhandled', listener, false);
+      }
+      if (typeof error == 'function') {
+        if (hadError) console.error = error;
+        else delete console.error;
       }
       if (hadUnhandled || !events) GLOBAL.onunhandledrejection = onunhandledrejection;
       else delete GLOBAL.onunhandledrejection;

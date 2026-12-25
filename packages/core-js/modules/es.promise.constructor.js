@@ -18,6 +18,7 @@ var speciesConstructor = require('../internals/species-constructor');
 var task = require('../internals/task').set;
 var microtask = require('../internals/microtask').enqueue;
 var hostReportErrors = require('../internals/host-report-errors');
+var fails = require('../internals/fails');
 var perform = require('../internals/perform');
 var Queue = require('../internals/queue');
 var InternalStateModule = require('../internals/internal-state');
@@ -43,9 +44,16 @@ var NODE_EVENTS = process && isCallable(process.emit);
 var newPromiseCapability = newPromiseCapabilityModule.f;
 var newGenericPromiseCapability = newPromiseCapability;
 
-var DISPATCH_EVENT = !!(document && document.createEvent && globalThis.dispatchEvent);
 var UNHANDLED_REJECTION = 'unhandledrejection';
 var REJECTION_HANDLED = 'rejectionhandled';
+var CREATE_EVENT = !!(document && document.createEvent);
+var EventConstructor;
+// Workers have no document and the Event constructor is not always usable
+var DISPATCH_EVENT = FORCED_PROMISE_CONSTRUCTOR && !NODE_EVENTS && isCallable(globalThis.dispatchEvent)
+  && (CREATE_EVENT || !fails(function () {
+    EventConstructor = globalThis.Event;
+    return !new EventConstructor(UNHANDLED_REJECTION, { cancelable: true }).cancelable;
+  }));
 var PENDING = 0;
 var FULFILLED = 1;
 var REJECTED = 2;
@@ -92,16 +100,19 @@ var notify = function (state, isReject) {
 };
 
 var dispatchEvent = function (name, promise, reason) {
-  var event, handler;
+  var cancelable = name === UNHANDLED_REJECTION;
+  var event, handler, canceled;
   if (DISPATCH_EVENT) {
-    event = document.createEvent('Event');
+    if (CREATE_EVENT) {
+      event = document.createEvent('Event');
+      event.initEvent(name, false, cancelable);
+    } else event = new EventConstructor(name, { cancelable: cancelable });
     event.promise = promise;
     event.reason = reason;
-    event.initEvent(name, false, name === UNHANDLED_REJECTION);
-    globalThis.dispatchEvent(event);
+    canceled = globalThis.dispatchEvent(event) === false;
   } else event = { promise: promise, reason: reason };
   if (!NATIVE_PROMISE_REJECTION_EVENT && (handler = globalThis['on' + name])) call(handler, globalThis, event);
-  else if (name === UNHANDLED_REJECTION) hostReportErrors('Unhandled promise rejection', reason);
+  else if (cancelable && !canceled) hostReportErrors('Unhandled promise rejection', reason);
 };
 
 var onUnhandled = function (state) {
@@ -113,7 +124,9 @@ var onUnhandled = function (state) {
     if (IS_UNHANDLED) {
       result = perform(function () {
         if (NODE_EVENTS) {
-          process.emit('unhandledRejection', value, promise);
+          if (process.emit('unhandledRejection', value, promise) === false) {
+            hostReportErrors('Unhandled promise rejection', value);
+          }
         } else dispatchEvent(UNHANDLED_REJECTION, promise, value);
       });
       // Browsers should not trigger `rejectionHandled` event if it was handled here, NodeJS - should

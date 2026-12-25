@@ -7,6 +7,9 @@ const pkg = process.argv.includes('--pure') ? 'core-js-pure' : 'core-js';
 const Promise = require(`../../packages/${ pkg }/es/promise`);
 const assert = process.getBuiltinModule('node:assert/strict');
 
+// The conformance suites leave some rejected promises unhandled.
+process.on('unhandledRejection', () => { /* empty */ });
+
 module.exports = {
   deferred() {
     const deferred = {};
