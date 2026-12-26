@@ -1,4 +1,5 @@
 /* eslint-disable sonarjs/inconsistent-function-call -- required for testing */
+import { RHINO_IGNORES_NULL_VALUE_OF } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 import globalThis from 'core-js-pure/es/global-this';
@@ -116,7 +117,7 @@ QUnit.test('Number constructor: regression', assert => {
       return '42';
     },
   }, 42);
-  check({
+  if (!RHINO_IGNORES_NULL_VALUE_OF) check({
     valueOf() {
       return null;
     },

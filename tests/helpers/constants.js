@@ -108,6 +108,10 @@ export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototy
 // RegExp#unicode was added in Rhino 1.9.0.
 export const RHINO_ACCEPTS_INVALID_EXEC_RESULT = RHINO && 'unicode' in /./;
 
+// Rhino 1.7.13-1.9.3 ignores null returned by valueOf. On Java 8, Rhino 1.7.x treats U+180E
+// as whitespace, so core-js replaces Number and handles null correctly.
+export const RHINO_IGNORES_NULL_VALUE_OF = RHINO && +'\u180E1' !== 1;
+
 export const NATIVE = GLOBAL.NATIVE || false;
 
 export const DENO = !!GLOBAL.Deno?.version?.deno;

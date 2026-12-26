@@ -1,4 +1,4 @@
-import { WHITESPACES } from '../helpers/constants.js';
+import { RHINO_IGNORES_NULL_VALUE_OF, WHITESPACES } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 function getCheck(assert) {
@@ -92,7 +92,7 @@ QUnit.test('Number constructor: regression', assert => {
       return '42';
     },
   }, 42);
-  check({
+  if (!RHINO_IGNORES_NULL_VALUE_OF) check({
     valueOf() {
       return null;
     },
