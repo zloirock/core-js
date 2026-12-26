@@ -1,4 +1,5 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
+import { createContext, runInContext } from 'node:vm';
 import createService from '@core-js/service';
 import createRuntime from '../../packages/core-js-service/service.js';
 import createBuildPlan from '@core-js/service/container/build-plan';
@@ -170,13 +171,31 @@ const webViewUA = 'Mozilla/5.0 (Linux; Android 12; Mobile; wv) AppleWebKit/537.3
 for (const [targets, required] of [
   [{ android: '80' }, []],
   [{ 'chrome-android': '80' }, []],
-  [{ android: '110', 'chrome-android': '80' }, ['es.array.at']],
+  [{ android: '110', 'chrome-android': '80' }, []],
   [{ android: '80', 'chrome-android': '110' }, []],
 ]) {
   const api = createService({ targets, scope: ['es.array.at'] });
   const id = api.chooseBundle({ 'user-agent': webViewUA });
   const bucket = id === api.plan.baseline.bundleId ? api.plan.baseline : api.plan.buckets.find(it => it.bundleId === id);
   deepStrictEqual(bucket.modules, required, `matcher-1 #11: WebView on ${ JSON.stringify(targets) }`);
+}
+
+// Chrome 110 already supports includes, so the baseline alone cannot reveal that iOS needs it.
+const outside = { targets: { chrome: '110' }, scope: ['es.array.includes', 'es.promise.with-resolvers', 'es.promise.try'] };
+const ios = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' };
+for (const exclude of [[], ['es.array.includes']]) {
+  const api = createService({ ...outside, exclude });
+  const id = api.chooseBundle(ios);
+  if (exclude.length) {
+    deepStrictEqual(api.plan.buckets.find(bucket => bucket.bundleId === id)?.modules, ['es.promise.try'], 'matcher-1: iOS still needs Promise.try');
+  } else strictEqual(id, api.plan.baseline.bundleId, 'matcher-1: iOS needs includes outside the declared Chrome range');
+}
+
+const shared = createService({ targets: { chrome: '100', ie: '11' }, scope: ['es.array.at', 'es.promise.try', 'es.regexp.escape'] });
+const operaMobile = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36 OPR/90.0';
+for (const [chrome, needed] of [['135', ['es.promise.try', 'es.regexp.escape']], ['136', ['es.promise.try']]]) {
+  const id = shared.chooseBundle({ 'user-agent': operaMobile.replace('135', chrome) });
+  deepStrictEqual(shared.plan.buckets.find(it => it.bundleId === id)?.modules.toSorted(), needed, 'matcher-2: cover both Opera and Chromium');
 }
 
 const opera = createService({ targets: { 'opera-android': '20', 'chrome-android': '30' }, scope: ['es.object.set-prototype-of'] });
@@ -279,7 +298,16 @@ for (const bucket of diskService.plan.buckets) {
 const forChrome = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': CHROME }), 'identity');
 const forIE = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': IE }), 'identity');
 
-ok(forIE.length > forChrome.length, 'the IE bundle is larger than the Chrome bundle');
+for (const [script, expected] of [[forIE, 'function'], [forChrome, 'undefined']]) {
+  const context = createContext();
+  runInContext('delete Array.prototype.at; delete Object.groupBy;', context);
+  runInContext(new TextDecoder().decode(script), context);
+  strictEqual(runInContext('typeof Array.prototype.at', context), expected, 'build-plan-1: serve Array.at only to IE');
+  strictEqual(runInContext('typeof Object.groupBy', context), expected, 'build-plan-1: serve Object.groupBy only to IE');
+  if (expected === 'function') {
+    strictEqual(runInContext('Object.groupBy([1, 2, 3], n => n % 2)[1].at(-1)', context), 3, 'build-plan-1: both polyfills work together');
+  }
+}
 strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 
 deepStrictEqual((await readdir(kept)).toSorted(), [diskService.plan.generation, previous].map(generationName).toSorted(), 'bundles-4 #50');

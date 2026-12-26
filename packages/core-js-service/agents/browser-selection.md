@@ -16,6 +16,7 @@
 
 - **target-2** - Compare semver components. Preserve version strings in the plan. Parse thresholds once per matcher and the lookup version once per search.
 - **target-3** - Share the ordered lookup in [target.js](../internals/domain/target.js) between matching and traffic aggregation. Fold traffic ranges by their lower ends. Traffic affects only warm-up order.
-- **matcher-1** - The nearest threshold at or below a visitor's version must cover every required module. Check intermediate versions against live compat data. Missing engines and versions below range take the baseline. Chromium-based Android WebViews can use Chrome Android thresholds when the plan lacks an Android row.
-- **matcher-2** - When a named browser also identifies a Chromium engine, the selected candidate must cover both module sets. Fall back to the baseline if neither covers both. Exclude EdgeHTML from this pairing.
+- **matcher-1** - The nearest threshold at or below a visitor's version must cover every required module. Check intermediate versions against live compat data. Chromium-based Android WebViews can use Chrome Android thresholds when the plan lacks an Android row.
+- **matcher-2** - When a named browser also identifies a Chromium engine, the selected candidate must cover both module sets. Exclude EdgeHTML from this pairing.
+- When a recognized visitor would get the baseline, prefer a planned bucket with fewer modules if it covers the full scope after exclusions for both targets. Require native support for every feature in compat's external data. Prepare these thresholds at service creation. Break ties by bundle ID. Keep the baseline if coverage is uncertain.
 - **matcher-3** - A macOS Safari string can come from an iPad or iPhone. Compare both the Safari version and a separate conservative iOS bound when selecting the bundle.

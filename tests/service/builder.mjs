@@ -1,5 +1,7 @@
 import { doesNotThrow, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
+import { ModernSyntax } from '../../packages/core-js-builder/config.js';
+import external from '@core-js/compat/external' with { type: 'json' };
 import builder from '@core-js/builder';
 import { parse } from 'acorn';
 import createBuilder from '../../packages/core-js-service/internals/infrastructure/builder.js';
@@ -53,4 +55,15 @@ ok(empty.length, 'buckets-2 #8: an empty bucket has a bundle');
 for (const [bucket, script] of [['Chrome 120', modern], ['empty scope', empty]]) {
   const context = loadBundle(script);
   ok(runInContext('Array.prototype.at === undefined && Object.groupBy === undefined', context), `builder-1 #3: ${ bucket }`);
+}
+
+// The matcher may reuse a modern bundle across engines that support these features.
+for (const feature of ModernSyntax) ok(Object.hasOwn(external, feature), `builder-2: missing syntax data for ${ feature }`);
+for (const minify of [true, false]) {
+  const script = await createBuilder({ minify })({ modules: ['es.promise.try'], targets: { chrome: '120' } });
+  doesNotThrow(() => parse(script, { ecmaVersion: 2015 }), `builder-2: modern bundle, minify ${ minify }`);
+  const context = createContext();
+  runInContext('delete Promise.try', context);
+  runInContext(script, context);
+  strictEqual(runInContext('typeof Promise.try', context), 'function', 'builder-2: the modern bundle includes a polyfill');
 }

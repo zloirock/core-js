@@ -1,6 +1,8 @@
 import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import compat from '@core-js/compat/compat';
 import data from '@core-js/compat/data' with { type: 'json' };
+import external from '@core-js/compat/external' with { type: 'json' };
+import { RESOLVABLE_ENGINES } from '../../packages/core-js-service/internals/domain/resolver.js';
 import collectTargets from '../../packages/core-js-service/internals/domain/targets.js';
 import buildBuckets from '../../packages/core-js-service/internals/domain/buckets.js';
 import createMatcher from '../../packages/core-js-service/internals/domain/matcher.js';
@@ -21,6 +23,7 @@ const plan = {
     [
       'opera',
       [
+        { version: '50', bundleId: 'opera-50' },
         { version: '60', bundleId: 'opera-60' },
         { version: '70', bundleId: 'opera-70' },
         { version: '90', bundleId: 'empty' },
@@ -31,6 +34,7 @@ const plan = {
     { bundleId: 'chrome-80', modules: ['a', 'b', 'c'] },
     { bundleId: 'chrome-110', modules: ['a'] },
     { bundleId: 'safari-14.1', modules: ['a', 'b'] },
+    { bundleId: 'opera-50', modules: ['c', 'd'] },
     { bundleId: 'opera-60', modules: ['a', 'b'] },
     { bundleId: 'opera-70', modules: ['c'] },
     { bundleId: 'empty', modules: [] },
@@ -56,6 +60,10 @@ deepStrictEqual(plan.byEngine.get('chrome').map(it => it.version), ['80', '110',
 // A Chromium derivative needs a bundle covering both reported engines.
 strictEqual(matcher({ engine: 'opera', version: '60', alternate: { engine: 'chrome', version: '110' } }), 'opera-60', 'matcher-2 #1');
 strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '80' } }), 'chrome-80', 'matcher-2 #2');
+const opera = { engine: 'opera', version: '50' };
+const chrome = { engine: 'chrome', version: '110' };
+strictEqual(matcher({ ...opera, alternate: chrome }), 'baseline', 'matcher-2: the larger primary set lacks a');
+strictEqual(matcher({ ...chrome, alternate: opera }), 'baseline', 'matcher-2: the larger alternate set lacks a');
 // Opera 70 needs c and Chrome 110 needs a. Neither candidate covers both.
 strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '110' } }), 'baseline', 'matcher-2 #3');
 strictEqual(matcher({ engine: 'opera', version: '70' }), 'opera-70', 'matcher-2 #4');
@@ -82,7 +90,7 @@ for (const [engine, versions] of byEngine) {
   let lower = null;
 
   for (const version of versions) {
-    const modules = new Set(compat({ targets: { [engine]: version } }).list);
+    const modules = new Set(compat({ modules: 'full', targets: { [engine]: version } }).list);
     if (lower !== null) {
       hasAdjacentThresholds = true;
       const gained = [...modules].filter(name => !lower.has(name));
@@ -98,7 +106,7 @@ ok(hasAdjacentThresholds, 'matcher-1 #2: no adjacent thresholds');
 // WebView and Chrome Android share Chromium version numbers from 37.
 for (const version of new Set(['37', ...byEngine.get('android'), ...byEngine.get('chrome-android')])) {
   if (Number.parseInt(version, 10) < 37) continue;
-  deepStrictEqual(compat({ targets: { android: version } }).list, compat({ targets: { 'chrome-android': version } }).list, `matcher-1 #12: Android WebView and Chrome Android ${ version }`);
+  deepStrictEqual(compat({ modules: 'full', targets: { android: version } }).list, compat({ modules: 'full', targets: { 'chrome-android': version } }).list, `matcher-1 #12: Android WebView and Chrome Android ${ version }`);
 }
 
 // Check the selected bundle against compat at thresholds and in the gaps between them.
@@ -137,3 +145,30 @@ for (const [engine, versions] of asked) {
     ok(!short.length, `matcher-1 #3: ${ engine } ${ version } is served a bundle without ${ short.slice(0, 3).join(', ') }`);
   }
 }
+
+// Only a modern engine with known syntax support can use a bucket built for another engine.
+const fallbackPlan = {
+  baseline: { bundleId: 'full', modules: ['es.array.at', 'es.object.assign'] },
+  buckets: [{ bundleId: 'partial', modules: ['es.array.at'] }],
+  byEngine: new Map(),
+};
+const inputs = { data, external, listModules: () => fallbackPlan.baseline.modules };
+const select = createMatcher(fallbackPlan, inputs);
+const modern = { engine: 'chrome', version: '120' };
+const tied = [
+  { bundleId: 'z', modules: ['es.array.at'] },
+  { bundleId: 'a', modules: ['es.object.assign'] },
+];
+for (const buckets of [tied, tied.toReversed()]) {
+  const chooseTied = createMatcher({ ...fallbackPlan, buckets }, inputs);
+  strictEqual(chooseTied(modern), 'a', 'matcher-1: break ties by bundle ID regardless of plan order');
+}
+for (const engine of RESOLVABLE_ENGINES) {
+  strictEqual(select({ engine, version: '150' }), engine === 'ie' ? 'full' : 'partial', `matcher-1: syntax data for ${ engine }`);
+}
+for (const older of [{ engine: 'safari', version: '9.1' }, { engine: 'chrome', version: '60' }]) {
+  strictEqual(select(older), 'full', 'matcher-1: unsupported syntax');
+  strictEqual(select({ ...modern, alternate: older }), 'full', 'matcher-2: the second target must support the emitted syntax');
+}
+strictEqual(createMatcher(fallbackPlan, { ...inputs, external: {} })(modern), 'full', 'matcher-1: missing syntax data');
+strictEqual(createMatcher(fallbackPlan, { ...inputs, data: {} })(modern), 'full', 'matcher-1: no support data for an omitted module');

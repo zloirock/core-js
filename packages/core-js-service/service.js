@@ -1,3 +1,5 @@
+import data from '@core-js/compat/data' with { type: 'json' };
+import external from '@core-js/compat/external' with { type: 'json' };
 import createBuildPlan from './build-plan.js';
 import { preparePlannerConfig } from './internals/application/build-plan.js';
 import createChooseBundle from './internals/application/choose-bundle.js';
@@ -7,6 +9,7 @@ import createWarm from './internals/application/warm.js';
 import createResolver from './internals/domain/resolver.js';
 import createBuilder from './internals/infrastructure/builder.js';
 import createBundles from './internals/infrastructure/bundles.js';
+import createListModules from './internals/infrastructure/compat-modules.js';
 import resolveVersions from './internals/infrastructure/resolve-versions.js';
 import parseUserAgent from './internals/infrastructure/ua-bowser.js';
 import createWarn, { runtimeWarn } from './internals/infrastructure/warn.js';
@@ -45,7 +48,7 @@ function assembleService(config, plan, report) {
   });
   const resolve = createResolver({ parseUserAgent });
   const warm = createWarm(plan, { bundles, build: createBuilder(config), maxParallelBuilds: config.maxParallelBuilds, warn });
-  const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve });
+  const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve, data, external, listModules: createListModules(config) });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
   const serveOptions = {
     getBundle: createGetBundle(plannedIds, bundles.getRepresentations),

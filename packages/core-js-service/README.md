@@ -117,7 +117,9 @@ The service ignores earlier cache formats. After a format change, expect a cold 
 
 Use `service.identify(headers)` to inspect the visitor's browser and `service.chooseBundle(headers)` to find the selected bundle ID.
 
-Treat `service.config` and `service.plan` as read-only. They describe the effective settings (including `config.versions`) and the plan used for selection and warm-up. The plan lists the baseline and browser buckets. For each engine, `plan.byEngine` lists thresholds in ascending order. The matcher uses the last entry whose `version` is at or below the browser version, or the baseline if none qualifies.
+Treat `service.config` and `service.plan` as read-only. They describe the effective settings (including `config.versions`) and the plan used for selection and warm-up. The plan lists the baseline and browser buckets. For each engine, `plan.byEngine` lists thresholds in ascending order. The matcher starts with the last entry at or below the browser version. For Chromium-based Android WebView (version 37 or later), it uses the Chrome Android row when the plan has no Android row. If `identify` returns an `alternate`, the bundle must cover both targets. For example, a desktop Safari user agent can also represent an iPad, so the service checks iOS support too.
+
+When a recognized browser would receive the baseline, the service can reuse a smaller bundle planned for another browser. It checks the full scope after exclusions and the syntax requirements for both engines. Among compatible alternatives it prefers the fewest modules, breaking ties by bundle ID. This does not extend the range of browsers your application supports.
 
 `service.bundles` exposes the current `generation` ID and configured `encodings`. Use `has(id)` to check completeness in the current generation. `get(id, encoding)` returns a copy of the bytes and `modules(id)` lists the modules. Both can read retained bundles and return `null` for missing data.
 
