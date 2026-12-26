@@ -1,5 +1,6 @@
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
 import { once } from 'node:events';
 import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
@@ -37,7 +38,11 @@ try {
   const active = [...children];
   for (const child of active) child.kill('SIGKILL');
   await Promise.all(active.map(child => new Promise(resolve => child.once('exit', resolve))));
-  await rm(directory, { recursive: true, force: true });
+  try {
+    await rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`could not remove ${ directory }: ${ error.message }`);
+  }
 }
 
 async function freePort() {
@@ -370,14 +375,39 @@ async function checkLinkedEntry() {
   const linked = launch(validPath, linkedPort, { HOST: 'localhost' }, { script: pathToFileURL(linkPath) });
   const linkedStatus = await until(linkedPort, isReady, 'linked entry readiness', linked.exit);
   strictEqual(JSON.parse(linkedStatus.body).state, 'ready', 'container-process-2 #13');
-  // IPv4 can be the secondary localhost listener. Partial headers must not hold it open.
-  const partial = connect(linkedPort, '127.0.0.1');
+  const addresses = new Set(['127.0.0.1']);
+  for (const { address } of await lookup('localhost', { all: true })) addresses.add(address);
+  const partial = [];
   try {
-    partial.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\nGET /status HTTP/1.1\r\n');
-    await within(once(partial, 'data'), 'status before incomplete headers');
+    for (const address of addresses) {
+      const upgrade = connect(linkedPort, address);
+      try {
+        try {
+          await within(once(upgrade, 'connect'), 'localhost connection');
+        } catch (error) {
+          // Fastify can skip a secondary address when the host has IPv6 disabled.
+          if (address !== '127.0.0.1' && ['EADDRNOTAVAIL', 'EAFNOSUPPORT', 'ECONNREFUSED'].includes(error.code)) continue;
+          throw error;
+        }
+        upgrade.write('GET /status HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: h2c\r\n\r\n');
+        let status = '';
+        upgrade.setEncoding('utf8');
+        while (!status.includes('\r\n')) {
+          const [chunk] = await within(once(upgrade, 'data'), 'localhost upgrade response');
+          status += chunk;
+        }
+        ok(status.startsWith('HTTP/1.1 200'), `container-process-2: ignore unsupported upgrades on ${ address }`);
+      } finally {
+        upgrade.destroy();
+      }
+      const socket = connect(linkedPort, address);
+      partial.push(socket);
+      socket.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\nGET /status HTTP/1.1\r\n');
+      await within(once(socket, 'data'), 'status before incomplete headers');
+    }
     deepStrictEqual(await stop(linked), { code: 0, signal: null }, 'container-process-2 #14');
   } finally {
-    partial.destroy();
+    for (const socket of partial) socket.destroy();
   }
 }
 

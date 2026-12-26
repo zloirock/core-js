@@ -15,7 +15,9 @@ export default function createServer({ lifecycle, releases, fastify, log = error
     } catch (error) {
       report(() => log(error), 'service container request failed', error);
       if (response.headersSent) {
-        response.destroy(error);
+        // A pipelined response gets its socket only after the previous response finishes.
+        if (response.socket) response.destroy(error);
+        else response.once('socket', socket => socket.destroy(error));
       } else {
         for (const name of response.getHeaderNames()) response.removeHeader(name);
         response.statusCode = 500;

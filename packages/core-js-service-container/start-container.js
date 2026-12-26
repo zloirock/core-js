@@ -101,7 +101,10 @@ async function listen(app, options, signal) {
   // Fastify may open a second listener for localhost. Both use the same request handler.
   const opening = tracingChannel('net.server.listen').asyncStart;
   function trackSecondary({ server }) {
-    if (server !== app.server && server.listeners('request').includes(app.routing)) trackConnections(server, signal);
+    if (server === app.server || !server.listeners('request').includes(app.routing)) return;
+    // Fastify forwards upgrades to a primary listener that has no upgrade handler.
+    server.removeAllListeners('upgrade');
+    trackConnections(server, signal);
   }
   opening.subscribe(trackSecondary);
   try {

@@ -1,4 +1,6 @@
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { request } from 'node:http';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
@@ -15,14 +17,15 @@ const { tmpdir } = os;
 const decompress = promisify(gunzip);
 
 async function checkUnsupportedPost(app, url) {
-  for (const payload of ['{}', '{']) {
-    const result = await app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json' }, payload });
-    strictEqual(result.statusCode, 404, `container-http-2: ignore the JSON body of POST ${ url }`);
+  // The plain text exceeds the body limit if Fastify parses it.
+  for (const [type, payload] of [['application/json', '{}'], ['application/json', '{'], ['text/plain', 'text']]) {
+    const result = await app.inject({ method: 'POST', url, headers: { 'content-type': type }, payload });
+    strictEqual(result.statusCode, 404, `container-http-2: ignore the ${ type } body of POST ${ url }`);
   }
 }
 
 async function listen(lifecycle) {
-  const app = createServer({ lifecycle, fastify: fastify({ logger: false }) });
+  const app = createServer({ lifecycle, fastify: fastify({ logger: false, bodyLimit: 3 }) });
   await app.listen({ host: '127.0.0.1', port: 0 });
   const { port } = app.server.address();
   return {
@@ -124,7 +127,7 @@ const release = createLifecycle({
   log() { /* no build failures expected */ },
 });
 const versioned = createServer({
-  fastify: fastify({ logger: false }),
+  fastify: fastify({ logger: false, bodyLimit: 3 }),
   releases: { status: () => ({ state: 'ready' }), get: id => id === 'release-1' ? release : undefined },
 });
 const releasePreparation = release.start();
@@ -192,13 +195,42 @@ try {
   await partial.app.close();
 }
 
+let firstResponse;
+const pipeline = await listen({
+  serveScript(rawRequest, response) {
+    if (!firstResponse) {
+      response.setHeader('Content-Length', '5');
+      firstResponse = response;
+      return;
+    }
+    response.setHeader('Transfer-Encoding', 'chunked');
+    response.write('partial');
+    setImmediate(() => firstResponse.end('first'));
+    throw new Error('failed behind the first response');
+  },
+});
+const pipelineErrors = [];
+pipeline.app.log.error = error => pipelineErrors.push(error.message);
+const pipelined = connect(pipeline.app.server.address().port, '127.0.0.1');
+try {
+  const closed = once(pipelined, 'close', { signal: AbortSignal.timeout(5000) });
+  let received = '';
+  pipelined.setEncoding('utf8').on('data', chunk => { received += chunk; });
+  pipelined.write('GET /polyfills.js HTTP/1.1\r\nHost: localhost\r\n\r\n'.repeat(2));
+  await closed;
+  const [first, second = ''] = received.split(/(?=HTTP\/1\.1 )/, 2);
+  ok(first.startsWith('HTTP/1.1 200 '), 'container-http-3: the first request succeeds');
+  ok(first.endsWith('\r\n\r\nfirst'), 'container-http-3: finish the first response before closing a broken pipeline');
+  ok(!second.includes('\r\n0\r\n\r\n'), 'container-http-3: never finish a truncated chunked response');
+  deepStrictEqual(pipelineErrors, ['failed behind the first response'], 'container-http-3: report the failed response once');
+} finally {
+  pipelined.destroy();
+  await pipeline.app.close();
+}
+
 for (const sent of [false, true]) {
   const originalStderrWrite = process.stderr.write;
   const fallback = [];
-  process.stderr.write = message => {
-    fallback.push(message);
-    return true;
-  };
   const brokenLogger = await listen({
     status: () => ({ state: 'ready', baselineReady: true, fullyWarmed: false }),
     serveScript(rawRequest, response) {
@@ -207,6 +239,10 @@ for (const sent of [false, true]) {
     },
   });
   brokenLogger.app.log.error = () => { throw new Error('logger failed'); };
+  process.stderr.write = message => {
+    fallback.push(message);
+    return true;
+  };
   try {
     if (sent) {
       await new Promise((resolve, reject) => {
@@ -255,8 +291,9 @@ const real = createLifecycle({
   },
   log(error, detail) { throw new Error(`${ error }: ${ detail }`); },
 });
-const live = await listen(real);
+let live;
 try {
+  live = await listen(real);
   strictEqual((await live.get('/polyfills.js')).status, 503, 'container-http-1 #11');
   const initial = await live.get('/status');
   strictEqual(JSON.parse(initial.body).state, 'started', 'container-http-1 #12');
@@ -268,7 +305,7 @@ try {
   const script = await live.get('/polyfills.js', headers);
   strictEqual(script.status, 200, 'container-http-2 #13');
   strictEqual(script.headers['cache-control'], 'private, no-cache, no-transform', 'container-http-2 #14');
-  strictEqual(script.headers.vary, 'user-agent, accept-encoding', 'container-http-2 #15');
+  deepStrictEqual(script.headers.vary.toLowerCase().split(/, */).sort(), ['accept-encoding', 'user-agent'], 'container-http-2 #15');
   strictEqual(script.headers['content-encoding'], 'gzip', 'container-http-2 #16');
   strictEqual(script.body[0], 0x1F, 'container-http-2 #17');
   ok(script.headers.etag, 'container-http-2 #18');
@@ -278,6 +315,8 @@ try {
   strictEqual(cached.body.length, 0, 'container-http-2 #20');
   const identity = await live.get('/polyfills.js', { ...headers, 'accept-encoding': 'identity' });
   strictEqual(identity.status, 200, 'container-http-2 #21');
+  ok(identity.headers.etag, 'container-http-2: the fallback has an identity ETag');
+  deepStrictEqual(identity.body, await decompress(script.body), 'container-http-2: fallback representations agree');
   notStrictEqual(identity.headers.etag, script.headers.etag, 'container-http-2 #22');
   ok(identity.body.includes(Buffer.from('core-js')), 'container-http-2 #23');
   await real.start();
@@ -286,7 +325,10 @@ try {
   notStrictEqual(warm.headers.etag, script.headers.etag, 'container-http-2 #27');
   strictEqual(Buffer.compare(warm.body, await service.bundles.get(chosen, 'gzip')), 0, 'container-http-2 #32');
   const warmIdentity = await live.get('/polyfills.js', { ...headers, 'accept-encoding': 'identity' });
-  notStrictEqual(warmIdentity.body.length, identity.body.length, 'container-http-2 #28');
+  strictEqual(warmIdentity.status, 200, 'container-http-2: serve the warmed identity');
+  ok(warmIdentity.headers.etag, 'container-http-2: the selected bundle has an identity ETag');
+  deepStrictEqual(warmIdentity.body, await decompress(warm.body), 'container-http-2 #28');
+  notStrictEqual(warmIdentity.headers.etag, identity.headers.etag, 'container-http-2: replace the fallback validator');
   // Snapshot both bodies before a faulty public read can overwrite the HTTP client's buffer pool.
   const representations = [
     ['identity', Uint8Array.from(warmIdentity.body), warmIdentity.headers.etag],
@@ -329,6 +371,14 @@ try {
   strictEqual(revalidated.status, 304, 'serve-3 #13');
   strictEqual((await live.get('/missing')).status, 404, 'container-http-2 #24');
 } finally {
-  await live.app.close();
-  await rm(directory, { recursive: true, force: true });
+  try {
+    await live?.app.close();
+  } catch (error) {
+    console.warn(error);
+  }
+  try {
+    await rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`could not remove ${ directory }: ${ error.message }`);
+  }
 }
