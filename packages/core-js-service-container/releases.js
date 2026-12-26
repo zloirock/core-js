@@ -16,7 +16,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
   const deferredReads = new Set();
   let knownFiles = new Set();
   let unconfirmedRetirements = new Map();
-  let unreadable = null;
+  // A failed directory scan pauses all releases. An entry failure pauses only that release.
+  let unreadableReleases = null;
   let state = 'started';
   let stopped = false;
   let cancelPoll;
@@ -31,7 +32,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
   }
 
   function canWarm(release, entry) {
-    return !unreadable.has(release) && withinRetention(release, entry.retiredAt);
+    return !unreadableReleases.has(release) && withinRetention(release, entry.retiredAt);
   }
 
   function takePreparedRelease() {
@@ -48,13 +49,13 @@ export default function createReleases({ directory, retentionSeconds, createLife
       while (pending.baseline.size || pending.buckets.size) {
         const baselineBatch = [...pending.baseline];
         for (const [release, entry] of baselineBatch) {
-          if (stopped || unreadable === null) return;
+          if (stopped || unreadableReleases === null) return;
           if (pending.baseline.get(release) !== entry) continue;
           pending.baseline.delete(release);
           if (!canWarm(release, entry)) continue;
           await prepareRelease(release, entry);
         }
-        if (stopped || unreadable === null) break;
+        if (stopped || unreadableReleases === null) break;
         const entry = takePreparedRelease();
         deferredReads.clear();
         if (entry) {
@@ -107,9 +108,11 @@ export default function createReleases({ directory, retentionSeconds, createLife
         pending.buckets.delete(release);
         // The next scan could register the same ID and reuse its cache.
         if (entry.cancelWarmup) withdrawn.push(entry.cancelWarmup());
+        // A baseline batch can outlive the registration and retain its entire cache.
+        entry.lifecycle = undefined;
         continue;
       }
-      if (unreadable.has(release)) continue;
+      if (unreadableReleases.has(release)) continue;
       if (entry.phase === 'retry' && !deferredReads.has(entry)) entry.phase = 'baseline';
       pending[entry.phase]?.set(release, entry);
     }
@@ -124,7 +127,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
 
   function registerNewReleases(manifests, retired) {
     for (const release of manifests) {
-      if (entries.has(release) || unreadable.has(release)) continue;
+      if (entries.has(release) || unreadableReleases.has(release)) continue;
       const retiredAt = retired.get(release) ?? Infinity;
       if (!withinRetention(release, retiredAt)) continue;
       const path = entryPath(`${ release }.json`);
@@ -142,14 +145,14 @@ export default function createReleases({ directory, retentionSeconds, createLife
       if (stopped) return;
       scan = await scanFiles(names);
     } catch (error) {
-      unreadable = null;
+      unreadableReleases = null;
       failScan(error);
       return;
     }
     if (stopped) return;
     knownFiles = scan.seenFiles;
     unconfirmedRetirements = scan.unconfirmed;
-    unreadable = scan.unreadable;
+    unreadableReleases = scan.unreadable;
 
     await updateEntries(scan.manifests, scan.retired);
     if (stopped) return;
@@ -158,26 +161,30 @@ export default function createReleases({ directory, retentionSeconds, createLife
     if (!warming && (pending.baseline.size || pending.buckets.size)) warmReleases();
   }
 
-  async function scanFiles(names) {
+  async function scanFiles(names, retry = true) {
     const manifests = new Set();
     const seenFiles = new Set();
     const retired = new Map();
     const unconfirmed = new Map();
-    const blocked = new Set();
+    const unreadable = new Set();
     let failure;
 
     // A published name can outlive its target during a projected volume update.
     function recordEntryError(name, release, retiredAt, error) {
       const known = knownFiles.has(name);
-      if (!known && error.code === 'ELOOP') return;
       if (known) seenFiles.add(name);
 
       if (retiredAt !== Infinity) recordRetirement(unconfirmed, release, retiredAt);
-      const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR';
+      const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP';
       if (!known && missing && !isExpired(retiredAt)) return;
 
-      blocked.add(release);
-      if (retiredAt === Infinity) manifests.add(release);
+      unreadable.add(release);
+      if (retiredAt === Infinity) {
+        manifests.add(release);
+        // A missing marker alone cannot confirm a rollback while the manifest is unreadable.
+        const previous = Math.min(entries.get(release)?.retiredAt ?? Infinity, unconfirmedRetirements.get(release) ?? Infinity);
+        if (previous !== Infinity) recordRetirement(unconfirmed, release, previous);
+      }
       failure ??= error;
     }
 
@@ -201,6 +208,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
         // Losing the whole mount must not withdraw every registration.
         if (!entry && error.code === 'ENOTDIR') throw error;
         if (!entry && error.code === 'ENOENT') {
+          // A mount update can briefly hide a name that is still registered.
+          if (retry) return scanFiles(await readdir(directory), false);
           if (!(await stat(directory)).isDirectory()) throw error;
           continue;
         }
@@ -213,7 +222,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
       if (retiredAt === Infinity) manifests.add(release);
       else recordRetirement(retired, release, retiredAt);
     }
-    return { manifests, seenFiles, retired, unconfirmed, unreadable: blocked, failure };
+    return { manifests, seenFiles, retired, unconfirmed, unreadable, failure };
   }
 
   async function poll() {

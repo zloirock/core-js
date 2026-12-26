@@ -168,9 +168,10 @@ some terminals are pinned to an older release, during a gradual rollout, or whil
 is cached. Each version of the HTML points to the manifest for its own release. The container
 chooses a bundle for the requesting browser.
 
-Mount a readable directory at `/releases` and set `CORE_JS_RELEASES_DIR=/releases` in place of
+Mount a stable, read-only directory at `/releases` and set `CORE_JS_RELEASES_DIR=/releases` in place of
 `CORE_JS_MANIFEST_PATH`. The container checks the directory at startup and about once a second
-afterward.
+afterward. Update individual files on the host. Replacing the directory itself can leave the
+container watching the old mount.
 The proxy should forward `/polyfills/` with the same headers and cache rules as `/polyfills.js`.
 If the app already uses `/polyfills.js`, route the new prefix to a versioned container alongside
 the existing container. Keep the fixed route available until visitors can no longer load HTML
@@ -178,8 +179,9 @@ that uses it.
 
 1. Publish a manifest such as `release-42.json` in the directory. Use the same `modules` format
    as above. Release IDs are 1 to 64 lowercase ASCII letters, digits, or hyphens, starting with
-   a letter or digit. Write the manifest to a temporary name in the same directory, then rename
-   it into place. Use a new ID for each release and keep each published manifest immutable.
+   a letter or digit. Write the manifest to a temporary name in the same directory. Make sure UID `1000`
+   can read the file before renaming it into place. Files created by `mktemp` are normally
+   readable only by their owner. Use a new ID for each release and keep each published manifest immutable.
 2. Wait for `GET /status/release-42` to report `baselineReady: true` on every container serving
    the script. Then publish the HTML with a blocking tag before the application scripts.
 
@@ -194,7 +196,9 @@ marker. For example, terminals pinned to release 41 can keep receiving HTML with
 `/polyfills/release-41.js` while other terminals use `/polyfills/release-42.js` or a later release.
 Keep the manifests for all active releases on every replica. A new replica can build them from scratch.
 Use separate writable cache directories for containers that run at the same time. Even after warm-up, both containers can discover a new release and start building it.
-Each active release has its own plan and in-memory bundles. Budget memory for all releases that overlap, including retired releases still serving traffic.
+Each release builds and stores its own bundles, even if two manifests are identical. The disk cache saves rebuilds on restart. All loaded bundles still occupy memory.
+
+For example, a full-range manifest of 333 modules produced 199 bundles on Node 26. The uncompressed and gzip bytes alone occupied about 45 MiB per release, or 90 MiB for two overlapping releases. Allow extra memory for the runtime, planning and builds. Include retired releases that can still serve traffic.
 
 The container starts each warm-up batch with the baselines already waiting. Each release can
 serve requests as soon as its own baseline is ready. Between batches the container warms the
@@ -205,7 +209,7 @@ warm-up join the next batch.
 
 Once the origin stops serving a release's HTML to all users, add an empty file named
 `<release>.retired.<unix-seconds>` to record when that happened. For example, to retire
-`release-41` at the current time, run this in the mounted directory:
+`release-41` at the current time, run this on the host in the directory mounted at `/releases`:
 
 ```sh
 touch "release-41.retired.$(date +%s)"
@@ -229,7 +233,8 @@ for `baselineReady: true` on every replica. Add a new marker when you retire the
 
 ### Check release status
 
-`GET /status` reports the result of scanning the releases directory. If a scan fails, it
+`GET /status` returns `{ "state": "ready" }` after a successful directory scan. Check
+`GET /status/<release>` for warm-up progress. If a scan fails, the catalog
 reports `state: "error"` and `errorCode: "releases_unavailable"`. A release with a ready baseline
 can still serve its bundle when its manifest becomes unreadable. Pending warm-up waits for
 the affected files to become readable. A filesystem error while reading a manifest during

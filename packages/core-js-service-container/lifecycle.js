@@ -32,9 +32,6 @@ export default function createLifecycle({ load, createService, log, retryManifes
   }
 
   async function prepare(withdrawalSignal) {
-    const signal = shutdownSignal && withdrawalSignal
-      ? AbortSignal.any([shutdownSignal, withdrawalSignal])
-      : shutdownSignal ?? withdrawalSignal;
     let modules;
     try {
       modules = await load();
@@ -47,6 +44,9 @@ export default function createLifecycle({ load, createService, log, retryManifes
       return;
     }
 
+    const signal = shutdownSignal && withdrawalSignal
+      ? AbortSignal.any([shutdownSignal, withdrawalSignal])
+      : shutdownSignal ?? withdrawalSignal;
     if (signal?.aborted) return;
     errorCode = undefined;
 

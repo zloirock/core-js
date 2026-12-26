@@ -6,6 +6,7 @@ import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { CHROME } from './user-agent-fixtures.mjs';
 
 const { writeFile, mkdir, mkdtemp, readdir, rename, rm, symlink, utimes, stat } = fs.promises;
 const { join } = path;
@@ -241,11 +242,16 @@ async function checkSingleManifest() {
 
 async function checkVersionedReleases() {
   const releases = join(directory, 'releases');
+  const deployment = join(directory, 'deployment');
+  await mkdir(join(deployment, 'current'), { recursive: true });
+  await symlink(join(deployment, 'current'), join(directory, 'linked'));
+  const releaseCache = join(deployment, 'cache', digest, 'releases');
   const versions = {
     CORE_JS_RELEASES_DIR: releases,
     CORE_JS_RELEASE_RETENTION_SECONDS: '3600',
     CORE_JS_MAX_PARALLEL_BUILDS: '1',
     ...cache,
+    CORE_JS_CACHE_DIR: `${ directory }/linked/../cache`,
   };
   const versionedPort = await freePort();
   const versioned = launch(undefined, versionedPort, versions, {
@@ -272,9 +278,18 @@ async function checkVersionedReleases() {
   strictEqual((await get(versionedPort, '/polyfills.js')).status, 404, 'container-releases-1 #7');
 
   const identity = { 'accept-encoding': 'identity' };
-  await until(versionedPort, isReady, 'pinned release', versioned.exit, '/status/release-40');
+  await until(versionedPort, isFullyWarmed, 'pinned release', versioned.exit, '/status/release-40');
   const pinned = await get(versionedPort, '/polyfills/release-40.js', { headers: identity });
   strictEqual(pinned.status, 200, 'container-releases-3 #9');
+  const modern = await get(versionedPort, '/polyfills/release-40.js', { headers: { ...identity, 'user-agent': CHROME } });
+  strictEqual(modern.status, 200, 'container-releases-3: the same URL serves a modern browser');
+  notStrictEqual(modern.headers.etag, pinned.headers.etag, 'container-releases-3: browser-specific validators');
+  for (const [response, expected] of [[pinned, 'function'], [modern, 'undefined']]) {
+    const context = createContext();
+    runInContext('delete Array.prototype.at;', context);
+    runInContext(response.body.toString(), context);
+    strictEqual(runInContext('typeof Array.prototype.at', context), expected, 'container-releases-3: select by browser on a versioned URL');
+  }
   const oldScript = await get(versionedPort, '/polyfills/release-41.js', { headers: identity });
   const planning = new Promise(resolve => versioned.child.once('message', resolve));
   await publishRelease(releases, 'release-42', ['es.array.to-reversed']);
@@ -294,7 +309,7 @@ async function checkVersionedReleases() {
   for (const [response, expected] of [[oldScript, ['function', 'undefined']], [newScript, ['undefined', 'function']]]) {
     strictEqual(response.status, 200, 'container-releases-4 #1');
     strictEqual(response.headers['cache-control'], 'private, no-cache, no-transform', 'container-releases-4 #2');
-    strictEqual(response.headers.vary, 'user-agent, accept-encoding', 'container-releases-4 #3');
+    deepStrictEqual(response.headers.vary.toLowerCase().split(/, */).sort(), ['accept-encoding', 'user-agent'], 'container-releases-4 #3');
     const context = createContext();
     runInContext('delete Object.groupBy; delete Array.prototype.toReversed;', context);
     runInContext(response.body.toString(), context);
@@ -307,7 +322,7 @@ async function checkVersionedReleases() {
     headers: { ...identity, 'if-none-match': newScript.headers.etag },
   });
   strictEqual(current.status, 304, 'container-releases-4 #4');
-  ok((await readdir(join(cacheDir, digest, 'releases'))).includes('release-42'), 'container-releases-4 #5');
+  ok((await readdir(releaseCache)).includes('release-42'), 'container-releases-4 #5');
 
   const seconds = Math.floor(Date.now() / 1000);
   await writeFile(join(releases, `release-41.retired.${ seconds - 3600 }`), '');
@@ -320,7 +335,7 @@ async function checkVersionedReleases() {
   await until(versionedPort, isFullyWarmed, 'second release warm-up', versioned.exit, '/status/release-42');
   deepStrictEqual(await stop(versioned), { code: 0, signal: null }, 'container-releases-3 #3');
 
-  const cached = join(cacheDir, digest, 'releases', 'release-42');
+  const cached = join(releaseCache, 'release-42');
   const before = await cachedFiles(cached);
   ok(before.length > 0, 'container-cache-1: the release has cached bundles');
   const restartPort = await freePort();

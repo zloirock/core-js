@@ -91,7 +91,11 @@ try {
   strictEqual(Buffer.compare(await delegated.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 9 })), 0, 'configure-4 #13');
 } finally {
   await planner.close();
-  await rm(directory, { recursive: true, force: true });
+  try {
+    await rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`could not remove ${ directory }: ${ error.message }`);
+  }
 }
 
 const faultEntry = new URL(`data:text/javascript,${ encodeURIComponent(`
@@ -116,8 +120,7 @@ try {
   await rejects(() => within(faulty.plan('exit', warn), 'worker exit'), /exited with code 0/, 'container-plan-worker-2 #5');
   notStrictEqual(await within(faulty.plan('read', warn)), replacement, 'container-plan-worker-2 #6: recover from exit without a reply');
   const cancelled = rejects(() => within(faulty.plan('wait', warn), 'shutdown'), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #7: shutdown settles pending work');
-  await faulty.close();
-  await cancelled;
+  await Promise.all([faulty.close(), cancelled]);
   await rejects(() => within(faulty.plan('read', warn)), error => error === PLANNER_CLOSED, 'container-plan-worker-2 #8: shutdown prevents a new worker');
 } finally {
   await faulty.close();

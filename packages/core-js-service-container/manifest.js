@@ -12,7 +12,7 @@ export async function loadManifest(path) {
 
   for (const module of manifest.modules) {
     if (typeof module !== 'string' || !knownModules.has(module)) {
-      throw new TypeError(`unknown manifest module: ${ String(module) }`);
+      throw new TypeError(`unknown manifest module: ${ typeof module === 'string' ? module.slice(0, 128) : typeof module }`);
     }
   }
 

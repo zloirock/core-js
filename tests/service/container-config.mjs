@@ -1,4 +1,4 @@
-import { deepStrictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
 import { configFromEnv } from '../../packages/core-js-service-container/config.js';
 
 const { join } = path;
@@ -53,6 +53,10 @@ deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ diges
 throws(() => configFromEnv(cache), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #2');
 throws(() => configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:../${ digest }` }), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #3');
 throws(() => configFromEnv({ ...cache, CORE_JS_CACHE_DIR: '', CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }), /CORE_JS_CACHE_DIR/, 'container-config-3 #4');
+if (path.sep === '/') {
+  const linked = { ...cache, CORE_JS_CACHE_DIR: 'current/../cache' };
+  strictEqual(configFromEnv(linked, `sha256:${ digest }`).cacheDirectory, `current/../cache/${ digest }`, 'container-config-3: preserve symlink traversal');
+}
 deepStrictEqual(configFromEnv(cache, `sha256:${ digest }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #6');
 deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }, `sha256:${ 'b'.repeat(64) }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #7');
 throws(() => configFromEnv(cache, `sha256:../${ digest }`), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #8');

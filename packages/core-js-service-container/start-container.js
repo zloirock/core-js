@@ -1,7 +1,7 @@
 import fastify from 'fastify';
 import { tracingChannel } from 'node:diagnostics_channel';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { sep } from 'node:path';
 import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import { loadManifest } from './manifest.js';
@@ -38,7 +38,7 @@ export default async function startContainer({ createService: serviceFactory = c
 
   function lifecycleFor(path, release) {
     const versioned = release !== undefined;
-    const directory = cacheDirectory && versioned ? join(cacheDirectory, 'releases', release) : cacheDirectory;
+    const directory = cacheDirectory && versioned ? `${ cacheDirectory }${ sep }releases${ sep }${ release }` : cacheDirectory;
     const log = versioned ? (code, detail) => {
       if (detail !== PLANNER_CLOSED) logIncident(code, `[${ release }] ${ detail }`);
     } : logIncident;

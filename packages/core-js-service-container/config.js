@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 const POSITIVE_DECIMAL = /^[1-9]\d*$/;
 
@@ -45,7 +45,8 @@ export function configFromEnv(env, builtCacheKey) {
     if (typeof cacheKey !== 'string' || !/^sha256:[\da-f]{64}$/.test(cacheKey)) {
       throw new TypeError('CORE_JS_CACHE_DIR requires a built cache key or a valid CORE_JS_IMAGE_DIGEST');
     }
-    cacheDirectory = join(cacheRoot, cacheKey.slice('sha256:'.length));
+    const digest = cacheKey.slice('sha256:'.length);
+    cacheDirectory = sep === '/' && cacheRoot.split('/').includes('..') ? `${ cacheRoot }/${ digest }` : join(cacheRoot, digest);
   }
 
   return {

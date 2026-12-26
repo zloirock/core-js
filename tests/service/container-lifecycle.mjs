@@ -55,31 +55,36 @@ asynchronous.warmed.resolve({ failed: [] });
 await settled();
 strictEqual(asynchronous.lifecycle.status().fullyWarmed, true, 'container-lifecycle-1 #11');
 
-const shutdown = new AbortController();
-let hasResumed = false;
-let receivedSignal;
-const paused = createLifecycle({
-  signal: shutdown.signal,
-  load: () => [],
-  createService: () => ({
-    start({ beforeBuckets, signal }) {
-      receivedSignal = signal;
-      async function warm() {
-        await beforeBuckets();
-        hasResumed = true;
-        return { failed: [] };
-      }
-      return { ready: Promise.resolve(), warmed: warm() };
-    },
-  }),
-});
-await paused.prepareBaseline();
-strictEqual(receivedSignal, shutdown.signal, 'container-process-2 #21: forward shutdown to the bucket queue');
-shutdown.abort();
-await settled();
-strictEqual(hasResumed, true, 'container-lifecycle-1 #13: shutdown releases the parked warm-up');
-await paused.start();
-deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, 'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
+for (const source of ['shutdown', 'shutdown with withdrawal signal', 'withdrawal']) {
+  const shutdown = new AbortController();
+  const removal = new AbortController();
+  let hasResumed = false;
+  let receivedSignal;
+  const paused = createLifecycle({
+    signal: shutdown.signal,
+    load: () => [],
+    createService: () => ({
+      start({ beforeBuckets, signal }) {
+        receivedSignal = signal;
+        async function warm() {
+          await beforeBuckets();
+          hasResumed = true;
+          return { failed: [] };
+        }
+        return { ready: Promise.resolve(), warmed: warm() };
+      },
+    }),
+  });
+  await paused.prepareBaseline(source === 'shutdown' ? undefined : removal.signal);
+  strictEqual(receivedSignal.aborted, false, 'container-process-2: the queue is initially active');
+  if (source === 'withdrawal') removal.abort();
+  else shutdown.abort();
+  strictEqual(receivedSignal.aborted, true, `container-process-2 #21: forward ${ source } to the bucket queue`);
+  await settled();
+  strictEqual(hasResumed, true, 'container-lifecycle-1 #13: cancellation releases the parked warm-up');
+  await paused.start();
+  deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, 'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
+}
 
 const withdrawn = fixture();
 const withdrawal = new AbortController();
