@@ -1,3 +1,4 @@
+import { GLOBAL } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
 QUnit.test('setImmediate / clearImmediate', assert => {
@@ -9,10 +10,13 @@ QUnit.test('setImmediate / clearImmediate', assert => {
   let called = false;
 
   const promise = timeLimitedPromise(1e3, resolve => {
-    setImmediate(() => {
+    const id = setImmediate(() => {
       called = true;
       resolve();
     });
+    if (GLOBAL.window && GLOBAL.origin && typeof GLOBAL.MessageEvent == 'function') {
+      GLOBAL.dispatchEvent(new GLOBAL.MessageEvent('message', { data: String(id) }));
+    }
   }).then(() => {
     assert.required('setImmediate works');
   }, () => {

@@ -2,12 +2,14 @@
 var globalThis = require('../internals/global-this');
 var apply = require('../internals/function-apply');
 var bind = require('../internals/function-bind-context');
+var uncurryThis = require('../internals/function-uncurry-this');
 var isCallable = require('../internals/is-callable');
 var hasOwn = require('../internals/has-own-property');
 var fails = require('../internals/fails');
 var html = require('../internals/html');
 var arraySlice = require('../internals/array-slice-simple');
 var createElement = require('../internals/document-create-element');
+var uid = require('../internals/uid');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
 var ENVIRONMENT = require('../internals/environment');
 var IS_IOS = require('../internals/environment-is-ios');
@@ -20,7 +22,6 @@ var process = IS_NODE && globalThis.process;
 var Dispatch = globalThis.Dispatch;
 var Function = globalThis.Function;
 var MessageChannel = globalThis.MessageChannel;
-var String = globalThis.String;
 var counter = 0;
 var queue = {};
 var ONREADYSTATECHANGE = 'onreadystatechange';
@@ -45,13 +46,9 @@ var runner = function (id) {
   };
 };
 
-var eventListener = function (event) {
-  run(event.data);
-};
-
-var globalPostMessageDefer = function (id) {
-  // Old engines lack `location.origin`
-  globalThis.postMessage(String(id), $location.protocol + '//' + $location.host);
+// Old engines lack `location.origin`
+var getLocationOrigin = function () {
+  return $location.protocol + '//' + $location.host;
 };
 
 // Node.js 0.9+ & IE10+ has setImmediate, otherwise:
@@ -86,7 +83,9 @@ if (!set || !clear) {
   } else if (MessageChannel && !IS_IOS && !IS_NODE && (ENVIRONMENT !== 'DENO' || 'postMessage' in globalThis)) {
     channel = new MessageChannel();
     port = channel.port2;
-    channel.port1.onmessage = eventListener;
+    channel.port1.onmessage = function (event) {
+      run(event.data);
+    };
     defer = bind(port.postMessage, port);
   // Browsers with postMessage, skip WebWorkers
   // IE8 has postMessage, but it's sync & typeof its postMessage is 'object'
@@ -97,11 +96,20 @@ if (!set || !clear) {
     $location && $location.protocol !== 'file:' &&
     // Sandboxed documents can silently drop messages addressed to the URL origin.
     // Use a fallback when `window.origin` differs or is missing.
-    globalThis.origin === $location.protocol + '//' + $location.host &&
-    !fails(globalPostMessageDefer)
+    globalThis.origin === getLocationOrigin()
   ) {
-    defer = globalPostMessageDefer;
-    globalThis.addEventListener('message', eventListener, false);
+    var stringSlice = uncurryThis(''.slice);
+    // Each copy of core-js starts numbering tasks at 1.
+    var prefix = uid() + ':';
+    globalThis.addEventListener('message', function (event) {
+      var data = event.data;
+      if (typeof data == 'string' && stringSlice(data, 0, prefix.length) === prefix) {
+        run(stringSlice(data, prefix.length));
+      }
+    }, false);
+    defer = function (id) {
+      globalThis.postMessage(prefix + id, getLocationOrigin());
+    };
   // IE9-
   } else if (ONREADYSTATECHANGE in createElement('script')) {
     defer = function (id) {
