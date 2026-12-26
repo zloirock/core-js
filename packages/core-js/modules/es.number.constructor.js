@@ -2,6 +2,7 @@
 var $ = require('../internals/export');
 var IS_PURE = require('../internals/is-pure');
 var DESCRIPTORS = require('../internals/descriptors');
+var TO_STRING_TAG_SUPPORT = require('../internals/to-string-tag-support');
 var globalThis = require('../internals/global-this');
 var path = require('../internals/path');
 var uncurryThis = require('../internals/function-uncurry-this');
@@ -9,6 +10,8 @@ var isForced = require('../internals/is-forced');
 var hasOwn = require('../internals/has-own-property');
 var inheritIfRequired = require('../internals/inherit-if-required');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
+var classof = require('../internals/classof-raw');
+var isObject = require('../internals/is-object');
 var isSymbol = require('../internals/is-symbol');
 var toPrimitive = require('../internals/to-primitive');
 var fails = require('../internals/fails');
@@ -18,6 +21,8 @@ var defineProperty = require('../internals/object-define-property').f;
 var thisNumberValue = require('../internals/this-number-value');
 var trim = require('../internals/string-trim').trim;
 
+// Rhino 1.7.x exposes Java wrappers through their internal class names
+var CHECK_JAVA = !TO_STRING_TAG_SUPPORT && 'Continuation' in globalThis;
 var NUMBER = 'Number';
 var NativeNumber = globalThis[NUMBER];
 var PureNumberNamespace = path[NUMBER];
@@ -38,14 +43,10 @@ var isPadded = function (string) {
 // `ToNumeric` abstract operation
 // https://tc39.es/ecma262/#sec-tonumeric
 var toNumeric = function (value) {
-  var primValue = toPrimitive(value, 'number');
-  return typeof primValue == 'bigint' ? primValue : toNumber(primValue);
-};
-
-// `ToNumber` abstract operation
-// https://tc39.es/ecma262/#sec-tonumber
-var toNumber = function (argument) {
-  var it = toPrimitive(argument, 'number');
+  // Calling a Java object's valueOf without arguments can invoke a static Java method
+  if (CHECK_JAVA && isObject(value) && stringSlice(classof(value), 0, 4) === 'Java') return +value;
+  var it = toPrimitive(value, 'number');
+  if (typeof it == 'bigint') return it;
   var first, third, radix, maxCode, digits, length, index, code;
   if (isSymbol(it)) throw new TypeError('Cannot convert a Symbol value to a number');
   if (typeof it == 'string' && isPadded(it)) {

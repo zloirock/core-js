@@ -1,5 +1,5 @@
 /* eslint-disable sonarjs/inconsistent-function-call -- required for testing */
-import { RHINO_IGNORES_NULL_VALUE_OF } from '../helpers/constants.js';
+import { RHINO, RHINO_IGNORES_NULL_VALUE_OF } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 import globalThis from 'core-js-pure/es/global-this';
@@ -221,6 +221,21 @@ QUnit.test('Number constructor: regression', assert => {
     // eslint-disable-next-line regexp/no-legacy-features -- observe the native last capture
     assert.same(RegExp.$1, 'marker', 'preserves the last capture');
   }
+});
+
+if (RHINO && globalThis.java) QUnit.test('Number constructor: Java objects', assert => {
+  const { lang, util } = globalThis.java;
+  const check = getCheck(assert);
+  const map = new util.HashMap();
+  map.put('key', lang.Integer.valueOf(5));
+  check(map, NaN);
+  check(map.get('key'), 5);
+  check(lang.Integer, NaN);
+  check(new lang.Double(-0), -0);
+  check(new lang.Long(7), 7);
+  check(lang.Boolean.TRUE, 1);
+  check(new lang.String('42'), 42);
+  check(new util.concurrent.atomic.AtomicInteger(23), 23);
 });
 
 QUnit.test('Number constructor: binary', assert => {

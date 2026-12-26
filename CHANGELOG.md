@@ -36,6 +36,7 @@
   - `drop`, `filter` and `flatMap` rejected the pending `next()` with a `TypeError`, a regression since 3.50.0
   - `flatMap` could leave the inner iterator open, a regression since 3.28.0
   - `filter`, `flatMap` and `map` closed the source again if the callback failed after that
+- Fixed `Number` and `new Number` throwing on Java objects in Rhino 1.7.x on Java 8, a regression since 3.52.0
 - Fixed `Object.is` treating some equal numbers as different in [Rhino <= 1.9.3](https://github.com/mozilla/rhino/pull/2469) and some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), which also made `JSON.parse` lose `context.source` in Rhino and `RegExp.prototype[@@search]` write an unchanged `lastIndex`
 - Fixed `Array.prototype.includes`, `Map` and `Set` treating some `NaN` values as different in [Hermes < 0.13 / React Native < 0.75](https://github.com/meta/hermes/pull/1329), and `Map` and `Set` also in V8 < 4.2, [Safari < 13](https://bugs.webkit.org/show_bug.cgi?id=197362) and on x86 in [Hermes 0.13 / React Native < 0.79](https://github.com/facebook/hermes/commit/c908a05d2823b757c53a6f758683e0756a9883c5)
 - Fixed `Set` keeping `-0` instead of `0` when constructed from an array in [Hermes 250829098.0.0+ / React Native 0.84+](https://github.com/meta/hermes/issues/2429)
