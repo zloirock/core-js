@@ -106,8 +106,10 @@ function send({ method = 'GET', headers }, response, { bytes, digest }, encoding
 
   response.setHeader('content-type', CONTENT_TYPE);
   response.setHeader('x-content-type-options', 'nosniff');
-  if (encoding !== 'identity') response.setHeader('content-encoding', encoding);
+  if (encoding === 'identity') response.removeHeader?.('content-encoding');
+  else response.setHeader('content-encoding', encoding);
 
+  clearFraming(response);
   response.statusCode = 200;
   response.setHeader('content-length', bytes.length);
   response.end(method === 'HEAD' ? undefined : bytes);
@@ -121,9 +123,22 @@ function matches(header, etag) {
   return value.split(',').some(candidate => candidate.trim().replace(/^W\//, '') === etag);
 }
 
+function clearFraming(response) {
+  response.removeHeader?.('transfer-encoding');
+  response.removeHeader?.('trailer');
+}
+
 function end(response, status) {
+  clearFraming(response);
   response.statusCode = status;
   // The selected bundle sets its own policy, and a 304 must repeat it.
-  if (status !== 304) response.setHeader('cache-control', 'private, no-store');
+  response.removeHeader?.('content-encoding');
+  response.removeHeader?.('content-type');
+  if (status === 304) response.removeHeader?.('content-length');
+  else {
+    response.removeHeader?.('etag');
+    response.setHeader('content-length', 0);
+    response.setHeader('cache-control', 'private, no-store');
+  }
   response.end();
 }

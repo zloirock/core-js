@@ -82,7 +82,23 @@ On `SIGTERM` or `SIGINT`, the container stops scheduling background bundles. Bui
 
 ## Proxy the script through your application origin
 
-Make `/polyfills.js` on your application's origin forward to the container's `/polyfills.js`. The following example uses NGINX on the same host and the njs HTTP module. The built-in `$http_accept_encoding` loses the distinction between an absent header and an empty one. Some NGINX versions also drop repeated fields.
+The example uses NGINX 1.23 or later on the same host as the container. It forwards repeated `Accept-Encoding` fields, but drops an explicitly empty field. In that case the service defaults to gzip instead of sending uncompressed bytes. Use the njs variant below if you need to preserve this distinction.
+
+Add this location to the application's server block.
+
+```plaintext
+location = /polyfills.js {
+    proxy_pass http://127.0.0.1:3000/polyfills.js;
+    proxy_pass_request_headers off;
+    proxy_set_header User-Agent $http_user_agent;
+    proxy_set_header Accept-Encoding $http_accept_encoding;
+    proxy_set_header If-None-Match $http_if_none_match;
+    proxy_cache off;
+    expires off;
+}
+```
+
+For exact negotiation, install the njs HTTP module for your NGINX build (njs 0.6 or later). Replace `$http_accept_encoding` in the location above with `$script_encoding`.
 
 Save this module as `/etc/nginx/selection.js`. An empty field requests uncompressed bytes. For an absent field, returning an empty string tells NGINX to omit the header.
 
@@ -111,22 +127,9 @@ http {
 }
 ```
 
-Add this location to the application's server block.
+Forward the original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare direct and proxied requests with no `Accept-Encoding`, an empty field and two fields such as `br, identity;q=0` followed by `gzip`. Check the status, encoding, `Cache-Control` and `ETag`. Verify that cookies, credentials and custom headers do not reach the container. The service uses explicit support for `zstd` to identify some iOS versions even though it never sends zstd. Adding it can leave iPhones and iPads before 26.2 without required polyfills. If an upstream proxy replaces the original field, strip any unverified `zstd` before selection, at the cost of a potentially larger script. This does not prevent an unsupported encoding or a `406`. Only advertise encodings the visitor accepts. Forward the response unchanged to honor `no-transform`. If the proxy cannot do this, route script requests around it.
 
-```plaintext
-location = /polyfills.js {
-    proxy_pass http://127.0.0.1:3000/polyfills.js;
-    proxy_pass_request_headers off;
-    proxy_set_header User-Agent $http_user_agent;
-    proxy_set_header Accept-Encoding $script_encoding;
-    proxy_set_header If-None-Match $http_if_none_match;
-    proxy_cache off;
-}
-```
-
-Forward the original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare direct and proxied requests with no `Accept-Encoding`, an empty field and two fields such as `br, identity;q=0` followed by `gzip`. Check the status, encoding and `ETag`. Verify that cookies, credentials and custom headers do not reach the container. The service uses explicit support for `zstd` to identify some iOS versions even though it never sends zstd. Adding it can leave older devices without required polyfills. Removing it can increase the bundle size. Rewriting other encodings can result in an unreadable response or a `406`.
-
-Disable shared caching for script paths, including any positive minimum TTL on CloudFront. Remove inherited `CDN-Cache-Control` and `Surrogate-Control` overrides even on errors. Do not generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache, no-transform`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
+Exclude script paths from service worker caches. Disable shared caching for script paths, including any positive minimum TTL on CloudFront. Remove inherited `CDN-Cache-Control` and `Surrogate-Control` overrides even on errors. Disable inherited compression and decompression filters such as NGINX `gunzip` that can change the bytes and invalidate the strong `ETag`. Do not generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache, no-transform`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
 
 ## Add the script to your HTML
 

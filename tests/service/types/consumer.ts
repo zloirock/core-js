@@ -64,6 +64,15 @@ const engine: string = service.plan.buckets[0].targets.chrome;
 const share: number = service.plan.buckets[0].share;
 const url: string = service.urlOf(id);
 const headers = { 'user-agent': 'x', 'accept-encoding': ['gzip', 'identity'] } as const;
+// @ts-expect-error One User-Agent string identifies the visitor.
+service.identify({ 'user-agent': ['x'] });
+// @ts-expect-error The canonical spelling also takes a single User-Agent.
+service.identify({ 'User-Agent': ['x'] });
+// @ts-expect-error The default configuration has no explicit build limit.
+const explicitLimit: number = createService({ scope: [] }).config.maxParallelBuilds;
+// @ts-expect-error The stored identity options are not an input flag.
+createService({ scope: [], compression: service.config.compression });
+const limit: number | undefined = service.config.maxParallelBuilds;
 const chosen: string = service.chooseBundle(headers);
 const visitor = service.identify(headers);
 const visitorEngine: string | undefined = visitor?.engine;
@@ -84,12 +93,18 @@ async function run(): Promise<void> {
   await ready;
   const { built, failed } = await warmed;
   const bytes = await service.bundles.get(id, 'identity');
+  if (bytes) {
+    new Response(bytes);
+    new Blob([bytes]);
+  }
   const list = await service.bundles.modules(id);
   const cached = await service.bundles.has(id);
   console.log(built.length, failed.length, bytes?.length, list?.length, cached, floor, threshold, engine, share, chosen, versions, url);
   await service.serve({ method: 'HEAD', headers }, {}, id);
   await service.serveScript({ headers }, {});
-  console.log(delivery, fixedUrl, src);
+  // @ts-expect-error The service handles framework-independent requests.
+  await service.serve({ headers, baseUrl: '/other' }, {}, id);
+  console.log(delivery, fixedUrl, src, limit);
 }
 
 const generation: string = service.plan.generation;

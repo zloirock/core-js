@@ -13,19 +13,21 @@ const service = createService({ scope: ['es.array.at'], delivery: 'fixed' });
 await service.start().ready;
 ```
 
-- Pass Node.js request and response objects. In Fastify, call `reply.hijack()` and pass `request.raw` and `reply.raw`. Convert Fetch headers with `Object.fromEntries(headers)`.
+- Pass Node.js request and response objects. In Fastify, call `reply.hijack()` and pass `request.raw` and `reply.raw`. Set application headers such as CORS and `Vary` on `reply.raw` before handing it off. Convert Fetch headers with `Object.fromEntries(headers)`.
 - Header names are case-insensitive. If two keys differ only in case, the last value wins. Pass repeated `Accept-Encoding` or `If-None-Match` values as an array and `User-Agent` as a single string.
-- For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route that path to `service.serveScript(request, response)`.
-- For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Vary the HTML by `User-Agent` and `Accept-Encoding`.
+- For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route the corresponding local path to `service.serveScript(request, response)`.
+- For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Include both `User-Agent` and `Accept-Encoding` in the HTML cache key.
 
-Include the public prefix in `route` even if a proxy removes it before forwarding requests. A redirect to the baseline uses a relative URL so the browser keeps the prefix.
+Include the public prefix in `route`. For example, with `route: '/app/js'` the public script URL is `/app/js/polyfills.js`. If a proxy strips `/app` or a Fastify plugin supplies that prefix, register `/js/polyfills.js` locally. Fastify expects decoded spaces and Unicode in route definitions. A relative redirect to the baseline preserves the public prefix.
+
+Use `service.urlOf(bundleId)` to construct a bundle URL. The service strips trailing slashes from `service.config.route`, so `route: '/'` gives `/<bundleId>.js`.
 
 ## Delivery and caching
 
 | | `delivery: 'bundle'` (default) | `delivery: 'fixed'` |
 | --- | --- | --- |
 | Script URL | `<route>/<bundleId>.js`, selected on the HTML request | `<route>/polyfills.js`, selected on the script request |
-| HTML caching | Add `User-Agent, Accept-Encoding` to the page's `Vary` header. | The same tag works for every browser. |
+| HTML caching | Set `Vary: User-Agent, Accept-Encoding` and configure the CDN to key on both headers. | The same tag works for every browser. |
 | Script caching | `public, max-age=31536000, immutable, no-transform`. Varies by `Accept-Encoding`. | `private, no-cache, no-transform`. Varies by `User-Agent, Accept-Encoding`. |
 | Selected bundle still warming | `302` to the baseline URL with `Cache-Control: private, no-store` | Serves baseline bytes at the same URL |
 
@@ -37,9 +39,15 @@ Both handlers return `406` when the client accepts no eligible encoding. With an
 
 Without `Accept-Encoding`, the service prefers gzip, then identity, then Brotli. An empty field accepts only identity. For equal explicit weights, Brotli takes priority over gzip and identity.
 
-Forward the visitor's original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare the headers at the browser and at the service, including on HTML requests that select a bundle. Normalizing the encoding list can cause an unsupported encoding or a `406`.
+For bundle delivery, verify the HTML cache key at every layer. Some CDNs ignore `Vary`. If either header is missing from the key, mark the page `private`, bypass shared caching and set the minimum TTL to zero. For shared HTML, use fixed delivery. On bundle URLs, cache immutable scripts but never force a positive TTL on the temporary `302` returned during warm-up.
 
-The service uses explicit, positive `zstd` support as an iOS version signal even though it never sends zstd. A proxy that adds this token can cause missing polyfills on older iPhones. If the original field is unavailable, the service cannot distinguish that case. Dropping the token can increase the bundle size. Some iOS browsers report a frozen OS version, and Firefox can send the same `Version/...` and `Mobile/...` tokens as Safari. Without a stronger signal, Safari can receive polyfills for older versions.
+The service trusts the `User-Agent` value. Some browsers send another browser's complete string, for example to resist fingerprinting. Apart from a few known strings, the service cannot tell them from the browser they imitate. If the string claims a newer version than the real one, the visitor can receive a bundle without required polyfills.
+
+Forward the visitor's original `User-Agent`, `Accept-Encoding` and `If-None-Match` wherever you control the proxy. Compare the headers at the browser and at the service, including on HTML requests that select a bundle. Normalizing the encoding list can cause an unsupported encoding or a `406`.
+
+[Cloudflare](https://developers.cloudflare.com/speed/optimization/content/compression/) sends `br, gzip` to the origin by default. Managed platforms such as [Render](https://render.com/articles/how-render-handles-ddos-attacks) and [DigitalOcean App Platform](https://docs.digitalocean.com/products/app-platform/details/limits/) also route traffic through Cloudflare. You may have no way to recover the original field in the application. Test with a client that requests only `identity` and one that advertises `zstd`.
+
+The service uses explicit, positive `zstd` support as an iOS version signal even though it never sends zstd. A proxy that adds this token can cause missing polyfills on iPhones and iPads running versions before 26.2. If the proxy cannot preserve the original field, strip any unverified `zstd` before selection. This can increase the bundle size. Only advertise encodings the visitor accepts. Forward the response unchanged to honor `no-transform`. If the proxy cannot do this, bypass it for script requests. Some iOS browsers report a frozen OS version, and Firefox can send the same `Version/...` and `Mobile/...` tokens as Safari. Without a stronger signal, Safari can receive polyfills for older versions.
 
 Honor `Vary` and `Cache-Control`. Disable shared caching for fixed URLs, including any positive minimum TTL on CloudFront. Remove inherited `CDN-Cache-Control` and `Surrogate-Control` overrides on all responses, including redirects and errors.
 

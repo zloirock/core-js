@@ -66,7 +66,7 @@ export interface Configuration {
   readonly maxParallelBuilds: number | undefined;
   readonly directory: string | null;
   readonly retain: number | null;
-  readonly compression: Readonly<Record<string, object>>;
+  readonly compression: Readonly<Partial<Record<'identity' | 'gzip' | 'br', object>>>;
   readonly route: string;
   readonly delivery: 'bundle' | 'fixed';
   readonly versions: Readonly<{ coreJS: string, compat: string, builder: string }>;
@@ -88,7 +88,7 @@ export interface Bundles {
   /** Checks whether the current generation has all configured encodings of this bundle. */
   has(bundleId: string): Promise<boolean>;
   /** Returns a copy of the stored representation, including from retained generations. */
-  get(bundleId: string, encoding: string): Promise<Uint8Array | null>;
+  get(bundleId: string, encoding: string): Promise<(Uint8Array & { readonly buffer: ArrayBuffer }) | null>;
   modules(bundleId: string): Promise<readonly string[] | null>;
 }
 
@@ -111,7 +111,11 @@ export interface Target {
   alternate?: { engine: string, version: string };
 }
 
-type RequestHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
+interface RequestHeaders {
+  readonly [name: string]: string | readonly string[] | undefined;
+  readonly 'user-agent'?: string | undefined;
+  readonly 'User-Agent'?: string | undefined;
+}
 
 export interface BundleRequest {
   headers: RequestHeaders;

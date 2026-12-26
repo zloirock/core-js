@@ -1,5 +1,7 @@
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer, request as httpRequest } from 'node:http';
 import { promisify } from 'node:util';
 import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
@@ -69,9 +71,10 @@ function handler({ ready = ['base identity', 'base gzip', 'warm identity', 'warm
   return { serve, reported };
 }
 
-function answer(headers = {}, set = {}) {
-  const response = { statusCode: 0, headers: { ...set }, body: undefined };
+function answer(headers = {}, initialResponseHeaders = {}) {
+  const response = { statusCode: 0, headers: { ...initialResponseHeaders }, body: undefined };
 
+  response.removeHeader = name => { delete response.headers[name]; };
   response.getHeader = name => response.headers[name];
   response.setHeader = (name, value) => {
     strictEqual(response.ended, undefined, 'serve-1: write headers before ending the response');
@@ -86,6 +89,10 @@ function answer(headers = {}, set = {}) {
   return { request: { headers }, response };
 }
 
+function varyFields(response) {
+  return response.headers.vary.toLowerCase().split(',').map(field => field.trim()).sort();
+}
+
 const { serve, reported } = handler();
 
 const ok200 = answer({ 'accept-encoding': 'gzip' });
@@ -97,24 +104,42 @@ strictEqual(Buffer.compare(ok200.response.body, GZIP), 0, 'the response contains
 strictEqual(ok200.response.headers['cache-control'], 'public, max-age=31536000, immutable, no-transform', 'serve-1 #1');
 strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=utf-8', 'script responses use a JavaScript content type');
 strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'script responses disable MIME sniffing');
-strictEqual(ok200.response.headers.vary, 'accept-encoding', 'serve-1 #25');
+deepStrictEqual(varyFields(ok200.response), ['accept-encoding'], 'serve-1 #25');
 strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve-2 #29');
 strictEqual(ok200.response.headers['content-length'], GZIP.length, 'Content-Length matches the response bytes');
 strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve-1 #26');
 
-const raw = answer({ 'accept-encoding': 'gzip;q=0' });
+const inheritedHeaders = { 'transfer-encoding': 'chunked', trailer: 'X-Check', 'content-type': 'text/plain', 'content-encoding': 'gzip', 'content-length': 42, etag: '"old"' };
+const raw = answer({ 'accept-encoding': 'gzip;q=0' }, inheritedHeaders);
 
 await serve(raw.request, raw.response, 'warm');
 strictEqual(Buffer.compare(raw.response.body, IDENTITY), 0, 'serve-2 #34');
 strictEqual(raw.response.headers.etag, '"warm-identity-fixture"', 'serve-1 #27');
 strictEqual(raw.response.headers['content-encoding'], undefined, 'serve-2 #30');
 
-const revalidated = answer({ 'accept-encoding': 'gzip', 'if-none-match': ok200.response.headers.etag });
+for (const name of ['transfer-encoding', 'trailer']) {
+  strictEqual(raw.response.headers[name], undefined, `serve-1: drop inherited ${ name } on 200`);
+}
+
+const revalidated = answer({ 'accept-encoding': 'gzip', 'if-none-match': ok200.response.headers.etag }, inheritedHeaders);
 
 await serve(revalidated.request, revalidated.response, 'warm');
 strictEqual(revalidated.response.statusCode, 304, 'serve-1 #28');
 strictEqual(revalidated.response.headers['cache-control'], ok200.response.headers['cache-control'], 'serve-1 #40');
 strictEqual(revalidated.response.body, undefined, 'serve-1 #29');
+
+for (const name of ['content-type', 'content-length', 'content-encoding', 'transfer-encoding', 'trailer']) {
+  strictEqual(revalidated.response.headers[name], undefined, `serve-1: drop inherited ${ name } on 304`);
+}
+const missingHead = answer({}, inheritedHeaders);
+await serve({ ...missingHead.request, method: 'HEAD' }, missingHead.response, 'missingHead');
+strictEqual(missingHead.response.statusCode, 404, 'serve-1: HEAD reports the missing ID');
+strictEqual(missingHead.response.ended, true, 'serve-1: finish the HEAD response');
+strictEqual(missingHead.response.body, undefined, 'serve-1: no HEAD error body');
+strictEqual(missingHead.response.headers['content-length'], 0, 'serve-1: an empty HEAD error has no payload');
+for (const name of ['content-type', 'content-encoding', 'etag', 'transfer-encoding', 'trailer']) {
+  strictEqual(missingHead.response.headers[name], undefined, `serve-1: drop inherited ${ name } on errors`);
+}
 
 const stale = answer({ 'accept-encoding': 'gzip', 'if-none-match': raw.response.headers.etag });
 
@@ -182,12 +207,6 @@ strictEqual(cold.response.headers.etag, undefined, 'get-bundle-1 #5');
 
 // A proxy may strip a prefix before forwarding the request.
 strictEqual(new URL(cold.response.headers.location, 'https://example.com/site/assets/cold.js').pathname, '/site/assets/base.js', 'serve-5 #21');
-const behind = answer();
-
-behind.request.baseUrl = '/app';
-
-await serve(behind.request, behind.response, 'cold');
-strictEqual(new URL(behind.response.headers.location, 'http://host/app/__core-js/cold.js').pathname, '/app/__core-js/base.js', 'serve-5 #5');
 
 const broken = handler({ ready: [] });
 const loop = answer();
@@ -207,12 +226,12 @@ strictEqual(refused.response.headers['cache-control'], 'private, no-store', 'ser
 const shared = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin' });
 
 await serve(shared.request, shared.response, 'warm');
-strictEqual(shared.response.headers.vary, 'origin, accept-encoding', 'serve-1 #31');
+deepStrictEqual(varyFields(shared.response), ['accept-encoding', 'origin'], 'serve-1 #31');
 
 const already = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin, Accept-Encoding' });
 
 await serve(already.request, already.response, 'warm');
-strictEqual(already.response.headers.vary, 'Origin, Accept-Encoding', 'serve-1 #32');
+deepStrictEqual(varyFields(already.response), ['accept-encoding', 'origin'], 'serve-1 #32');
 
 ok(reported.length === 0, 'valid requests emit no warning');
 
@@ -239,13 +258,59 @@ function fixed({
 }
 
 const script = fixed();
+for (const send of [serve, script.serveScript]) {
+  const wildcard = answer({}, { vary: '*' });
+  await send(wildcard.request, wildcard.response, 'warm');
+  strictEqual(wildcard.response.headers.vary, '*', 'serve-1: Vary * covers every request field');
+}
+
+await checkInheritedFraming();
+
+async function checkInheritedFraming() {
+  const unavailable = fixed({ ready: [] });
+  const server = createServer(async (req, res) => {
+    res.setHeader('Transfer-Encoding', 'chunked');
+    res.setHeader('Trailer', 'X-Check');
+    try {
+      if (req.url === '/fixed') await unavailable.serveScript(req, res);
+      else await serve(req, res, req.url.slice(1));
+    } catch (error) {
+      res.destroy(error);
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    for (const [id, headers, status] of [
+      ['warm', {}, 200],
+      ['warm', { 'if-none-match': '*' }, 304],
+      ['cold', {}, 302],
+      ['missing', {}, 404],
+      ['warm', { 'accept-encoding': '*;q=0, identity;q=0' }, 406],
+      ['fixed', {}, 503],
+    ]) {
+      for (const method of status === 304 ? ['GET', 'HEAD', 'POST'] : ['GET', 'HEAD']) {
+        const client = httpRequest({ host: '127.0.0.1', port: server.address().port, path: `/${ id }`, method, headers });
+        const reply = once(client, 'response');
+        client.end();
+        const [response] = await reply;
+        response.resume();
+        await once(response, 'end');
+        strictEqual(response.statusCode, method === 'POST' ? 412 : status, `serve-1: ${ method } ${ id } with inherited framing`);
+      }
+    }
+  } finally {
+    server.close();
+  }
+}
+
 const first = answer({ 'accept-encoding': 'gzip', 'user-agent': 'any' });
 
 await script.serveScript(first.request, first.response);
 strictEqual(first.response.statusCode, 200, 'serve-4 #1');
 strictEqual(Buffer.compare(first.response.body, GZIP), 0, 'serve-4 #2');
 strictEqual(first.response.headers['cache-control'], 'private, no-cache, no-transform', 'serve-4 #3');
-strictEqual(first.response.headers.vary, 'user-agent, accept-encoding', 'serve-4 #4');
+deepStrictEqual(varyFields(first.response), ['accept-encoding', 'user-agent'], 'serve-4 #4');
 strictEqual(first.response.headers['content-type'], 'text/javascript; charset=utf-8', 'serve-4 #5');
 strictEqual(first.response.headers['x-content-type-options'], 'nosniff', 'serve-4 #6');
 strictEqual(first.response.headers['content-encoding'], 'gzip', 'serve-4 #7');
@@ -348,7 +413,7 @@ strictEqual(declined.response.headers['cache-control'], 'private, no-store', 'se
 const merged = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin' });
 
 await script.serveScript(merged.request, merged.response);
-strictEqual(merged.response.headers.vary, 'origin, user-agent, accept-encoding', 'serve-4 #16');
+deepStrictEqual(varyFields(merged.response), ['accept-encoding', 'origin', 'user-agent'], 'serve-4 #16');
 
 ok(script.reported.length === 0, 'serve-4 #17');
 
