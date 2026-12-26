@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 
 const REMOVE = { recursive: true, force: true, maxRetries: 4, retryDelay: 20 };
-const GENERATION = /^(?<id>[0-9a-f]{16})\.v4$/;
-const REMOVING = /^[-0-9a-f]{36}\.removing$/;
+const BUSY = new Set(['EACCES', 'EBUSY', 'EPERM']);
+const GENERATION = /^(?<id>[0-9a-f]{16})\.v5$/;
+const INTERRUPTED = /^(?:[-0-9a-f]{36}\.removing|order\.[-0-9a-f]{36}\.tmp)$/;
+
+// Let the filesystem resolve '..' after symlinks in the configured directory.
+export function cachePath(parent, name) {
+  return `${ parent }${ sep }${ name }`;
+}
 
 // Windows can briefly deny a rename while another process reads the path.
 async function renameWithRetry(source, target) {
@@ -14,7 +20,7 @@ async function renameWithRetry(source, target) {
       await rename(source, target);
       return;
     } catch (error) {
-      if (attempt === 5 || !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) throw error;
+      if (attempt === 5 || !BUSY.has(error.code)) throw error;
       await setTimeout(20);
     }
   }
@@ -33,22 +39,6 @@ export async function writeFileAtomically(target, bytes) {
   }
 }
 
-async function readActivationTimes(folder) {
-  try {
-    const { active, confirmed } = JSON.parse(await readFile(join(folder, 'state'))) ?? {};
-    if (Number.isSafeInteger(active) && Number.isSafeInteger(confirmed) && active >= confirmed && confirmed >= 0
-      && active < Number.MAX_SAFE_INTEGER) {
-      return { active, confirmed };
-    }
-  } catch (error) {
-    if (!(error instanceof SyntaxError) && error.code !== 'EISDIR') throw error;
-  }
-}
-
-export function recordActivation(folder, active, confirmed) {
-  return writeFileAtomically(join(folder, 'state'), JSON.stringify({ active, confirmed }));
-}
-
 export async function readWithRetry(read, path) {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -56,97 +46,120 @@ export async function readWithRetry(read, path) {
     } catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'EISDIR') return {};
       if (attempt === 2) return { error };
+      if (BUSY.has(error.code)) await setTimeout(20);
     }
   }
+}
+
+function moveFirst(id, ids) {
+  return [id, ...ids.filter(other => other !== id)];
+}
+
+export async function recordActivation({ orderPath, id, active, confirmed }, complete = false) {
+  const order = { active, confirmed: complete ? moveFirst(id, confirmed) : confirmed };
+  await writeFileAtomically(orderPath, JSON.stringify(order));
+}
+
+function parseOrder(bytes) {
+  let order;
+  try {
+    order = JSON.parse(bytes);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(order?.active) || !Array.isArray(order.confirmed)) return;
+  const known = new Set(order.active);
+  if (known.size !== order.active.length || new Set(order.confirmed).size !== order.confirmed.length) return;
+  if (order.active.every(id => typeof id == 'string' && /^[0-9a-f]{16}$/.test(id))
+    && order.confirmed.every(id => known.has(id))) return order;
+}
+
+async function readOrder(path) {
+  const file = await readWithRetry(lstat, path);
+  if (!file.value?.isFile()) return { error: file.error ?? new Error('Invalid generation order file') };
+  const { value, error } = await readWithRetry(readFile, path);
+  return { order: parseOrder(value), error };
 }
 
 async function scanGenerations(root, generation, retain) {
-  const currentName = `${ generation }.v4`;
+  const name = `${ generation }.v5`;
   const listing = await readWithRetry(readdir, root);
-  const current = { folder: join(root, currentName), confirmed: 0, activationError: listing.error };
-  const previous = [];
+  const orderPath = cachePath(root, 'order');
+  const { order, error } = listing.value?.includes('order') ? await readOrder(orderPath) : {};
+  const current = { folder: cachePath(root, name), id: generation, orderPath, activationError: listing.error ?? error };
+  const previous = new Map();
   const interrupted = [];
-  let failure = listing.error;
-  let latestActivation = 0;
+  const present = new Set();
+  let failure = current.activationError;
 
-  async function readGenerationMetadata(folder, isCurrent) {
+  for (const entry of listing.value ?? [name]) {
+    const folder = cachePath(root, entry);
+    const id = GENERATION.exec(entry)?.groups.id;
+    if (!id) {
+      if (INTERRUPTED.test(entry)) interrupted.push(folder);
+      continue;
+    }
     const directory = await readWithRetry(lstat, folder);
-    const isDirectory = directory.value?.isDirectory();
-    const state = isDirectory ? await readWithRetry(readActivationTimes, folder) : {};
-    const error = directory.error ?? state.error;
-
-    // Overwriting unreadable state could erase the last successful rollback target.
-    if (error) {
-      if (isCurrent || retain !== 0) current.activationError = error;
-      else current.orderUnknown = true;
+    if (directory.error) {
+      // Keep the position of a generation that may become readable again.
+      present.add(id);
+      failure ??= directory.error;
+      if (id === generation) current.activationError ??= directory.error;
+      continue;
     }
-    if (!isCurrent) {
-      // At retain: 0, an older generation can be deleted without knowing its age.
-      failure ??= retain === 0 ? directory.error : error;
+    if (!directory.value?.isDirectory()) continue;
+    present.add(id);
+    if (id !== generation && retain === 0) {
+      previous.set(id, { id, folder });
+      continue;
     }
-    if (isDirectory) return state.value ?? { active: -Infinity, confirmed: 0 };
-  }
-
-  async function collectGeneration(id, folder) {
-    const isCurrent = id === generation;
-    const state = await readGenerationMetadata(folder, isCurrent);
-    if (!state) return;
-
-    latestActivation = Math.max(latestActivation, state.active);
-    if (isCurrent) current.confirmed = state.confirmed;
     const entries = await readWithRetry(readdir, folder);
-    if (!entries.value) {
-      if (isCurrent) current.files = [];
-      else failure ??= entries.error;
-      return;
-    }
-    const files = entries.value.filter(file => file.endsWith('.json'));
-    if (isCurrent) current.files = files;
-    else previous.push({ id, folder, files, ...state });
+    const files = entries.value?.filter(file => file.endsWith('.json'));
+    if (id === generation) current.files = files ?? [];
+    else if (files) previous.set(id, { id, folder, files });
+    else failure ??= entries.error;
   }
 
-  for (const name of listing.value ?? [currentName]) {
-    const folder = join(root, name);
-    const id = GENERATION.exec(name)?.groups.id;
-    if (id) await collectGeneration(id, folder);
-    else if (REMOVING.test(name)) interrupted.push(folder);
-  }
-
-  // Keep activation order even if the clock moves back between restarts.
-  current.active = Math.max(Date.now(), latestActivation + 1);
+  current.active = moveFirst(generation, order?.active.filter(id => present.has(id)) ?? []);
+  current.confirmed = order?.confirmed.filter(id => present.has(id)) ?? [];
   return { current, previous, interrupted, failure };
 }
 
-// An interrupted rollback can be the most recent activation without being the last successful one.
-function selectRetainedGenerations(published, retain) {
-  if (retain === null || published.length <= retain) return new Set(published);
-  const recent = published.slice(0, retain);
-  const confirmed = published.filter(row => row.confirmed).sort((a, b) => b.confirmed - a.confirmed).slice(0, retain);
-  const undated = published.filter(row => row.active === -Infinity);
-  return new Set([...recent, ...confirmed, ...undated]);
-}
-
-// Exclusive ownership lets cleanup reuse the startup snapshot.
+// An interrupted rollback can be the latest activation without being the latest confirmation.
 export async function discover(root, generation, retain) {
   const { current, previous, interrupted, failure } = await scanGenerations(root, generation, retain);
-  // An interrupted first write can leave a state file but no published bundle.
-  const published = retain === 0 ? [] : previous.filter(row => row.files.length);
-  published.sort((a, b) => b.active - a.active || b.id.localeCompare(a.id, 'en'));
-  const selected = selectRetainedGenerations(published, retain);
-  const retained = published.filter(row => selected.has(row));
-  const obsolete = previous.filter(row => !selected.has(row)).map(({ id, folder }) => ({ id, folder }));
 
-  const undated = retain > 0 && published.length > retain && published.at(-1).active === -Infinity;
-  // A complete listing can prove a dated generation obsolete even when other dates are missing.
-  const cleanup = { obsolete: failure && retain !== 0 ? [] : obsolete, interrupted, failure, undated };
-  return { current, retained, cleanup };
+  function published(id) {
+    return previous.get(id)?.files?.length;
+  }
+
+  const limit = retain ?? Infinity;
+  const recent = current.active.filter(published);
+  const confirmed = current.confirmed.filter(published).slice(0, limit);
+  const selected = new Set([...recent.slice(0, limit), ...confirmed]);
+  const retained = recent.filter(id => selected.has(id)).map(id => previous.get(id));
+
+  // After losing the order, keep unlisted bundles until newer confirmations fill both windows.
+  const unordered = [];
+  if (confirmed.length < limit) {
+    const known = new Set(current.active);
+    for (const [id, row] of previous) {
+      if (published(id) && !known.has(id)) {
+        selected.add(id);
+        retained.push(row);
+        unordered.push(id);
+      }
+    }
+  }
+  const obsolete = failure && retain !== 0 ? [] : previous.values().filter(row => !selected.has(row.id)).toArray();
+  return { current, retained, cleanup: { obsolete, interrupted, failure, unordered } };
 }
 
 export async function prune(root, { obsolete, interrupted, failure }) {
   const removed = [];
   for (const { id, folder } of obsolete) {
     // Never rediscover a partially deleted generation after a crash.
-    const target = join(root, `${ randomUUID() }.removing`);
+    const target = cachePath(root, `${ randomUUID() }.removing`);
     try {
       await renameWithRetry(folder, target);
       await rm(target, REMOVE);
@@ -155,9 +168,9 @@ export async function prune(root, { obsolete, interrupted, failure }) {
       failure = error;
     }
   }
-  for (const folder of interrupted) {
+  for (const entry of interrupted) {
     try {
-      await rm(folder, REMOVE);
+      await rm(entry, REMOVE);
     } catch (error) {
       failure = error;
     }

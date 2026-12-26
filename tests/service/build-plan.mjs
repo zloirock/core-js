@@ -7,12 +7,12 @@ import buildPlan from '../../packages/core-js-service/internals/application/buil
 import createMatcher from '../../packages/core-js-service/internals/domain/matcher.js';
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
 import parseUserAgent from '../../packages/core-js-service/internals/infrastructure/ua-bowser.js';
-import { generationFolder, generationName, setState, times } from './cache-fixtures.mjs';
+import { cacheEntries, generationName, readOrder } from './cache-fixtures.mjs';
 import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { CHROME, IE } from './user-agent-fixtures.mjs';
 import corpus from './user-agents.json' with { type: 'json' };
 
-const { mkdtemp, readdir, rm } = fs.promises;
+const { mkdtemp, rm } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
@@ -242,10 +242,9 @@ const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory, wa
 const previous = '0123456789abcdef';
 const older = 'fedcba9876543210';
 
-for (const [generation, time] of [[older, 1], [previous, 2]]) {
+for (const generation of [older, previous]) {
   const cache = createBundles({ directory, generation, compression: { identity: {} }, warn: noop });
   await cache.put('old', { modules: [], script: '' });
-  await setState(generationFolder(kept, generation), time);
 }
 
 const buildWarnings = [];
@@ -260,11 +259,11 @@ await partial.ready;
 ok((await partial.warmed).failed.length > 0, 'bundles-4 #1: a later bucket failed');
 ok(buildWarnings.some(message => message.includes('fixture bucket lookup failed')), 'warm-1: report the cause to the application');
 deepStrictEqual(
-  (await readdir(kept)).toSorted(),
+  (await cacheEntries(kept)).toSorted(),
   [interrupted.plan.generation, previous, older].map(generationName).toSorted(),
   'bundles-4 #2: failed warm-up preserves older generations',
 );
-strictEqual((await times(generationFolder(kept, interrupted.plan.generation)))[1], 0, 'bundles-4 #125');
+deepStrictEqual((await readOrder(kept)).confirmed, [], 'bundles-4 #125');
 
 const cancellationWarnings = [];
 const cancelled = createService({ ...diskOptions, warn: message => cancellationWarnings.push(message) });
@@ -277,11 +276,11 @@ const { warmed: cancelledWarmup } = cancelled.start({
 deepStrictEqual(await cancelledWarmup, { built: [], failed: [] }, 'warm-1 #18: skip unclaimed buckets');
 deepStrictEqual(cancellationWarnings, [], 'warm-1: cancellation before the first bucket is not a disk failure');
 deepStrictEqual(
-  (await readdir(kept)).toSorted(),
+  (await cacheEntries(kept)).toSorted(),
   [cancelled.plan.generation, previous, older].map(generationName).toSorted(),
   'bundles-4 #58: cancelled warm-up preserves older generations',
 );
-strictEqual((await times(generationFolder(kept, cancelled.plan.generation)))[1], 0, 'bundles-4 #126');
+deepStrictEqual((await readOrder(kept)).confirmed, [], 'bundles-4 #126');
 
 const diskService = createService(diskOptions);
 const { ready, warmed } = diskService.start();
@@ -312,7 +311,7 @@ for (const [script, expected] of [[forIE, 'function'], [forChrome, 'undefined']]
 }
 strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 
-deepStrictEqual((await readdir(kept)).toSorted(), [diskService.plan.generation, previous].map(generationName).toSorted(), 'bundles-4 #50');
+deepStrictEqual((await cacheEntries(kept)).toSorted(), [diskService.plan.generation, previous].map(generationName).toSorted(), 'bundles-4 #50');
 
 try {
   await rm(directory, { force: true, recursive: true });

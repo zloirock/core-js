@@ -99,17 +99,19 @@ Once warm-up finishes, the service answers requests from memory. A replacement c
 
 The service resolves a relative `directory` against the working directory when you create the service. Changing the working directory later does not move the cache.
 
-A disk write failure leaves the bundle available in memory. The service warns once per issue, tries later writes and skips automatic cleanup for this run. Check for disk warnings even when `(await service.start().warmed).failed` is empty. If the disk is full, you may need to free space before restarting. If undated generations accumulate, remove them only after their URLs are no longer needed and no process is using the cache.
+A disk write failure leaves the bundle available in memory. The service warns once per issue, tries later writes and skips automatic cleanup for this run. Check for disk warnings even when `(await service.start().warmed).failed` is empty. If the disk is full, you may need to free space before restarting.
 
 At startup the service checks saved bundles and rebuilds missing or damaged bundles in the current plan. It records a new activation even when it reuses the whole plan. The previous confirmation stays in place until warm-up succeeds and the service verifies that all planned files are present.
 
-For a positive `retain`, the service selects the latest `retain` previous generations by activation time and the latest `retain` by confirmed activation time. It skips directories without bundle metadata and loads each selected generation once, newest activation first.
+For a positive `retain`, the service selects the latest `retain` previous generations in activation order and the latest `retain` in confirmation order. It skips directories without bundle metadata and loads each selected generation once, newest activation first.
 
-For example, with `retain: 1`, start a rollback from B to A and cancel it before the confirmation write. The next deployment can serve saved bundles from A (latest activation) and B (latest confirmed activation). Allow extra memory and disk space for partial deployments. Generations with unreadable activation times load last, outside the limit.
+For example, with `retain: 1`, start a rollback from B to A and cancel it before the confirmation write. The next deployment can serve saved bundles from A (latest activation) and B (latest confirmed activation). Allow extra memory and disk space for partial deployments.
 
 Reserve `<directory>/core-js-service/` for this application's cache. After confirmation, cleanup keeps the current generation and the previous generations selected at startup. It deletes each obsolete directory **with all its contents**, including incomplete bundles and any files you added.
 
-The service retries failed disk reads once. After a complete scan it can remove obsolete dated generations even if other generations have no usable date. It warns when undated generations are kept beyond a positive limit. An incomplete directory scan defers cleanup. With `retain: 0`, the service can still remove accessible generations after a successful scan of the cache root.
+The service retries failed disk reads once. If the order file is missing or damaged, the service starts a new history. For positive retention it warns and loads unlisted generations last, outside the limit, until enough newer generations have been confirmed to fill both groups. A persistent error reading the order file leaves it untouched and prevents automatic cleanup. An incomplete directory scan defers cleanup. With `retain: 0`, the service can still remove accessible generations after a successful scan of the cache root.
+
+Upgrading only Rolldown or SWC does not change bundle IDs. To deploy changed output, use a fresh cache directory and a new public route so previously cached URLs keep their original bytes.
 
 The service ignores earlier cache formats. After a format change, expect a cold start. Bundle URLs available only in the old cache can return `404`. Keep the old route available until pages referencing those URLs have expired. Remove the old cache manually once no processes use it.
 
@@ -121,7 +123,7 @@ Treat `service.config` and `service.plan` as read-only. They describe the effect
 
 When a recognized browser would receive the baseline, the service can reuse a smaller bundle planned for another browser. It checks the full scope after exclusions and the syntax requirements for both engines. Among compatible alternatives it prefers the fewest modules, breaking ties by bundle ID. This does not extend the range of browsers your application supports.
 
-`service.bundles` exposes the current `generation` ID and configured `encodings`. Use `has(id)` to check completeness in the current generation. `get(id, encoding)` returns a copy of the bytes and `modules(id)` lists the modules. Both can read retained bundles and return `null` for missing data.
+`service.bundles` exposes the current `generation` ID and configured `encodings`. All three lookup methods return promises. Use `await service.bundles.has(id)` to check completeness in the current generation. `get(id, encoding)` returns a copy of the bytes and `modules(id)` lists the modules. Both can read retained bundles and return `null` for missing data.
 
 ## Standalone container
 

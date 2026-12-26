@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip } from 'node:zlib';
 import {
+  cachePath,
   discover as discoverGenerations,
   prune as pruneGenerations,
   readWithRetry,
@@ -17,6 +18,12 @@ const REPRESENTATIONS = {
   br: { extension: '.js.br', compress: promisify(brotliCompress) },
 };
 
+function copyBytes(bytes) {
+  const copy = Buffer.alloc(bytes.length);
+  bytes.copy(copy);
+  return copy;
+}
+
 function representation(bytes) {
   return { bytes, digest: createHash('sha256').update(bytes).digest('base64url') };
 }
@@ -24,7 +31,7 @@ function representation(bytes) {
 export default function createBundles({ directory = null, generation, compression, retain = null, plannedIds = new Set(), warn }) {
   const memory = new Map();
   const encodings = Object.freeze(Object.keys(compression));
-  const root = directory === null ? null : join(directory, 'core-js-service');
+  const root = directory === null ? null : cachePath(directory, 'core-js-service');
 
   let current;
   let cleanup;
@@ -46,9 +53,7 @@ export default function createBundles({ directory = null, generation, compressio
       const stored = (await getRepresentations(bundleId))?.get(encoding);
       if (stored === undefined) return null;
       // Callers can mutate the result without invalidating the stored digest.
-      const bytes = Buffer.alloc(stored.bytes.length);
-      stored.bytes.copy(bytes);
-      return bytes;
+      return copyBytes(stored.bytes);
     },
 
     async modules(bundleId) {
@@ -68,7 +73,9 @@ export default function createBundles({ directory = null, generation, compressio
         const { compress } = REPRESENTATIONS[encoding];
         const result = compress === undefined ? source : await compress(source, compression[encoding]);
         // With info enabled zlib returns { buffer, engine }.
-        representations.set(encoding, representation(Buffer.isBuffer(result) ? result : result.buffer));
+        const bytes = Buffer.isBuffer(result) ? result : result.buffer;
+        // A small compressed script can otherwise keep the whole zlib output buffer alive.
+        representations.set(encoding, representation(bytes.buffer.byteLength > bytes.length ? copyBytes(bytes) : bytes));
       }
 
       const bundle = { modules: Object.freeze([...modules]), representations, hasAllCurrentEncodings: true };
@@ -87,7 +94,7 @@ export default function createBundles({ directory = null, generation, compressio
         await ensureActivated();
       } catch (error) {
         diskWriteFailed = true;
-        warn('bundles:no-activation-time', `the current generation's activation time could not be recorded (${ error.message })`);
+        warn('bundles:no-activation', `the current generation's activation could not be recorded (${ error.message })`);
       }
     },
 
@@ -96,10 +103,7 @@ export default function createBundles({ directory = null, generation, compressio
       try {
         await verifyPlan();
         if (signal?.aborted) return false;
-        // A surviving generation may be ahead of our clock. Leave this one undated until cleanup succeeds.
-        if (current.orderUnknown) await rm(join(current.folder, 'state'), { force: true });
-        else await recordActivation(current.folder, current.active, current.active);
-        current.confirmed = current.active;
+        await recordActivation(current, true);
         return true;
       } catch (error) {
         warnIncomplete(error);
@@ -111,20 +115,11 @@ export default function createBundles({ directory = null, generation, compressio
       if (root === null || retain === null) return [];
 
       await loaded;
-      if (!activated && !current.files?.length) return [];
-      if (cleanup.undated) {
-        warn('bundles:undated', `previous generations without an activation time in ${ directory } were kept outside the retention limit`);
-      }
+      if (current.activationError || (!activated && !current.files?.length)) return [];
       const { removed, failure } = await pruneGenerations(root, cleanup);
       if (failure) {
         warn('bundles:no-prune', `the bundles of the previous generations could not be removed from ${
           directory } (${ failure.message }), they are taking up space until something else clears them`);
-      } else if (current.orderUnknown && current.confirmed === current.active) {
-        try {
-          await recordActivation(current.folder, current.active, current.confirmed);
-        } catch (error) {
-          warnIncomplete(error);
-        }
       }
 
       return removed;
@@ -162,6 +157,9 @@ export default function createBundles({ directory = null, generation, compressio
     const snapshot = await discoverGenerations(root, generation, retain);
     current = snapshot.current;
     cleanup = snapshot.cleanup;
+    if (retain > 0 && cleanup.unordered.length && !current.activationError) {
+      warn('bundles:no-order', `kept generations with unknown order in ${ directory }: ${ cleanup.unordered.join(', ') }`);
+    }
     if (retain === null && cleanup.failure && !current.activationError) {
       warn('bundles:no-read', `a previous generation could not be read from ${ directory } (${ cleanup.failure.message })`);
     }
@@ -181,12 +179,12 @@ export default function createBundles({ directory = null, generation, compressio
 
   async function readCachedFile(path) {
     const { value, error } = await readWithRetry(readFile, path);
-    if (error) warn('bundles:no-read', `a cached bundle could not be read from ${ directory } (${ error.message })`);
+    if (error) warn('bundles:no-read', `a cached bundle could not be read from ${ path } (${ error.message })`);
     return value;
   }
 
   async function readStoredBundle(folder, bundleId, isCurrent) {
-    const bytes = await readCachedFile(join(folder, `${ bundleId }.json`));
+    const bytes = await readCachedFile(cachePath(folder, `${ bundleId }.json`));
     if (!bytes) return null;
     let metadata;
     try {
@@ -197,20 +195,22 @@ export default function createBundles({ directory = null, generation, compressio
     const { modules, digests } = metadata ?? {};
     if (!Array.isArray(modules) || modules.some(name => typeof name != 'string')) return null;
 
-    const candidates = isCurrent ? encodings : Object.keys(REPRESENTATIONS);
+    const requireAllEncodings = isCurrent && plannedIds.has(bundleId);
+    const newerRepresentations = memory.get(bundleId)?.representations;
     const representations = new Map();
-    for (const encoding of candidates) {
+    for (const encoding of isCurrent ? encodings : Object.keys(REPRESENTATIONS)) {
+      if (newerRepresentations?.has(encoding)) continue;
       const digest = digests?.[encoding];
-      if (typeof digest != 'string') continue;
-      const data = await readCachedFile(join(folder, bundleId + REPRESENTATIONS[encoding].extension));
-      if (!data) continue;
-      const stored = representation(data);
-      if (digest === stored.digest) representations.set(encoding, stored);
+      if (typeof digest == 'string') {
+        const data = await readCachedFile(cachePath(folder, bundleId + REPRESENTATIONS[encoding].extension));
+        const stored = data && representation(data);
+        if (stored?.digest === digest) representations.set(encoding, stored);
+      }
+      if (requireAllEncodings && !representations.has(encoding)) return null;
     }
 
     if (!representations.size) return null;
     const hasAllCurrentEncodings = isCurrent && representations.size === encodings.length;
-    if (isCurrent && plannedIds.has(bundleId) && !hasAllCurrentEncodings) return null;
     return { modules: Object.freeze(modules), representations, hasAllCurrentEncodings };
   }
 
@@ -230,26 +230,25 @@ export default function createBundles({ directory = null, generation, compressio
   async function ensureActivated() {
     if (activated) return;
     if (current.activationError) throw current.activationError;
-    if (!current.files) {
-      await mkdir(current.folder, { recursive: true });
-      const { value, error } = await readWithRetry(lstat, current.folder);
-      if (!value?.isDirectory()) throw error ?? new Error('Invalid generation directory');
-    }
-    if (!current.orderUnknown) await recordActivation(current.folder, current.active, current.confirmed);
+    if (!current.files) await mkdir(current.folder, { recursive: true });
+    const { value, error } = await readWithRetry(lstat, current.folder);
+    if (!value?.isDirectory()) throw error ?? new Error('Invalid generation directory');
+    await recordActivation(current);
     activated = true;
   }
 
   async function writeBundle(bundleId, { modules, representations }) {
     if (root === null) return;
     try {
+      if (current.activationError) throw current.activationError;
       if (!current.files?.length) await ensureActivated();
       const { folder } = current;
       const digests = {};
       for (const [encoding, { bytes, digest }] of representations) {
-        await writeFileAtomically(join(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes);
+        await writeFileAtomically(cachePath(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes);
         digests[encoding] = digest;
       }
-      await writeFileAtomically(join(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }));
+      await writeFileAtomically(cachePath(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }));
     } catch (error) {
       diskWriteFailed = true;
       warn('bundles:no-disk', `a bundle could not be written to ${ directory } (${ error.message }), it is available in memory only`);

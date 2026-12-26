@@ -55,9 +55,6 @@ strictEqual(resolve({ scope: [] }).config.scope.length, 0, 'configure-3 #4');
 throws(() => resolve({ scope: [], exclude: 'es.array.at' }), /`exclude`/, 'exclude requires an array');
 throws(() => resolve({ scope: [], minify: 'yes' }), /`minify`/, 'minify requires a boolean');
 
-// `null` is "keep every generation", `0` is "keep only the one being served": both ends of the
-// range are reachable, because the difference is a directory that grows forever against a page that
-// loses its polyfills the moment it is deployed over
 class LimitedBuilds {
   scope = [];
   get maxParallelBuilds() { return 1; }
@@ -231,6 +228,15 @@ try {
     const service = await pending;
     await service.start().warmed;
     strictEqual(await createService(parent).bundles.has(owner.plan.baseline.bundleId), true, 'bundles-4 #73: pruning the project cache preserves the parent cache');
+    if (path.sep === '/') {
+      await fs.mkdir(join(project, 'nested'));
+      await fs.symlink(join(project, 'nested'), 'current');
+      const linked = createService({ ...child, directory: 'current/../cache' });
+      const warmup = linked.start();
+      strictEqual(await warmup.ready, false, 'bundles-4: follow the link before resolving its parent');
+      await warmup.warmed;
+      ok(await createService(parent).bundles.has(owner.plan.baseline.bundleId), 'bundles-4: leave the unrelated cache untouched');
+    }
     const reopened = createService({ ...child, directory: join(project, 'cache') });
     strictEqual(await reopened.bundles.has(service.plan.baseline.bundleId), true, 'bundles-4 #74: the project can reuse its own cache');
   } finally {

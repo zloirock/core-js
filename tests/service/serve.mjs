@@ -7,7 +7,7 @@ import createRuntime from '../../packages/core-js-service/service.js';
 import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
 import createServe, { createServeScript, negotiate } from '../../packages/core-js-service/internals/ui/serve.js';
-import { generationFolder, generationName } from './cache-fixtures.mjs';
+import { cacheEntries, generationFolder, generationName } from './cache-fixtures.mjs';
 
 const { cp, mkdir, mkdtemp, readdir, rm, utimes, writeFile } = fs.promises;
 const { join } = path;
@@ -624,9 +624,9 @@ try {
   await after.serve(cachedPage.request, cachedPage.response, oldBaseline);
   strictEqual(cachedPage.response.statusCode, 200, 'bundles-4 #24');
   strictEqual(Buffer.compare(cachedPage.response.body, await initial.bundles.get(oldBaseline, 'identity')), 0, 'bundles-4: copied bundle bytes');
-  const remaining = await readdir(join(replica.directory, 'core-js-service'));
+  const remaining = await cacheEntries(join(replica.directory, 'core-js-service'));
   deepStrictEqual(remaining.toSorted(), [after.plan.generation, initial.plan.generation].map(generationName).toSorted(), 'bundles-4 #25');
-  deepStrictEqual(await readdir(join(original.directory, 'core-js-service')), [generationName(initial.plan.generation)], 'bundles-4: independent caches');
+  deepStrictEqual(await cacheEntries(join(original.directory, 'core-js-service')), [generationName(initial.plan.generation)], 'bundles-4: independent caches');
 
   // Recreate a pre-migration disk layout from its public hash inputs.
   const migration = { directory: join(directory, 'migration'), scope: ['es.array.at'], compression: { identity: true }, ignoreBrowserslistConfig: true, retain: 0 };
@@ -654,7 +654,7 @@ try {
   const obsoleteResponse = answer({ 'accept-encoding': 'identity' });
   await upgraded.serve(obsoleteResponse.request, obsoleteResponse.response, obsolete);
   strictEqual(obsoleteResponse.response.statusCode, 404, 'bundles-4 #27');
-  deepStrictEqual((await readdir(root)).toSorted(), [legacyGeneration, generationName(upgraded.plan.generation)].toSorted(), 'bundles-4 #28');
+  deepStrictEqual((await cacheEntries(root)).toSorted(), [legacyGeneration, generationName(upgraded.plan.generation)].toSorted(), 'bundles-4 #28');
 
   // A declaration with no browsers keeps the full-range baseline but drops the browser buckets.
   const baselineOnly = createService({
@@ -669,7 +669,7 @@ try {
   const removed = answer({ 'accept-encoding': 'identity' });
   await baselineOnly.serve(removed.request, removed.response, browserBucket.bundleId);
   strictEqual(removed.response.statusCode, 404, 'bundles-4 #36');
-  deepStrictEqual((await readdir(root)).toSorted(), [legacyGeneration, generationName(baselineOnly.plan.generation)].toSorted(), 'bundles-4 #37');
+  deepStrictEqual((await cacheEntries(root)).toSorted(), [legacyGeneration, generationName(baselineOnly.plan.generation)].toSorted(), 'bundles-4 #37');
 } finally {
   try {
     await rm(directory, { recursive: true, force: true });

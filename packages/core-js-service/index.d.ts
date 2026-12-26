@@ -33,7 +33,7 @@ export interface Options {
   /** Cache parent for one replica. Give the service exclusive access from creation through warm-up. Defaults to `null` for memory-only storage. */
   directory?: string | null;
   /**
-   * Keep this many previous generations by activation time and as many by confirmed activation time.
+   * Keep this many previous generations in activation order and as many in confirmation order.
    * Defaults to `1`. Use `0` for the current generation only or `null` to load all and disable cleanup.
    */
   retain?: number | null;

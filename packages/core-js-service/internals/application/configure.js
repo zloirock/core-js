@@ -1,8 +1,16 @@
-import { resolve } from 'node:path';
+import { isAbsolute, resolve, sep } from 'node:path';
 import browserslist from 'browserslist';
 import targetsParser from '@core-js/compat/targets-parser';
 import resolveCompression from './resolve-compression.js';
 import { COMPRESSION_DEFAULT, DELIVERY_DEFAULT, DELIVERY_MODES, RETAIN_DEFAULT, ROUTE_DEFAULT } from '../../config.js';
+
+function resolveDirectory(directory) {
+  // On POSIX the parent of a symlink target can differ from the link's parent.
+  if (sep === '/' && directory.split('/').includes('..')) {
+    return isAbsolute(directory) ? directory : `${ process.cwd() }/${ directory }`;
+  }
+  return resolve(directory);
+}
 
 function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }) {
   const browserslistOptions = {
@@ -89,7 +97,7 @@ export default function configure(options, { warn, resolveVersions }) {
     targets: resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }),
     minify,
     maxParallelBuilds,
-    directory: directory === null ? null : resolve(directory),
+    directory: directory === null ? null : resolveDirectory(directory),
     retain,
     compression: resolveCompression(compression),
     route: normalizeRoute(route),
