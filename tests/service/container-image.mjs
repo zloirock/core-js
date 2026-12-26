@@ -7,7 +7,7 @@ const { dirname, join } = path;
 const { tmpdir } = os;
 
 if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
-  const directory = await mkdtemp(join(tmpdir(), 'core-js-container-image-'));
+  const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-container-image-'));
   const dockerfilePath = 'packages/core-js-service-container/Dockerfile';
   const testDockerfile = join(directory, dockerfilePath);
   const image = `core-js-service-smoke-${ process.pid }`;
@@ -43,13 +43,14 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
       const fs = require('node:fs');
       const path = require('node:path');
       const root = '/app';
-      if (process.getuid() === 0) throw Error('Container runs as root');
+      if (process.getuid() !== 1000 || process.getgid() !== 1000) throw Error('Expected UID and GID 1000');
       if (fs.existsSync('/manifest.json')) throw Error('Application manifest baked into image');
       for (const name of ['tests', 'scripts', 'website', 'docs', 'app-modules.json', 'package-lock.json',
         'packages/core-js-babel-plugin', 'packages/core-js-unplugin', 'node_modules/zx',
         'node_modules/eslint', 'node_modules/@babel/core',
         'packages/core-js/AGENTS.md', 'packages/core-js/package.tpl.json',
-        'packages/core-js-pure', 'packages/core-js-compat/src',
+        'packages/core-js/modules/README.md', 'packages/core-js/internals/README.md',
+        'packages/core-js-pure', 'packages/core-js-compat/src', 'packages/core-js-compat/built-in-definitions.json',
         'packages/core-js-builder/README.md', 'packages/core-js-service/AGENTS.md', 'packages/core-js-service/agents',
         'packages/core-js-service-container/AGENTS.md', 'packages/core-js-service-container/agents']) {
         if (fs.existsSync(path.join(root, name))) throw Error('Unexpected image file: ' + name);
@@ -67,8 +68,10 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     const cacheDirectory = `${ cacheRoot }/${ cacheKey }`;
 
     const dockerfile = await readFile(dockerfilePath, 'utf8');
-    const modulesCopy = 'COPY --from=dependencies /app/packages/core-js/modules ./packages/core-js/modules\n';
-    const changedDockerfile = dockerfile.replace(modulesCopy, `${ modulesCopy }RUN echo >> ./packages/core-js/modules/es.array.from.js\n`);
+    const changedDockerfile = dockerfile.replace(
+      /^RUN\s+(?:.*\\\r?\n)*.*service-container\/cache-key/m,
+      'RUN echo >> ./packages/core-js/modules/es.array.from.js\n$&',
+    );
     notStrictEqual(changedDockerfile, dockerfile, 'container-config-3 #9: change a packaged polyfill');
     await writeFile(testDockerfile, changedDockerfile);
     await $`docker build -f ${ testDockerfile } -t ${ changedImage } .`;
@@ -221,7 +224,11 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
         await $`docker volume rm ${ volume }`.nothrow();
         await $`docker image rm ${ contextImage } ${ changedImage } ${ image }`.nothrow();
       } finally {
-        await rm(directory, { recursive: true, force: true });
+        try {
+          await rm(directory, { recursive: true, force: true });
+        } catch (error) {
+          console.warn(`could not remove ${ directory }: ${ error.message }`);
+        }
       }
     }
   }

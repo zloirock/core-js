@@ -26,7 +26,7 @@ Check the nearest guide for tighter requirements. Root composite commands have [
 
 The areas, each with an `AGENTS.md` next to the code, at the top of the area - except `packages/`, where every package has one of its own instead:
 
-- `packages/` - the published packages, below
+- `packages/` - the workspace packages, below
 - `scripts/` - the build and maintenance scripts, and the generation pipeline behind `npm run prepare`
 - `tests/` - the test suites and their runner map
 - `docs/` - the documentation content
@@ -46,7 +46,7 @@ npm workspaces; the packages:
 | `core-js-unplugin/` | `@core-js/unplugin` | Universal bundler plugin (Vite, Webpack, Rollup, Rolldown, Rspack, Rsbuild, esbuild, Farm, Bun) |
 | `core-js-polyfill-provider/` | `@core-js/polyfill-provider` | Shared core of babel-plugin and unplugin: usage and syntax detection, type resolution, injection logic |
 | `core-js-service/` | `@core-js/service` | Runtime service: serves each visitor a bundle built for their browser |
-| `core-js-service-container/` | `@core-js/service-container` | Standalone service container |
+| `core-js-service-container/` | `@core-js/service-container` | Standalone service container (private) |
 | `core-js-types/` | `@core-js/types` | TypeScript definitions for `core-js` and `@core-js/pure` |
 
 ## Conventions

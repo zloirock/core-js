@@ -17,5 +17,8 @@ scripts/usage
 scripts/bundle-tests
 scripts/bundle-package
 scripts/build-entries-and-types/node_modules
+packages/*/LICENSE
+packages/core-js-compat/*.json
+!packages/core-js-compat/package.json
 packages/core-js/package.json
 packages/core-js-pure/package.json
