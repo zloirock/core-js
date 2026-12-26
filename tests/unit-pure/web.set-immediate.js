@@ -1,6 +1,7 @@
 import { GLOBAL, NODE } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
+import Promise from 'core-js-pure/es/promise';
 import setImmediate from 'core-js-pure/stable/set-immediate';
 import clearImmediate from 'core-js-pure/stable/clear-immediate';
 
@@ -8,6 +9,8 @@ QUnit.test('setImmediate / clearImmediate', assert => {
   assert.isFunction(setImmediate, 'setImmediate is function');
   assert.isFunction(clearImmediate, 'clearImmediate is function');
   let called = false;
+  let cancelledTaskRan = false;
+  clearImmediate(setImmediate(() => { cancelledTaskRan = true; }));
 
   const promise = timeLimitedPromise(1e3, resolve => {
     const id = setImmediate(() => {
@@ -18,10 +21,7 @@ QUnit.test('setImmediate / clearImmediate', assert => {
       GLOBAL.dispatchEvent(new GLOBAL.MessageEvent('message', { data: String(id) }));
     }
   }).then(() => {
-    assert.required('setImmediate works');
-  }, () => {
-    assert.avoid('setImmediate works');
-  }).then(() => {
+    assert.false(cancelledTaskRan, 'clearImmediate prevents the callback');
     return timeLimitedPromise(1e3, resolve => {
       setImmediate((a, b) => {
         resolve(a + b);
@@ -29,21 +29,25 @@ QUnit.test('setImmediate / clearImmediate', assert => {
     });
   }).then(it => {
     assert.same(it, 'ab', 'setImmediate works with additional args');
-  }, () => {
-    assert.avoid('setImmediate works with additional args');
-  }).then(() => {
-    return timeLimitedPromise(50, resolve => {
-      clearImmediate(setImmediate(resolve));
-    });
-  }).then(() => {
-    assert.avoid('clearImmediate works');
-  }, () => {
-    assert.required('clearImmediate works');
   });
 
   assert.false(called, 'setImmediate is async');
 
   return promise;
+});
+
+if (GLOBAL.document && !NODE) QUnit.test('setImmediate order', assert => {
+  const order = [];
+  return timeLimitedPromise(1e3, resolve => {
+    Promise.resolve(1).then(value => order.push(value));
+    setImmediate(() => order.push(2));
+    setImmediate(() => {
+      order.push(3);
+      resolve();
+    });
+  }).then(() => {
+    assert.deepEqual(order, [1, 2, 3], 'pending promise reaction, then immediates in order');
+  });
 });
 
 if (GLOBAL.document && !NODE && !(GLOBAL.document.documentMode >= 10)) QUnit.test('setImmediate with a string handler', assert => {

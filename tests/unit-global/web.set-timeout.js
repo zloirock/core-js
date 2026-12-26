@@ -1,27 +1,21 @@
-import { GLOBAL } from '../helpers/constants.js';
+import { GLOBAL, NODE_VERSION } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
 QUnit.test('setTimeout / clearTimeout', assert => {
   assert.isFunction(setTimeout, 'setTimeout is function');
   assert.isFunction(clearTimeout, 'clearTimeout is function');
-  // Known Node 0.12-8 failures: some native timer functions have empty names.
-  assert.name(setTimeout, 'setTimeout');
-  assert.name(clearTimeout, 'clearTimeout');
+  // NodeJS named setTimeout in 8.0 and clearTimeout in 10.1.
+  if (!NODE_VERSION || NODE_VERSION >= 800) assert.name(setTimeout, 'setTimeout');
+  if (!NODE_VERSION || NODE_VERSION >= 1001) assert.name(clearTimeout, 'clearTimeout');
+
+  let cancelledTimerRan = false;
+  clearTimeout(setTimeout(() => { cancelledTimerRan = true; }, 10));
 
   return timeLimitedPromise(1e3, resolve => {
-    setTimeout((a, b) => { resolve(a + b); }, 10, 'a', 'b');
+    setTimeout((a, b) => { resolve(a + b); }, 30, 'a', 'b');
   }).then(it => {
     assert.same(it, 'ab', 'setTimeout works with additional args');
-  }, () => {
-    assert.avoid('setTimeout works with additional args');
-  }).then(() => {
-    return timeLimitedPromise(50, resolve => {
-      clearTimeout(setTimeout(resolve, 10));
-    });
-  }).then(() => {
-    assert.avoid('clearTimeout works with wrapped setTimeout');
-  }, () => {
-    assert.required('clearTimeout works with wrapped setTimeout');
+    assert.false(cancelledTimerRan, 'clearTimeout prevents the callback');
   });
 });
 

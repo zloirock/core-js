@@ -146,6 +146,8 @@ export const NODE = !BUN && Object.prototype.toString.call(GLOBAL.process) === '
 export const NODE_CHAKRACORE_GLOBAL_WRAPPER = NODE && GLOBAL.process.jsEngine === 'chakracore';
 
 const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
+// Major and minor versions: NodeJS 10.1 -> 1001.
+export const NODE_VERSION = NODE ? nodeVersion[0] * 100 + +nodeVersion[1] : 0;
 // NodeJS 0.11.0-0.11.14 and 7.0-8.6 can format the stack header before DOMException sets the error name.
 // https://github.com/nodejs/node/blob/v0.11.15/deps/v8/src/messages.js#L1126
 // https://github.com/nodejs/node/blob/v8.7.0/deps/v8/src/builtins/builtins-error.cc#L61-L76

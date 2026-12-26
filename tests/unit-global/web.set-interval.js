@@ -1,12 +1,12 @@
-import { GLOBAL } from '../helpers/constants.js';
+import { GLOBAL, NODE_VERSION } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
 QUnit.test('setInterval / clearInterval', assert => {
   assert.isFunction(setInterval, 'setInterval is function');
   assert.isFunction(clearInterval, 'clearInterval is function');
-  // Known Node 0.12-8 failures: some native timer functions have empty names.
-  assert.name(setInterval, 'setInterval');
-  assert.name(clearInterval, 'clearInterval');
+  // NodeJS named setInterval in 10.1 and clearInterval in 10.0.
+  if (!NODE_VERSION || NODE_VERSION >= 1001) assert.name(setInterval, 'setInterval');
+  if (!NODE_VERSION || NODE_VERSION >= 1000) assert.name(clearInterval, 'clearInterval');
 
   return timeLimitedPromise(1e4, (resolve, reject) => {
     let i = 0;
