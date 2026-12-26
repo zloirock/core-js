@@ -1,13 +1,9 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var apply = require('../internals/function-apply');
-var isCallable = require('../internals/is-callable');
+var schedulerCallback = require('../internals/scheduler-callback');
 var ENVIRONMENT = require('../internals/environment');
 var USER_AGENT = require('../internals/environment-user-agent');
-var arraySlice = require('../internals/array-slice');
-var validateArgumentsLength = require('../internals/validate-arguments-length');
 
-var Function = globalThis.Function;
 // dirty IE9- and Bun 0.3.0- checks
 // The environment can be detected by a user agent in a context without the global of this runtime, like a `vm` context
 var Bun = ENVIRONMENT === 'BUN' && globalThis.Bun;
@@ -26,12 +22,7 @@ var WRAP = /MSIE .\./.test(USER_AGENT) || typeof bunVersion == 'string' && (func
 module.exports = function (scheduler, hasTimeArg) {
   var firstParamIndex = hasTimeArg ? 2 : 1;
   return WRAP ? function (handler, timeout /* , ...arguments */) {
-    var boundArgs = validateArgumentsLength(arguments.length, 1) > firstParamIndex;
-    var fn = isCallable(handler) ? handler : Function(handler);
-    var params = boundArgs ? arraySlice(arguments, firstParamIndex) : [];
-    var callback = boundArgs ? function () {
-      apply(fn, this, params);
-    } : fn;
+    var callback = schedulerCallback(handler, arguments, firstParamIndex);
     return hasTimeArg ? scheduler(callback, timeout) : scheduler(callback);
   } : scheduler;
 };

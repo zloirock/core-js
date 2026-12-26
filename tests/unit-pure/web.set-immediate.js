@@ -1,4 +1,4 @@
-import { GLOBAL } from '../helpers/constants.js';
+import { GLOBAL, NODE } from '../helpers/constants.js';
 import { timeLimitedPromise } from '../helpers/helpers.js';
 
 import setImmediate from 'core-js-pure/stable/set-immediate';
@@ -44,4 +44,18 @@ QUnit.test('setImmediate / clearImmediate', assert => {
   assert.false(called, 'setImmediate is async');
 
   return promise;
+});
+
+if (GLOBAL.document && !NODE && !(GLOBAL.document.documentMode >= 10)) QUnit.test('setImmediate with a string handler', assert => {
+  assert.notThrows(() => clearImmediate(setImmediate('(')), 'a cancelled string is never parsed');
+
+  GLOBAL.coreJsImmediateResult = null;
+  return timeLimitedPromise(1e3, resolve => {
+    setImmediate('var coreJsImmediateResult = typeof arguments;', 1);
+    setImmediate(resolve);
+  }).then(() => {
+    assert.same(GLOBAL.coreJsImmediateResult, 'undefined', 'runs in global scope without arguments');
+    if (GLOBAL.document.documentMode < 9) GLOBAL.coreJsImmediateResult = undefined;
+    else delete GLOBAL.coreJsImmediateResult;
+  });
 });

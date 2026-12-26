@@ -1,16 +1,15 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var apply = require('../internals/function-apply');
+var call = require('../internals/function-call');
+var schedulerCallback = require('../internals/scheduler-callback');
 var bind = require('../internals/function-bind-context');
 var uncurryThis = require('../internals/function-uncurry-this');
 var isCallable = require('../internals/is-callable');
 var hasOwn = require('../internals/has-own-property');
 var fails = require('../internals/fails');
 var html = require('../internals/html');
-var arraySlice = require('../internals/array-slice-simple');
 var createElement = require('../internals/document-create-element');
 var uid = require('../internals/uid');
-var validateArgumentsLength = require('../internals/validate-arguments-length');
 var ENVIRONMENT = require('../internals/environment');
 var IS_IOS = require('../internals/environment-is-ios');
 var IS_NODE = require('../internals/environment-is-node');
@@ -20,7 +19,6 @@ var clear = globalThis.clearImmediate;
 // A context can have `navigator` of NodeJS without its `process`, like a `vm` context
 var process = IS_NODE && globalThis.process;
 var Dispatch = globalThis.Dispatch;
-var Function = globalThis.Function;
 var MessageChannel = globalThis.MessageChannel;
 var counter = 0;
 var queue = {};
@@ -34,9 +32,9 @@ fails(function () {
 
 var run = function (id) {
   if (hasOwn(queue, id)) {
-    var fn = queue[id];
+    var task = queue[id];
     delete queue[id];
-    fn();
+    call(task, undefined);
   }
 };
 
@@ -54,12 +52,8 @@ var getLocationOrigin = function () {
 // Node.js 0.9+ & IE10+ has setImmediate, otherwise:
 if (!set || !clear) {
   set = function setImmediate(handler) {
-    validateArgumentsLength(arguments.length, 1);
-    var fn = isCallable(handler) ? handler : Function(handler);
-    var args = arraySlice(arguments, 1);
-    queue[++counter] = function () {
-      apply(fn, undefined, args);
-    };
+    var task = schedulerCallback(handler, arguments, 1);
+    queue[++counter] = task;
     defer(counter);
     return counter;
   };

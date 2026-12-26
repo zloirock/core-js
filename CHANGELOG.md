@@ -26,6 +26,7 @@
 - Fixed a regression since 3.6.1 where loading multiple copies of `core-js` (including `core-js-pure`) could make well-known symbols like `Symbol.iterator` unusable as property keys in engines that need the `Symbol` polyfill
 - Fixed the `Function.prototype.bind`, `Iterator.zip`, `Object.{ assign, create, defineProperties }`, `Reflect.{ getMetadataKeys, ownKeys }`, `RegExp.prototype[@@replace]` and `String.prototype.replace` polyfills using `Array[@@species]` and failing when `Array.prototype[@@isConcatSpreadable]` is `false`
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
+- Fixed the `setImmediate`, `setTimeout` and `setInterval` polyfills running string handlers as function bodies and, since 3.21.0, throwing syntax errors before the timer fired
 - Fixed a hang on exit in Deno 1.12-2.3 after loading the `setImmediate`, `clearImmediate`, `queueMicrotask` or `Promise` polyfill on the main thread
 - Stopped the `setImmediate`, `clearImmediate`, `queueMicrotask` and `Promise` polyfills from posting `"undefined"` to the window on load, a regression since 3.1.0 in browsers without `MessageChannel` and 3.3.0 on iOS
 - Fixed `setImmediate` callbacks running out of order when window messages from the page or another copy of `core-js` matched pending task IDs
