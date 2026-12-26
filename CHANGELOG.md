@@ -52,6 +52,7 @@
 - Fixed unstable sorting in `Array.prototype.sort` and `Array.prototype.toSorted` in older JavaScriptCore versions without `navigator.userAgent`
 - Fixed native `Object.assign` ignoring failed addition of properties to non-extensible objects in [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712)
 - Fixed unnecessary replacement of native `Object.{ entries, values }` in Safari 10.1-13.1 and `Object.assign` in Safari 10-11, a regression since 3.52.0
+- Fixed `RegExp` and `RegExp.prototype.compile` throwing on Java strings used as patterns or flags in Rhino, a regression since 3.52.0
 - Fixed the `RegExp.prototype.exec` polyfill unnecessarily calling flag getters, a regression since 3.6.0. It also avoids copying the regular expression in IE <= 8 when there is no match or the pattern has no capturing groups
 - Fixed receiver checks and `lastIndex` handling in the `RegExp.prototype.exec` polyfill and sped up repeated sticky matches, including multiline searches, in IE9-11, Chrome < 49 and Safari < 10
 - Fixed infinite recursion in `RegExp.prototype.exec` that prevented `core-js` from loading after `es5-shim` in IE8 document mode

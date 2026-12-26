@@ -465,6 +465,59 @@ if (DESCRIPTORS) {
 
   // eslint-disable-next-line es/no-regexp-prototype-compile -- test Annex B reinitialization
   const { compile } = RegExp.prototype;
+
+  if (RHINO && GLOBAL.java) QUnit.test('RegExp constructor: Java strings', assert => {
+    const { lang, util } = GLOBAL.java;
+    const pattern = new lang.String('a+');
+    const flags = new lang.String('g');
+    const map = new util.HashMap();
+    map.put('pattern', pattern);
+    assert.same(RegExp(pattern).source, 'a+');
+    assert.true(new RegExp('a', flags).global);
+    assert.same(RegExp(new lang.StringBuilder('a+')).source, 'a+');
+    assert.same(RegExp(new lang.Long(27)).source, '27');
+    assert.same(String(new RegExp(map.get('pattern'), flags)), '/a+/g');
+    assert.same(String(new RegExp({ [Symbol.match]: true, source: pattern, flags })), '/a+/g');
+    assert.same(String(new RegExp(/b/, flags)), '/b/g');
+    if (compile) assert.same(String(compile.call(/b/, pattern, flags)), '/a+/g');
+    assert.throws(() => new RegExp(new lang.String('[')), SyntaxError);
+    assert.throws(() => new RegExp(pattern, new lang.String('gg')), SyntaxError);
+    assert.same(new RegExp({ toString: () => null }).source, 'null');
+    assert.same(new RegExp({ toString: () => pattern, valueOf: () => 'b' }).source, 'b');
+
+    const hints = [];
+    const object = { [Symbol.toPrimitive](hint) {
+      hints.push(hint);
+      return 'i';
+    } };
+    assert.same(String(new RegExp(object, object)), '/i/i');
+    assert.deepEqual(hints, ['string', 'string']);
+    let calls = 0;
+    assert.throws(() => RegExp({ toString() {
+      calls++;
+      throw 42;
+    } }), error => error === 42);
+    assert.same(calls, 1);
+    if (typeof GLOBAL.Proxy == 'function') {
+      const proxy = new GLOBAL.Proxy({ toString: () => 'g' }, {
+        get: (target, key) => target[key],
+        has: () => assert.avoid('unexpected has'),
+        getPrototypeOf: () => assert.avoid('unexpected getPrototypeOf'),
+      });
+      assert.true(new RegExp('a', proxy).global);
+      if (compile) assert.true(compile.call(/b/, 'a', proxy).global);
+    }
+
+    let source;
+    defineProperty(String.prototype, Symbol.toPrimitive, { configurable: true, value: () => 'custom' });
+    try {
+      source = new RegExp(pattern).source;
+    } finally {
+      delete String.prototype[Symbol.toPrimitive];
+    }
+    assert.same(source, 'custom', 'inherited @@toPrimitive');
+  });
+
   if (compile) QUnit.test('RegExp#compile reinitializes emulated patterns and flags', assert => {
     const re = /a/;
     const pattern = { toString: () => '(?<part>.)\\k<part>' };

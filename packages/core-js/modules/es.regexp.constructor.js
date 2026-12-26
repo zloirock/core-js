@@ -39,6 +39,7 @@ var getInternalState = InternalStateModule.get;
 var hasInternalState = InternalStateModule.has;
 var MATCH = wellKnownSymbol('match');
 var SPECIES = wellKnownSymbol('species');
+var TO_PRIMITIVE = wellKnownSymbol('toPrimitive');
 var NativeRegExp = globalThis.RegExp;
 var RegExpPrototype = NativeRegExp.prototype;
 var SyntaxError = globalThis.SyntaxError;
@@ -201,7 +202,15 @@ var setSource = function (re, state, pattern) {
   } catch (error) { /* non-extensible RegExp */ }
 };
 
+var JavaObject;
+if ('Continuation' in globalThis) try {
+  var candidate = globalThis.java.lang.Object;
+  if (isCallable(candidate)) JavaObject = candidate;
+} catch (error) { /* Java classes may be unavailable in embedded Rhino */ }
+
 var toRegExpString = function (value) {
+  // In Rhino, Java's toString can return another Java object. Let the engine unwrap it.
+  if (JavaObject && value instanceof JavaObject && !(TO_PRIMITIVE in value)) return toString(value);
   return value === undefined ? '' : toString(toPrimitive(value, 'string'));
 };
 
