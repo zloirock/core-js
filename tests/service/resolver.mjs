@@ -63,10 +63,12 @@ for (const platform of ['CPU iPad OS', 'CPU iPadOS', 'CPU iOS', 'CPU iPhone OS',
   }
 }
 
-// an Apple device - `like Mac OS X` is what WebKit writes on iOS - with no version of that WebKit
-// anywhere in the string: the name beside it is not the answer, and Firefox on an iPad is no Gecko
+strictEqual(resolveUA('Mozilla/5.0 (iPhone; CPU iOS 15.6.1 like Mac OS X) AppleWebKit/605.1.15 '
+  + '(KHTML, like Gecko) Mobile/15E148'), 'ios 15.6.1', 'resolver-2: dotted CPU iOS');
+
 const IOS_NO_VERSION = IOS_SAFARI.replace('CPU iPhone OS 18_7 ', '');
 
+strictEqual(resolveUA(`${ IOS_NO_VERSION.replace('Version/26.1 ', '') } Reader iPadOS 26.1`), null, 'resolver-2: an app name ending in OS');
 for (const browser of ['Chrome/140', 'Edg/140']) {
   strictEqual(resolveUA(IOS_NO_VERSION.replace('Version/26.1', browser).toLowerCase()), null, `resolver-5: no iOS version for ${ browser }`);
 }
@@ -102,7 +104,18 @@ const IPAD_FOCUS = IOS_SAFARI.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').r
 
 strictEqual(resolveUA(IPAD_FOCUS), 'ios 15.0', 'resolver-2 #7');
 // Brave before 1.78 sends one string for every iOS of a major version, so only the major version is known.
-const BRAVE = { '12_4_1': '12.1.2', '13_6_1': '13.1.2', '14_6': '14.1.1', '15_5': '15.5', '16_6': '16.6', '17_5': '17.5', '17_6_1': '17.6.1' };
+const BRAVE = {
+  '12_4_1': '12.1.2',
+  '13_6_1': '13.1.2',
+  '14_3': '14.0.2',
+  '14_6': '14.1.1',
+  '15_5': '15.5',
+  '16_1': '16.1',
+  '16_6': '16.6',
+  '17_0_1': '17.0',
+  '17_5': '17.5',
+  '17_6_1': '17.6.1',
+};
 for (const [system, version] of Object.entries(BRAVE)) {
   const brave = IOS_SAFARI.replace('18_7', system).replace('26.1', version);
   strictEqual(resolveUA(brave), `ios ${ Number.parseInt(system, 10) }.0`, `resolver-2 #8: ${ system }`);
@@ -132,6 +145,18 @@ function resolveWith(userAgent, acceptEncoding) {
   return target && `${ target.engine } ${ target.version }`;
 }
 
+for (const version of ['18.7', '26.6', '27.2']) {
+  const mobile = IOS_SAFARI.replace('26.1', version);
+  const duck = `${ mobile } Ddg/${ version }`;
+  strictEqual(resolveUA(duck), `ios ${ version }`, 'resolver-4: DuckDuckGo with a frozen OS');
+  strictEqual(resolveWith(duck, 'zstd'), `ios ${ version }`, 'resolver-4: DuckDuckGo with zstd');
+  strictEqual(resolveUA(duck.replace('18_7', '16_7')), 'ios 16.7', 'resolver-4: stated OS');
+  strictEqual(resolveUA(`${ duck } Reader/2.0`), 'ios 15.0', 'resolver-4: Ddg must be the final token');
+  strictEqual(resolveUA(`${ mobile } NotDdg/${ version }`), 'ios 15.0', 'resolver-4: Ddg must be a separate token');
+  strictEqual(resolveUA(`${ mobile } Ddg/99.0`), 'ios 15.0', 'resolver-4: unrelated app version');
+  strictEqual(resolveUA(duck.replace('Mobile/15E148 ', '')), 'ios 15.0', 'resolver-4: missing mobile token');
+}
+
 strictEqual(resolveWith(IOS_FIREFOX, 'gzip, deflate, br, zstd'), 'ios 26.2', 'resolver-4 #6');
 strictEqual(resolveWith(IOS_FIREFOX, ['gzip, br', 'zstd']), 'ios 26.2', 'resolver-4 #16');
 strictEqual(resolveWith(IOS_FIREFOX, ['zstd', 'x'.repeat(1024)]), 'ios 15.0', 'resolver-4 #17');
@@ -159,7 +184,9 @@ const IOS_FACEBOOK = IOS_IN_APP_FROZEN.replace('Safari/604.1', 'Safari/604.1 [FB
 strictEqual(resolveUA(IOS_INSTAGRAM), 'ios 26.6.1', 'resolver-6 #3');
 strictEqual(resolveUA(IOS_FACEBOOK), 'ios 18.7.3', 'resolver-6 #4');
 // the same segment on an iPad, whose model the app writes the same way
-strictEqual(resolveUA(IOS_INSTAGRAM.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').replace('iPhone14,2', 'iPad13,4')), 'ios 26.6.1', 'resolver-6 #5');
+const IPAD_INSTAGRAM = IOS_INSTAGRAM.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').replace('iPhone14,2', 'iPad13,4');
+strictEqual(resolveUA(IPAD_INSTAGRAM), 'ios 26.6.1', 'resolver-6 #5');
+strictEqual(resolveUA(IPAD_INSTAGRAM.replace('; iOS ', '; iPadOS ')), 'ios 26.6.1', 'resolver-6: Instagram reports iPadOS');
 // and a report is an upper bound as much as an answer: where the string says two things about the
 // OS, the lower one is the answer, because only the lower one cannot be above the truth
 strictEqual(resolveUA(IOS_SAFARI.replace('Safari/604.1', 'Safari/604.1 [FBAN/FBIOS;FBSV/18.7.3]')), 'ios 18.7.3', 'resolver-6 #6');
@@ -211,8 +238,10 @@ strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
   + 'Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'edge 143.0.0.0', 'identify desktop Edge');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S928B) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) SamsungBrowser/28.0 Chrome/136.0.0.0 Mobile Safari/537.36'), 'samsung 28.0', 'identify Samsung Internet');
-// a name with no version behind it is a name the parser read out of a device: `Razer Edge 5G` is a
-// phone, not Microsoft Edge, and what the string still carries is its Chromium
+strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Chrome/70.0.3538.102 Safari/537.36 Edge/18.19042 Focus/1.0'), null, 'resolver-7: EdgeHTML cannot fall back to Chromium');
+strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Trident A75) AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'resolver-7: Trident in a device name');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Razer Edge 5G) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'resolver-7 #1');
 // https://unpkg.com/top-user-agents@2.1.134/src/index.json
@@ -329,14 +358,19 @@ for (const [system, version, ios] of [['10_13_5', '11.1.1', '10.0'], ['10_14', '
   deepStrictEqual(resolve({ 'user-agent': userAgent }), { engine: 'safari', version, alternate: { engine: 'ios', version: ios } }, `matcher-3 #6: Safari ${ version } on macOS ${ system }`);
 }
 // WebKitGTK writes a `Version/` above any Safari. A console on the same WebKit reports its own version.
+for (const platform of ['Windows NT 6.1; Win64; x64', 'Windows; Win64; x64', 'X11; Linux x86_64']) {
+  const qt = `Mozilla/5.0 (${ platform }) AppleWebKit/602.1 (KHTML, like Gecko) Qt/5.15.8 Version/10.0 Safari/602.1`;
+  strictEqual(resolveUA(qt), null, `resolver-8: QtWebKit on ${ platform }`);
+}
+
 const LINUX_WEBKIT = `${ MAC_WEBVIEW.replace('Macintosh; Intel Mac OS X 10_15_7', 'X11; Linux x86_64') } Version/60.5 Safari/605.1.15`;
 
 deepStrictEqual(resolve({ 'user-agent': LINUX_WEBKIT }), { engine: 'safari', version: '11.1' }, 'resolver-8 #6');
 strictEqual(resolveUA(LINUX_WEBKIT.replace('X11; Linux x86_64', 'PlayStation; PlayStation 5/2.50').replace('60.5', '17.0')), 'safari 17.0', 'resolver-8 #7');
-for (const platform of ['X11', 'Linux']) {
+for (const platform of ['X11', 'Linux', 'Windows']) {
   const webkit = LINUX_WEBKIT.replace('X11; Linux x86_64', platform);
   strictEqual(resolveUA(webkit), 'safari 11.1', `resolver-8: frozen WebKit on ${ platform }`);
-  strictEqual(resolveUA(webkit.replace('AppleWebKit/605.1.15', 'AppleWebKit/604.1')), 'safari 60.5', `resolver-8: other WebKit on ${ platform }`);
+  strictEqual(resolveUA(webkit.replace('AppleWebKit/605.1.15', 'AppleWebKit/604.1')), null, `resolver-8: other WebKit on ${ platform }`);
 }
 strictEqual(resolveUA(`${ LINUX_WEBKIT } Midori/6`), 'safari 11.1', 'resolver-8 #8');
 

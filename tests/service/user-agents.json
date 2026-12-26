@@ -1,5 +1,14 @@
 [
   {
+    "browser": "iPad WebView",
+    "source": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_os.yaml",
+    "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPad; CPU iPad OS 14_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    "engine": "ios",
+    "version": "14.4.1",
+    "note": "the device name appears between CPU and OS"
+  },
+  {
     "browser": "Windows Chrome",
     "source": "https://unpkg.com/top-user-agents@2.1.134/src/index.json",
     "license": "https://unpkg.com/top-user-agents@2.1.134/LICENSE.md",
@@ -342,6 +351,15 @@
     "engine": "ios",
     "version": "12.4.1",
     "note": "the parser knows only the underscored form and loses this one entirely"
+  },
+  {
+    "browser": "DuckDuckGo on iPhone",
+    "source": "https://unpkg.com/user-agents@2.1.285/dist/user-agents.json",
+    "license": "https://unpkg.com/user-agents@2.1.285/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1 Ddg/27.2",
+    "engine": "ios",
+    "version": "27.2",
+    "note": "the matching Ddg/ suffix distinguishes mobile DuckDuckGo from Firefox with a frozen Safari version"
   },
   {
     "browser": "DuckDuckGo on macOS",

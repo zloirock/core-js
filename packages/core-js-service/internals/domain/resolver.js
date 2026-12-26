@@ -30,7 +30,7 @@ const IOS_SYSTEM_TOKEN = /(?:\bcpu os|\biphone os|[(;]\s*ios)[ /](?<version>\d+(
 // Frozen iOS tokens establish a lower bound for WebKit.
 const FROZEN_IOS_VERSIONS = new Set(['18.6', '18.6.2', '18.7']);
 // Accept an app-reported `iOS` field after a device model. Facebook uses `FBSV/`.
-const REPORTED_IOS_TOKEN = /\bFBSV\/(?<facebook>\d+(?:\.\d+)*)|\((?:iPad|iPhone)\d+,\d+; iOS (?<model>\d+(?:_\d+)*);/;
+const REPORTED_IOS_TOKEN = /\bFBSV\/(?<facebook>\d+(?:\.\d+)*)|\((?:iPad|iPhone)\d+,\d+; (?:iOS|iPadOS) (?<model>\d+(?:_\d+)*);/;
 // Read Safari's version after the platform group to exclude app versions.
 const IOS_SAFARI_VERSION_TOKEN = /\)\s*version\/(?<version>\d+(?:\.\d+)*)/i;
 const APPLE_DEVICE = /\blike mac os x\b/i;
@@ -44,9 +44,12 @@ const FIREFOX_IOS_FLOOR = '15.0';
 const BRAVE_IOS_VERSIONS = new Map([
   ['12.4.1', '12.1.2'],
   ['13.6.1', '13.1.2'],
+  ['14.3', '14.0.2'],
   ['14.6', '14.1.1'],
   ['15.5', '15.5'],
+  ['16.1', '16.1'],
   ['16.6', '16.6'],
+  ['17.0.1', '17.0'],
   ['17.5', '17.5'],
   ['17.6.1', '17.6.1'],
 ]);
@@ -60,8 +63,8 @@ const FROZEN_WEBKIT_SINCE = '11.1';
 
 // Chrome 69-71 and DuckDuckGo 7.12-7.24 send these pairs of macOS and Safari versions from iOS 10 in desktop mode.
 const IOS_10_DESKTOP_VERSIONS = new Map([['10.13.5', '11.1.1'], ['10.14', '12.0']]);
-// WebKitGTK and WPE send a fixed Version/ above the Safari version of their engine.
-const LINUX_TOKEN = /\b(?:linux|x11)\b/i;
+// QtWebKit, WebKitGTK and WPE can claim a newer Safari version than their engine supports.
+const NON_APPLE_PLATFORM_TOKEN = /\b(?:linux|windows|x11)\b/i;
 
 // Some LG televisions spell the Chromium token `Chr0me/`.
 const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
@@ -108,7 +111,7 @@ export default function createResolver({ parseUserAgent }) {
 
     const chromiumEngine = system === 'android' ? 'chrome-android' : 'chrome';
     const engine = (system === 'android' ? ON_ANDROID.get(browser) : null) ?? ENGINES.get(browser);
-    // A device model such as `Razer Edge 5G` can yield a browser name without a version.
+    // A device model such as `Trident A75` can yield a browser name without a version.
     const named = engine === undefined ? null : toTarget(engine, parsed.browser.version ?? '');
     const identified = engineOverride(userAgent, named) ?? named ?? fallbackTarget(userAgent, system, chromiumEngine);
 
@@ -119,8 +122,8 @@ export default function createResolver({ parseUserAgent }) {
 
     if (identified === null) return null;
 
-    if (identified.engine === 'safari' && LINUX_TOKEN.test(userAgent) && FROZEN_WEBKIT.test(userAgent)) {
-      return toTarget('safari', FROZEN_WEBKIT_SINCE);
+    if (identified.engine === 'safari' && NON_APPLE_PLATFORM_TOKEN.test(userAgent)) {
+      return FROZEN_WEBKIT.test(userAgent) ? toTarget('safari', FROZEN_WEBKIT_SINCE) : null;
     }
 
     // A legacy Android Browser Version/ token cannot establish a Chromium version.
@@ -150,9 +153,7 @@ function lowerVersion(one, other) {
 }
 
 function iosVersion(userAgent, zstd) {
-  // A desktop string can carry a fixed app version instead of the OS version.
   const appleDevice = APPLE_DEVICE.test(userAgent);
-  // Bowser can substitute the browser version for a frozen OS version.
   const { version, like } = IOS_SYSTEM_TOKEN.exec(userAgent)?.groups ?? {};
   const system = (version ?? like)?.replaceAll(/[ _]/g, '.');
   const stated = /^\d/.test(system) && !FROZEN_IOS_VERSIONS.has(system) ? system : undefined;
@@ -167,6 +168,8 @@ function iosVersion(userAgent, zstd) {
   if (stated !== undefined || reported !== undefined) return stated ?? reported;
 
   if (!FROZEN_IOS_VERSIONS.has(system)) return safari;
+
+  if (safari !== undefined && userAgent.includes(' Mobile/') && userAgent.endsWith(` Ddg/${ safari }`)) return safari;
 
   // Firefox can send the mobile Safari string with both the OS and Version/ fixed.
   if (safari !== undefined) return lowerVersion(safari, zstd ? ZSTD_IOS_SINCE : FIREFOX_IOS_FLOOR);
@@ -214,7 +217,7 @@ function engineOverride(userAgent, named) {
 function fallbackTarget(userAgent, system, chromiumEngine) {
   const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
 
-  if (chromium !== undefined) return toTarget(chromiumEngine, chromium);
+  if (chromium !== undefined && !EDGE_HTML_TOKEN.test(userAgent)) return toTarget(chromiumEngine, chromium);
 
   const gecko = GECKO_TOKEN.exec(userAgent)?.groups;
 

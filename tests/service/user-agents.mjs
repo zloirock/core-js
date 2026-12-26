@@ -37,7 +37,7 @@ for (const [index, row] of corpus.entries()) {
 
   if (target?.engine === 'ios') {
     // An app can report a newer version than the frozen OS token.
-    const reported = /(?:\bFBSV\/|; iOS )(?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version;
+    const reported = /(?:\bFBSV\/|\bDdg\/|; (?:iOS|iPadOS) )(?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version;
     const system = /\bOS (?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version;
     const bound = (reported ?? system)?.replaceAll('_', '.');
     if (bound !== undefined) {
