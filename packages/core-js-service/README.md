@@ -81,7 +81,7 @@ Each process keeps its own bundles in memory. On a cold start, each instance bui
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
 | `minify` | `true` | Minify generated bundles. |
-| `maxParallelBuilds` | Automatic | Positive safe integer that caps simultaneous background builds per instance. The automatic limit is half the CPUs available to Node, rounded down, with a minimum of one. |
+| `maxParallelBuilds` | Automatic | Positive safe integer that caps simultaneous background builds per instance. It can only lower the automatic limit of half the CPUs available to Node, rounded down with a minimum of one. `service.config.maxParallelBuilds` shows the requested cap. |
 | `route` | `'/__core-js'` | Public path for script URLs, including any proxy or mount prefix (for example, `/app/__core-js`). Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
 | `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. The service reads these options at creation. Enable at least one encoding. |

@@ -36,11 +36,12 @@ for (const suite of suites) {
   try {
     await import(`./${ suite }`);
   } catch (error) {
-    failures.push(new Error(suite, { cause: error }));
+    console.error(suite, error);
+    failures.push(suite);
   } finally {
     process.off('beforeExit', unfinished);
   }
 }
 
-if (failures.length) throw new AggregateError(failures, 'Service tests failed');
+if (failures.length) throw new Error(`Service tests failed: ${ failures.join(', ') }`);
 echo(chalk.green('service tested'));

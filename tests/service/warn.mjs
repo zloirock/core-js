@@ -1,6 +1,8 @@
 import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
 import { mock } from 'node:test';
 import createService from '@core-js/service';
+import { createServiceWithPlanner } from '@core-js/service/container';
+import createBuildPlan from '@core-js/service/container/build-plan';
 import createWarn from '../../packages/core-js-service/internals/infrastructure/warn.js';
 
 // Repeated requests must not repeat the same warning.
@@ -32,6 +34,11 @@ function fail() {
 const options = { scope: [], targets: { ie: '11' } };
 throws(() => createService({ ...options, warn: true }), /warn/, 'reject an invalid warning handler at setup');
 throws(() => createService({ ...options, typo: true, warn: fail }), failure, 'an application can reject setup warnings');
+
+const warnings = [];
+const planned = await createServiceWithPlanner({ ...options, directory: import.meta.filename, warn: message => warnings.push(message) }, createBuildPlan);
+await planned.start().warmed;
+strictEqual(warnings.some(message => message.includes('in memory')), true, 'bundles-2: the planner preserves the application warning handler');
 
 const fallback = mock.method(console, 'warn', () => undefined);
 try {

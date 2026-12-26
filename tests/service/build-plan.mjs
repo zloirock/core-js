@@ -248,7 +248,8 @@ for (const [generation, time] of [[older, 1], [previous, 2]]) {
   await setState(generationFolder(kept, generation), time);
 }
 
-const { service: interrupted, bundles } = createRuntime(diskOptions);
+const buildWarnings = [];
+const { service: interrupted, bundles } = createRuntime({ ...diskOptions, warn: message => buildWarnings.push(message) });
 const { has } = bundles;
 bundles.has = async id => {
   if (id !== interrupted.plan.baseline.bundleId) throw new Error('fixture bucket lookup failed');
@@ -257,6 +258,7 @@ bundles.has = async id => {
 const partial = interrupted.start();
 await partial.ready;
 ok((await partial.warmed).failed.length > 0, 'bundles-4 #1: a later bucket failed');
+ok(buildWarnings.some(message => message.includes('fixture bucket lookup failed')), 'warm-1: report the cause to the application');
 deepStrictEqual(
   (await readdir(kept)).toSorted(),
   [interrupted.plan.generation, previous, older].map(generationName).toSorted(),

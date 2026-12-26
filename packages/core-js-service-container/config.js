@@ -27,7 +27,7 @@ export function configFromEnv(env, builtCacheKey) {
     throw new TypeError('CORE_JS_RELEASE_RETENTION_SECONDS requires CORE_JS_RELEASES_DIR');
   }
   if (limit !== undefined && (typeof limit !== 'string' || !POSITIVE_DECIMAL.test(limit) || !Number.isSafeInteger(Number(limit)))) {
-    throw new TypeError('CORE_JS_MAX_PARALLEL_BUILDS must be a positive decimal integer');
+    throw new TypeError('CORE_JS_MAX_PARALLEL_BUILDS must be a positive safe decimal integer without leading zeros');
   }
   if (typeof host !== 'string' || !host) {
     throw new TypeError('HOST must be a nonempty string');

@@ -68,8 +68,9 @@ function assembleService(config, plan, report) {
 
   function start(options = {}) {
     if (started) return started;
+    const { beforeBuckets, signal } = options;
     const ready = startBaseline();
-    const warmed = warmAndPrune(ready, options);
+    const warmed = warmAndPrune(ready, beforeBuckets, signal);
     markHandled(ready);
     markHandled(warmed);
     started = { ready, warmed };
@@ -82,7 +83,7 @@ function assembleService(config, plan, report) {
     return built;
   }
 
-  async function warmAndPrune(ready, { beforeBuckets, signal }) {
+  async function warmAndPrune(ready, beforeBuckets, signal) {
     await ready;
     if (beforeBuckets) await beforeBuckets();
     const result = await warm.buckets(signal);

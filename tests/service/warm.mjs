@@ -1,5 +1,7 @@
-import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
-import createWarm, { CONCURRENCY, concurrencyFor } from '../../packages/core-js-service/internals/application/warm.js';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { syncBuiltinESMExports } from 'node:module';
+import { mock } from 'node:test';
+import createWarm, { concurrencyFor } from '../../packages/core-js-service/internals/application/warm.js';
 import createRuntime from '../../packages/core-js-service/service.js';
 
 const { availableParallelism } = os;
@@ -11,8 +13,6 @@ const plan = {
     { bundleId: 'rare', modules: ['es.a'], targets: { ie: '11' }, share: 0.5 },
     { bundleId: 'busy', modules: [], targets: { chrome: '143' }, share: 80 },
     { bundleId: 'middling', modules: ['es.b'], targets: { safari: '15' }, share: 12 },
-    // the same bundle two buckets over: one build, not two
-    { bundleId: 'busy', modules: [], targets: { edge: '143' }, share: 3 },
   ],
 };
 
@@ -64,10 +64,10 @@ await queued.warm.baseline();
 const { built, failed } = await queued.warm.buckets();
 
 deepStrictEqual(queued.order, ['null', '{"chrome":"143"}', '{"safari":"15"}', '{"ie":"11"}'], 'warm-1 #11');
-// the identifier is the hash of the input, so the second bucket naming the same bundle is already
-// there and is not built again. that is what makes locks unnecessary
 deepStrictEqual(built, ['busy', 'middling', 'rare'], 'warm-2 #1');
 deepStrictEqual(failed, [], 'warm-1 #12');
+deepStrictEqual((await queued.warm.buckets()).built, [], 'warm-2: reuse completed buckets');
+strictEqual(queued.order.length, 4, 'warm-2: reuse does not invoke the builder');
 
 // one bucket failing does not stop the warm-up: the baseline is there, so those visitors get
 // extra weight and a working page. reported per bundle, so a systematic failure is not hidden
@@ -98,7 +98,7 @@ strictEqual(concurrencyFor(2), 1, 'warm-3 #2');
 strictEqual(concurrencyFor(3), 1, 'warm-3 #8');
 strictEqual(concurrencyFor(8), 4, 'warm-3 #3');
 strictEqual(concurrencyFor(64), 32, 'warm-3 #4');
-strictEqual(CONCURRENCY, concurrencyFor(availableParallelism()), 'warm-3 #5: half the available CPUs');
+const automatic = concurrencyFor(availableParallelism());
 
 const byDefault = fake({ concurrency: null });
 
@@ -106,10 +106,8 @@ await byDefault.warm.baseline();
 
 const drained = await byDefault.warm.buckets();
 
-// as a set: the fixture names one bundle from two buckets, which a real plan cannot do - it keys
-// them by that very identifier - and with workers in flight neither sees the other's `put` in time
-deepStrictEqual([...new Set(drained.built)].toSorted(), ['busy', 'middling', 'rare'], 'warm-3 #6');
-strictEqual(byDefault.peak(), Math.min(CONCURRENCY, plan.buckets.length), 'warm-3 #7');
+deepStrictEqual(drained.built.toSorted(), ['busy', 'middling', 'rare'], 'warm-3 #6');
+strictEqual(byDefault.peak(), Math.min(automatic, plan.buckets.length), 'warm-3 #7');
 
 for (const [concurrency, maxParallelBuilds, expected] of [[1, 2, 1], [3, 1, 1], [3, 2, 2], [3, 3, 3], [3, Number.MAX_SAFE_INTEGER, 3]]) {
   const limited = fake({ concurrency, maxParallelBuilds });
@@ -118,18 +116,42 @@ for (const [concurrency, maxParallelBuilds, expected] of [[1, 2, 1], [3, 1, 1], 
   deepStrictEqual(limited.store.keys().toArray().toSorted(), ['busy', 'middling', 'rare'], 'warm-3: finish the whole queue');
 }
 
-const capped = createRuntime({ scope: ['es.array.at', 'es.object.group-by'], targets: { chrome: '80' }, maxParallelBuilds: 1 });
-let pending = 0;
-let checked = 0;
-capped.bundles.has = async () => {
-  strictEqual(++pending, 1, 'warm-3: the service applies the limit to its bucket queue');
-  await Promise.resolve();
-  pending--;
-  checked++;
+// Only builds already in flight can finish after the first bucket starts publishing.
+for (const [cores, maxParallelBuilds, expected] of [[4, 1, 1], [2, 100, 1], [4, undefined, 2]]) {
+  const cpu = mock.method(os.default, 'availableParallelism', () => cores);
+  syncBuiltinESMExports();
+  try {
+    const runtime = createRuntime({ scope: ['es.array.at', 'es.object.group-by'], targets: { chrome: '80' }, maxParallelBuilds });
+    const stop = new AbortController();
+    const { put } = runtime.bundles;
+    const result = await runtime.service.start({
+      signal: stop.signal,
+      beforeBuckets() {
+        runtime.bundles.put = (id, bundle) => {
+          stop.abort();
+          return put(id, bundle);
+        };
+      },
+    }).warmed;
+    deepStrictEqual(result.failed, [], 'warm-3: finish the claimed builds');
+    strictEqual(result.built.length, expected, `warm-3: ${ cores } cores with limit ${ maxParallelBuilds }`);
+    for (const id of result.built) ok(await runtime.bundles.has(id), 'warm-3: publish every claimed bundle');
+  } finally {
+    cpu.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+const invalid = createRuntime({ scope: [] });
+let attempts = 0;
+invalid.bundles.has = () => {
+  attempts++;
   return true;
 };
-deepStrictEqual((await capped.service.start().warmed).failed, [], 'warm-3: no overlapping claims at a limit of one');
-ok(checked >= 3, 'warm-3: check the baseline and at least two other buckets');
+throws(() => invalid.service.start({ get signal() { throw new Error('invalid signal'); } }), /invalid signal/, 'warm-1: reject invalid options before building');
+strictEqual(attempts, 0, 'warm-1: no background work after an option error');
+await invalid.service.start().warmed;
+strictEqual(attempts, 1, 'warm-1: a valid start still works');
 
 const stopping = fake();
 const controller = new AbortController();
