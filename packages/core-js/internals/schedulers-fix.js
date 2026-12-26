@@ -22,7 +22,7 @@ var WRAP = /MSIE .\./.test(USER_AGENT) || typeof bunVersion == 'string' && (func
 module.exports = function (scheduler, hasTimeArg) {
   var firstParamIndex = hasTimeArg ? 2 : 1;
   return WRAP ? function (handler, timeout /* , ...arguments */) {
-    var callback = schedulerCallback(handler, arguments, firstParamIndex);
+    var callback = schedulerCallback(arguments, firstParamIndex);
     return hasTimeArg ? scheduler(callback, timeout) : scheduler(callback);
   } : scheduler;
 };

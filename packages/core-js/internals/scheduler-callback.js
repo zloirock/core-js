@@ -11,8 +11,9 @@ var DESCRIPTORS = require('../internals/descriptors');
 // eslint-disable-next-line no-eval -- run string handlers as global code
 var globalEval = !DESCRIPTORS && globalThis.execScript || globalThis.eval;
 
-module.exports = function (handler, args, firstParamIndex) {
+module.exports = function (args, firstParamIndex) {
   var hasParams = validateArgumentsLength(args.length, 1) > firstParamIndex;
+  var handler = args[0];
   if (!isCallable(handler)) {
     var code = toString(handler);
     return function () {

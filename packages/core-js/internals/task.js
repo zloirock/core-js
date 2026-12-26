@@ -51,8 +51,9 @@ var getLocationOrigin = function () {
 
 // Node.js 0.9+ & IE10+ has setImmediate, otherwise:
 if (!set || !clear) {
+  // eslint-disable-next-line no-unused-vars -- required for `.length`
   set = function setImmediate(handler) {
-    var task = schedulerCallback(handler, arguments, 1);
+    var task = schedulerCallback(arguments, 1);
     queue[++counter] = task;
     defer(counter);
     return counter;
