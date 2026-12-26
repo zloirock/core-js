@@ -25,6 +25,9 @@ for (const targets of [{ ie: '11' }, { chrome: '120', ie: '11' }]) {
   strictEqual(runInContext('Object.groupBy?.([2], String)[2][0]', context), 2, `builder-1 #2: ${ bucket }`);
 }
 
+const electron = await build({ modules, targets: { electron: '22', chrome: '140' } });
+strictEqual(runInContext('Object.groupBy?.([2], String)[2][0]', loadBundle(electron)), 2, 'builder-1: Electron 22 still needs Object.groupBy');
+
 // The full range ignores the browsers of the project.
 const previous = process.env.BROWSERSLIST;
 process.env.BROWSERSLIST = 'chrome 130';

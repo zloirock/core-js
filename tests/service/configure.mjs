@@ -83,12 +83,6 @@ for (const version of ['package.json', '4.1', null]) {
   deepStrictEqual(result.config.versions, versions, 'configure-2: only the installed version participates in planning');
 }
 
-const resolved = resolve({ scope: ['es.array.at'] });
-
-strictEqual(resolved.config.minify, true, 'configure-2 #2');
-ok(Object.isFrozen(resolved.config.scope), 'configure-2 #3');
-strictEqual(resolved.config.targets, null, 'configure-2 #4');
-
 // Pass all forms of targets to the compat parser together with the Browserslist options.
 deepStrictEqual(
   resolve({ scope: [], targets: { chrome: '110' }, configPath: '/app' }).config.targets,
@@ -131,18 +125,39 @@ throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'delivery rej
 // with no declaration the project browserslist config becomes one, and it is resolved HERE:
 // compat left to find it on its own would find it while building the baseline alone, leaving a
 // baseline narrower than the plan around it
-const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
+const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-service-'));
 
+const variables = ['BROWSERSLIST', 'BROWSERSLIST_CONFIG', 'BROWSERSLIST_ENV', 'BROWSERSLIST_STATS', 'BROWSERSLIST_ROOT_PATH'];
+const environment = variables.map(key => [key, process.env[key]]);
 try {
+  for (const key of variables) delete process.env[key];
+  process.env.BROWSERSLIST_ROOT_PATH = directory;
+  const resolved = resolve({ scope: ['es.array.at'], configPath: directory });
+
+  strictEqual(resolved.config.minify, true, 'configure-2 #2');
+  ok(Object.isFrozen(resolved.config.scope), 'configure-2 #3');
+  strictEqual(resolved.config.targets, null, 'configure-2 #4');
+
   // The application and the builder may have different copies of core-js.
   const app = join(directory, 'app');
   const builder = join(app, 'node_modules/@core-js/builder');
   await fs.symlink(path.resolve('node_modules'), join(directory, 'node_modules'), 'junction');
   await fs.copy('packages/core-js-service', app, { filter: file => path.basename(file) !== 'node_modules' });
   await fs.copy('packages/core-js-builder', builder, { filter: file => path.basename(file) !== 'node_modules' });
+  const manifest = join(builder, 'package.json');
+  await fs.writeJson(manifest, { ...await fs.readJson(manifest), version: '4.0.8-alpha.3' });
   await fs.outputJson(join(builder, 'node_modules/core-js/package.json'), { version: '4.0.7-alpha.2' });
   const { default: installedService } = await import(pathToFileURL(join(app, 'index.js')));
-  strictEqual(installedService({ scope: [] }).config.versions.coreJS, '4.0.7-alpha.2', 'configure-2: use the builder dependency');
+  const installed = installedService({ scope: [] }).config.versions;
+  strictEqual(installed.coreJS, '4.0.7-alpha.2', 'configure-2: use the builder dependency');
+  strictEqual(installed.builder, '4.0.8-alpha.3', 'configure-2: identify the installed builder');
+  strictEqual(installed.compat, (await fs.readJson('packages/core-js-compat/package.json')).version, 'configure-2: identify installed compat');
+
+  const external = join(directory, 'external');
+  await writeFile(external, 'chrome 101');
+  process.env.BROWSERSLIST_CONFIG = external;
+  deepStrictEqual(resolve({ scope: [], configPath: directory }).config.targets, { chrome: '101' }, 'configure-2: use an explicit config file');
+  delete process.env.BROWSERSLIST_CONFIG;
 
   const project = await mkdtemp(join(directory, 'project-'));
   await writeFile(join(project, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
@@ -195,12 +210,17 @@ try {
   const owner = createService(parent);
   await owner.start().warmed;
   const cwd = process.cwd();
+  const tempKey = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
+  const previous = process.env[tempKey];
   try {
+    // The builder asks for a temporary directory after the launcher changes cwd.
+    process.env[tempKey] = directory;
     process.chdir(project);
     // Explicit queries use statistics from the working directory.
+    await writeFile(join(directory, 'browserslist-stats.json'), JSON.stringify({ chrome: { 120: 90 } }));
     for (const options of [
-      { targets: '> 1% in my stats', configPath: project },
-      { targets: { browsers: ['> 1% in my stats'], configPath: project } },
+      { targets: '> 1% in my stats', configPath: directory },
+      { targets: { browsers: ['> 1% in my stats'], configPath: directory } },
     ]) {
       const plannedService = await createServiceWithPlanner({ scope: [], ...options }, planWithDifferentEnvironment);
       deepStrictEqual(plannedService.plan.baseline.targets, { chrome: '110' }, 'configure-2: explicit usage query');
@@ -215,8 +235,14 @@ try {
     strictEqual(await reopened.bundles.has(service.plan.baseline.bundleId), true, 'bundles-4 #74: the project can reuse its own cache');
   } finally {
     process.chdir(cwd);
+    if (previous === undefined) delete process.env[tempKey];
+    else process.env[tempKey] = previous;
   }
 } finally {
+  for (const [key, value] of environment) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   try {
     await rm(directory, { force: true, recursive: true });
   } catch (error) {

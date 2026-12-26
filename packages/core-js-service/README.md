@@ -2,7 +2,7 @@
 
 Serves a core-js bundle selected for the visitor's browser. Supply the complete list of core-js modules the application may use (`scope`) **before** the application build filters modules by browser target. Unrecognized browsers receive the **baseline**, a bundle covering the application's declared targets.
 
-Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and TypeScript declarations. The service plans and builds with the version of core-js installed for `@core-js/builder`.
+Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and TypeScript declarations. Install optional dependencies for your platform. Importing the service loads the native Rolldown and SWC bindings even with a warm disk cache. The service plans and builds with the version of core-js installed for `@core-js/builder`.
 
 ## Usage
 
@@ -47,7 +47,7 @@ Honor `Vary` and `Cache-Control`. Disable shared caching for fixed URLs, includi
 
 During a rolling update, a browser can get HTML from one replica and request its script from another. Keep both versions' scripts available for as long as visitors can load either version of the HTML, including from a cache or after a rollback.
 
-Browserslist resolves relative dates at service creation, including queries in the project configuration. Replicas started on different days can produce different script URLs from the same code. Pin browser versions or a date (for example, `baseline widely available on 2026-06-01`) and deploy the same dependency and browser data versions to every replica.
+Browserslist can cache relative date queries within a process. Replicas started on different days can produce different script URLs from the same code. Pin browser versions or use a fixed target such as `baseline 2024`. For dated queries such as `baseline widely available on 2026-06-01`, also set `TZ=UTC` on every replica. Deploy the same dependency and browser data versions everywhere.
 
 **Bundle URLs.** A new replica can start with an empty cache. It builds the current plan and returns `404` for bundle IDs found only in previous generations. An old replica can also return `404` for new IDs. If visitors can still load cached HTML, choose how to serve both versions before publishing new HTML.
 
@@ -76,8 +76,8 @@ Each process keeps its own bundles in memory. On a cold start, each instance bui
 | Option | Default | Effect |
 | --- | --- | --- |
 | `scope` | Required | Array of core-js module names the application may use. |
-| `targets` | Project Browserslist config, otherwise the full core-js range | Supported browsers as a Browserslist query or a core-js compat target object. Browserslist evaluates [relative dates when the service is created](#updating-an-application). An empty string falls back to project config. A query with no supported browsers builds only the full-range baseline. |
-| `configPath`, `browserslistEnv` | Browserslist defaults | Set the project config directory and select the Browserslist environment. Top-level values override the corresponding fields in `targets`. For explicit queries, Browserslist looks up usage statistics and shared configs (`extends`) from the working directory. |
+| `targets` | Project Browserslist config, otherwise the full core-js range | Supported browsers as a Browserslist query or a core-js compat target object. See [relative dates and replicas](#updating-an-application). An empty string falls back to project config. A query with no supported browsers builds only the full-range baseline. |
+| `configPath`, `browserslistEnv` | Browserslist defaults | Set the project config directory and select the Browserslist environment. Top-level values override the corresponding fields in `targets`. The project directory also locates local usage data (`in my stats`) for queries in that config. Explicit queries use the working directory. Even inside a project config, Browserslist looks for shared configs (`extends`) and statistics packages from the working directory first. |
 | `ignoreBrowserslistConfig` | `false` | Set this top-level service option to `true` to skip the project config lookup. The service ignores this field inside `targets`. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
 | `minify` | `true` | Minify generated bundles. |

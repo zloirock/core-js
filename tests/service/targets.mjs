@@ -54,6 +54,35 @@ const explicit = collect({ declaredTargets: { ESModules: true, Cloudflare: 'late
 deepStrictEqual(explicit.warned.map(([key]) => key), ['targets:server:cloudflare', 'targets:server:node'], 'targets-1 #25');
 const intersect = collect({ declaredTargets: { esmodules: 'intersect', browsers: 'node 18, chrome 90' } });
 deepStrictEqual(intersect.warned.map(([key]) => key), ['targets:server:node'], 'targets-1 #26');
+const filtered = collect({ declaredTargets: { ESModules: 'intersect', browsers: { chrome: '90', gas: '0' } } });
+deepStrictEqual(filtered.warned.map(([key]) => key), ['targets:server:gas'], 'targets-1: warn even when intersection drops the engine');
+const repeated = collect({ declaredTargets: { esmodules: true, ESModules: 'intersect', browsers: { chrome: '90', gas: '0' } } });
+deepStrictEqual(repeated, filtered, 'targets-1: the last spelling of esmodules governs both the plan and its warnings');
+
+const variables = ['BROWSERSLIST', 'BROWSERSLIST_CONFIG', 'BROWSERSLIST_ROOT_PATH'];
+const environment = variables.map(key => [key, process.env[key]]);
+try {
+  for (const key of variables) delete process.env[key];
+  process.env.BROWSERSLIST_ROOT_PATH = import.meta.dirname;
+  deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'], 'targets-1 #6');
+  process.env.BROWSERSLIST = 'chrome 90';
+  deepStrictEqual(collect({ declaredTargets: {} }).range, { chrome: '90' }, 'targets-1: an empty object uses project targets');
+
+  for (const query of ['node 18, chrome 90', 'invalid browser query']) {
+    process.env.BROWSERSLIST = query;
+    for (const declaredTargets of [{ esmodules: 'intersect' }, { ESModules: 'intersect', browsers: '' }]) {
+      const empty = collect({ declaredTargets });
+      deepStrictEqual(empty.range, {}, 'targets-1: an empty intersection ignores project targets');
+      deepStrictEqual(empty.warned.map(([key]) => key), ['targets:empty'], 'targets-1: ignore undeclared servers in project targets');
+    }
+  }
+} finally {
+  for (const [key, value] of environment) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
 deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition), ['targets:unknown:ConfigPath'], 'targets-1 #13');
 
 // An explicit empty range must stay distinct from an omitted declaration.
@@ -62,7 +91,6 @@ const nothing = collect({ declaredTargets: { wkwebview: '5' } });
 deepStrictEqual(nothing.range, {}, 'targets-1 #10');
 deepStrictEqual(nothing.list, [], 'targets-1 #4');
 deepStrictEqual(nothing.warned.map(([condition]) => condition), ['targets:unknown:wkwebview', 'targets:empty'], 'targets-1 #5');
-deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'], 'targets-1 #6');
 deepStrictEqual(all.warned, [], 'targets-1 #7');
 
 // Traffic between thresholds contributes to the bundle those visitors receive.

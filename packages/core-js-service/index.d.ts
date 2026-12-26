@@ -15,7 +15,10 @@ export interface Options {
   scope: readonly string[];
   /** Supported browsers. Defaults to the project Browserslist config or the full core-js range. */
   targets?: Targets | null;
-  /** Directory for project Browserslist config. Explicit queries resolve from the working directory. */
+  /**
+   * Directory for project Browserslist config and its local usage data.
+   * Explicit queries, shared configs and statistics packages resolve from the working directory first.
+   */
   configPath?: string | null;
   /** Browserslist environment. */
   browserslistEnv?: string | null;

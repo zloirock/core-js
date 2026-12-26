@@ -37,32 +37,37 @@ function warnUnknownEngine(engine, warn) {
 export function resolveBrowserRange(declaredTargets, warn) {
   if (declaredTargets === null) return null;
   const floors = targetsParser(declaredTargets);
-  const directTargets = { ignoreBrowserslistConfig: true };
+  const explicitTargets = { ignoreBrowserslistConfig: true };
+  let browsers;
   let esmodules;
 
   for (const key of targetKeys(declaredTargets)) {
     const lowercaseKey = key.toLowerCase();
     if (lowercaseKey === 'browsers') {
-      for (const engine of targetKeys(declaredTargets[key])) warnUnknownEngine(engine, warn);
+      browsers = declaredTargets[key];
+      for (const engine of targetKeys(browsers)) warnUnknownEngine(engine, warn);
     } else if (lowercaseKey === 'esmodules') esmodules = declaredTargets[key];
     else if (!RESERVED_TARGET_KEYS.includes(key)) {
       warnUnknownEngine(key, warn);
-      directTargets[key] = declaredTargets[key];
+      explicitTargets[key] = declaredTargets[key];
     }
   }
 
-  // With esmodules: true, compat replaces browsers with its own list, including server engines.
-  const explicit = esmodules && esmodules !== 'intersect' ? targetsParser(directTargets) : floors;
-  const range = {};
-  for (const [engine, floor] of floors) {
-    if (!SERVER_ENGINES.has(engine)) range[engine] = floor;
-    else if (explicit.has(engine)) {
+  // Intersection can drop explicit servers. Check the original targets without loading project defaults.
+  if (esmodules === 'intersect') {
+    explicitTargets.browsers = browsers;
+    explicitTargets.browserslistEnv = declaredTargets.browserslistEnv;
+  }
+  const explicit = esmodules ? targetsParser(explicitTargets) : floors;
+
+  for (const engine of explicit.keys()) {
+    if (SERVER_ENGINES.has(engine)) {
       warn(`targets:server:${ engine }`, `\`${ engine }\` cannot be the visitor, `
         + 'it was dropped from the declared targets');
     }
   }
 
-  return range;
+  return Object.fromEntries([...floors].filter(([engine]) => !SERVER_ENGINES.has(engine)));
 }
 
 // Use the matcher's nearest-threshold rule to assign traffic shares.
