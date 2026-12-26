@@ -223,7 +223,9 @@ if (!NATIVE_SYMBOL) {
   getOwnPropertySymbolsModule.f = $getOwnPropertySymbols;
 
   wrappedWellKnownSymbolModule.f = function (name) {
-    return wrap(wellKnownSymbol(name), name);
+    // Another copy of core-js may have already created the symbol with Symbol.withoutSetter.
+    var tag = wellKnownSymbol(name);
+    return typeof tag == 'string' ? wrap(tag, name) : tag;
   };
 
   if (DESCRIPTORS) {
