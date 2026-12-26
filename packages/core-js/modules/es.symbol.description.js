@@ -8,6 +8,7 @@ var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var hasOwn = require('../internals/has-own-property');
 var isCallable = require('../internals/is-callable');
+var isObject = require('../internals/is-object');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var toString = require('../internals/to-string');
 var defineBuiltIn = require('../internals/define-built-in');
@@ -21,16 +22,21 @@ if (DESCRIPTORS && isCallable(NativeSymbol) && (!('description' in SymbolPrototy
   // Safari 12 bug
   NativeSymbol().description !== undefined
 )) {
+  var symbolDescriptiveString = uncurryThis(SymbolPrototype.toString);
   var EmptyStringDescriptionStore = {};
   // wrap Symbol constructor for correct work with undefined description
   var SymbolWrapper = function Symbol() {
-    var description = arguments.length < 1 || arguments[0] === undefined ? undefined : toString(arguments[0]);
+    var description = arguments.length ? arguments[0] : undefined;
     var result = isPrototypeOf(SymbolPrototype, this)
+      // Rhino 1.7.x also calls new Symbol internally from Symbol() and Symbol.for()
       // eslint-disable-next-line sonarjs/inconsistent-function-call -- ok
       ? new NativeSymbol(description)
       // in Edge 13, String(Symbol(undefined)) === 'Symbol(undefined)'
-      : description === undefined ? NativeSymbol() : NativeSymbol(description);
-    if (description === '') EmptyStringDescriptionStore[result] = true;
+      : description === undefined ? NativeSymbol() : NativeSymbol(description = toString(description));
+    // only Rhino's internal new can leave an object in description here
+    if (description === '' || isObject(description) && symbolDescriptiveString(result) === 'Symbol()') {
+      EmptyStringDescriptionStore[result] = true;
+    }
     return result;
   };
 
@@ -48,7 +54,6 @@ if (DESCRIPTORS && isCallable(NativeSymbol) && (!('description' in SymbolPrototy
 
   var NATIVE_SYMBOL = String(NativeSymbol('description detection')) === 'Symbol(description detection)';
   var thisSymbolValue = uncurryThis(SymbolPrototype.valueOf);
-  var symbolDescriptiveString = uncurryThis(SymbolPrototype.toString);
   var regexp = /^Symbol\((.*)\)[^)]+$/;
   var replace = uncurryThis(''.replace);
   var stringSlice = uncurryThis(''.slice);

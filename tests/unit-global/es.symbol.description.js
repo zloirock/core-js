@@ -30,3 +30,19 @@ QUnit.test('Symbol#description', assert => {
   assert.same(Symbol.for('').description, '', 'Symbol.for("").description');
   assert.same(Symbol.for('foo').description, 'foo', 'Symbol.for("foo").description');
 });
+
+QUnit.test('new Symbol rejects the call before converting the description', assert => {
+  let calls = 0;
+  const description = {
+    toString() {
+      calls++;
+      throw new RangeError();
+    },
+  };
+  // eslint-disable-next-line no-new-native-nonconstructor -- required for testing
+  assert.throws(() => new Symbol(description), TypeError);
+  assert.same(calls, 0, 'new does not convert the description');
+  calls = 0;
+  assert.throws(() => Symbol(description), RangeError);
+  assert.same(calls, 1, 'a plain call converts the description once');
+});

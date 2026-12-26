@@ -21,6 +21,7 @@
 - Fixed handling of `document.all` as the options object in `Iterator.zip`, `Iterator.zipKeyed`, `Uint8Array` Base64 methods and `structuredClone`
 - Fixed `DataView` and typed array constructors returning `-0` for `byteOffset` or `byteLength` and converting the length before rejecting invalid offsets
 - Fixed polyfills calling user-defined `toString` and `Symbol.toPrimitive` methods when formatting `TypeError` messages for invalid arguments and receivers
+- Fixed the `Symbol.prototype.description` polyfill converting the argument of `new Symbol(description)` before throwing a `TypeError`
 - Fixed a regression since 3.6.1 where loading multiple copies of `core-js` (including `core-js-pure`) could make well-known symbols like `Symbol.iterator` unusable as property keys in engines that need the `Symbol` polyfill
 - Fixed the `Function.prototype.bind`, `Iterator.zip`, `Object.{ assign, create, defineProperties }`, `Reflect.{ getMetadataKeys, ownKeys }`, `RegExp.prototype[@@replace]` and `String.prototype.replace` polyfills using `Array[@@species]` and failing when `Array.prototype[@@isConcatSpreadable]` is `false`
 - Fixed `setTimeout`, `setInterval` and `setImmediate` losing extra arguments in Bun 0.1.x
