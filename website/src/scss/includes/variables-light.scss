@@ -1,5 +1,4 @@
 $bg:           #eceff4;
-$current_line: #e5e9f0;
 $foreground:   #1f232c;
 $comment:      #4c566a;
 // text colors keep 4.5:1 contrast on $bg, the darkest background they are painted on
@@ -18,7 +17,6 @@ $selection:    #fafafa;
 $secondary:    #ffffff;
 $dark:         #eceff4;
 $highlight:    #d8dee9;
-$disabled:     #a3be8c40;
 
 // behind selected code, #a5c6f0 over $bg: every code color keeps at least 2.5:1 contrast on it;
 // translucent, since WebKit repaints an opaque selection color as if the page were white

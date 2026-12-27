@@ -30,7 +30,7 @@ body {
   }
 }
 
-a {
+a, .action {
   @include themify($themes) {
     color: themed('link-color');
   }

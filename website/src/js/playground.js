@@ -338,16 +338,14 @@ function init() {
   });
 
   runButtons.forEach(runButton => {
-    runButton.addEventListener('click', e => {
-      e.preventDefault();
+    runButton.addEventListener('click', () => {
       runCode(codeInput.value);
       if (!elementInViewport(resultBlock)) scrollToElement(resultBlock);
     });
   });
 
   linkButtons.forEach(linkButton => {
-    linkButton.addEventListener('click', e => {
-      e.preventDefault();
+    linkButton.addEventListener('click', () => {
       const pageParams = getPageParams();
       pageParams.set('code', codeInput.value);
       setPageParams(pageParams);

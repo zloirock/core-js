@@ -78,11 +78,14 @@ nav {
         }
 
         .theme-switcher {
-          display: flex;
-          align-items: center;
+          // Older engines cannot lay out button contents with flex. Ignore the space between the inline items.
+          font-size: 0;
+          width: 100%;
         }
 
         .theme-switcher-title {
+          font-size: 1.5rem;
+          vertical-align: middle;
           margin-right: 0.5rem;
 
           @include media("min", "lg") {
@@ -91,7 +94,7 @@ nav {
         }
       }
 
-      a {
+      a, button {
         font-size: 1.5rem;
         display: block;
         overflow-wrap: break-word;
@@ -170,7 +173,7 @@ nav {
           right: 15px;
           z-index: 9;
 
-          a {
+          button {
             -webkit-tap-highlight-color: transparent;
             -webkit-touch-callout: none;
 
@@ -181,7 +184,6 @@ nav {
               }
 
               &:nth-child(1) {
-                margin-top: 11px;
                 transform: rotate(-45deg);
               }
 
@@ -212,7 +214,11 @@ nav {
         display: none;
       }
 
-      a {
+      @media print {
+        display: none;
+      }
+
+      button {
         display: block;
         width: 26px;
         height: 22px;
@@ -298,22 +304,13 @@ nav {
   }
 }
 
-.theme-light {
-  .icon.light {
-    display: none;
-  }
-
-  .icon.dark {
-    display: block;
-  }
+.theme-light .icon.light,
+.theme-dark .icon.dark {
+  display: none;
 }
 
-.theme-dark {
-  .icon.light {
-    display: block;
-  }
-
-  .icon.dark {
-    display: none;
-  }
+.theme-light .icon.dark,
+.theme-dark .icon.light {
+  display: inline-block;
+  vertical-align: middle;
 }

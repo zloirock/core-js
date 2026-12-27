@@ -4,7 +4,10 @@
 @use "../includes/themify" as *;
 
 .collapsible {
-  a {
+  & > button {
+    // Keep the arrow inside the button (IE 11 clips it) and use the menu padding for part of its width.
+    padding-right: 1.125rem;
+    margin-right: -0.5rem;
     position: relative;
   }
 
@@ -13,7 +16,7 @@
   }
 
   &.active {
-    & > a::after {
+    & > button::after {
       transform: rotate(-135deg);
       top: 0.625rem;
     }
@@ -23,13 +26,13 @@
     }
   }
 
-  & > a::after {
+  & > button::after {
     position: absolute;
     width: 5px;
     height: 5px;
     transform: rotate(45deg);
     content: '';
-    margin-left: 0.5rem;
+    right: 2px;
     top: 0.375rem;
 
     @include themify($themes) {
@@ -49,7 +52,7 @@ main {
     padding: 0 1rem 1rem;
   }
 
-  a {
+  a, .action {
     @include themify($themes) {
       color: themed('link-color2');
     }
@@ -265,12 +268,12 @@ main {
           }
 
           &.active {
-            & > a::after {
+            & > button::after {
               top: 0.5rem;
             }
           }
 
-          & > a::after {
+          & > button::after {
             top: 0.125rem;
           }
         }
@@ -504,14 +507,14 @@ main {
   }
 }
 .dropdown {
-  a {
+  a, button {
     white-space: nowrap;
   }
 
   .dropdown-wrapper {
     position: relative;
 
-    & > a {
+    & > button {
       display: block;
       overflow: hidden;
       width: 90%;

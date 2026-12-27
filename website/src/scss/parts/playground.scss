@@ -98,7 +98,7 @@
         position: sticky;
       }
 
-      a {
+      button {
         float: left;
         flex-shrink: 0;
         width: 24px;
@@ -225,7 +225,7 @@
       max-width: 200px;
     }
 
-    .dropdown .dropdown-wrapper > a:after {
+    .dropdown .dropdown-wrapper > button:after {
       top: 8px;
     }
   }

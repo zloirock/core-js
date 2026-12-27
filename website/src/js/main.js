@@ -67,10 +67,9 @@ function init() {
   const menuSwitcher = document.getElementById('menu-switcher');
   const menuBackdrop = document.querySelector('#menu > .backdrop');
   const menu = document.querySelector('#menu');
-  const collapsibleTrigger = document.querySelectorAll('.collapsible > a');
-  const dropdownTriggers = document.querySelectorAll('.dropdown .dropdown-wrapper > a');
+  const collapsibleTrigger = document.querySelectorAll('.collapsible > button');
+  const dropdownTriggers = document.querySelectorAll('.dropdown .dropdown-wrapper > button');
   const versionsMenu = document.querySelectorAll('.versions-menu');
-  const currentVersions = document.querySelectorAll('.versions-menu a.current');
   const dropdownBackdrops = document.querySelectorAll('.dropdown .backdrop');
   const themeSwitcher = document.querySelector('.theme-switcher');
   const docsVersionLinks = document.querySelectorAll('.with-docs-version');
@@ -95,34 +94,20 @@ function init() {
     syncExpanded();
   }
 
-  menuBackdrop.addEventListener('click', () => {
-    toggleMenu();
-  }, false);
-
-  menuSwitcher.addEventListener('click', e => {
-    e.preventDefault();
-    toggleMenu();
-  }, false);
+  menuBackdrop.addEventListener('click', toggleMenu);
+  menuSwitcher.addEventListener('click', toggleMenu);
 
   collapsibleTrigger.forEach(el => {
-    el.addEventListener('click', function (e) {
-      e.preventDefault();
+    el.addEventListener('click', function () {
       this.parentElement.classList.toggle('active');
       syncExpanded();
     });
   });
 
   dropdownTriggers.forEach(el => {
-    el.addEventListener('click', function (e) {
-      e.preventDefault();
+    el.addEventListener('click', function () {
       this.parentElement.parentElement.classList.toggle('active');
       syncExpanded();
-    });
-  });
-
-  currentVersions.length && currentVersions.forEach(version => {
-    version.addEventListener('click', e => {
-      e.preventDefault();
     });
   });
 
@@ -154,7 +139,7 @@ function init() {
 
   function setDefaultVersion() {
     versionsMenu.forEach(menuItem => {
-      const currentVersion = menuItem.querySelector('a.current');
+      const currentVersion = menuItem.querySelector('.current');
       currentVersion.innerHTML = `${ currentVersion.innerHTML } (default)`;
       const versionsMenuLinks = menuItem.querySelectorAll('.dropdown-block a');
       versionsMenuLinks.forEach(link => link.classList.remove('active'));
@@ -222,8 +207,7 @@ function init() {
     }
   }
 
-  themeSwitcher.addEventListener('click', e => {
-    e.preventDefault();
+  themeSwitcher.addEventListener('click', () => {
     const html = document.querySelector('html');
     const isDark = html.classList.contains('theme-dark');
     // eslint-disable-next-line no-undef, sonarjs/no-reference-error -- global function

@@ -35,6 +35,34 @@ button {
   }
 }
 
+button.action {
+  box-sizing: content-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  font: inherit;
+  text-align: inherit;
+
+  @include themify($themes) {
+    border: 0;
+    background: none;
+  }
+
+  &::-moz-focus-inner {
+    border: 0;
+    padding: 0;
+  }
+
+  // Removing the inner border also removes the focus ring in older Firefox.
+  &:-moz-focusring {
+    outline: 1px dotted;
+  }
+
+  &:focus-visible {
+    outline: revert;
+  }
+}
+
 input {
   width: 100%;
   padding: 0 2rem 0 0;

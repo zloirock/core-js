@@ -38,7 +38,7 @@ a {
   text-decoration: none;
 }
 
-a:link, a:visited, a:active {
+a:link, a:visited, a:active, .action {
   -webkit-transition: 0.1s color ease;
   -moz-transition: 0.1s color ease;
   -o-transition: 0.1s color ease;

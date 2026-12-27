@@ -59,7 +59,7 @@ async function getDocsMenu(version) {
       const { title, url, children } = item;
       if (children !== undefined) {
         if (url !== undefined) throw new Error(`Expected either url or children at ${ at }, not both`);
-        return `<li class="collapsible"><a href="#">${ title }</a><ul>${ render(children, `${ at }.children`) }</ul></li>`;
+        return `<li class="collapsible"><button type="button" class="action">${ title }</button><ul>${ render(children, `${ at }.children`) }</ul></li>`;
       }
       if (!isNonEmptyString(url) || url !== url.trim() || url === '#') throw new Error(`Expected a page URL at ${ at }.url`);
       firstUrl ||= url;
@@ -105,8 +105,8 @@ async function buildVersionsMenu(versions, currentPath, section) {
   // a page knows its version by the path, the menu shows its label
   const label = versions.find(v => v.path === currentPath)?.label ?? currentPath;
 
-  return `<div class="dropdown versions-menu"><div class="dropdown-wrapper"><a href="#" class="current">${
-    escapeLabel(label) }</a>${ innerMenu }</div><div class="backdrop"></div></div>`;
+  return `<div class="dropdown versions-menu"><div class="dropdown-wrapper"><button type="button" class="current action">${
+    escapeLabel(label) }</button>${ innerMenu }</div><div class="backdrop"></div></div>`;
 }
 
 let fileMetadata = {};

@@ -39,6 +39,9 @@
             <a href="./"><img src="images/core-js.png" alt="core-js"></a>
         </div>
         <div id="menu">
+            <div class="burger">
+                <button type="button" id="menu-switcher" class="action" aria-label="Menu"><span></span><span></span><span></span></button>
+            </div>
             <div class="menu-items">
                 <div class="menu-item highlightable"><a href="./blog/">Blog</a></div>
                 <div class="menu-item highlightable"><a href="./docs/">Docs</a></div>
@@ -66,7 +69,7 @@
 <!--                    </div>-->
                 </div>
                 <div class="menu-item">
-                    <a href="#" class="theme-switcher" aria-label="Theme">
+                    <button type="button" class="theme-switcher action" aria-label="Theme">
                         <span class="theme-switcher-title">Theme</span>
                         <span class="icon light">
                             <svg data-slot="icon" fill="none" stroke-width="1.5" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -78,11 +81,8 @@
                               <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"></path>
                             </svg>
                         </span>
-                    </a>
+                    </button>
                 </div>
-            </div>
-            <div class="burger">
-                <a href="#" id="menu-switcher" aria-label="Menu"><span></span><span></span><span></span></a>
             </div>
             <div class="backdrop"></div>
         </div>
