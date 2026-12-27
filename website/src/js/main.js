@@ -39,6 +39,27 @@ function trackDisclosures(panels, sections) {
   return syncExpanded;
 }
 
+// WebKit skips scrollable code and tables when tabbing.
+function trackScrollFocus() {
+  const scrollables = document.querySelectorAll('pre > code:not([tabindex]), table:not([tabindex])');
+  function syncScrollFocus() {
+    scrollables.forEach(element => {
+      if (element.scrollWidth > element.clientWidth) element.tabIndex = 0;
+      else element.removeAttribute('tabindex');
+    });
+  }
+
+  if (scrollables.length) {
+    syncScrollFocus();
+    window.addEventListener('resize', syncScrollFocus);
+    window.addEventListener('load', syncScrollFocus);
+    // Text-only zoom in WebKit can change overflow without a resize event.
+    document.addEventListener('keydown', e => {
+      if (e.keyCode === 9) syncScrollFocus();
+    }, true);
+  }
+}
+
 let initialized = false;
 function init() {
   if (initialized) return;
@@ -226,6 +247,7 @@ function init() {
   openFirstCollapsibleMenuItem();
   highlightMainMenu();
   syncExpanded();
+  trackScrollFocus();
 }
 
 if (document.readyState === 'loading') {

@@ -202,13 +202,22 @@ const renderer = {
   },
 };
 
+// Marked walks tokens in reverse plugin order. Keep the icons added by marked-alert out of the tab order in IE 11.
+const alertIcons = {
+  walkTokens(token) {
+    if (token.type === 'alert' && !token.meta.icon.includes('focusable=')) {
+      token.meta.icon = token.meta.icon.replace('<svg', '<svg focusable="false"');
+    }
+  },
+};
+
 const marked = new Marked();
-marked.use(markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
+marked.use(alertIcons, markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
 marked.use({ hooks: { preprocess: metadata } });
 marked.use({ renderer });
 
 const markedWithContents = new Marked();
-markedWithContents.use(markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
+markedWithContents.use(alertIcons, markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
 markedWithContents.use({
   hooks: {
     preprocess: metadata,
