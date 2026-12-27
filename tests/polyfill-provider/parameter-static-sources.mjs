@@ -345,6 +345,163 @@ for (const parser of adapters) for (const [name, setup, pattern, argument, count
   check(`${ parser.name }/${ name } caller mirrors`, plan?.targets.length ?? 0, count);
 }
 
+// A construction that can reach a static method leaves its caller list open. Pure then selects by the identity of
+// the argument where one constructor serves a flat slot. A nested slot and callers of different constructors keep
+// the mirror while only the chain's own code opened the list; nothing mirrors once the instance itself leaves.
+const READ = 'static read({ from }) { return from; }';
+const FOREIGN = `import B from "b"; class C extends B { ${ READ } } new C();`;
+for (const parser of adapters) for (const [name, source, open, mirrors, method = 'usage-pure'] of [
+  ['no construction reaches it', `class C { ${ READ } } new C(); C.read(Array);`, undefined, 1],
+  [
+    'a constructor writes a field beside a fluent method',
+    `class C { constructor() { this.x = 1; } m() { return this; } ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  ['an ancestor of another module', `${ FOREIGN } C.read(Array);`, true, 1],
+  ['an ancestor of another module, global', `${ FOREIGN } C.read(Array);`, undefined, 0, 'usage-global'],
+  ['callers of two constructors', `${ FOREIGN } C.read(Array); C.read(Uint8Array);`, false, 2],
+  [
+    'a nested slot with a default',
+    'import B from "b"; class C extends B { static read({ a: { from } = Array }) { return from; } } new C(); C.read({ a: Array });',
+    undefined,
+    2,
+  ],
+  ['a call through new.target', `class C { constructor() { new.target.read({ from() {} }); } ${ READ } } new C(); C.read(Array);`, true, 1],
+  ['a caller of a constructor without the static', `${ FOREIGN } C.read(Array); C.read(Object);`, true, 1],
+  [
+    'a function expression ancestor calls it through new.target',
+    `const B = function () { new.target.read({ from() {} }); }; class C extends B { ${ READ } } new C(); C.read(Array);`,
+    true,
+    1,
+  ],
+  [
+    'a logical assignment reads a computed key of the instance',
+    `class C { constructor(k) { (this[k] ??= Array).read({ from() {} }); } ${ READ } } new C('constructor'); C.read(Array);`,
+    true,
+    1,
+  ],
+  [
+    'the instance is the key of a read on another object',
+    `class C { constructor(seen) { this.known = seen[this]; } ${ READ } } new C({}); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a logical assignment under a cast reads a computed key of the instance',
+    `class C { constructor(k) { ((this as any)[k]! ??= Array).read({ from() {} }); } ${ READ } } new C('constructor'); C.read(Array);`,
+    true,
+    1,
+  ],
+  [
+    'the instance under a cast is the key of a read on another object',
+    `class C { known: unknown; constructor(seen: any) { this.known = seen[this as any]; } ${ READ } } new C({}); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a method reads a computed key of the instance a variable holds',
+    `class C { get(k) { return this[k]; } ${ READ } } const c = new C(); c.get('size'); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a key of new.target is read without a call',
+    `class C { constructor() { this.ok = Boolean(new.target.other); } static other() {} ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a static with an empty name is called through new.target',
+    `class C { constructor() { new.target[''](); } static ''() {} ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a plain assignment writes a computed key of the instance',
+    `class C { constructor(k) { this[k] = Array; } ${ READ } } new C('size'); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  ['the instance leaves the constructor', `class C { constructor() { hand(this); } ${ READ } } new C(); C.read(Array);`, true, 0],
+  ['an accessor hands the instance out', `class C { get self() { return this; } ${ READ } } hand(new C().self); C.read(Array);`, true, 0],
+  [
+    'a key of new.target stands in parentheses',
+    `class C { constructor() { new.target[('other')](); } static other() {} ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a key of new.target stands under a cast',
+    `class C { constructor() { new.target['other' as const](); } static other() {} ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a call through new.target never runs',
+    `class C { constructor() { if (false) new.target.read({ from() {} }); } ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a computed read of the instance never runs',
+    `class C { constructor(k) { false && this[k].read({ from() {} }); } ${ READ } } new C('constructor'); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a call through new.target stands behind a regular expression',
+    `class C { constructor() { if (/a/) {} else new.target.read({ from() {} }); } ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'new.target calls a method a local ancestor declares',
+    `class B { constructor() { new.target.other(); } static other() {} ${ READ } } class C extends B {} new C(); B.read(Array);`,
+    undefined,
+    1,
+  ],
+  [
+    'a function expression ancestor hands new.target out',
+    `const B = function () { return new.target; }; class C extends B { ${ READ } } new C(); C.read(Array);`,
+    true,
+    1,
+  ],
+  [
+    'a decorator takes the constructed subclass',
+    `const seal = target => target; class B { ${ READ } } @seal class C extends B {} new C(); B.read(Array);`,
+    true,
+    1,
+  ],
+  [
+    'new.target is read and dropped',
+    `class C { constructor() { void new.target; } ${ READ } } new C(); C.read(Array);`,
+    undefined,
+    1,
+  ],
+]) {
+  const program = parser.parseAndScope(source, 'module', ['decorators']);
+  collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  const objectPattern = parser.pickPath(program, 'ObjectPattern', path => path.node.properties.some(prop => prop.key.name === 'from'));
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
+  const { parameterCallSites } = parser.makeResolver();
+  function resolvePure(meta) {
+    if (meta.key !== 'from' || !meta.object || meta.object === 'Object') return null;
+    return { kind: 'static', entry: `${ meta.object }/from`, hintName: `${ meta.object }$from` };
+  }
+  const meta = buildDestructureLeafMeta({
+    descriptor: classifyDestructureLeafHost({ objectPattern }),
+    key: 'from',
+    adapter,
+    resolvePure,
+    parameterCallSites,
+  });
+  const plan = buildParameterArgumentSynthPlan({ leafPatternPath: objectPattern, adapter, meta, parameterCallSites, resolvePure });
+  check(`${ parser.name }/open callers: ${ name } names the constructor`, meta?.object, 'Array');
+  check(`${ parser.name }/open callers: ${ name } selects by identity`, meta?.openParameter, open);
+  check(`${ parser.name }/open callers: ${ name } mirrors`, plan?.targets.length ?? 0, mirrors);
+}
+
 // Asking for a parameter key can build a reference index for the entire program.
 // Check the direct key and the same key reached through a longer chain.
 for (const parser of adapters) for (const [receiver, argument, init, local] of [
@@ -398,6 +555,22 @@ for (const parser of adapters) {
 // A computed parameter key only proves a constructor read. Slot replacement
 // and deletion must still leave the fallback available on paths without a store.
 for (const [label, targets, source, present, absent] of [
+  // a static with unseen callers writes or removes by an unread key on the constructor a visible call hands it: the
+  // static read off the constructor by name keeps its own entry
+  ...[
+    [{ chrome: 100 }, 'x[k] = v;', 'Promise', 'Promise.withResolvers()', '/actual/promise/with-resolvers'],
+    [{ chrome: 100 }, 'const y = x; y[k] = v;', 'Promise', 'Promise.withResolvers()', '/actual/promise/with-resolvers'],
+    [{ chrome: 100 }, 'delete x[k];', 'Promise', 'Promise.withResolvers()', '/actual/promise/with-resolvers'],
+    [{ chrome: 100 }, 'Reflect.deleteProperty(x, k);', 'Promise', 'Promise.withResolvers()', '/actual/promise/with-resolvers'],
+    [{ ie: 11 }, 'delete x[k];', 'Array', 'Array.from([1])', '/actual/array/from'],
+  ].map(([target, body, name, read, entry]) => [
+    `${ read } beside an open static with ${ body }`,
+    target,
+    `class C { constructor(key) { new.target[key]?.(); } static change(x, k, v) { ${ body } } }
+    new C(); C.change(${ name }, "foo", 1); export const r = ${ read };`,
+    entry,
+    '/actual/promise/constructor',
+  ]),
   ...[
     [{ ie: 11 }, 'if (!root.Promise) root.Promise = function Custom() {}; return [prev, root.Promise?.name];'],
     [{ ie: 11 }, 'if (typeof root.Promise === "function") return root.Promise.name; return prev ?? "none";'],
@@ -574,6 +747,276 @@ for (const [label, targets, source, present, absent] of [
     '/promise/try',
     '/actual/promise"',
   ],
+  [
+    'a realm member read beside a static that may write it and has unseen callers',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static patch(g, f) { if (f) g.Array.from = () => [9]; }\n'
+    + 'static read(g) { return g.Array.from([1]); } } new C(); C.patch(globalThis, false); export const r = C.read(globalThis);',
+    '/array/from',
+  ],
+  [
+    'a realm member named by a constant computed key in a static with unseen callers',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(g) { const k = "Array"; return g[k].from([1]); } }\n'
+    + 'new C(); export const r = C.read(globalThis);',
+    '/array/from',
+  ],
+  [
+    'a realm member named by a constant computed key behind an effect in a static with unseen callers',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(g) { const k = "Array"; return g[(eff(), k)].from([1]); } }\n'
+    + 'new C(); export const r = C.read(globalThis);',
+    '/array/from',
+  ],
+  [
+    'a realm member written and read by a constant computed key in a static with unseen callers',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(g) { const k = "Array"; g[k].from = () => [9];\n'
+    + 'return g[k].from([1]); } } new C(); export const r = C.read(globalThis);',
+    '_Array$fromWritten',
+  ],
+  ...Object.entries({
+    'an alias': ['const A = Array;', 'A'],
+    'a container slot': ['const box = { c: Array };', 'box.c'],
+    'a numeric static field': ['class L { static 0 = Array; }', 'L[0]'],
+    'a nested inherited field': ['class K { static S = { c: Array }; } class L extends K {}', 'L.S.c'],
+    'a computed proxy hop': ['const k = "self";', 'globalThis[k].Array'],
+    'a computed realm key': ['const k = "Array";', 'globalThis[k]'],
+    'a realm stored in a slot': ['const h = { g: globalThis };', 'h.g.Array'],
+    'a returned realm': ['function g() { return globalThis; }', 'g().Array'],
+    'a call': ['function choose() { return Array; }', 'choose()'],
+    'a selection': ['const flag = false;', 'flag ? { from: () => [9] } : Array'],
+    'a logical expression': ['', 'true && Array'],
+  }).map(([carrier, [setup, argument]]) => [
+    `a constructor handed through ${ carrier } to a static with unseen callers`,
+    { ie: 11 },
+    `import Base from "base"; ${ setup } class C extends Base { static read(x) { return x.from([1]); } } new C(); C.read(${ argument });`,
+    '/array/from',
+  ]),
+  [
+    'a disabled argument inside parentheses supplies no read',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(x) { return x.from([1]); } } new C();\n'
+    + 'C.read((\n// core-js-disable-next-line\nArray\n));',
+    'x.from([1])',
+    '/array/from',
+  ],
+  [
+    'a disabled call still writes through a returned constructor',
+    { ie: 11 },
+    'import Base from "base"; function pick() { return Array; } class C extends Base { static patch(x) { x.from = f; } }\n'
+    + 'new C();\n// core-js-disable-next-line\nC.patch(pick());\nArray.from([1]);',
+    '_Array$fromWritten',
+  ],
+  [
+    'a write to the container does not touch the constructor in a different slot',
+    { ie: 11 },
+    'import Base from "base"; const box = Object.assign({}, {}); box.slot = Array;\n'
+    + 'class C extends Base { static patch(x) { delete x.from; } } new C(); C.patch(box); Array.from([1]);',
+    '/array/from',
+  ],
+  [
+    'a dead use of a shared receiver cannot hide the constructor from a live call',
+    { chrome: 38 },
+    'import Base from "base"; const g = flag ? globalThis : { Array: custom }; const h = { c: g.Array };\n'
+    + 'class C extends Base { static first(a) { return a.from([1]); } static last(b) { return b.from([1]); } }\n'
+    + 'new C(); if (false) C.first(g.Array); C.last(h.c);',
+    'b === Array',
+    'a === Array',
+  ],
+  ...['if (false) C.read(A);', 'if (false) a = A; C.read(a);', 'C.read(false ? A : shim);'].map(use => [
+    `a dead alias supplies no constructor to a static with unseen callers: ${ use }`,
+    { ie: 11 },
+    'import Base from "base"; const A = Array, shim = { from() {} }; let a = shim;\n'
+    + 'class C extends Base { static read(x) { return x.from([1]); } } new C();\n'
+    + `// core-js-disable-next-line\nC.read(Array);\n${ use }`,
+    'x.from([1])',
+    '/array/from',
+  ]),
+  [
+    'a template assigns the name of the written realm slot before the read',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(g) { let k;\n'
+    // eslint-disable-next-line no-template-curly-in-string -- the assignment belongs to the source under test
+    + 'g[`${k = "Array"}`].from = () => [5]; return g[k].from([1]); } } new C(); C.read(globalThis);',
+    '_Array$fromWritten',
+  ],
+  [
+    'an unknown written key may reach the constructor on a supplied realm',
+    { ie: 11 },
+    'import Base from "base"; const k = String("Array"); class C extends Base { static read(g) {\n'
+    + 'g[k].from = () => [5]; return g.Array.from([1]); } } new C(); C.read(globalThis);',
+    '_Array$fromWritten',
+  ],
+  ...['x.from', 'x?.from', '(x?.from)'].map(target => [
+    `a conditional delete of ${ target } observes the constructor a visible call may pass`,
+    { ie: 11 },
+    'import Base from "base"; function pick() { return Array; }\n'
+    + `class C extends Base { static patch(x) { if (x !== Array) delete ${ target }; } } new C(); C.patch(pick()); Array.from([1]);`,
+    '_Array$fromWritten',
+  ]),
+  [
+    'two computed realm keys keep distinct answers for the same remaining path',
+    { ie: 11 },
+    'import Base from "base"; const k = "self", j = "nope"; class C extends Base {\n'
+    + 'static first(p) { return p?.from?.([1]); } static last(q) { return q.from([1]); } } new C();\n'
+    + 'C.first(globalThis[j]?.self.Array); C.last(globalThis[k].self.Array);',
+    'q === Array',
+  ],
+  [
+    'a parenthesized optional delete still acts on the property itself',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static patch(x, d) { if (d) delete (x?.from); } }\n'
+    + 'new C(); C.patch(Array, true); Array.from([1]);',
+    'delete x?.from',
+  ],
+  ...['return d ? delete x.from : false;', 'if (d) Reflect.deleteProperty(x, "from");'].map(body => [
+    `a static with unseen callers observes a conditional removal in ${ body }`,
+    { ie: 11 },
+    'import Base from "base"; function pick() { return Array; }\n'
+    + `class C extends Base { static patch(x, d) { ${ body } } } new C(); C.patch(pick(), false); Array.from([1]);`,
+    '_Array$fromWritten',
+  ]),
+  [
+    'an enabled alias still needs the static passed to a suppressed call by its global name',
+    { ie: 11 },
+    'import Base from "base"; const A = Array; class C extends Base { static read(x) { return x.from; } } new C();\n'
+    + '// core-js-disable-next-line\nC.read(Array);\nC.read(A)([1]);',
+    'x === Array',
+  ],
+  // a suppressed call or argument hands nothing to the reads of the method, whatever the other visible calls hand
+  ...Object.entries({
+    'the constructor': ['', 'Array'],
+    'an alias of the constructor': ['const A = Array;', 'A'],
+    'a container slot': ['const box = { c: Array };', 'box.c'],
+    'a call': ['function choose() { return Array; }', 'choose()'],
+  }).flatMap(([carrier, [setup, argument]]) => [
+    [
+      `a suppressed call handing ${ carrier } beside an enabled call of a static with unseen callers`,
+      { ie: 11 },
+      `import Base from "base"; ${ setup } class C extends Base { static read(x) { return x.from([1]); } } new C();\n`
+      + `// core-js-disable-next-line\nC.read(${ argument });\nC.read({ from: () => [0] });`,
+      'x.from([1])',
+      '/array/from',
+    ],
+    [
+      `a suppressed argument handing ${ carrier } to a static with unseen callers`,
+      { ie: 11 },
+      `import Base from "base"; ${ setup } class C extends Base { static read(x) { return x.from([1]); } } new C();\n`
+      + `C.read(\n// core-js-disable-next-line\n${ argument }\n);`,
+      'x.from([1])',
+      '/array/from',
+    ],
+  ]),
+  [
+    'a pattern of a parameter of a static with unseen callers beside a suppressed call handing the constructor',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(x) { const { from } = x; return from([1]); } } new C();\n'
+    + '// core-js-disable-next-line\nC.read(Array);\nC.read({ from: () => [0] });',
+    'return from([1])',
+    '/array/from',
+  ],
+  // a constructor a visible call hands through a carrier is selected like one handed directly: a write is noted for the read
+  [
+    'a write and a read through one parameter of a static with unseen callers handed the constructor by a call',
+    { ie: 11 },
+    'import Base from "base"; function get() { return Array; }\n'
+    + 'class C extends Base { static read(x) { x.from = () => [9]; return x.from([1]); } } new C(); C.read(get());',
+    '!_Array$fromWritten',
+  ],
+  [
+    'a computed write and a read through one parameter of a static with unseen callers handed a container slot',
+    { ie: 11 },
+    'import Base from "base"; const box = { value: Array };\n'
+    + 'class C extends Base { static read(x) { const k = "from"; x[k] = () => [9]; return x.from([1]); } } new C(); C.read(box.value);',
+    '!_Array$fromWritten',
+  ],
+  [
+    'a write and a read through one parameter of a static with unseen callers handed a written slot',
+    { ie: 11 },
+    'import Base from "base"; const A = Array; const o = {}; o.t = A;\n'
+    + 'class C extends Base { static read(x) { x.from = () => [5]; return x.from([1]); } } new C(); C.read(o.t);',
+    '!_Array$fromWritten',
+  ],
+  [
+    'a write to the static below the first call handing the constructor through an alias to a static with unseen callers',
+    { ie: 11 },
+    'import Base from "base"; const A = Array; class C extends Base { static read(x) { return x.from([1]); } } new C();\n'
+    + 'C.read(A); Array.from = () => [9]; C.read(A);',
+    '!_Array$fromWritten',
+  ],
+  [
+    'a static with visible callers alone writing the static inside the computed key of its realm read',
+    { ie: 11 },
+    'class C { static read(g) { const k = "Array"; return g[(g.Array.from = () => [9], k)].from([1]); } }\n'
+    + 'new C(); export const r = C.read(globalThis);',
+    'g.Array.from = () => [9]',
+    '/array/from',
+  ],
+  [
+    'a static with visible callers alone replacing the realm slot it reads by the same constant key',
+    { ie: 11 },
+    'class C { static read(g) { const k = "Array"; g[k] = { from: () => [9] }; return g[k].from([1]); } }\n'
+    + 'new C(); export const r = C.read(globalThis);',
+    'g[k].from([1])',
+    '/array/from',
+  ],
+  [
+    'a computed key assigned inside the write target and inside the read of a realm parameter',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(g) { let k; g[k = "Array", k].from = () => [9];\n'
+    + 'return g[(k = "Array", k)].from([1]); } } new C(); export const r = C.read(globalThis);',
+    '!_Array$fromWritten',
+  ],
+  [
+    'a computed key assigned inside the written member and read below through a realm parameter',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read(g) { let k; g[k = "Array"].from = () => [9];\n'
+    + 'return g[k].from([1]); } } new C(); export const r = C.read(globalThis);',
+    '!_Array$fromWritten',
+  ],
+  [
+    'a static that the second of two subclasses calls through new.target',
+    { ie: 11 },
+    'class B { static other() {} static read(x) { return x.from([1]); } } class C extends B { constructor() { super(); new.target.other(); } }\n'
+    + 'class D extends B { constructor() { super(); new.target.read({ from: () => [9] }); } } new C(); new D(); B.read(Array);',
+    'x === Array ? _Array$from',
+  ],
+  [
+    'a static with unseen callers handed a promise and a generator object',
+    { ie: 11 },
+    'import Base from "base"; async function get() { return Array; } function * make() { return Array; }\n'
+    + 'class C extends Base { static read(x) { return x.from?.([1]); } } new C(); C.read(get()); C.read(make());',
+    'return x.from?.([1])',
+    '/array/from',
+  ],
+  [
+    'a static with unseen callers handed the slot of a reassigned container',
+    { ie: 11 },
+    'import Base from "base"; const a = { s: { c: Object } }; const b = { s: { c: Array } }; let x = a.s; if (flag) x = b.s;\n'
+    + 'class C extends Base { static read(v) { return v.from([1]); } } new C(); C.read(x.c);',
+    'v === Array ? _Array$from',
+  ],
+  [
+    'a pattern with a static whose body declares the name of its constructor',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read({ from }) { const Array = {}; return [from([1]), Array]; } }\n'
+    + 'new C(); C.read(Array);',
+    '_ref === _globalThis.Array ? _Array$from : _ref.from',
+  ],
+  [
+    'a pattern with two statics in a parameter of a static with unseen callers',
+    { ie: 11 },
+    'import Base from "base"; class C extends Base { static read({ from, of }) { return [from([1]), of(2)]; } } new C(); C.read(Array);',
+    'of = _ref === Array ? _Array$of : _ref.of',
+  ],
+  [
+    'one delete by an unread key in a static with unseen callers noted for the reads of two statics',
+    { ie: 11 },
+    'class C { constructor(k) { new.target[k]?.(); } static drop(x, k) { return delete x[k]; } }\n'
+    + 'new C(); C.drop(Array, "other"); export const r = [Array.from([1]), Array.of(2)];',
+    ')) && (x !== Array || ',
+  ],
 ]) {
   const options = { method: 'usage-pure', version: '4.0', targets };
   const babel = (await transformAsync(source, { filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[plugin, options]] })).code;
@@ -581,6 +1024,97 @@ for (const [label, targets, source, present, absent] of [
   for (const [emitter, code] of Object.entries({ babel, unplugin })) {
     check(`${ emitter }/${ label } keeps ${ present }`, code.includes(present), true);
     if (absent) check(`${ emitter }/${ label } omits ${ absent }`, code.includes(absent), false);
+  }
+}
+
+// usage-global only adds modules: the realm a visible call hands a parameter is enough for a read that goes through a
+// global of it, even when construction of the class lets callers the file cannot see reach the method or the parameter
+// is assigned below the read. A read of the parameter itself keeps the receiver the other calls hand.
+const OPEN_READER = 'import Base from "base"; class C extends Base { static read(g) { ';
+for (const [label, source, module] of [
+  [
+    'a static parameter receives a constructor from an inherited field',
+    'import Base from "base"; class K { static S = Array; } class L extends K {}\n'
+    + 'class C extends Base { static read(x) { return x.from([1]); } } new C(); C.read(L.S);',
+    'es.array.from',
+  ],
+  [
+    'realm handed to a parameter of a static with unseen callers',
+    `${ OPEN_READER }return g.Array.from([1]); } } new C(); C.read(globalThis);`,
+    'es.array.from',
+  ],
+  [
+    'realm parameter of a static with unseen callers assigned below the read',
+    `${ OPEN_READER }const r = g.Array.from([1]); g = null; return r; } } new C(); C.read(globalThis);`,
+    'es.array.from',
+  ],
+  [
+    'realm picked by a condition for a parameter of a static with unseen callers',
+    `const fake = { Array: { from: () => [9] } }; ${ OPEN_READER }return g.Array.from([1]); } } new C(); C.read(flag ? fake : globalThis);`,
+    'es.array.from',
+  ],
+  [
+    'string method beside a realm member of one parameter',
+    'function f(g) { return typeof g === "string" ? g.replaceAll("a", "b") : g.Array.from([1]); } f(globalThis); f("aba");',
+    'es.string.replace-all',
+  ],
+  [
+    'array method of a parameter one call hands a realm',
+    'function f(g) { return g === globalThis ? 2 : g.flat()[0]; } f(globalThis); f([[1]]);',
+    'es.array.flat',
+  ],
+  [
+    'array method off a global-named member of a parameter one call hands a realm',
+    'function f(g) { return g === globalThis ? g.Array.from([2])[0] : g.Array.flat()[0]; } f(globalThis); f({ Array: [[1]] });',
+    'es.array.flat',
+  ],
+  [
+    'optional array method off a global-named member of a parameter one call hands a realm',
+    'function f(g) { return g.Array?.flat?.()[0] ?? 2; } f(globalThis); f({ Array: [[1]] });',
+    'es.array.flat',
+  ],
+  [
+    'array method off a realm-named member of a parameter one call hands a realm',
+    'function f(g) { return g === globalThis ? g.Array.from([1]) : g.self.at(0); } f(globalThis); f({ self: [1, 2] });',
+    'es.array.at',
+  ],
+  [
+    'array method off an alias of a global-named member of a parameter one call hands a realm',
+    'function f(g) { const A = g.Array; return g === globalThis ? A.from([1])[0] : A.at(0); } f(globalThis); f({ Array: [1, 2] });',
+    'es.array.at',
+  ],
+  [
+    'string method borrowed off a global-named member of a parameter one call hands a realm',
+    'function f(g) { return g.Array.prototype.at.call("abc", 0); } f(globalThis); f({ Array: String });',
+    'es.string.at',
+  ],
+  [
+    'key that is a static and an instance method off a global-named member of a parameter',
+    'function f(g) { return g.Object.values(g === globalThis ? { a: 1 } : undefined); } f(globalThis); f({ Object: [1, 2] });',
+    'es.array.iterator',
+  ],
+  [
+    'static off a global-named member of a parameter of a static with unseen callers beside an array method',
+    `${ OPEN_READER }return g === globalThis ? g.Array.from([2])[0] : g.Array.flat()[0]; } } new C(); C.read(globalThis);`,
+    'es.array.from',
+  ],
+  [
+    'global constructor off a realm parameter of a static with unseen callers',
+    `${ OPEN_READER }return new g.Set().size; } } new C(); C.read(globalThis);`,
+    'es.set.constructor',
+  ],
+  [
+    'array method of a parameter of a static reached through new.target',
+    'class C { constructor() { new.target.read([1]); }\n'
+    + 'static read(g) { return g === globalThis ? g.Array.from([2])[0] : g.at(0); } } new C(); C.read(globalThis);',
+    'es.array.at',
+  ],
+]) {
+  const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
+  const babel = (await transformAsync(source, { filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[plugin, options]] })).code;
+  const unplugin = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
+  for (const [emitter, code] of Object.entries({ babel, unplugin })) {
+    check(`${ emitter }/${ label } adds ${ module }`, code.includes(module), true);
   }
 }
 

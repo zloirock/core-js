@@ -474,3 +474,22 @@ QUnit.test('syntax: &&= with polyfill', assert => {
   items &&= items.filter(x => x > 1);
   assert.deepEqual(items, [2, 3]);
 });
+
+// --- a read the build types through a local alias, in a declaration split around it ---
+
+QUnit.test('syntax: an instance key off a constructor alias beside a rewritten static pattern', assert => {
+  function label() {
+    const Ctor = Array;
+    const { parse } = JSON,
+          name = Ctor.name;
+    return [parse('[1]'), name];
+  }
+  function probe() {
+    const realm = globalThis;
+    const { parse } = JSON,
+          at = realm.at;
+    return [parse('[2]'), at];
+  }
+  assert.deepEqual(label(), [[1], 'Array']);
+  assert.deepEqual(probe(), [[2], undefined]);
+});

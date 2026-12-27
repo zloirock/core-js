@@ -1451,7 +1451,7 @@ export function earlyPureNamespace(receiver, { path, scope, adapter }, throughCh
   const { root, firstHop } = descendToChainRoot(receiver, throughChainAssign);
   if (root?.type !== 'Identifier') return null;
   let host = path;
-  while (host?.parentPath && host.parentPath.node.type !== 'Program') host = host.parentPath;
+  while (host?.parentPath && host.parentPath.node?.type !== 'Program') host = host.parentPath;
   if (unwrapExportedDeclaration(host?.node)?.type !== 'FunctionDeclaration') return null;
   let source;
   function getBinding(args) {

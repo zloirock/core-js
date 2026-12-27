@@ -50,3 +50,20 @@ QUnit.test('shadowed-bindings-ts: type-space names beside a real constructor cal
   const s = new Set([1]);
   assert.true(s.has(1));
 });
+
+// an enum a method body declares does not cover the method's computed key: a closure there starts a
+// declaration with a pattern the plugin rewrites and still reads the global after it
+QUnit.test('shadowed-bindings-ts: a split declaration in a computed key reads the global its method shadows', assert => {
+  class Keyed {
+    [(() => {
+      const { parse } = JSON,
+            entries = Object.entries({ a: parse('1') });
+      return entries[0][0];
+    })()]() {
+      enum Object { A }
+      return Object.A;
+    }
+  }
+  assert.true('a' in Keyed.prototype);
+  assert.same((new Keyed() as any).a(), 0);
+});

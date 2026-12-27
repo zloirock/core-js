@@ -37,7 +37,7 @@ export function memberWriteTargetPath(writePath) {
 export function memberWriteReceiverPath(writePath) {
   const { type } = writePath.node;
   if (type === 'CallExpression') return writePath.get('arguments')[0];
-  if (type === 'ObjectProperty' || type === 'Property') {
+  if (type === 'ObjectProperty' || type === 'ObjectMethod' || type === 'Property') {
     return writePath.parentPath?.parentPath?.get('arguments')?.[0] ?? null;
   }
   return memberWriteTargetPath(writePath).get('object');

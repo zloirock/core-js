@@ -144,9 +144,9 @@ function constructorCallerNames(fnPath) {
 function methodCallerNames(fnPath) {
   const member = FUSED_METHOD_TYPES.has(fnPath.node.type) ? fnPath : fnPath.parentPath;
   const object = member?.parentPath;
-  if (object?.node.type === 'ClassBody') return classStaticCallerName(member, object.parentPath);
+  if (object?.node?.type === 'ClassBody') return classStaticCallerName(member, object.parentPath);
   const anchor = object?.parentPath;
-  if (object?.node.type !== 'ObjectExpression' || anchor?.node.type !== 'VariableDeclarator'
+  if (object?.node?.type !== 'ObjectExpression' || anchor?.node?.type !== 'VariableDeclarator'
     || anchor.node.id.type !== 'Identifier' || member.node.kind === 'get' || member.node.kind === 'set') return null;
   const key = foldedPropertyKeyName(member.node);
   if (key === null || object.node.properties.some(prop => foldedPropertyKeyName(prop) === null)
@@ -1503,6 +1503,7 @@ export function createPatternBindings({
   function parameterCallSites(bindingPath, {
     staticIsMutated = getDecisionAdapter()?.isMutatedStaticSlot ?? isMutatedStatic,
     getBindingEntry = null,
+    partial = null,
   } = {}) {
     const fnPath = bindingPath.parentPath;
     if (!fnPath?.node || !t.isFunction(fnPath.node)) return null;
@@ -1570,11 +1571,11 @@ export function createPatternBindings({
       // an NFE's internal name cannot be exported from the file. its value may escape through
       // a reference (checked below), or through its outer declarator (checked separately), but
       // exporting an IIFE's RESULT does not export the function literal that produced it.
-      if (anchor.node.type !== 'FunctionExpression' && functionNameEscapesFile(anchor, fnName)) return null;
+      if (anchor.node.type !== 'FunctionExpression' && functionNameEscapesFile(binding.path ?? anchor, fnName)) return null;
       // a NULL reference set means the callers could not be enumerated, not that there are none;
       // treating unknown-references as proof-of-absence would let the default narrow the param over
       // a foreign-typed call arg (bias-unsafe) - bail rather than claim "never overridden"
-      const refs = collectBindingReferences(binding, anchor);
+      const refs = collectBindingReferences(binding, binding.path ?? anchor);
       if (refs === null) return null;
       for (let ref of refs) {
         if (key !== undefined) {
@@ -1584,12 +1585,16 @@ export function createPatternBindings({
             sources.push({ name: ownerAlias.node.id.name, scope: ownerAlias.scope, anchor: ownerAlias, key, privateKey });
             continue;
           }
-          // ... while a construction hands a class's statics on only to an instance a `constructor` read reaches,
+          // ... while a construction hands a class's statics on only where it can reach them (`constructionExposesStatics`),
           // and a subclass calls them as its own unless it defines the key or reaches past its name
           const host = peelTransparentExprAncestorPath(ref)?.parentPath;
           if (host?.node.type === 'NewExpression' && unwrapRuntimeExpr(host.node.callee) === ref.node) {
             const program = rootProgramOf(host);
-            if (!program || constructionExposesStatics(program, ref.node)) return null;
+            if (!program) return null;
+            const exposure = constructionExposesStatics(program, ref.node, key);
+            // an open list still serves a reader that selects by the identity of its argument
+            if (exposure && (!partial || partial.mirror && exposure !== 'partial')) return null;
+            if (exposure) partial.open = true;
             continue;
           }
           if (CLASS_NODE_TYPES.has(host?.node.type) && unwrapRuntimeExpr(host.node.superClass) === ref.node) {

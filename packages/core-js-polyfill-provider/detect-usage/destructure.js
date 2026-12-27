@@ -1102,6 +1102,7 @@ export function applyParameterClaimMirror(propPath, meta, kind, { parameterCallS
     if (kind === 'instance') captureInstance?.(propPath);
     return true;
   }
+  if (meta?.openParameter && captureInstance?.(propPath)) return true;
   if (parameterCallSites && renderMirror(propPath, meta, { parameterCallSites, fallbackOnBail: true })) return finish();
   // A nested static slot cannot use the flat binding extraction. After the caller
   // census declines, its exact IIFE argument or default still admits the shared mirror.
@@ -1876,8 +1877,8 @@ export function collectMemberUnionCandidates(options) {
   }) : null;
   const parameterNode = parameterBinding?.path?.node ?? parameterBinding?.node;
   const parameterSource = parameterBinding?.kind === 'param' ? sourceCensusFact(PARAMETER_STATIC_SOURCES, parameterNode, path) : null;
-  const slotCandidates = parameterSource?.guarded && (computedKeyNode || primaryKey === null || hasStaticDefinitionKey(primaryKey))
-    ? [...parameterSource.guarded] : [];
+  const slotCandidates = [...parameterSource?.guarded && (computedKeyNode || primaryKey === null || hasStaticDefinitionKey(primaryKey))
+    ? parameterSource.guarded : [], ...parameterSource?.realmArgument ? ['globalThis'] : []];
   const objects = reachableAliasValues({
     values: slotCandidates,
     aliasNode: objectNode,
@@ -3031,12 +3032,16 @@ export function planParameterInstanceExtraction({
       });
       const sourceKind = sourceMeta && resolveBuiltIn(sourceMeta)?.kind;
       // A static/global arm needs its existing mirror or identity guard, not a generic instance read.
-      if (sourceMeta?.selectedWriter && !(sourceMeta.inheritedFallbackOwner && rootPath.node.type === 'AssignmentPattern')
+      if ((sourceMeta?.openParameter || sourceMeta?.selectedWriter)
+        && !(!sourceMeta.openParameter && sourceMeta.inheritedFallbackOwner && rootPath.node.type === 'AssignmentPattern')
         && sourceKind === 'static' && prop.parentPath.node === patternPath.node
-        && prop.node.value.type === 'Identifier' && patternPath.node.properties.length === 1) {
+        && prop.node.value.type === 'Identifier' && (sourceMeta.openParameter || patternPath.node.properties.length === 1)) {
         const pure = resolvePure(sourceMeta, prop);
         if (pure?.kind !== 'static') return null;
-        staticReads.set(prop.node, { meta: sourceMeta, pure });
+        const name = sourceMeta.object;
+        const shadowed = sourceMeta.openParameter && (bodyBindings.has(name) || functionScopeBindsVarOrFunction(fnPath, name)
+          || adapter.hasBinding({ name, path: prop, scope: fnPath.scope }));
+        staticReads.set(prop.node, { meta: sourceMeta, pure, shadowed });
         claim = true;
         continue;
       }
@@ -8272,6 +8277,7 @@ function parameterArgumentSources(
   parameterCallSites,
   includeGuardedSources = false,
   includeFlatInstance = false,
+  partial = null,
 ) {
   if (!parameterCallSites) return null;
   const walked = destructureHostThroughWrappers(leafPatternPath, adapter, true);
@@ -8283,6 +8289,7 @@ function parameterArgumentSources(
   // Instance claims opt into the shared mirror so their reads remain at parameter consumption.
   if (!includeGuardedSources && !includeFlatInstance && !walked.hops?.length && findIifeCallSite(fnPath, paramPath.node)) return null;
   const sites = parameterCallSites(paramPath, {
+    partial,
     staticIsMutated: adapter.isMutatedStatic,
     // Pending imports already have scoped binding metadata before the injector flushes them.
     getBindingEntry(scope, name, path, read = null) {
@@ -8303,7 +8310,7 @@ function parameterArgumentSources(
   if (!sites && !sources.length) return null;
   // `complete`: every caller handed a source - one the census could not pair (spread arguments, an
   // omitted slot) may still pass the slot `undefined`, so no verdict about the default arm closes
-  let complete = !!sites;
+  let complete = !!sites && !partial?.open;
   if (sites) for (const { pairing, callPath, argIndex } of sites) {
     // A disabled caller keeps its own argument and cannot settle the parameter's default.
     if (adapter.isOptedOut?.(callPath.node)) {
@@ -8351,7 +8358,9 @@ export function buildParameterArgumentSynthPlan({
   const staticClaim = (meta.object || meta.guardedAliasHint) && meta.placement === 'static';
   const instanceClaim = !staticClaim && resolvePure?.(meta)?.kind === 'instance';
   if (!staticClaim && !instanceClaim) return null;
-  const argumentSources = parameterArgumentSources(leafPatternPath, adapter, parameterCallSites, !!meta.guardedAliasHint, instanceClaim);
+  const guarded = !!meta.guardedAliasHint;
+  const open = staticClaim && adapter.method === 'usage-pure' ? { mirror: true } : null;
+  const argumentSources = parameterArgumentSources(leafPatternPath, adapter, parameterCallSites, guarded, instanceClaim, open);
   if (!argumentSources) return null;
   const targets = [];
   const targetNodes = new Set();
@@ -8438,12 +8447,13 @@ function parameterArgumentStaticMeta(source, { key, adapter, unionSink = null })
     ? { ...meta, ...fallback, inheritedFallbackOwner: source.node } : null;
 }
 
-// A parameter's proven callers can carry static receivers independently of its default.
-// Global collects every caller's claim; pure uses this metadata only to mirror the argument.
+// A parameter's proven callers can carry static receivers independently of its default. Global collects every
+// caller's claim; pure mirrors the argument, or selects by its identity in the callee where unseen callers can exist.
 function parameterArgumentDestructureMeta(objectPattern, { key, adapter, parameterCallSites, resolvePure, unionSink = null }) {
   if (!key || adapter.method === 'usage-pure' && !resolvePure) return null;
   let primary = null;
-  const sources = parameterArgumentSources(objectPattern, adapter, parameterCallSites)?.sources ?? [];
+  const partial = {};
+  const sources = parameterArgumentSources(objectPattern, adapter, parameterCallSites, false, false, partial)?.sources ?? [];
   for (const source of sources) {
     if (!source.hops) continue;
     const candidates = adapter.method === 'usage-global' ? [] : null;
@@ -8473,13 +8483,22 @@ function parameterArgumentDestructureMeta(objectPattern, { key, adapter, paramet
         parameterArgumentsOnly: true,
       };
     }
-    if (selected?.guardedAliasHint) {
+    if (selected?.guardedAliasHint && !partial.open) {
       primary ??= selected;
       continue;
     }
     const object = selected?.object;
     if (!object) continue;
     const meta = { ...selected, parameterArgumentsOnly: true };
+    // an unseen caller can pass anything: the parameter keeps its argument and the callee selects by identity
+    if (partial.open && adapter.method === 'usage-pure') {
+      if (!selected.selectedWriter && (!hasOwnStaticDefinition(object, key) || isMutatedGlobalSlot(adapter, object))) continue;
+      // one identity serves a flat slot whose callers name one constructor holding the static: any other keeps the mirror
+      meta.openParameter = !source.hops.length && sources.every(other => {
+        const claim = other.hops && parameterArgumentStaticMeta(other, { key, adapter });
+        return !claim?.object || claim.object === object || resolvePure(claim)?.kind !== 'static';
+      });
+    }
     if (adapter.method === 'usage-global') {
       if (!unionSink) return meta;
       unionSink.push(object);
@@ -8489,7 +8508,7 @@ function parameterArgumentDestructureMeta(objectPattern, { key, adapter, paramet
     const pure = resolvePure(meta);
     if (pure && pure.kind !== 'instance') return meta;
   }
-  if (!primary && adapter.method === 'usage-pure' && sources.length) {
+  if (!primary && adapter.method === 'usage-pure' && sources.length && !partial.open) {
     const instance = { kind: 'property', object: null, key, placement: null, parameterArgumentsOnly: true };
     if (resolvePure(instance)?.kind === 'instance') return instance;
   }
@@ -12578,15 +12597,12 @@ export function buildDestructureLeafMeta({
       });
       // An opaque default cannot authorize a rewrite, but a known caller can still supply
       // the static. This claim authorizes only that caller's argument mirror.
-      if (!meta || meta.object === null && !meta.fromFallback && !meta.guardOnly && !resolveBuiltIn(meta)) {
-        return argumentMeta ?? parameterArgumentDestructureMeta(pattern.get('left'), {
-          key,
-          adapter,
-          parameterCallSites,
-          resolvePure,
-        }) ?? meta;
-      }
-      return meta;
+      const opaque = !meta || meta.object === null && !meta.fromFallback && !meta.guardOnly && !resolveBuiltIn(meta);
+      const caller = opaque || adapter.method === 'usage-pure' && meta.placement === 'static'
+        ? argumentMeta ?? parameterArgumentDestructureMeta(pattern.get('left'), { key, adapter, parameterCallSites, resolvePure }) : null;
+      if (opaque) return caller ?? meta;
+      // callers the census cannot count pass their own constructor: the default joins the identity the callee selects by
+      return caller?.openParameter && caller.object === meta.object ? { ...meta, openParameter: true } : meta;
     }
     case 'nested': {
       const candidates = unionSink ?? [];

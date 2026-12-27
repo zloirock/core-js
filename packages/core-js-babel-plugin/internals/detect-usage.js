@@ -851,6 +851,16 @@ export function restoreParenCompensations(programPath, originalBodyNodes, legacy
   }
 }
 
+// Babel still visits the children of a statement a rewrite replaced. A pure walk acts through no
+// path under an emptied ancestor: the replacement owns the claims (unplugin's `rejectDetachedPaths`).
+export function rejectDetachedPaths(visitors) {
+  if (typeof visitors === 'function') return function (path, state) {
+    for (let up = path.parentPath; up; up = up.parentPath) if (!up.node) return path.skip();
+    return visitors.call(this, path, state);
+  };
+  return Object.fromEntries(Object.entries(visitors).map(([key, visit]) => [key, rejectDetachedPaths(visit)]));
+}
+
 export function createUsageVisitors({
   adapter,
   isEntryAvailable,

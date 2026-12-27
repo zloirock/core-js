@@ -1831,16 +1831,18 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
         captureGuardReceiver: true,
       });
     }
-    // A caller can supply the realm to a parameter. Keep the actual constructor read:
-    // a different argument may have a getter or its own static method.
-    if (!objectName && !written && adapter.method === 'usage-pure' && isMemberAccessNode(classifyTarget)
-      && hasStaticDefinitionKey(key)) {
+    // A caller can supply the realm to a parameter. usage-pure keeps the actual constructor read, as another argument may have its own
+    // static, and leaves a computed owner of a paired host that stores as written. usage-global adds the static beside the receiver's own.
+    if (!objectName && !written && isMemberAccessNode(classifyTarget) && hasStaticDefinitionKey(key)) {
       const root = unwrapRuntimeExpr(classifyTarget.object);
-      const owner = root?.type === 'Identifier' && staticMemberKeyName(classifyTarget);
-      if (NATIVE_STATIC_OWNERS.has(owner) && hasOwnStaticDefinition(owner, key) && !isMutatedGlobalSlot(adapter, owner)
-        && !adapter.isMutatedStatic?.(owner, key)) {
+      const keyCtx = { scope, adapter, path, resolveStaticKey, requireInitialized: true };
+      const owner = root?.type === 'Identifier'
+        && (staticMemberKeyName(classifyTarget) ?? realmHopKeyName(classifyTarget, keyCtx, { allowSideEffectKeys: true }));
+      if (owner && hasOwnStaticDefinition(owner, key) && !isMutatedGlobalSlot(adapter, owner)) {
         const binding = adapter.getBinding({ name: root.name, scope, path, read: root });
-        if (binding?.kind === 'param' && parameterStaticSources(binding, path)?.realmArgument) Object.assign(meta, {
+        const realm = binding?.kind === 'param' && parameterStaticSources(binding, path)?.realmArgument;
+        if (realm && adapter.method === 'usage-global') containerUnion.push(owner);
+        else if ((staticMemberKeyName(classifyTarget) ? realm : realm === true) && NATIVE_STATIC_OWNERS.has(owner)) Object.assign(meta, {
           guardedAliasHint: owner,
           captureGuardReceiver: true,
           guardedKeyEffects: keyEffects,
@@ -2077,7 +2079,7 @@ export function planGuardedStaticNarrow({
   pattern = null,
   injectorState = null,
 }) {
-  if (memberNode.type !== 'MemberExpression' && memberNode.type !== 'OptionalMemberExpression') return null;
+  if (!isMemberAccessNode(memberNode) || parent?.operator === 'delete') return null;
   // A lowered optional still observes the environment probe; substituting a backed
   // realm hop here would let the following unguarded reads run on an absent host.
   if (POSSIBLE_GLOBAL_OBJECTS.has(meta.key) && runStandsInLoweredGuardTest(path, unwrapRuntimeExpr)) return { bail: true };
@@ -2648,8 +2650,7 @@ export function handleMemberExpressionNode({
       const parameterOwners = guardedBinding?.kind === 'param' && !hopBase && adapter.method === 'usage-pure'
         ? parameterStaticSources(guardedBinding, path)?.guarded : null;
       if (parameterOwners) for (const name of parameterOwners) {
-        if (!isMutatedGlobalSlot(adapter, name) && !adapter.isMutatedStatic?.(name, meta?.key ?? staticMemberKeyName(node))
-          && !writeObjects.includes(name)) writeObjects.push(name);
+        if (!isMutatedGlobalSlot(adapter, name) && !writeObjects.includes(name)) writeObjects.push(name);
       }
       // ... and when NOTHING registered an alias at all (`let M; if (c) M = globalThis.Map` -
       // the write's RHS resolves on its own, so the member channel swaps it and the registry

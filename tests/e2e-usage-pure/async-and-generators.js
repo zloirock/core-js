@@ -102,3 +102,22 @@ QUnit.test('async: a call behind await can read the variable it initializes', as
   assert.same(await open(true), 'ok');
   await assert.rejects(open(false), TypeError);
 });
+
+// the binding is assigned while the function is suspended, between the guard and the loop
+QUnit.test('await: a loop head pattern after an await that outlives the guard, beside a rewritten static pattern', assert => {
+  let value = 'xy';
+  async function read(ready) {
+    if (typeof value !== 'string') return null;
+    await ready;
+    const { parse } = JSON,
+          seen = (() => {
+            const out = [];
+            for (const { at } of [value]) out.push(at.call(value, parse('0')));
+            return out;
+          })();
+    return seen[0];
+  }
+  const result = read(Promise.resolve());
+  value = [[7, 8]];
+  return result.then(first => assert.deepEqual(first, [7, 8]));
+});

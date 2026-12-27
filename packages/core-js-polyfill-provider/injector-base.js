@@ -354,7 +354,8 @@ export default class ImportInjectorState {
       const name = this.uniqueName(staticWriteFlagPrefix(owner, key));
       const target = nativeProgram
         ? this.nativeStaticCapture({ owner: 'globalThis', program: nativeProgram }, owner, injectImport).original
-        : identifier(served ? injectImport(served.entry, served.hintName) : owner);
+        : served === true ? renderNativeStaticMethod('globalThis', owner, injectImport)
+          : identifier(served ? injectImport(served.entry, served.hintName) : owner);
       flags.set(pair, { name, owner: target, key, sites });
     }
     return flags.get(pair).name;
@@ -371,15 +372,14 @@ export default class ImportInjectorState {
           const site = statements.get(nodePositionKey(node) ?? node);
           if (site) liveStatements.push({ ...site, statement: node });
         }
-        if (!node.operator) return;
+        if (!node.operator && !node.arguments) return;
         const site = expressions.get(nodePositionKey(node) ?? node);
         if (!site || site.expression.type !== node.type || site.expression.operator !== node.operator) return;
-        const { name } = site;
-        const mark = convert(assignmentExpression('=', identifier(name), literalNode(true)));
+        const mark = convert(site.mark);
         const container = listKey ? parent[listKey] : parent;
         // A failed delete returns false. Other stores return their original value, including
         // a postfix update's old value. No user code runs between saving it and reading it back.
-        if (node.operator === 'delete') container[key] = logicalExpression('&&', node, mark);
+        if (node.operator === 'delete' || node.arguments) container[key] = logicalExpression('&&', node, mark);
         else if (parent.type === 'SequenceExpression' && container.at(-1) !== node
           || parent.type === 'ForStatement' && (key === 'update' || key === 'init')) {
           container[key] = sequenceExpression([node, mark]);
@@ -400,18 +400,22 @@ export default class ImportInjectorState {
     const expressions = new Map();
     const names = [];
     for (const flag of this.#staticWriteFlags.values()) {
-      const { name, owner, sites } = flag;
+      const { name, owner, sites, key } = flag;
       if (!sites) continue;
       flag.sites = null;
       names.push(variableDeclarator(identifier(name)));
       for (const site of sites) {
+        const at = nodePositionKey(site.expression || site.statement) ?? (site.expression || site.statement);
         if (site.expression) {
-          expressions.set(nodePositionKey(site.expression) ?? site.expression, { expression: site.expression, name });
+          let mark = assignmentExpression('=', identifier(name), literalNode(true));
+          if (site.keyBinding) mark = logicalExpression('||', binaryExpression('!==', identifier(site.keyBinding), literalNode(key)), mark);
+          if (site.receiver) mark = logicalExpression('||', binaryExpression('!==', identifier(site.receiver), cloneNode(owner)), mark);
+          if (expressions.has(at)) mark = logicalExpression('&&', expressions.get(at).mark, mark);
+          expressions.set(at, { expression: site.expression, mark });
           continue;
         }
-        const at = nodePositionKey(site.statement) ?? site.statement;
         if (!statements.has(at)) statements.set(at, { ...site, marks: [] });
-        statements.get(at).marks.push({ name, owner, receiver: site.receiver, key: flag.key, keyBinding: site.keyBinding });
+        statements.get(at).marks.push({ name, owner, receiver: site.receiver, key, keyBinding: site.keyBinding });
       }
     }
     if (names.length) {
@@ -431,8 +435,8 @@ export default class ImportInjectorState {
         host = host[slot];
         slot = 'expression';
       }
-      const logical = !mutator && source.operator !== '=';
-      const member = mutator ? null : unwrapRuntimeExpr(source.left);
+      const logical = !mutator && source.operator !== '=' && source.operator !== 'delete';
+      const member = mutator ? null : unwrapRuntimeExpr(source.left ?? source.argument);
       // Each store gets its own temporaries in the executing function.
       const capture = logical || marks.some(mark => mark.receiver === true);
       const body = [];
@@ -457,8 +461,9 @@ export default class ImportInjectorState {
       });
       const store = logical ? assignmentExpression('=', { ...member, object: identifier(target) }, source.right) : source;
       let value;
-      if (mutator === 'Reflect') value = logicalExpression('&&', store, sequenceExpression([...effects, convert(literalNode(true))]));
-      else {
+      if (mutator === 'Reflect' || source.operator === 'delete') {
+        value = logicalExpression('&&', store, sequenceExpression([...effects, convert(literalNode(true))]));
+      } else {
         // A classic script or do-expression can return the value of its last statement.
         const result = completion && identifier(this.uniqueName('_staticValue'));
         if (result) body.push(convert(variableDeclaration('var', [variableDeclarator(cloneNode(result))])));

@@ -87,3 +87,21 @@ QUnit.test('JSON.parse: with reviver (2 args triggers polyfill)', assert => {
   assert.same(result.raw, 'hi');
   assert.deepEqual(sources, { big: '9007199254740993', raw: '"hi"' });
 });
+
+QUnit.test('filters: an argument-filtered static beside a rewritten static pattern', assert => {
+  function plain(value) {
+    const { parse } = JSON,
+          keys = Object.keys(value);
+    return [parse('[1]'), keys];
+  }
+  function guarded(list) {
+    if (!Array.isArray(list)) return [];
+    const { parse } = JSON,
+          frozen = Object.freeze(list);
+    return [parse('[2]'), Object.isFrozen(frozen)];
+  }
+  assert.deepEqual(plain({ a: 1, b: 2 }), [[1], ['a', 'b']]);
+  assert.deepEqual(plain('xy'), [[1], ['0', '1']]);
+  assert.deepEqual(guarded([3]), [[2], true]);
+  assert.deepEqual(guarded('xy'), []);
+});

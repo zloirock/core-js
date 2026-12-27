@@ -113,6 +113,22 @@ for (const size of [32, 64]) for (const reversed of [false, true]) {
   });
 }
 
+function censusCalls(program, reducers, prototype = Set.prototype, method = 'add') {
+  const native = prototype[method];
+  let count = 0;
+  prototype[method] = function (...args) {
+    // a walk that never ends fails the suite instead of holding it
+    if (++count > 1e6) throw new Error(`the census keeps calling ${ method }`);
+    return native.apply(this, args);
+  };
+  try {
+    collectFileCensus(program.node, reducers);
+  } finally {
+    prototype[method] = native;
+  }
+  return count;
+}
+
 // ... and a binding many aliases hold (`const hK = box`) is asked at every call through one of them whether something
 // opens it: the walk answering that steps through the aliases once per binding, and asked anew per call it stepped
 // through all of them again. no read of the tree shows those steps - each files the alias it enters in a set - so
@@ -125,19 +141,7 @@ for (const size of [64, 128, 256]) {
     ...Array.from({ length: size }, (unused, k) => `box.a.of(${ k });`),
   ];
   runBoth(`aliased owner/${ size }`, code.join('\n'), (parser, program, label) => {
-    const { add } = Set.prototype;
-    let count = 0;
-    // eslint-disable-next-line no-extend-native -- counts the census's set entries, restored below
-    Set.prototype.add = function (value) {
-      count++;
-      return add.call(this, value);
-    };
-    try {
-      collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
-    } finally {
-      // eslint-disable-next-line no-extend-native -- the native method back
-      Set.prototype.add = add;
-    }
+    const count = censusCalls(program, [escapedCtorReferencesReducer()]);
     checkTruthy(`${ label }: set entry counter control`, count > 0, `${ count } entries`);
     entries.set(`${ parser.name }/${ size }`, count);
   });
@@ -146,6 +150,142 @@ for (const series of new Set(entries.keys().map(key => key.slice(0, key.lastInde
   for (const [small, large] of [[64, 128], [128, 256]]) {
     const ratio = entries.get(`${ series }/${ large }`) / entries.get(`${ series }/${ small }`);
     checkTruthy(`${ series }/aliased owner: ${ small } -> ${ large } aliases grows the set entries ${ ratio.toFixed(2) }x, at most 2.5x`, ratio <= 2.5);
+  }
+}
+
+// ... and a class whose constructor calls one static through `new.target` hands its statics on, so a call of another
+// static asks whether construction reaches that one too. one walk of the constructions answers for every key and every
+// link of the called method's chain: asked per link it walked every construction per call, asked per static it walked
+// them once per static, and the keys a class reaches are joined once, not per construction of it. the walk files each
+// reference it enters in a set - count the entries
+const HANDED_ON = 'class C { constructor() { new.target.helper(); } static helper() {}';
+function repeated(size, line) {
+  return Array.from({ length: size }, (unused, n) => line(n)).join('\n');
+}
+function constructedAndCalled(head) {
+  return size => `${ head }\n${ repeated(size, () => 'new C();') }\n${ repeated(size, () => 'C.read(Array);') }`;
+}
+function manyStatics(body, construct, argument) {
+  return size => [
+    `${ HANDED_ON } ${ repeated(size, n => `static m${ n }(c) {${ body }}`) } }`,
+    repeated(size, construct),
+    repeated(size, n => `C.m${ n }(${ argument });`),
+  ].join('\n');
+}
+function manyKeys(construct) {
+  return size => [
+    `class C { constructor() { ${ repeated(size, n => `new.target.h${ n }();`) } }`,
+    `${ repeated(size, n => `static h${ n }() {}`) } static read(c) { return c.from([1]); } }`,
+    repeated(size, construct),
+    'C.read(Array);',
+  ].join('\n');
+}
+const handedOn = new Map();
+for (const [shape, make] of Object.entries({
+  'open statics sharing an alias chain': size => [
+    'const a0 = Array;',
+    repeated(size, n => `const a${ n + 1 } = a${ n };`),
+    'class C { constructor(key) { new.target[key]?.(); }',
+    repeated(size, n => `static m${ n }(c) { return c.from([1]); }`),
+    '} new C();',
+    repeated(size, n => `C.m${ n }(a${ size });`),
+  ].join('\n'),
+  'open statics sharing a slot chain': size => [
+    'const a0 = { Array };',
+    repeated(size, n => `const a${ n + 1 } = { Array: a${ n }.Array };`),
+    'class C { constructor(key) { new.target[key]?.(); }',
+    repeated(size, n => `static m${ n }(c) { return c.from([1]); }`),
+    '} new C();',
+    repeated(size, n => `C.m${ n }(a${ size - n }.Array);`),
+  ].join('\n'),
+  'open statics removing a member': size => [
+    'class C { constructor(key) { new.target[key]?.(); }',
+    repeated(size, n => `static m${ n }(c, d) { let y = c; y = c; return d ? delete y.from : 0; }`),
+    '} new C();',
+    repeated(size, n => `C.m${ n }(Array, 0);`),
+  ].join('\n'),
+  'a member of a member per call': size => [
+    repeated(size, n => `const b${ n } = { s: { c: Array } }, a${ n } = b${ n }.s;`),
+    'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C();',
+    repeated(size, n => `C.read(a${ n }.c);`),
+  ].join('\n'),
+  'a deep hierarchy read below an inherited static': size => [
+    'class K0 { static s = { c: Array }; }',
+    repeated(size, n => `class K${ n + 1 } extends K${ n } {}`),
+    'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C();',
+    repeated(size, n => `C.read(K${ size - n }.s.c);`),
+  ].join('\n'),
+  'a declared static': constructedAndCalled(`${ HANDED_ON } static read(c) { return c.from([1]); } }`),
+  'a static installed by an assignment': constructedAndCalled(`${ HANDED_ON } }\nC.read = function (c) { return c.from([1]); };`),
+  'a static reading this': constructedAndCalled(`${ HANDED_ON } static read(c) { this.x = 1; return c.from([1]); } }`),
+  'as many statics as constructions': manyStatics(' return c.from([1]); ', () => 'new C();', 'Array'),
+  'as many statics as constructed aliases': manyStatics(' return c.from([1]); ', n => `const A${ n } = C; new A${ n }();`, 'Array'),
+  'as many empty statics as constructions': manyStatics('', () => 'new C();', ''),
+  'as many new.target keys as constructions': manyKeys(() => 'new C();'),
+  'as many new.target keys as constructed aliases': manyKeys(n => `const A${ n } = C; new A${ n }();`),
+})) for (const size of [64, 128, 256]) {
+  runBoth(`handed-on class/${ shape }/${ size }`, make(size), (parser, program, label) => {
+    const count = censusCalls(program, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+    checkTruthy(`${ label }: set entry counter control`, count > size, `${ count } entries`);
+    handedOn.set(`${ parser.name }/${ shape }/${ size }`, count);
+  });
+}
+// the slot a class inherits is read off its base, one step per class even when a cycle hands the class back as its own
+// base: each step asks a map for what is written there, and carrying the rest of the path along never ended. a slot that
+// is another member read ends at the same value for every link of a chain, and one memo answers for all of them, also
+// when the last link closes a cycle: that memo is asked through maps too, the set entries miss a link asked again
+for (const [shape, make] of Object.entries({
+  'inherited static behind a cycle': size => [
+    'let K = class { static c = Array; }; const g = () => Z.w; class Z extends K {} Z.w = Z;',
+    repeated(size, () => 'K = g();'),
+    'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C(); C.read(K.c);',
+  ].join('\n'),
+  'a chain of slots read below a slot': size => [
+    'const b0 = { s: { c: Array } };',
+    repeated(size, n => `const b${ n + 1 } = { s: b${ n }.s };`),
+    'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C();',
+    repeated(size, n => `C.read(b${ n + 1 }.s.c);`),
+  ].join('\n'),
+  'a cycle of slots read below a slot': size => [
+    'const b0 = { s: { c: Array } };',
+    repeated(size, n => `const b${ n + 1 } = { s: b${ n }.s };`),
+    `if (Math.random() > 1) b0.s = b${ size }.s;`,
+    'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C();',
+    repeated(size, n => `C.read(b${ n + 1 }.s.c);`),
+  ].join('\n'),
+  // every write of a slot of the cycle is one more read of the same slots, asked for all of them at once
+  'slots of one object written from each other': size => [
+    'const h = { left: { left: Array, right: null }, right: null };',
+    repeated(size, n => ['h.left = h.left.right;', 'h.right = h.right.left;', 'h.left = h.right;', 'h.right = h.left;'][n % 4]),
+    'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C(); C.read(h.left.left);',
+  ].join('\n'),
+  // ... and where the writes reach one slot over paths of different lengths, its answer serves them all
+  'writes of any slot of two objects from any other': size => {
+    let state = 15;
+    function next(limit) {
+      state = state * 48271 % 2147483647;
+      return state % limit;
+    }
+    function path(depth) {
+      return ['ab'[next(2)], ...Array.from({ length: depth }, () => 'xy'[next(2)])].join('.');
+    }
+    return [
+      'const a = { x: { x: Array }, y: { x: Array } }, b = { x: { x: Array }, y: { x: Array } };',
+      repeated(size, () => `${ path(1 + next(2)) } = ${ path(1 + next(3)) };`),
+      'class C { constructor(key) { new.target[key]?.(); } static read(c) { return c.from([1]); } } new C(); C.read(a.x.x);',
+    ].join('\n');
+  },
+})) for (const size of [64, 128, 256]) {
+  runBoth(`${ shape }/${ size }`, make(size), (parser, program, label) => {
+    const count = censusCalls(program, [escapedCtorReferencesReducer(), mutationShapesReducer()], Map.prototype, 'get');
+    checkTruthy(`${ label }: map read counter control`, count > size, `${ count } reads`);
+    handedOn.set(`${ parser.name }/${ shape }/${ size }`, count);
+  });
+}
+for (const series of new Set(handedOn.keys().map(key => key.slice(0, key.lastIndexOf('/'))))) {
+  for (const [small, large] of [[64, 128], [128, 256]]) {
+    const ratio = handedOn.get(`${ series }/${ large }`) / handedOn.get(`${ series }/${ small }`);
+    checkTruthy(`${ series }: ${ small } -> ${ large } constructions and calls grows the calls ${ ratio.toFixed(2) }x, at most 2.5x`, ratio <= 2.5);
   }
 }
 
