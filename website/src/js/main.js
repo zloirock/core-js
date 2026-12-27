@@ -14,9 +14,10 @@ hljs.registerLanguage('sh', bash);
 hljs.registerLanguage('plaintext', plaintext);
 
 // toggles with what each opens, `[element, toggle]`: `aria-expanded` follows the `active` class of the element, and
-// Escape closes the panels, which lie over the page with keyboard focus able to move under them; returns the sync
+// panels overlay the page and close on Escape or when keyboard focus moves outside them
 function trackDisclosures(panels, sections) {
   const disclosures = panels.concat(sections);
+  let keyboard = false;
 
   function syncExpanded() {
     disclosures.forEach(([element, toggle]) => {
@@ -24,16 +25,25 @@ function trackDisclosures(panels, sections) {
     });
   }
 
+  function closePanels(target) {
+    panels.forEach(([panel, toggle]) => {
+      if (!toggle || !panel.classList.contains('active') || (target && panel.contains(target))) return;
+      panel.classList.remove('active');
+      toggle.setAttribute('aria-expanded', 'false');
+      // Only Escape returns focus to the toggle.
+      if (!target && panel.contains(document.activeElement)) toggle.focus();
+    });
+  }
+
+  // A click on a table of contents link also moves focus to the heading.
+  document.addEventListener('mousedown', () => { keyboard = false; }, true);
+  document.addEventListener('focus', ({ target }) => {
+    if (keyboard && target !== document.body && document.body.contains(target)) closePanels(target);
+  }, true);
   document.addEventListener('keydown', e => {
     // KeyboardEvent#key is missing in Chrome < 51 and Safari < 10.1
-    if (e.keyCode !== 27) return;
-    panels.forEach(([panel, toggle]) => {
-      if (!toggle || !panel.classList.contains('active')) return;
-      panel.classList.remove('active');
-      // the panel hides its own links
-      if (panel.contains(document.activeElement)) toggle.focus();
-    });
-    syncExpanded();
+    keyboard = e.keyCode === 9 || e.keyCode === 13;
+    if (e.keyCode === 27) closePanels();
   });
 
   return syncExpanded;
