@@ -31,6 +31,9 @@ class WeakMap {
 }
 ```
 
+> [!WARNING]
+> Using a native symbol as a `WeakMap` key or `WeakSet` value requires engine support for symbol keys in weak collections.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/collection-of-from

@@ -7,7 +7,7 @@
 
 ## Built-ins signatures
 ```ts
-class AggregateError {
+class AggregateError extends Error {
   constructor(errors: Iterable, message?: string): AggregateError;
   errors: Array<any>;
   message: string;

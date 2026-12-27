@@ -196,9 +196,11 @@ Uint8Array.from([1, 1.5, 5.7, 745]); // => [1, 1, 5, 233]
 
 let typed = new Uint8Array([1, 2, 3]);
 
-let a = typed.slice(1);    // => [2, 3]
+let a = typed.slice(1);
+a;                         // => [2, 3]
 typed.buffer === a.buffer; // => false
-let b = typed.subarray(1); // => [2, 3]
+let b = typed.subarray(1);
+b;                         // => [2, 3]
 typed.buffer === b.buffer; // => true
 
 typed.filter(it => it % 2); // => [1, 3]

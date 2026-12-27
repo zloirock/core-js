@@ -8,6 +8,7 @@
 ## Built-ins signatures
 ```ts
 class Iterator {
+  constructor(): Iterator; // abstract
   static from(iterable: Iterable<any> | Iterator<any>): Iterator<any>;
   drop(limit: uint): Iterator<any>;
   every(callbackfn: (value: any, counter: uint) => boolean): boolean;

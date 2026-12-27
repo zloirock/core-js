@@ -34,4 +34,4 @@ The [website workflow](../.github/workflows/website.yml) uploads `scripts/runner
 - The build writes into `docs/web/`. Files it puts there are outputs, not sources - see `docs/AGENTS.md`
 - Each entry in `config/versions.json` needs a label and either a branch or a tag. Mark exactly one version with `"default": true`
 - The version path defaults to the label and must be a unique directory name. Set `path` explicitly if the label contains URL or HTML delimiters such as `:`, `&` or `/`
-- `{docs-version}` is resolved here, so a link written without it in `docs/` cannot be fixed at build time
+- `build.mjs` resolves `{docs-version}/` in versioned links. Follow the [link rules](../docs/AGENTS.md#rules) for shared pages and heading fragments

@@ -8,7 +8,8 @@
 ## Built-ins signatures
 ```ts
 class Error {
-  constructor(message?: string, { cause: any }?): %Error%;
+  constructor(message?: string, { cause?: any }?): %Error%;
+  cause?: any;
 }
 
 class [
@@ -22,12 +23,11 @@ class [
   WebAssembly.LinkError,
   WebAssembly.RuntimeError,
 ] extends Error {
-  constructor(message?: string, { cause: any }?): %Error%;
+  constructor(message?: string, { cause?: any }?): %Error%;
 }
 
 class AggregateError extends Error {
-  constructor(errors: Iterable, message?: string, { cause: any }?): AggregateError;
-  cause: any;
+  constructor(errors: Iterable, message?: string, { cause?: any }?): AggregateError;
 }
 ```
 

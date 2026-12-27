@@ -10,7 +10,7 @@ Snippets show the library from the consumer's side, so they use modern syntax - 
 
 ## What is hand-written
 
-- `web/docs/` - the reference pages, grouped into `features/ecmascript/`, `features/proposals/` and `features/web-standards/`, plus `usage.md`, `engines.md` and `missing-polyfills.md`
+- `web/docs/` - the reference pages under `features/`, plus `usage.md`, `engines.md` and `missing-polyfills.md`
 - `web/index.md`, `web/404.md`
 - dated Markdown posts at the top level. The blog copy step skips this guide and the translations in `zh_CN/`. Keep agent instructions outside `web/`, where the renderer discovers Markdown recursively.
 
@@ -19,7 +19,8 @@ Everything else under `web/` is produced by the site build and gitignored: `web/
 ## Rules
 
 - Each item in `web/docs/menu.json` needs a non-empty `title` and either a page `url` or a non-empty list of `children`. The site build fails if a reference page is missing from the menu or listed twice
-- Internal links go through the `{docs-version}` placeholder, which the build replaces with the path of the version being rendered. A hard-coded version in a link breaks every other version of the site
+- Prefix links to `docs/` and `playground` with `{docs-version}/`. The build resolves the version and adds `h-` to Markdown heading fragments, including same-page links like `#examples`
+- Link to shared pages without a version prefix. Use `./` for the homepage and the full heading ID for links such as `contributing#h-how-to-update-core-js-compat-data`
 - Keep `Modules` and `Examples` headings plural for stable anchors. Built-in signatures are pseudocode. Argument and callback result types describe coercion targets, return types describe actual results and `?` indicates that omission matters.
 - In examples use `// => value` for an expression the playground should print and `// -> text` for output already printed. Use a plain comment for explanation.
 - Follow the closest feature page for signatures, entry points, specification links, module names and examples.

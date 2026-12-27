@@ -29,7 +29,7 @@ class Array {
   push(...args: Array<mixed>): uint;
   reduce(callbackfn: (memo: any, value: any, index: number, target: any) => any, initialValue?: any): any;
   reduceRight(callbackfn: (memo: any, value: any, index: number, target: any) => any, initialValue?: any): any;
-  reverse(): this; // Safari 12.0 bug fix
+  reverse(): this; // fixes for Safari 12.0 and array-like lengths
   slice(start?: number, end?: number): Array<mixed>; // with added support for @@species
   splice(start?: number, deleteCount?: number, ...items: Array<mixed>): Array<mixed>; // with added support for @@species
   some(callbackfn: (value: any, index: number, target: any) => boolean, thisArg?: any): boolean;

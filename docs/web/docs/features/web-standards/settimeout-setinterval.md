@@ -8,9 +8,11 @@ Additional arguments fix for IE9-.
 
 ## Built-ins signatures
 ```ts
-function setTimeout(callback: any, time?: any, ...args: Array<mixed>): number;
-function setInterval(callback: any, time?: any, ...args: Array<mixed>): number;
+function setTimeout(callback: any, time?: any, ...args: Array<mixed>): number | Object;
+function setInterval(callback: any, time?: any, ...args: Array<mixed>): number | Object;
 ```
+
+In Node.js, both functions return a `Timeout` object.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

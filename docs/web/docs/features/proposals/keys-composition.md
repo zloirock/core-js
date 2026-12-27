@@ -22,14 +22,14 @@ core-js(-pure)/full/composite-symbol
 ```js
 // returns a symbol
 const symbol = compositeSymbol({});
-typeof symbol; // => 'symbol'
+typeof symbol; // => 'symbol' with native symbols, 'object' with the Symbol polyfill
 
-// works the same, but returns a plain frozen object without a prototype
+// returns an object without a prototype
 const key = compositeKey({});
 typeof key; // => 'object'
 ({}).toString.call(key); // => '[object Object]'
 Object.getPrototypeOf(key); // => null
-Object.isFrozen(key); // => true
+Object.isFrozen(key); // => true if the engine supports freezing objects
 
 const a = ['a'];
 const b = ['b'];

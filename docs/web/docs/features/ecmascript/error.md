@@ -6,7 +6,8 @@
 ```ts
 class Error {
   static isError(value: any): boolean;
-  constructor(message?: string, { cause: any }?): %Error%;
+  constructor(message?: string, { cause?: any }?): %Error%;
+  cause?: any;
   toString(): string; // different fixes
 }
 
@@ -21,14 +22,13 @@ class [
   WebAssembly.LinkError,
   WebAssembly.RuntimeError,
 ] extends Error {
-  constructor(message?: string, { cause: any }?): %Error%;
+  constructor(message?: string, { cause?: any }?): %Error%;
 }
 
 class AggregateError extends Error {
-  constructor(errors: Iterable, message?: string, { cause: any }?): AggregateError;
+  constructor(errors: Iterable, message?: string, { cause?: any }?): AggregateError;
   errors: Array<any>;
   message: string;
-  cause: any;
 }
 
 class SuppressedError extends Error {

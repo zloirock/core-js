@@ -28,7 +28,7 @@ When `toJSON` calls `toISOString`, it returns the result unchanged. With a custo
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
-core-js/es|stable|actual|full/date
+core-js(-pure)/es|stable|actual|full/date
 core-js/es|stable|actual|full/date/to-string
 core-js(-pure)/es|stable|actual|full/date/now
 core-js(-pure)/es|stable|actual|full/date/get-year
@@ -38,6 +38,8 @@ core-js(-pure)/es|stable|actual|full/date/to-iso-string
 core-js(-pure)/es|stable|actual|full/date/to-json
 core-js(-pure)/es|stable|actual|full/date/to-primitive
 ```
+
+In `core-js-pure`, the `date` entry exports an object with methods you can call as `dates.now()` or `dates.toJSON(date)`.
 
 ## Examples
 ```js

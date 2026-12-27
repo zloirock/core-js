@@ -1,15 +1,16 @@
 # setImmediate
+[Specification](https://w3c.github.io/setImmediate/)
 
 ## Modules
 [`web.immediate`](https://github.com/zloirock/core-js/blob/master/packages/core-js/modules/web.immediate.js).
 
-[`setImmediate`](https://w3c.github.io/setImmediate/) polyfill.
-
 ## Built-ins signatures
 ```ts
-function setImmediate(callback: any, ...args: Array<mixed>): number;
-function clearImmediate(id: number): void;
+function setImmediate(callback: any, ...args: Array<mixed>): number | Object;
+function clearImmediate(id: number | Object): void;
 ```
+
+In Node.js, the timer handle is an `Immediate` object.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

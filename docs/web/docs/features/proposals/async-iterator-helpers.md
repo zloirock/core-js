@@ -12,6 +12,7 @@ class Iterator {
 }
 
 class AsyncIterator {
+  constructor(): AsyncIterator; // abstract
   static from(iterable: AsyncIterable | Iterable | AsyncIterator | Iterator): AsyncIterator<any>;
   drop(limit: uint): AsyncIterator<any>;
   every(async callbackfn: (value: any, counter: uint) => boolean): Promise<boolean>;

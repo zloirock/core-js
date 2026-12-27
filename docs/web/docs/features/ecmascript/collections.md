@@ -1,5 +1,5 @@
 # ECMAScript: Collections
-`core-js` uses native collections in most cases and only fixes methods / constructors where required; in old environments, it uses a fast polyfill (O(1) lookup).
+`core-js` uses native collections where possible and fixes methods and constructors as needed. The polyfills normally provide O(1) lookup. For non-extensible keys without `core-js` metadata, they search a separate list linearly.
 
 ## Map
 ### Modules
@@ -245,5 +245,5 @@ weakset.has(b);   // => false
 ```
 
 > [!WARNING]
-> - Weak-collections polyfill stores values as hidden properties of keys. It works correctly and does not leak in most cases. However, it is desirable to store a collection longer than its keys.
+> - The `WeakMap` and `WeakSet` polyfills normally store data on the keys themselves, so the data can outlive the collection. They hold non-extensible keys without metadata strongly until the entry is deleted or the collection is garbage-collected.
 > - Native symbols as `WeakMap` and `WeakSet` keys can't be properly polyfilled without memory leaks.

@@ -64,7 +64,7 @@ core-js/es|stable|actual|full/object/proto
 core-js(-pure)/es|stable|actual|full/object/is-frozen
 core-js(-pure)/es|stable|actual|full/object/is-sealed
 core-js(-pure)/es|stable|actual|full/object/is-extensible
-core-js/es|stable|actual|full/object/to-string
+core-js(-pure)/es|stable|actual|full/object/to-string
 core-js(-pure)/es|stable|actual|full/object/define-getter
 core-js(-pure)/es|stable|actual|full/object/define-setter
 core-js(-pure)/es|stable|actual|full/object/lookup-getter

@@ -18,7 +18,7 @@ namespace Reflect {
   ownKeys(target: Object): Array<string | symbol>;
   preventExtensions(target: Object): boolean;
   set(target: Object, propertyKey: PropertyKey, V: any, receiver?: any): boolean;
-  setPrototypeOf(target: Object, proto: Object | null): boolean; // requires __proto__ - IE11+
+  setPrototypeOf(target: Object, proto: Object | null): boolean; // requires Object.setPrototypeOf or __proto__ support
   @@toStringTag: 'Reflect';
 }
 ```
