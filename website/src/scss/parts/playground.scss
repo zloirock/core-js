@@ -29,12 +29,12 @@
       width: 100%;
 
       font-family: monospace;
-      padding: 0.5em;
+      padding: 2.25rem 0.5em 0.5em;
       border: none;
       font-size: 0.85rem;
       line-height: 1.375rem;
       white-space: pre;
-      word-wrap: break-word;
+      word-wrap: normal;
       overflow: auto;
 
       scrollbar-width: thin;
@@ -46,6 +46,8 @@
     .input {
       z-index: 1;
       resize: none;
+      // IE and older Firefox include the right padding only in the textarea's scroll range
+      padding-right: 0;
       // the code itself, over the highlighted copy: the caret takes the color of the text, and it's the only focus
       // indicator of the editor
       @include themify($themes) {
@@ -82,7 +84,6 @@
 
     .controls-float {
       position: absolute;
-      position: sticky;
       width: fit-content;
       display: flex;
       top: 0.25rem;
@@ -92,8 +93,14 @@
       padding-top: 0.25rem;
       z-index: 3;
 
+      // In the same rule, the minifier drops position: absolute.
+      @media screen {
+        position: sticky;
+      }
+
       a {
-        display: block;
+        float: left;
+        flex-shrink: 0;
         width: 24px;
         height: 24px;
 
