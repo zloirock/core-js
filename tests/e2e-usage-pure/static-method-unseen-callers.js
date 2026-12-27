@@ -1,4 +1,5 @@
 import { Base, CheckBase, PatternBase, ReplacingBase, handed, replaceRead } from './helpers/static-method-instance-reader.js';
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 QUnit.test('static method callers: the constructor calls it through new.target', assert => {
   class C {
@@ -46,7 +47,8 @@ QUnit.test('static method callers: a parameter default names the constructor an 
   assert.same(handed.pop(), 1);
 });
 
-QUnit.test('static method callers: visible callers pass two constructors beside an unseen caller', assert => {
+// The lowered pattern reads the static off whatever argument arrives, and Node 22 has no native `Error.isError`.
+testUnlessDetectLowered('static method callers: visible callers pass two constructors beside an unseen caller', assert => {
   class C extends CheckBase {
     static read({ isError }, value) {
       return isError(value);
