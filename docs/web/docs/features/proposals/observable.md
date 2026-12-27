@@ -14,13 +14,15 @@ class Observable {
   @@observable(): this;
   static of(...items: Array<mixed>): Observable;
   static from(x: Observable | IterableObject | { @@observable(): { subscribe: Function } }): Observable;
-  static readonly attribute @@species: this;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 
 class Symbol {
   static observable: @@observable;
 }
 ```
+
+When called on another constructor, `Observable.of` and `Observable.from` can return instances of that constructor instead of `Observable` instances.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

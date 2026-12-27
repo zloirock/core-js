@@ -18,6 +18,8 @@ class Promise {
 }
 ```
 
+This method uses the constructor it is called on to create the returned promise.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/promise-any

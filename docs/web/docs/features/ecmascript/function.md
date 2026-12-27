@@ -10,7 +10,7 @@ Just ES5:
 ## Built-ins signatures
 ```ts
 class Function {
-  name: string;
+  name: string; // the polyfill requires property descriptors
   bind(thisArg: any, ...args: Array<mixed>): Function;
   @@hasInstance(value: any): boolean;
 }

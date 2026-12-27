@@ -18,7 +18,14 @@ const {
   list,                       // array of required modules
   targets,                    // object with targets for each module
 } = compat({
-  targets: '> 1%',            // browserslist query or object of minimum environment versions to support, see below
+  targets: {                  // or a browserslist query like '> 1%', see below
+    chrome: '151',
+    'chrome-android': '154',
+    edge: '152',
+    ios: '18.5-18.7',
+    safari: '26.6',
+    samsung: '30',
+  },
   modules: [                  // optional list / filter of modules - regex, string or an array of them:
     'core-js/actual',         // - an entry point
     'esnext.array.unique-by', // - a module name (or just a start of a module name)
@@ -39,9 +46,10 @@ console.log(targets);
   'es.error.is-error': { ios: '18.5-18.7', safari: '26.6' },
   'es.suppressed-error.constructor': { ios: '18.5-18.7', safari: '26.6' },
   'es.array.includes': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.disposable-stack.constructor': { ios: '18.5-18.7', safari: '26.6' },
   'es.iterator.chunks': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
-  'es.iterator.concat': { ios: '18.5-18.7', samsung: '30' },
+  'es.iterator.concat': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', samsung: '30' },
   ...
   'web.dom-exception.stack': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
   'web.immediate': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },

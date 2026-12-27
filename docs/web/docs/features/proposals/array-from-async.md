@@ -12,6 +12,8 @@ class Array {
 }
 ```
 
+When called on another constructor, `Array.fromAsync` uses it to create the result the promise resolves to.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/array-from-async-stage-2

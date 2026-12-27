@@ -13,8 +13,10 @@ class Array {
 }
 
 class %TypedArray% {
-  findLast(callbackfn: (value: any, index: number, target: %TypedArray%) => boolean, thisArg?: any): any;
-  findLastIndex(callbackfn: (value: any, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
+  // element is bigint for BigInt64Array and BigUint64Array, and number for other typed arrays.
+  // During iteration, callbacks can receive undefined for indices lost when the buffer is detached or shrinks.
+  findLast(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): element | void;
+  findLastIndex(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
 }
 ```
 

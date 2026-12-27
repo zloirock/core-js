@@ -17,7 +17,7 @@ class ArrayBuffer {
 }
 
 class DataView {
-  constructor(buffer: ArrayBuffer, byteOffset?: number, byteLength?: number): DataView;
+  constructor(buffer: ArrayBuffer | SharedArrayBuffer, byteOffset?: number, byteLength?: number): DataView;
   getInt8(offset: any): int8;
   getUint8(offset: any): uint8;
   getInt16(offset: any, littleEndian?: boolean = false): int16;
@@ -36,7 +36,7 @@ class DataView {
   setFloat16(offset: any, value: any, littleEndian?: boolean = false): void;
   setFloat32(offset: any, value: any, littleEndian?: boolean = false): void;
   setFloat64(offset: any, value: any, littleEndian?: boolean = false): void;
-  readonly attribute buffer: ArrayBuffer;
+  readonly attribute buffer: ArrayBuffer | SharedArrayBuffer;
   readonly attribute byteLength: number;
   readonly attribute byteOffset: number;
 }
@@ -54,23 +54,24 @@ class [
 ] extends %TypedArray% {
   constructor(length?: number): %TypedArray%;
   constructor(object: %TypedArray% | Iterable | ArrayLike): %TypedArray%;
-  constructor(buffer: ArrayBuffer, byteOffset?: number, length?: number): %TypedArray%;
+  constructor(buffer: ArrayBuffer | SharedArrayBuffer, byteOffset?: number, length?: number): %TypedArray%;
   BYTES_PER_ELEMENT: number;
   static BYTES_PER_ELEMENT: number;
 }
 
 class %TypedArray% {
   // element is bigint for BigInt64Array and BigUint64Array, and number for other typed arrays.
+  // During iteration, callbacks can receive undefined for indices lost when the buffer is detached or shrinks.
   at(index: int): number | bigint | void;
   copyWithin(target: number, start: number, end?: number): this;
   entries(): Iterator<[index, value]>;
   every(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): boolean;
   fill(value: element, start?: number, end?: number): this;
   filter(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): %TypedArray%;
-  find(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): any;
+  find(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): element | void;
   findIndex(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
-  findLast(callbackfn: (value: any, index: number, target: %TypedArray%) => boolean, thisArg?: any): any;
-  findLastIndex(callbackfn: (value: any, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
+  findLast(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): element | void;
+  findLastIndex(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
   forEach(callbackfn: (value: element, index: number, target: %TypedArray%) => void, thisArg?: any): void;
   includes(searchElement: any, from?: number): boolean;
   indexOf(searchElement: any, from?: number): number;
@@ -87,18 +88,19 @@ class %TypedArray% {
   sort(comparefn?: (a: element, b: element) => number): this; // with modern behavior like stable sort
   subarray(begin?: number, end?: number): %TypedArray%;
   toReversed(): %TypedArray%;
-  toSorted(comparefn?: (a: any, b: any) => number): %TypedArray%;
+  toSorted(comparefn?: (a: element, b: element) => number): %TypedArray%;
   toString(): string;
-  toLocaleString(): string;
+  toLocaleString(locales?: any, options?: any): string; // arguments apply in engines with Intl support
   values(): Iterator<value>;
-  with(index: int, value: any): %TypedArray%;
+  with(index: int, value: element): %TypedArray%;
   @@iterator(): Iterator<value>;
-  readonly attribute buffer: ArrayBuffer;
+  readonly attribute buffer: ArrayBuffer | SharedArrayBuffer;
   readonly attribute byteLength: number;
   readonly attribute byteOffset: number;
   readonly attribute length: number;
-  static from(items: Iterable | ArrayLike, mapFn?: (value: any, index: number) => any, thisArg?: any): %TypedArray%;
-  static of(...args: Array<mixed>): %TypedArray%;
+  // Without a mapper, from converts each source value directly to element.
+  static from(items: Iterable | ArrayLike, mapFn?: (value: any, index: number) => element, thisArg?: any): %TypedArray%;
+  static of(...args: Array<element>): %TypedArray%;
 }
 
 class Uint8Array {
@@ -110,6 +112,8 @@ class Uint8Array {
   toHex(): string;
 }
 ```
+
+Views can also use a native `SharedArrayBuffer`. `core-js` does not polyfill `SharedArrayBuffer`.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

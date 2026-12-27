@@ -219,7 +219,7 @@ Fast JavaScript transpiler `swc` [contains integration with `core-js`](https://s
 
 By default, `core-js` sets polyfills only when they are required. That means that `core-js` checks if a feature is available and works correctly or not and if it has no problems, `core-js` uses native implementation.
 
-But sometimes `core-js` feature detection could be too strict for your case. For example, `Promise` constructor requires support for unhandled rejection tracking and `@@species`.
+But sometimes `core-js` feature detection could be too strict for your case. For example, `core-js` can replace the native `Promise` constructor if it fails the `@@species` check. It also checks for `PromiseRejectionEvent` in browsers. In Deno, only `core-js-pure` requires this event.
 
 Sometimes we could have an inverse problem - a knowingly broken environment with problems not covered by `core-js` feature detection.
 

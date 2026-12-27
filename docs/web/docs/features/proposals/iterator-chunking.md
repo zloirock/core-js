@@ -8,8 +8,8 @@
 ## Built-ins signatures
 ```ts
 class Iterator {
-  chunks(chunkSize: number): Iterator<any>;
-  windows(windowSize: number, undersized?: 'only-full' | 'allow-partial' | undefined): Iterator<any>;
+  chunks(chunkSize: number): Iterator<Array<any>>;
+  windows(windowSize: number, undersized?: 'only-full' | 'allow-partial' = 'only-full'): Iterator<Array<any>>;
 }
 ```
 

@@ -12,6 +12,8 @@ class Promise {
 }
 ```
 
+`finally` returns the result of calling `this.then`. The standard `then` uses `@@species` to choose the result constructor.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/promise-finally

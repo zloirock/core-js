@@ -8,6 +8,8 @@ function getIterator(value: any): Object;
 function getIteratorMethod(value: any): Function | void;
 ```
 
+All three helpers throw a `TypeError` if `value` is `null` or `undefined`.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/is-iterable

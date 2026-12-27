@@ -7,7 +7,7 @@
 ## Built-ins signatures
 ```ts
 class String {
-  matchAll<T>(matcher: { @@matchAll(input: string): T }): T;
+  matchAll<T>(matcher: { @@matchAll(input: any): T }): T;
   matchAll(pattern?: string | RegExp): Iterator;
 }
 ```
@@ -20,7 +20,7 @@ core-js(-pure)/es|stable|actual|full/string(/virtual)/match-all
 
 ## Examples
 ```js
-for (let { groups: { number, letter } } of '1111a2b3cccc'.matchAll(RegExp('(?<number>\\d)(?<letter>\\D)', 'g'))) {
-  console.log(number, letter); // -> 1 a, 2 b, 3 c
+for (let [match] of '1111a2b3cccc'.matchAll(/\d\D/g)) {
+  console.log(match); // -> 1a, 2b, 3c
 }
 ```

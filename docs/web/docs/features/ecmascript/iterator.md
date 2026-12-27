@@ -10,8 +10,8 @@ class Iterator {
   constructor(): Iterator; // abstract
   static concat(...items: Array<IterableObject>): Iterator<any>;
   static from(iterable: Iterable<any> | Iterator<any>): Iterator<any>;
-  static zip(iterables: Iterable<ZipSource<value>>, options?: { mode?: 'shortest' | 'strict' = 'shortest' }): Iterator<Array<value>>;
-  static zip(iterables: Iterable<ZipSource<value>>, options: {
+  static zip(iterables: IterableObject<ZipSource<value>>, options?: { mode?: 'shortest' | 'strict' = 'shortest' }): Iterator<Array<value>>;
+  static zip(iterables: IterableObject<ZipSource<value>>, options: {
     mode: 'longest', padding?: IterableObject<paddingValue>,
   }): Iterator<Array<value | paddingValue | undefined>>;
   static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options?: {
@@ -20,7 +20,7 @@ class Iterator {
   static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options: {
     mode: 'longest', padding?: Partial<Record<key, paddingValue>>,
   }): Iterator<Partial<Record<key, value | paddingValue | undefined>>>;
-  chunks(chunkSize: number): Iterator<any>;
+  chunks(chunkSize: number): Iterator<Array<any>>;
   drop(limit: uint): Iterator<any>;
   every(callbackfn: (value: any, counter: uint) => boolean): boolean;
   filter(callbackfn: (value: any, counter: uint) => boolean): Iterator<any>;
@@ -34,7 +34,7 @@ class Iterator {
   some(callbackfn: (value: any, counter: uint) => boolean): boolean;
   take(limit: uint): Iterator<any>;
   toArray(): Array<any>;
-  windows(windowSize: number, undersized?: 'only-full' | 'allow-partial' | undefined): Iterator<any>;
+  windows(windowSize: number, undersized?: 'only-full' | 'allow-partial' = 'only-full'): Iterator<Array<any>>;
   @@dispose(): undefined;
   @@toStringTag: 'Iterator';
 }

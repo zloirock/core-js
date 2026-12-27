@@ -7,6 +7,7 @@
 ```ts
 class Object {
   toString(): string; // ES2015+ fix: @@toStringTag support
+  // The following four polyfills require property descriptors on plain objects.
   __defineGetter__(property: PropertyKey, getter: Function): void;
   __defineSetter__(property: PropertyKey, setter: Function): void;
   __lookupGetter__(property: PropertyKey): Function | void;

@@ -15,9 +15,10 @@ class Array {
 }
 
 class %TypedArray% {
+  // element is bigint for BigInt64Array and BigUint64Array, and number for other typed arrays.
   toReversed(): %TypedArray%;
-  toSorted(comparefn?: (a: any, b: any) => number): %TypedArray%;
-  with(index: int, value: any): %TypedArray%;
+  toSorted(comparefn?: (a: element, b: element) => number): %TypedArray%;
+  with(index: int, value: element): %TypedArray%;
 }
 ```
 

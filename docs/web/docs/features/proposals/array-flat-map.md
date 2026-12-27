@@ -13,6 +13,8 @@ class Array {
 }
 ```
 
+On arrays, `flat` and `flatMap` use `@@species` to choose the result constructor, which can return a non-array object.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/array-flat-map

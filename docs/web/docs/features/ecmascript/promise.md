@@ -21,6 +21,10 @@ class Promise {
 }
 ```
 
+`then` uses `@@species` to choose the result constructor. `catch` and `finally` return the result of calling `this.then`.
+
+When static methods create a promise, they use the constructor they are called on. This also applies to the `promise` returned by `withResolvers`. A custom constructor can return an object that is not a `Promise` instance.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/promise

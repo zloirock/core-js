@@ -31,7 +31,7 @@ class String {
   padEnd(length: number, fillStr?: string = ' '): string;
   codePointAt(pos: number): number | void;
   match(template: any): any; // ES2015+ fix for @@match support
-  matchAll<T>(matcher: { @@matchAll(input: string): T }): T;
+  matchAll<T>(matcher: { @@matchAll(input: any): T }): T;
   matchAll(pattern?: string | RegExp): Iterator;
   replace(template: any, replacer: any): any; // ES2015+ fix for @@replace support
   replaceAll<T>(searchValue: { @@replace(input, replacement): T }, replacement: any): T;
@@ -40,7 +40,7 @@ class String {
   replaceAll(searchValue: RegExp, replacer: (match, capture1, ..., captureN, offset, input, groups?) => string): string;
   search(template: any): any; // ES2015+ fix for @@search support
   split(separator: RegExp, limit?: int): Array<string | undefined>;
-  split<T>(separator: { @@split(input: string, limit?: int): T }, limit?: int): T; // ES2015+ fix for @@split support, some fixes for old engines
+  split<T>(separator: { @@split(input: any, limit: any): T }, limit?: any): T; // ES2015+ fix for @@split support, some fixes for old engines
   split(separator?: any, limit?: int): Array<string>;
   trim(): string;
   trimLeft(): string;
@@ -68,6 +68,7 @@ class String {
 
 class RegExp {
   // support for sticky (`y`) flag, dotAll (`s`) flag, named capture groups, can alter flags
+  // The constructor polyfill requires property descriptors.
   constructor(pattern?: RegExp | string, flags?: string): RegExp;
   static escape(value: string): string;
   exec(string: string): Array<string | undefined> | null; // IE8 fixes
@@ -86,6 +87,8 @@ class RegExp {
 function escape(string: string): string;
 function unescape(string: string): string;
 ```
+
+The `RegExp` signatures assume the standard `exec`. With a custom `exec`, non-global `@@match` returns its result unchanged, `@@search` returns the `index` of a match without conversion, and `@@split` inserts the splitter's captures without converting them to strings.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

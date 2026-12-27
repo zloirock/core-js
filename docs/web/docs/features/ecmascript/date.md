@@ -24,6 +24,8 @@ class Date {
 }
 ```
 
+When `toJSON` calls `toISOString`, it returns the result unchanged. With a custom `valueOf` or `toString`, `@@toPrimitive` can return any primitive.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/es|stable|actual|full/date

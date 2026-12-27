@@ -9,10 +9,11 @@
 ```ts
 // patched to support the `RegExp` dotAll (`s`) flag:
 class RegExp {
+  // The constructor polyfill requires property descriptors.
   constructor(pattern?: RegExp | string, flags?: string): RegExp;
   exec(string: string): Array<string | undefined> | null;
-  readonly attribute dotAll: boolean;
-  readonly attribute flags: string;
+  readonly attribute dotAll: boolean; // IE9+
+  readonly attribute flags: string; // IE9+
 }
 ```
 

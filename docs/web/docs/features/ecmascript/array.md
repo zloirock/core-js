@@ -46,13 +46,17 @@ class Array {
   static fromAsync(asyncItems: AsyncIterable | Iterable | ArrayLike, mapFn?: (value: any, index: number) => any, thisArg?: any): Promise<Array<mixed>>;
   static isArray(value: any): boolean;
   static of(...args: Array<mixed>): Array<mixed>;
-  static readonly attribute @@species: this;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 
 class Arguments {
   @@iterator(): Iterator<value>; // available only in core-js methods
 }
 ```
+
+For arrays, `concat`, `filter`, `flat`, `flatMap`, `map`, `slice` and `splice` use `@@species` to choose the result constructor. A custom constructor can return a non-array object.
+
+`Array.from`, `Array.of` and `Array.fromAsync` use the constructor they are called on, if any. For `fromAsync`, this affects the value the promise resolves to.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

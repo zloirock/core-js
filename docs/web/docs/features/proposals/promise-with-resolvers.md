@@ -12,6 +12,8 @@ class Promise {
 }
 ```
 
+The constructor that `withResolvers` is called on determines the type of the returned object's `promise` property.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/promise-with-resolvers

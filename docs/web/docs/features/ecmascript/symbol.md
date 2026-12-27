@@ -90,7 +90,7 @@ let person = new Person('Vasya');
 person.getName();                         // => 'Vasya'
 person.name;                              // => undefined
 person[Symbol('name')];                   // => undefined, symbols are unique
-for (let key in person) console.log(key); // -> nothing, for-in skips symbol keys
+for (let key in person) console.log(key); // -> nothing with native symbols or polyfill setters
 ```
 
 ## `Symbol.for` & `Symbol.keyFor` examples
@@ -122,9 +122,9 @@ Symbol().description;      // => undefined
 
 - We can't add a new primitive type, `Symbol` returns an object.
 - `Symbol.for` and `Symbol.keyFor` can't be polyfilled cross-realm.
-- By default, to hide the keys, `Symbol` polyfill defines a setter in `Object.prototype`. For this reason, an uncontrolled creation of symbols can cause a memory leak and the `in` operator does not work correctly with the `Symbol` polyfill: `Symbol() in {} // => true`.
+- To hide symbol keys from `for...in`, the polyfill can define setters on `Object.prototype`. This requires property descriptors and is enabled by default except in Qt Script (`QObject.prototype.findChild`). With setters enabled, creating many symbols can cause a memory leak, and `Symbol() in {}` returns `true`.
 
-You can disable defining setters in `Object.prototype`. *Examples*:
+You can switch modes for newly created symbols. Without property descriptors, `Symbol.useSetter()` cannot hide keys.
 ```ts
 Symbol.useSimple();
 let object1 = {};
@@ -134,7 +134,7 @@ for (let key in object1) console.log(key); // -> 'Symbol(symbol1)_t.qamkg9f3q', 
 Symbol.useSetter();
 let object2 = {};
 object2[Symbol('symbol2')] = true;
-for (let key in object2) console.log(key); // -> nothing
+for (let key in object2) console.log(key); // -> nothing with property descriptors
 ```
 - Currently, `core-js` does not add setters to `Object.prototype` for well-known symbols, so that something like `Symbol.iterator in foo` works correctly. It can cause problems with their enumerability.
 - Some problems are possible with environment exotic objects (for example, IE `localStorage`).

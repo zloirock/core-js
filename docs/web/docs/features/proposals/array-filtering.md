@@ -12,9 +12,12 @@ class Array {
 }
 
 class %TypedArray% {
-  filterReject(callbackfn: (value: number, index: number, target: %TypedArray%) => boolean, thisArg?: any): %TypedArray%;
+  // element is bigint for BigInt64Array and BigUint64Array, and number for other typed arrays.
+  filterReject(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): %TypedArray%;
 }
 ```
+
+On arrays, `filterReject` uses `@@species` to choose the result constructor, which can return a non-array object.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

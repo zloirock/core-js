@@ -10,8 +10,8 @@
 type ZipSource<T> = IterableObject<T> | Iterator<T>;
 
 class Iterator {
-  static zip(iterables: Iterable<ZipSource<value>>, options?: { mode?: 'shortest' | 'strict' = 'shortest' }): Iterator<Array<value>>;
-  static zip(iterables: Iterable<ZipSource<value>>, options: {
+  static zip(iterables: IterableObject<ZipSource<value>>, options?: { mode?: 'shortest' | 'strict' = 'shortest' }): Iterator<Array<value>>;
+  static zip(iterables: IterableObject<ZipSource<value>>, options: {
     mode: 'longest', padding?: IterableObject<paddingValue>,
   }): Iterator<Array<value | paddingValue | undefined>>;
   static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options?: {
