@@ -1,13 +1,15 @@
 name: Pages and Sauce Labs
-on: [push, workflow_dispatch]
+on: [push, delete, workflow_dispatch]
 
 permissions:
   contents: read
 
 jobs:
   list-branches:
-    # a fork builds the pages only if it can publish them
-    if: github.ref_type == 'branch' && (github.repository == 'zloirock/core-js' || github.event.repository.has_pages)
+    # On delete, github.ref is the default branch even when a tag was deleted.
+    if: >-
+      github.ref_type == 'branch' && (github.event_name != 'delete' || github.event.ref_type == 'branch') &&
+      (github.repository == 'zloirock/core-js' || github.event.repository.has_pages)
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -30,7 +32,7 @@ jobs:
         id: set-branches
         shell: bash
         run: |
-          node scripts/pages-branches.mjs ${{ !github.event.deleted && '--pin' || '' }} >> "$GITHUB_OUTPUT"
+          node scripts/pages-branches.mjs ${{ github.event_name != 'delete' && !github.event.deleted && '--pin' || '' }} >> "$GITHUB_OUTPUT"
           # Each matrix entry checks out its own SHA. Only the shared build job affects its cached files.
           workflow=${GITHUB_WORKFLOW_REF%%@*}
           workflow=${workflow##*/}
@@ -166,7 +168,8 @@ jobs:
     environment:
       name: github-pages
       url: >-
-        ${{ steps.pages.outputs.base_url && steps.current.outputs.directory && format('{0}/{1}/compat/', steps.pages.outputs.base_url, steps.current.outputs.directory) || '' }}
+        ${{ (steps.deployment.outcome == 'success' || steps.deployment-retry.outcome == 'success' || steps.deployment-final.outcome == 'success') &&
+        steps.pages.outputs.base_url && steps.current.outputs.directory && format('{0}/{1}/compat/', steps.pages.outputs.base_url, steps.current.outputs.directory) || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -227,7 +230,7 @@ jobs:
 
   sauce-labs:
     needs: [list-branches, build-trigger]
-    if: github.repository == 'zloirock/core-js' && !github.event.deleted && needs.list-branches.outputs.sauce != ''
+    if: github.repository == 'zloirock/core-js' && github.event_name != 'delete' && !github.event.deleted && needs.list-branches.outputs.sauce != ''
     runs-on: ubuntu-latest
     permissions:
       actions: read

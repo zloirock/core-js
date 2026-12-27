@@ -19,10 +19,15 @@ function artifact(directory, sha) {
 }
 
 try {
-  const { jobs } = YAML.parse(await fs.readFile('.github/workflows/pages-and-sauce.yml', 'utf8'));
+  const { on, jobs } = YAML.parse(await fs.readFile('.github/workflows/pages-and-sauce.yml', 'utf8'));
   function prerequisites(job) {
     return [job, ...[jobs[job].needs || []].flat().flatMap(prerequisites)];
   }
+  ok(on.includes('delete'), 'a branch deletion schedules a fresh Pages snapshot');
+  ok(
+    jobs['list-branches'].if.includes("github.ref_type == 'branch' && (github.event_name != 'delete' || github.event.ref_type == 'branch')"),
+    'ignore tag deletions even when the workflow runs on the default branch',
+  );
   const needs = prerequisites('sauce-labs');
   ok(needs.includes('build-trigger'), 'Sauce requires the triggering build');
   ok(!needs.includes('build-others'), 'Sauce does not wait for other branches');
@@ -32,7 +37,14 @@ try {
   const pages = deploy.steps.find(step => step.uses?.startsWith('actions/configure-pages@'));
   equal(pages.id, 'pages');
   const link = "steps.current.outputs.directory && format('{0}/{1}/compat/', steps.pages.outputs.base_url, steps.current.outputs.directory)";
-  ok(deploy.environment.url.includes(link), 'link to the compatibility page only if the triggering branch was built');
+  const attempts = deploy.steps.filter(step => step.uses?.startsWith('actions/deploy-pages@'));
+  equal(attempts.length, 3);
+  const deployed = attempts.map(step => `steps.${ step.id }.outcome == 'success'`).join(' || ');
+  equal(
+    deploy.environment.url,
+    `\${{ (${ deployed }) && steps.pages.outputs.base_url && ${ link } || '' }}`,
+    'link to the built compatibility page only after a successful deployment or retry',
+  );
   deepEqual(deploy.needs, ['list-branches', 'build-trigger', 'build-others']);
   match(deploy.if, /!cancelled\(\) && needs\.list-branches\.result == 'success'/, 'a skipped group does not block publication');
   const build = jobs['build-trigger'];
@@ -47,6 +59,8 @@ try {
   deepEqual(otherBuild.env, build.env);
   equal(otherBuild['runs-on'], build['runs-on']);
   const sauceJob = jobs['sauce-labs'];
+  const notDeleted = "github.event_name != 'delete' && !github.event.deleted";
+  ok(sauceJob.if.includes(notDeleted), 'deletions never start Sauce for the default branch');
   const group = sauceJob.concurrency;
   const cancel = jobs['cancel-previous-sauce'];
   ok(cancel.uses, 'each cancellation must hold its own request lock until the called workflow returns');
@@ -66,8 +80,9 @@ try {
   const { steps } = jobs['list-branches'];
   const setup = steps.find(step => step.id === 'set-branches');
   match(setup.run, /yq .*'\.jobs\.build-trigger'/, 'the cache recipe covers the shared build alone');
-  match(setup.run, /!github\.event\.deleted && '--pin'/, 'pin the event SHA except on deletion');
+  ok(setup.run.includes(`${ notDeleted } && '--pin'`), 'pin the event SHA except on deletion');
   const lookup = steps.find(step => step.id === 'previous');
+  ok(lookup.if.includes("github.event_name == 'push'"), 'deletions cannot cancel an active push');
   doesNotMatch(lookup.run, /PREVIOUS_SHA|head_sha/, 'an intervening push can have no workflow run');
   match(lookup.if, /steps\.set-branches\.outputs\.current == 'true'/);
   const guard = sauceJob.steps.findIndex(step => step.run?.includes('--sauce'));
@@ -132,8 +147,8 @@ try {
     const env = { ...process.env, GH_TOKEN: '', RUNNER_TEMP: cwd, GITHUB_REF_NAME: branch, GITHUB_SHA: sha, PAGES_SNAPSHOT: snapshot };
     return run({ env })`${ nodePath } ${ script } ${ args }`;
   }
-  async function list(sha = head, branch = 'master') {
-    const { stdout } = await runPages(undefined, sha, branch, '--pin');
+  async function list(sha = head, branch = 'master', args = ['--pin']) {
+    const { stdout } = await runPages(undefined, sha, branch, ...args);
     const { trigger, others, snapshot } = Object.fromEntries(stdout.trimEnd().split('\n').map(line => {
       const index = line.indexOf('=');
       return [line.slice(0, index), line.slice(index + 1)];
@@ -294,7 +309,12 @@ try {
 
   await run`git branch -D topic/a`;
   equal((await runPages(renamed.snapshot, head, 'Master')).stdout, '', 'a deleted branch makes the snapshot stale');
+  await fs.remove(page(topic.directory));
+  const deletion = await list(head, 'Master', []);
+  deepEqual(deletion.others.map(it => it.branch), ['github-pages-1', 'topic-a']);
+  equal((await runPages(deletion.snapshot, head, 'Master')).stdout, 'publish=true\ndirectory=Master\n', 'delete publishes from the default branch');
   await run`git branch -D topic-a github-pages-1`;
+  equal((await runPages(deletion.snapshot, head, 'Master')).stdout, '', 'another deletion invalidates the new snapshot');
   const single = await list(head, 'Master');
   deepEqual(single.trigger, [upper]);
   equal(single.others, undefined, 'a single eligible branch needs no second matrix');
