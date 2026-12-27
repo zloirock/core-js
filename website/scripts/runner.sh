@@ -18,16 +18,24 @@ LOCK_TIMEOUT=1800
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
+BUILD_ARGS=${1:+" branch=$1"}
+
+# A stale PID may have been reused. Match the runner path from website.yml and the exact target,
+# even if the shell that held the lock is gone. Keep non-ASCII branch names intact in ps output.
+is_old_build() {
+    [[ $OLD_PID =~ ^[1-9][0-9]*$ && $OLD_PID -gt 1 ]] &&
+        [[ $(LC_ALL=C.UTF-8 ps -ww -p "$OLD_PID" -o args= 2>/dev/null) == "node "*/runners/*/runner.mjs"$BUILD_ARGS" ]]
+}
+
 kill_old_build() {
     # Only the lock holder removes its PID file, before releasing the lock in cleanup.
-    if OLD_PID=$(cat "$PID_FILE" 2>/dev/null) && ps -p "$OLD_PID" > /dev/null 2>&1 &&
+    if OLD_PID=$(cat "$PID_FILE" 2>/dev/null) && is_old_build &&
         [ "$(readlink "$LOCK_FILE")" = "$REPLACE_HOLDER" ]; then
         REPLACE_HOLDER=
-        kill -TERM -"$OLD_PID"
+        kill -TERM -"$OLD_PID" || return
         echo "Previous build $OLD_PID in progress. Terminating..."
         sleep 2
-        if ps -p "$OLD_PID" > /dev/null 2>&1; then
-            kill -KILL -"$OLD_PID"
+        if is_old_build && kill -KILL -"$OLD_PID"; then
             echo "PID $OLD_PID still alive, sending SIGKILL!"
         fi
     fi
@@ -63,26 +71,27 @@ until ln -s "$$" "$LOCK_FILE" 2>/dev/null; do
     fi
 done
 
-CLEANED=0
 cleanup() {
-    if [ "$CLEANED" -eq 0 ]; then
-        CLEANED=1
-        if [ -n "$NODE_PID" ]; then
-            rm -f "$PID_FILE"
-            if ps -p "$NODE_PID" > /dev/null 2>&1; then
-                kill -TERM -"$NODE_PID" 2>/dev/null || true
-                kill -KILL -"$NODE_PID" 2>/dev/null || true
-            fi
+    trap '' HUP INT TERM
+    if [ -n "$NODE_PID" ]; then
+        rm -f "$PID_FILE"
+        if ps -p "$NODE_PID" > /dev/null 2>&1; then
+            kill -TERM -"$NODE_PID" 2>/dev/null || true
+            kill -KILL -"$NODE_PID" 2>/dev/null || true
         fi
-        # after the build is stopped and its PID file is removed, so that a waiting build starts only then
-        [ "$(readlink "$LOCK_FILE")" = "$$" ] && rm -f "$LOCK_FILE"
-        # the last: a cancelled job closes the output without a signal (ssh runs this without a terminal), and an `echo`
-        # into it kills the runner
-        echo "Cleaning up from $$$REPLACED"
     fi
+    # after the build is stopped and its PID file is removed, so that a waiting build starts only then
+    [ "$(readlink "$LOCK_FILE")" = "$$" ] && rm -f "$LOCK_FILE"
+    # the last: a cancelled job closes the output without a signal (ssh runs this without a terminal), and an `echo`
+    # into it kills the runner
+    echo "Cleaning up from $$$REPLACED"
 }
 
-trap cleanup EXIT HUP INT TERM
+# Exit directly on signals to the shell so only the build's status can indicate a replacement.
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "Lock acquired by $$, starting build..."
 
