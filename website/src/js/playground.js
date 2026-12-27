@@ -6,8 +6,8 @@ import scrollToElement from './scroll-to.js';
 
 hljs.registerLanguage('javascript', javascript);
 
-const hash = location.hash.slice(1);
-const pageParams = new URLSearchParams(hash);
+// Firefox < 41 already decodes location.hash. Keep the fragment encoded for URLSearchParams.
+const pageParams = new URLSearchParams(location.href.replace(/^[^#]*#?/, ''));
 const defaultCode = `import 'core-js/actual';
 
 await Promise.try(() => 42); // => 42
