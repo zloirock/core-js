@@ -114,7 +114,7 @@ jobs:
             # The remote shell must receive the branch name as a single literal argument.
             printf -v branch '%q' "$GITHUB_REF_NAME"
           fi
-          ssh "$SERVER" "cd /var/www/core-js/ && bash $RUN_DIR/runner.sh $branch"
+          ssh -o ServerAliveInterval=30 "$SERVER" "cd /var/www/core-js/ && bash $RUN_DIR/runner.sh $branch"
 
       - name: Remove website runner
         if: always()
