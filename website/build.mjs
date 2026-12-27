@@ -136,18 +136,14 @@ function getPage(pages, url) {
   return pages.get(pathname.replace(/\.html$/, '')) ?? pages.get(path.posix.join(pathname, 'index'));
 }
 
-// Only Markdown heading links carry the marker. Resolve them against the destination page, including its index alias.
+// Only fragments of in-page and versioned Markdown links carry the marker. Resolve those of headings against the
+// destination page, including its index alias. The code of the playground or an `id` typed as raw HTML stays as is.
 function resolveHeadingLinks(html, pages) {
-  return html.replaceAll(/href="(?<page>[^"#]*)#\0(?<slug>[^"]*)"/g, (_, page, slug) => {
-    const decoded = decodeUrlPart(slug);
-    const id = decoded.toLowerCase();
-    let prefix = HEADING_ID_PREFIX;
-    if (id.startsWith(prefix)) {
-      const headings = getPage(pages, page)?.headings;
-      if (!headings?.has(prefix + id)) prefix = '';
-    }
-    const hash = decoded === slug || decoded === id ? slug.toLowerCase() : encodeURIComponent(id);
-    return `href="${ page }#${ prefix }${ hash }"`;
+  return html.replaceAll(/href="(?<page>[^"]*?)#%00(?<slug>[^"]*)"/g, (_, page, slug) => {
+    const id = decodeUrlPart(slug).toLowerCase();
+    const headings = getPage(pages, page)?.headings;
+    const heading = [HEADING_ID_PREFIX + id, id].find(it => headings?.has(it));
+    return `href="${ page }#${ heading ? encodeURIComponent(heading) : slug }"`;
   });
 }
 
@@ -184,21 +180,23 @@ const renderer = {
       .replaceAll(/(?<=[^\s<>]{5}[./])(?=[(@A-Z[a-z{])|(?<=[^\s./<>]{7})(?=[A-Z][a-z]{3})/g, '<wbr>')
       .replaceAll(/core-js(?:\(-pure\))?/g, '<nobr>$&</nobr>');
   },
-  link({ href, title, tokens }) {
-    // the lexed content, not its text parsed again: an autolink's text would turn into a link nested in the link
-    const htmlContent = this.parser.parseInline(tokens);
+  link(token) {
+    let { href } = token;
+    let prefix = '';
+    let attributes = '';
     const inPage = href.startsWith('#');
-    const withDocsVersion = inPage || href.startsWith('{docs-version}/');
-    if (inPage) href = pagePath + href;
-    if (withDocsVersion) href = href.replace('#', '#\0');
-    else if (fileMetadata.repoPath && isRelativePath(href)) href = resolveRepositoryPath(href);
-    const isExternal = /^https?:\/\//.test(href);
-    let html = `<a href="${ href }"`;
-    if (withDocsVersion) html += ` class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }"`;
-    if (isExternal) html += ' target="_blank" rel="noopener"';
-    if (title) html += ` title="${ title.replaceAll(/["<>]/g, char => `&#${ char.codePointAt() };`) }"`;
-    html += `>${ htmlContent }</a>`;
-    return html;
+    if (inPage || href.startsWith('{docs-version}/')) {
+      prefix = inPage ? pagePath : '{docs-version}/';
+      if (!inPage) href = href.slice(prefix.length);
+      href = href.replace('#', '#\0');
+      attributes = ` class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }"`;
+    } else {
+      if (fileMetadata.repoPath && isRelativePath(href)) href = resolveRepositoryPath(href);
+      if (/^https?:\/\//.test(href)) attributes = ' target="_blank" rel="noopener"';
+    }
+    // Marked encodes the address, the marker becomes `%00`; the prefix is used verbatim, as in the menus
+    return Renderer.prototype.link.call(this, { ...token, href })
+      .replace(/^<a href="(?<url>[^"]*)"/, (_, url) => `<a href="${ prefix }${ url }"${ attributes }`);
   },
 };
 
