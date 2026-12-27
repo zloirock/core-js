@@ -6,8 +6,6 @@ import scrollToElement from './scroll-to.js';
 
 hljs.registerLanguage('javascript', javascript);
 
-// Firefox < 41 already decodes location.hash. Keep the fragment encoded for URLSearchParams.
-const pageParams = new URLSearchParams(location.href.replace(/^[^#]*#?/, ''));
 const defaultCode = `import 'core-js/actual';
 
 await Promise.try(() => 42); // => 42
@@ -253,11 +251,38 @@ function init() {
     }, 3000);
   }
 
-  const sharedCode = pageParams.get('code');
-  codeInput.value = sharedCode ?? (getStoredItem('code') || defaultCode);
-  let lastSaved = sharedCode === null ? codeInput.value : null;
+  function getPageParams() {
+    // Firefox < 41 already decodes location.hash.
+    return new URLSearchParams(location.href.replace(/^[^#]*#?/, ''));
+  }
 
-  function highlightCode() {
+  function setPageParams(params) {
+    // A bare hash would be resolved against <base>.
+    const hash = String(params);
+    history.replaceState(history.state, '', location.href.split('#', 1)[0] + (hash ? `#${ hash }` : ''));
+  }
+
+  // Back restores this tab's draft, which may differ from storage.
+  let draft = getStoredItem('code') || defaultCode;
+  let lastSaved = codeInput.value;
+
+  function saveDraft() {
+    const code = codeInput.value;
+    if (code !== lastSaved && setStoredItem('code', code)) lastSaved = code;
+    return code === lastSaved;
+  }
+
+  const versions = document.querySelector('.playground-versions .dropdown-block');
+  const versionLinks = versions.querySelectorAll('a');
+  versions.addEventListener('click', e => {
+    if (e.target !== versions) document.querySelector('.playground-versions .backdrop').click();
+  });
+
+  function updateEditor() {
+    const hash = `#${ new URLSearchParams({ code: codeInput.value }) }`;
+    // Setting link.hash can clear long URLs in IE11.
+    versionLinks.forEach(link => { link.href = link.href.split('#', 1)[0] + hash; });
+
     codeOutput.removeAttribute('data-highlighted');
     let val = codeInput.value;
     if (val.at(-1) === '\n') val += ' ';
@@ -265,11 +290,27 @@ function init() {
     hljs.highlightElement(codeOutput);
   }
 
-  highlightCode();
+  function loadCode() {
+    saveDraft();
+    codeInput.value = getPageParams().get('code') ?? draft;
+    lastSaved = codeInput.value;
+    updateEditor();
+  }
+
+  loadCode();
+  setInterval(saveDraft, 2000);
+  window.addEventListener('pagehide', saveDraft);
+  window.addEventListener('hashchange', loadCode);
+
   codeInput.addEventListener('input', () => {
-    // The user can restore this tab's original text after another tab saved a different draft.
-    lastSaved = null;
-    highlightCode();
+    lastSaved = null; // even if the user restored the original text
+    draft = codeInput.value;
+    const params = getPageParams();
+    if (params.has('code') && saveDraft()) {
+      params.delete('code'); // reload the saved edit instead of the shared example
+      setPageParams(params);
+    }
+    updateEditor();
   });
 
   codeInput.addEventListener('scroll', () => {
@@ -288,10 +329,9 @@ function init() {
   linkButtons.forEach(linkButton => {
     linkButton.addEventListener('click', e => {
       e.preventDefault();
+      const pageParams = getPageParams();
       pageParams.set('code', codeInput.value);
-      // the entry of the history is replaced, so that the back link leaves the playground at once; with the whole
-      // address, as a bare `#` would be resolved against `<base>`
-      history.replaceState(history.state, '', `${ location.href.split('#', 1)[0] }#${ pageParams }`);
+      setPageParams(pageParams);
       const copy = copyToClipboard(String(location));
       latestCopy = copy;
       copy.then(() => {
@@ -301,11 +341,6 @@ function init() {
       });
     });
   });
-
-  setInterval(() => {
-    const code = codeInput.value;
-    if (code !== lastSaved && setStoredItem('code', code)) lastSaved = code;
-  }, 2000);
 
   if (document.referrer !== '') {
     backLinkBlock.classList.add('active');
