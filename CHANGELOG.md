@@ -617,7 +617,7 @@
     - `%TypedArray%.prototype.fill` marked as properly supported from Chrome 59 because Chrome 58 converts the value once per element ([V8 fix](https://github.com/v8/v8/commit/2b1b32253bd4f0d6d97ae6c804d8e66eb1bfd07b))
     - `%TypedArray%.prototype.includes` no longer marked as supported in Hermes / React Native because it skips `fromIndex` conversion for non-numeric search values
     - Updated `%TypedArray%.prototype.{ indexOf, lastIndexOf }` compat data
-      - [Chrome 59](https://github.com/v8/v8/blob/5.9.211/src/builtins/builtins-typedarray.cc#L272-L325), NodeJS 8.3 and no support in Hermes / React Native because both methods skip `fromIndex` conversion for non-numeric search values in affected versions
+      - [Chrome 59](https://github.com/v8/v8/blob/5.9.211.38/src/builtins/builtins-typedarray.cc#L272-L335), NodeJS 8.3 and no support in Hermes / React Native because both methods skip `fromIndex` conversion for non-numeric search values in affected versions
       - [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=213715) because earlier versions convert `fromIndex` on empty typed arrays and throw when called without arguments
       - [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) for `indexOf` because it could return `-0` and [Firefox 53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317311) for `lastIndexOf` because it treated an explicit `undefined` as an omitted `fromIndex`
     - `%TypedArray%.prototype.set` no longer marked as supported in V8-based engines, Safari / iOS and Bun because copying between overlapping views of shared memory can corrupt data

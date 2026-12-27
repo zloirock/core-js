@@ -179,9 +179,9 @@ You can run parts of the test case separately:
   ```sh
   npx run-s prepare bundle-package test-publint
   ```
-- Checks for V8 protectors invalidation, unused modules, outdated `core-js-compat` data mapping and outdated dependencies (they only print reports, the last two require network access):
+- Checks for invalidated V8 protectors, built-ins that switch to dictionary mode in V8, unused modules, outdated `core-js-compat` data mapping and outdated dependencies (they only print reports, the last two require network access):
   ```sh
-  npx run-s prepare check
+  npx run-s prepare bundle-package check
   ```
 - If you want to run tests in a certain browser, at first, you should build packages and test bundles:
   ```sh

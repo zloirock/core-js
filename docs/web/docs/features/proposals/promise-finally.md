@@ -22,5 +22,7 @@ core-js(-pure)/es|stable|actual|full/promise/finally
 ```js
 Promise.resolve(42).finally(() => console.log('You will see it anyway'));
 
-Promise.reject(42).finally(() => console.log('You will see it anyway'));
+Promise.reject(42)
+  .finally(() => console.log('You will see it anyway'))
+  .catch(console.log); // -> 42
 ```

@@ -71,7 +71,9 @@ Promise.resolve(getJson()); // => ES promise
 ```js
 Promise.resolve(42).finally(() => console.log('You will see it anyway'));
 
-Promise.reject(42).finally(() => console.log('You will see it anyway'));
+Promise.reject(42)
+  .finally(() => console.log('You will see it anyway'))
+  .catch(console.log); // -> 42
 ```
 
 ## `Promise.all` examples
@@ -111,7 +113,7 @@ Promise.allSettled([
   Promise.resolve(1),
   Promise.reject(2),
   Promise.resolve(3),
-]).then(console.log); // -> [{ value: 1, status: 'fulfilled' }, { reason: 2, status: 'rejected' }, { value: 3, status: 'fulfilled' }]
+]).then(console.log); // -> [{ status: 'fulfilled', value: 1 }, { status: 'rejected', reason: 2 }, { status: 'fulfilled', value: 3 }]
 ```
 
 ## `Promise.any` examples
@@ -188,27 +190,32 @@ async function sleepError(time, msg) {
 
 In Node.js, as with the native implementation, the [`unhandledRejection`](https://nodejs.org/api/process.html#process_event_unhandledrejection) and [`rejectionHandled`](https://nodejs.org/api/process.html#process_event_rejectionhandled) events are available:
 ```ts
-process.on('unhandledRejection', (reason, promise) => console.log('unhandled', reason, promise));
-process.on('rejectionHandled', promise => console.log('handled', promise));
+process.on('unhandledRejection', reason => console.log('unhandled', reason));
+process.on('rejectionHandled', () => console.log('handled'));
 
 let promise = Promise.reject(42);
-// -> unhandled 42 [object Promise]
+// -> unhandled 42
 
 setTimeout(() => promise.catch(() => { /* empty */ }), 1e3);
-// -> handled [object Promise]
+// -> handled
 ```
-In a browser, an unhandled rejection is reported to the console by default; you can also add handlers for unhandled and later handled rejections, for example:
+In a browser, an unhandled rejection is reported to the console by default. You can listen for both the rejection and its later handling with `addEventListener` or the `onunhandledrejection` and `onrejectionhandled` properties.
 <!-- eslint-disable promise/prefer-await-to-then -- demonstrate a late rejection handler -->
 ```js
-globalThis.addEventListener('unhandledrejection', e => console.log('unhandled', e.reason, e.promise));
-globalThis.addEventListener('rejectionhandled', e => console.log('handled', e.reason, e.promise));
-// or
-globalThis.onunhandledrejection = e => console.log('unhandled', e.reason, e.promise);
-globalThis.onrejectionhandled = e => console.log('handled', e.reason, e.promise);
+const promise = Promise.reject(42);
 
-let promise = Promise.reject(42);
-// -> unhandled 42 [object Promise]
+function trackRejection(event) {
+  if (event.promise !== promise) return;
+  globalThis.removeEventListener(event.type, trackRejection);
 
-setTimeout(() => promise.catch(() => { /* empty */ }), 1e3);
-// -> handled 42 [object Promise]
+  if (event.type === 'unhandledrejection') {
+    console.log('unhandled', event.reason); // -> unhandled 42
+    setTimeout(() => promise.catch(() => { /* empty */ }), 1e3);
+  } else {
+    console.log('handled', event.reason);   // -> handled 42
+  }
+}
+
+globalThis.addEventListener('unhandledrejection', trackRejection);
+globalThis.addEventListener('rejectionhandled', trackRejection);
 ```

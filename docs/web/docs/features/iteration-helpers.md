@@ -42,5 +42,5 @@ iterator.next().value; // => 3
 iterator.next().value; // => undefined
 
 getIteratorMethod({}); // => undefined
-getIterator({});       // => TypeError: [object Object] is not iterable
+getIterator({});       // => TypeError: Expected an iterable
 ```
