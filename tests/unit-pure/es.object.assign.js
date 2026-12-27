@@ -3,6 +3,7 @@ import {
   FIREFOX_LEGACY_PROXY,
   FIREFOX_SPLIT_OWN_KEYS,
   FREEZING,
+  IE_COMPUTED_WRITE_BUG,
   OBJECT_NAMES_ORDER,
   RHINO,
   SAFARI_PROXY_SYMBOL_ORDER,
@@ -127,15 +128,20 @@ if (DESCRIPTORS) QUnit.test('Object.assign stops at the first error', assert => 
   const error = new Error('assign');
   function fail() { throw error; }
   function isExpected(thrown) { return thrown === error; }
-  for (const kind of ['getter', 'setter', 'read-only']) {
-    if (kind === 'read-only' && !STRICT) continue;
+  for (const kind of ['getter', 'setter', 'read-only', 'read-only index']) {
+    const readOnly = kind === 'read-only' || kind === 'read-only index';
+    if (readOnly && !STRICT) continue;
+    if (kind === 'read-only' && IE_COMPUTED_WRITE_BUG) continue;
+    const key = kind === 'read-only index' ? '0' : 'a';
     const target = { b: 0 };
-    const source = kind === 'getter' ? defineProperty({}, 'a', { enumerable: true, get: fail }) : { a: 1 };
+    const source = {};
+    if (kind === 'getter') defineProperty(source, 'a', { enumerable: true, get: fail });
+    else source[key] = 1;
     if (kind === 'setter') defineProperty(target, 'a', { set: fail });
-    else if (kind === 'read-only') defineProperty(target, 'a', { value: 0 });
+    else if (readOnly) defineProperty(target, key, { value: 0 });
     let reads = 0;
     defineProperty(source, 'b', { enumerable: true, get() { return ++reads; } });
-    const expected = kind === 'read-only' ? TypeError : isExpected;
+    const expected = readOnly ? TypeError : isExpected;
     assert.throws(() => assign(target, source, { c: 3 }), expected, kind);
     assert.same(reads, 0, `${ kind }: next getter is not called`);
     assert.same(target.b, 0, `${ kind }: next property is not assigned`);

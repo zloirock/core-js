@@ -98,6 +98,8 @@ export const IE8_REPLACE_LAST_INDEX_BUG = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MO
 // IE8- document modes of IE11: unmatched captures are empty strings instead of `undefined` in native `RegExp#exec`
 // and in the arguments of the native `String#replace` callback, so the polyfill has nothing to restore `undefined` from.
 export const IE8_UNMATCHED_CAPTURES_BUG = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
+// IE10-11 silently ignore strict writes to read-only properties with computed names, but throw for indices.
+export const IE_COMPUTED_WRITE_BUG = IE_DOCUMENT_MODE === 10 || IE_DOCUMENT_MODE === 11;
 // IE7 and IE8 document modes: a blank iframe has no `RegExp` constructor.
 export const FOREIGN_REGEXP = !!GLOBAL.document && IE_DOCUMENT_MODE !== 7 && IE_DOCUMENT_MODE !== 8;
 
