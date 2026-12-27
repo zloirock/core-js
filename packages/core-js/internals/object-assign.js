@@ -28,13 +28,18 @@ module.exports = objectEnumerationBug('assign') || fails(function () {
   A[symbol] = 7;
   // eslint-disable-next-line es/no-array-prototype-foreach -- safe
   alphabet.split('').forEach(function (chr) { B[chr] = chr; });
-  return $assign({}, A)[symbol] !== 7 || objectKeys($assign({}, B)).join('') !== alphabet;
-}) || FREEZING && !fails(function () {
-  // Safari 12-14 ignores failed addition of properties to non-extensible targets
-  // accessors on `Object.prototype` hide it for targets that inherit from it
-  // https://bugs.webkit.org/show_bug.cgi?id=220712
-  // eslint-disable-next-line es/no-object-create, es/no-object-preventextensions -- safe
-  $assign(Object.preventExtensions(Object.create(null)), { a: 1 });
+  // accessors on `Object.prototype` hide the Safari bug for targets that inherit from it
+  var target = { __proto__: null, b: 0 };
+  return $assign({}, A)[symbol] !== 7
+    || objectKeys($assign({}, B)).join('') !== alphabet
+    // Safari 12-14 ignores failed addition of properties to non-extensible targets
+    // https://bugs.webkit.org/show_bug.cgi?id=220712
+    // Firefox 36-38 continues copying properties after an error, so `a` should precede `b`
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1103344
+    || FREEZING && (!fails(function () {
+      // eslint-disable-next-line es/no-object-preventextensions -- safe
+      $assign(Object.preventExtensions(target), B);
+    }) || target.b);
 }) ? function assign(target, source) { // eslint-disable-line no-unused-vars -- required for `.length`
   var T = toObject(target);
   var argumentsLength = arguments.length;

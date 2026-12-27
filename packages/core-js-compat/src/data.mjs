@@ -1528,7 +1528,9 @@ export const data = {
     chrome: '49',
     // order of operations bug
     // edge: '13',
-    firefox: '36',
+    // continues copying properties after an error in Firefox 36-38
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1103344
+    firefox: '39', // '36',
     // hermes: '0.4', // skips keys that become enumerable
     ladybird: '2026.47.7',
     // rhino: '1.9.0', // skips keys that become enumerable

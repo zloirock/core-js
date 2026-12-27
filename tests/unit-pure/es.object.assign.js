@@ -123,6 +123,26 @@ if (DESCRIPTORS) QUnit.test('Object.assign enumerability changes', assert => {
   assert.deepEqual(assign({}, source), { 1: 1, 3: 3 }, 'non-enumerable numeric keys on null-prototype objects');
 });
 
+if (DESCRIPTORS) QUnit.test('Object.assign stops at the first error', assert => {
+  const error = new Error('assign');
+  function fail() { throw error; }
+  function isExpected(thrown) { return thrown === error; }
+  for (const kind of ['getter', 'setter', 'read-only']) {
+    if (kind === 'read-only' && !STRICT) continue;
+    const target = { b: 0 };
+    const source = kind === 'getter' ? defineProperty({}, 'a', { enumerable: true, get: fail }) : { a: 1 };
+    if (kind === 'setter') defineProperty(target, 'a', { set: fail });
+    else if (kind === 'read-only') defineProperty(target, 'a', { value: 0 });
+    let reads = 0;
+    defineProperty(source, 'b', { enumerable: true, get() { return ++reads; } });
+    const expected = kind === 'read-only' ? TypeError : isExpected;
+    assert.throws(() => assign(target, source, { c: 3 }), expected, kind);
+    assert.same(reads, 0, `${ kind }: next getter is not called`);
+    assert.same(target.b, 0, `${ kind }: next property is not assigned`);
+    assert.same(target.c, undefined, `${ kind }: next source is not copied`);
+  }
+});
+
 if (STRICT && FREEZING) QUnit.test('Object.assign non-extensible target', assert => {
   for (const method of ['preventExtensions', 'seal']) for (const prototype of [Object.prototype, null]) {
     const target = create(prototype);

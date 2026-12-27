@@ -56,7 +56,7 @@
 - Fixed [native `Array.prototype.flat` in Rhino 1.9.0-1.9.3](https://github.com/mozilla/rhino/pull/2601) converting `depth` before reading `length`, consulting the constructors of nested arrays and setting `length` on the `@@species` result
 - Fixed native `Array.prototype.sort` changing the array when the comparator throws in V8 < 7.6, Safari < 14.1 and Hermes
 - Fixed unstable sorting in `Array.prototype.sort` and `Array.prototype.toSorted` in older JavaScriptCore versions without `navigator.userAgent`
-- Fixed native `Object.assign` ignoring failed addition of properties to non-extensible objects in [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712)
+- Fixed native `Object.assign` continuing to copy properties after an error in [Firefox 36-38](https://bugzilla.mozilla.org/show_bug.cgi?id=1103344) and ignoring failed addition of properties to non-extensible objects in [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712)
 - Fixed unnecessary replacement of native `Object.{ entries, values }` in Safari 10.1-13.1 and `Object.assign` in Safari 10-11, a regression since 3.52.0
 - Fixed `RegExp` and `RegExp.prototype.compile` throwing on Java strings used as patterns or flags in Rhino, a regression since 3.52.0
 - Fixed the `RegExp.prototype.exec` polyfill unnecessarily calling flag getters, a regression since 3.6.0. It also avoids copying the regular expression in IE <= 8 when there is no match or the pattern has no capturing groups
@@ -142,7 +142,7 @@
   - `btoa` marked as properly supported from Chrome 30, Opera 17, Safari 7.1, iOS 8.0 and PhantomJS 2.0 because earlier Chromium and WebKit versions convert `null` to an empty string
   - `URL`, `URL.{ canParse, parse }` and `URLSearchParams` marked as properly supported from Edge 133 instead of Edge 130 because [Microsoft temporarily disabled parsing of non-special URLs](https://learn.microsoft.com/en-gb/answers/questions/2110073/edge-130-breaks-file-url-links)
   - `Function.prototype.bind` marked as properly supported from Chrome 14, Android 4.1, Opera 15 and NodeJS 0.5.1 because earlier versions add own `prototype` to bound functions
-  - `Object.assign` marked as properly supported from Safari and iOS 15.0 because Safari 9 skips properties that become enumerable during iteration and [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712) ignores failed addition of properties to non-extensible objects
+  - `Object.assign` marked as properly supported from Firefox 39 because [Firefox 36-38](https://bugzilla.mozilla.org/show_bug.cgi?id=1103344) continues copying properties after an error, and from Safari and iOS 15.0 because Safari 9 skips properties that become enumerable during iteration and [Safari 12-14](https://bugs.webkit.org/show_bug.cgi?id=220712) ignores failed addition of properties to non-extensible objects
   - `String.prototype.{ anchor, fontcolor, fontsize, link }` marked as properly supported from Safari 6.1 and iOS 7.0 because earlier versions do not escape quotes
   - `DOMException.prototype[@@toStringTag]` marked as supported from Chrome 50 instead of Chrome 49
   - `Iterator` constructor marked as properly supported from Deno 1.41.3 instead of Deno 1.38.1 because earlier versions have `Iterator.prototype.{ constructor, @@toStringTag }` as writable data properties instead of accessors

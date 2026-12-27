@@ -1810,10 +1810,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     if (!OBJECT_ENUMERATION_SUPPORT('assign')) return false;
     // Safari 12-14 ignores failed addition of properties to non-extensible targets
     // https://bugs.webkit.org/show_bug.cgi?id=220712
+    // Firefox 36-38 continues copying properties after an error
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1103344
+    var target = Object.create(null);
+    target.b = 0;
+    Object.preventExtensions(target);
     try {
-      Object.assign(Object.preventExtensions(Object.create(null)), { a: 1 });
+      Object.assign(target, { a: 1, b: 1 });
       return false;
-    } catch (error) { /* empty */ }
+    } catch (error) {
+      if (target.b !== 0) return false;
+    }
     var A = {};
     var B = {};
     var symbol = Symbol('assign detection');
