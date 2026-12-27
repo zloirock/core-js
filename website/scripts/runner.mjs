@@ -162,10 +162,10 @@ async function clearDeletedBranches() {
 async function clearOldBuilds() {
   console.log('Clearing old builds...');
   console.time('Cleared old builds');
-  const excluded = await getExcludedBuilds();
+  const excluded = new Set(await getExcludedBuilds());
   const errors = [];
   for (const build of await readdir(BUILDS_ROOT_DIR)) {
-    if (excluded.includes(build)) continue;
+    if (excluded.has(build)) continue;
     const dir = join('./', BUILDS_ROOT_DIR, '/', build);
     try {
       await rm(dir, { recursive: true, force: true });

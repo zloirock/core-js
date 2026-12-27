@@ -23,7 +23,8 @@ export async function isExists(target) {
   try {
     await access(target, constants.F_OK);
     return true;
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return false;
   }
 }
