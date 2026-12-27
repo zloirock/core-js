@@ -12,7 +12,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.toReversed', assert => {
 
     const input = [$(1), $(2)];
     const array = new TypedArray(input);
-    assert.notSame(array.toReversed(), array, 'returns a new typed array');
+    const result = array.toReversed();
+    assert.notSame(result, array, 'returns a new typed array');
+    assert.same(Object.getPrototypeOf(result), TypedArray.prototype, `returns a ${ name }`);
     input.forEach((value, index) => assert.same(array[index], value, 'preserves the receiver'));
     assert.deepEqual(new TypedArray([$(1), $(2), $(3), $(4)]).toReversed(), new TypedArray([$(4), $(3), $(2), $(1)]), 'works #1');
     assert.deepEqual(new TypedArray([$(1), $(2), $(3)]).toReversed(), new TypedArray([$(3), $(2), $(1)]), 'works #2');

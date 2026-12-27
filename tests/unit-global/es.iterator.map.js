@@ -1,5 +1,5 @@
 import { createIterator, observableReturn } from '../helpers/helpers.js';
-import { STRICT, STRICT_THIS } from '../helpers/constants.js';
+import { STRICT_CALL, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('Iterator#map', assert => {
   const { map } = Iterator.prototype;
@@ -19,7 +19,7 @@ QUnit.test('Iterator#map', assert => {
     assert.same(counter, 0, 'counter');
   }).toArray();
 
-  if (STRICT) {
+  if (STRICT_CALL) {
     assert.throws(() => map.call(undefined, () => { /* empty */ }), TypeError);
     assert.throws(() => map.call(null, () => { /* empty */ }), TypeError);
   }

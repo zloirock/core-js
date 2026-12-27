@@ -65,7 +65,11 @@ var getTypedArrayConstructor = function (it) {
   var proto = getPrototypeOf(it);
   if (!isObject(proto)) return;
   var state = getInternalState(proto);
-  return (state && hasOwn(state, TYPED_ARRAY_CONSTRUCTOR)) ? state[TYPED_ARRAY_CONSTRUCTOR] : getTypedArrayConstructor(proto);
+  if (!hasOwn(state, TYPED_ARRAY_CONSTRUCTOR)) return getTypedArrayConstructor(proto);
+  var C = state[TYPED_ARRAY_CONSTRUCTOR];
+  // Rhino 1.7.x treats different typed array prototypes as the same WeakMap key.
+  // https://github.com/mozilla/rhino/issues/2625
+  return C.prototype === proto ? C : proto.constructor;
 };
 
 var isTypedArray = function (it) {
