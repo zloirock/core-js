@@ -84,7 +84,7 @@ function escapeLabel(label) {
 }
 
 function getBundlesPath(version) {
-  return path.join(config.bundlesPath, encodePath(version.branch ?? version.tag));
+  return path.posix.join(config.bundlesPath, encodePath(version.branch ?? version.tag));
 }
 
 async function buildVersionsMenuList(versions, currentPath, section) {

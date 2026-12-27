@@ -24,6 +24,8 @@ try {
   const version = { branch: targetBranch, label: targetBranch };
   await hasDocsLocal(BUILD_SRC_DIR);
   expandVersionsConfig(await fs.readJson(config.versionsFile));
+  // A case-insensitive file system can retain the casing of a previous branch in the bundle paths.
+  await fs.remove(path.join(config.srcDir, 'public/bundles'));
   await buildAndCopyCoreJS(version, BUILD_SRC_DIR);
 
   await copyBabelStandalone(BUILD_SRC_DIR);
