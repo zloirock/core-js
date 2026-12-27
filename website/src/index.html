@@ -27,6 +27,8 @@
       }
     </script>
     {core-js-bundle-esmodules}
+    <!-- Safari 10.1 runs `nomodule` scripts too. The legacy plugin adds the same fix, but after the scripts below -->
+    <script nomodule>!function(){var e=document,t=e.createElement("script");if(!("noModule"in t)&&"onbeforeload"in t){var n=!1;e.addEventListener("beforeload",(function(e){if(e.target===t)n=!0;else if(!e.target.hasAttribute("nomodule")||!n)return;e.preventDefault()}),!0),t.type="module",t.src=".",e.head.appendChild(t),t.remove()}}();</script>
     {core-js-bundle}
     <script type="module" src="js/main.js"></script>
     <script type="module" src="js/content-menu.js"></script>
