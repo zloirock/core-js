@@ -33,6 +33,11 @@ function collect(node, page, main = false, menu = false) {
         const link = name === 'href' && (node.tagName === 'a' || node.tagName === 'area');
         if (link && value === '#') continue; // the Playground Back link
         page.links.push({ location, value, link, menu, main });
+      } else if (name === 'srcset' || name === 'imagesrcset') {
+        // as in HTML, an address ends at ASCII whitespace and can contain commas, a descriptor goes after it up to a comma
+        for (const { groups } of value.matchAll(/(?<url>[^\t\n\f\r ,](?:[^\t\n\f\r ]*[^\t\n\f\r ,])?)(?:[\t\n\f\r ][^,]*)?/g)) {
+          page.links.push({ location, value: groups.url, link: false, menu, main });
+        }
       }
     }
   }

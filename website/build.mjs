@@ -159,19 +159,19 @@ function resolveHeadingLinks(html, pages) {
   });
 }
 
-// no scheme, no protocol-relative host, not an anchor, a query or a placeholder
+// not empty, no scheme, no protocol-relative host, not an anchor, a query or a placeholder
 function isRelativePath(href) {
-  return !/^(?:[a-z][\d+\-.a-z]*:|\/\/|[#?{])/i.test(href);
+  return !/^(?:$|[a-z][\d+\-.a-z]*:|\/\/|[#?{])/i.test(href);
 }
 
-// a copy of a repository file (see `copyCommonFiles`) links other repository files by paths relative to its place there
-function resolveRepositoryPath(href) {
+// a copy of a repository file (see `copyCommonFiles`) refers to other repository files by paths relative to its place there
+function resolveRepositoryPath(href, kind) {
   const { posix } = path;
-  const [link, hash] = href.split('#', 2);
+  const [link] = href.split(/[#?]/, 1);
   const target = link.startsWith('/') ? posix.normalize(link.slice(1)) : posix.join(posix.dirname(fileMetadata.repoPath), link);
   // GitHub redirects between `tree` and `blob` anyway, the extension only saves the redirect
-  const kind = posix.extname(target) ? 'blob' : 'tree';
-  return `${ config.repositoryURL }/${ kind }/${ encodePath(fileMetadata.repoBranch) }/${ target }${ hash === undefined ? '' : `#${ hash }` }`;
+  kind ??= posix.extname(target) ? 'blob' : 'tree';
+  return `${ config.repositoryURL }/${ kind }/${ encodePath(fileMetadata.repoBranch) }/${ target }${ href.slice(link.length) }`;
 }
 
 const renderer = {
@@ -209,6 +209,11 @@ const renderer = {
     // Marked encodes the address, the marker becomes `%00`; the prefix is used verbatim, as in the menus
     return Renderer.prototype.link.call(this, { ...token, href })
       .replace(/^<a href="(?<url>[^"]*)"/, (_, url) => `<a href="${ prefix }${ url }"${ attributes }`);
+  },
+  image(token) {
+    if (!fileMetadata.repoPath || !isRelativePath(token.href)) return false;
+    // `raw` is the file itself, `blob` is a page around it
+    return Renderer.prototype.image.call(this, { ...token, href: resolveRepositoryPath(token.href, 'raw') });
   },
 };
 
