@@ -2908,13 +2908,39 @@ const globalsZX = {
 
 // Markdown needs the JavaScript config to run its code block processor.
 const jsFile = '*.{cjs,js,mjs,md}';
-const nodePackageFiles = `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)/**/${ jsFile }`;
+const nodePackageDirs = 'packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)';
+const nodePackageFiles = `${ nodePackageDirs }/**/${ jsFile }`;
 const namedFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
 const e2eUsagePureTSFiles = 'tests/e2e-usage-pure/**/*.ts';
 const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
 const tsFiles = ['packages/core-js-types/src/**/*.d.ts', typeDefinitionsTestsFiles];
+
+const esModuleFiles = [
+  '**/*.mjs',
+  // These packages declare "type": "module". Browser scripts and bundler inputs have their own profiles.
+  `${ nodePackageDirs }/**/*.js`,
+  'tests/@(eslint|polyfill-provider|transpiler-perf|type-definitions|unplugin)/**/*.js',
+  'tests/e2e-libs/*.js',
+  'tests/e2e-libs/!(harness)/**/*.js',
+  'website/*.js',
+  'website/!(src)/**/*.js',
+];
+
+const nodeDevIgnores = [
+  '**/*.md/**',
+  // These scripts run in the engines being tested.
+  'tests/@(compat|unit-bun|unit-deno)/*.js',
+  'tests/compat/@(cloudflare|deno)-runner.mjs',
+  'tests/karma/qunit-errors.js',
+  'tests/@(helpers|unit-@(browser|global|pure)|e2e-usage-pure|wpt-url-resources)/**',
+  'tests/e2e-libs/harness/*.js',
+  // inputs of the bundlers under test
+  'tests/transpiler-integration/@(input-*|lazy-chunk).js',
+  'tests/transpiler-integration/*/src/**',
+  'website/src/**',
+];
 
 export default [
   // Check blog posts and translations for Markdown only.
@@ -2964,14 +2990,14 @@ export default [
     },
   },
   {
-    files: [
-      '**/*.mjs',
-      nodePackageFiles,
-      `tests/eslint/**/${ jsFile }`,
-    ],
+    files: esModuleFiles,
     languageOptions: {
       sourceType: 'module',
     },
+  },
+  {
+    files: esModuleFiles,
+    ignores: nodeDevIgnores,
     rules: {
       // prefer top-level await
       'unicorn/prefer-top-level-await': ERROR,
@@ -3139,19 +3165,7 @@ export default [
       `scripts/**/${ jsFile }`,
       '@(tests|website)/**/*.{cjs,js,mjs}',
     ],
-    ignores: [
-      '**/*.md/**',
-      // These scripts run in the engines being tested.
-      'tests/@(compat|unit-bun|unit-deno)/*.js',
-      'tests/compat/@(cloudflare|deno)-runner.mjs',
-      'tests/karma/qunit-errors.js',
-      'tests/@(helpers|unit-@(browser|global|pure)|e2e-usage-pure|wpt-url-resources)/**',
-      'tests/e2e-libs/harness/*.js',
-      // inputs of the bundlers under test
-      'tests/transpiler-integration/@(input-*|lazy-chunk).js',
-      'tests/transpiler-integration/*/src/**',
-      'website/src/**',
-    ],
+    ignores: nodeDevIgnores,
     rules: nodeScripts,
   },
   {
