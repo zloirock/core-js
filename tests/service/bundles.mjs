@@ -118,6 +118,7 @@ try {
   await checkClockRollback();
   await checkInvalidOrder();
   await checkDuplicateActivation();
+  await checkLostOrderRollback();
   await checkTransientFailure();
   await checkBusyDirectories();
 } finally {
@@ -1267,6 +1268,37 @@ async function checkClockRollback() {
   strictEqual(await third.modules('one'), null, 'bundles-4: an older deployment cannot take both slots');
 }
 
+async function checkLostOrderRollback() {
+  for (const [damage, retain] of [['missing', 1], ['corrupt', 1], ['missing', 2], ['corrupt', 2]]) {
+    const cache = join(directory, `${ damage }-rollback-${ retain }`);
+    const order = join(cache, 'core-js-service', 'order');
+    const options = { directory: cache, retain, targets: { ie: '11' }, warn() { /* lost history */ } };
+    const initial = createService({ ...options, scope: ['es.array.at'] });
+    await initial.start().warmed;
+    if (damage === 'missing') await rm(order);
+    else await writeFile(order, '{');
+
+    for (const name of ['es.array.at', 'es.promise.try', 'es.object.has-own'].slice(0, retain + 1)) {
+      const cancelled = createService({ ...options, scope: [name] });
+      await cancelled.start({ signal: AbortSignal.abort() }).warmed;
+    }
+    for (let i = 0; i < 2; i++) {
+      const next = createService({ ...options, scope: ['es.object.group-by'] });
+      await checkRetainedResponse(initial, next, 'gzip');
+      await next.start().warmed;
+      await checkRetainedResponse(initial, next, 'gzip');
+    }
+    if (retain === 2) {
+      const another = createService({ ...options, scope: ['es.map.group-by'] });
+      await another.start().warmed;
+      await checkRetainedResponse(initial, another, 'gzip');
+    }
+    const later = createService({ ...options, scope: [] });
+    await later.start().warmed;
+    strictEqual(await later.bundles.get(initial.plan.baseline.bundleId, 'gzip'), null, 'bundles-4: resume retention after confirmation');
+  }
+}
+
 async function checkDuplicateActivation() {
   const cache = join(directory, 'duplicate-activation');
   const options = { directory: cache, targets: { ie: '11' }, retain: 1, warn() { /* damaged order */ } };
@@ -1299,6 +1331,10 @@ async function checkInvalidOrder() {
     JSON.stringify({ active: [NEXT], confirmed: [NEXT, NEXT] }),
     JSON.stringify({ active: [NEXT], confirmed: [GENERATION] }),
     JSON.stringify({ active: [NEXT, '../escape'], confirmed: [] }),
+    JSON.stringify({ active: [NEXT], confirmed: [], recovering: null }),
+    JSON.stringify({ active: [NEXT], confirmed: [], recovering: [NEXT, NEXT] }),
+    JSON.stringify({ active: [NEXT], confirmed: [NEXT], recovering: [NEXT] }),
+    JSON.stringify({ active: [NEXT], confirmed: [], recovering: [GENERATION] }),
   ]) {
     await writeFile(file, invalid);
     const reopened = store({ directory: target, generation: THIRD, retain: 1 });
@@ -1306,7 +1342,14 @@ async function checkInvalidOrder() {
   }
   const restored = store({ directory: target });
   await restored.activate();
-  deepStrictEqual(await readOrder(root), { active: [GENERATION], confirmed: [] }, 'bundles-4: restart the order after corruption');
+  deepStrictEqual(await readOrder(root), { active: [GENERATION], confirmed: [], recovering: [GENERATION] }, 'bundles-4: restart the order after corruption');
+  const restarted = store({ directory: target });
+  await restarted.activate();
+  ok(await restarted.complete(), 'bundles-4: confirm a recovered generation after restart');
+  deepStrictEqual(await readOrder(root), { active: [GENERATION], confirmed: [GENERATION] }, 'bundles-4: confirmation ends recovery');
+  const confirmedWindow = store({ directory: target, generation: THIRD });
+  deepStrictEqual(await confirmedWindow.modules('aaa'), [], 'bundles-4: keep the confirmed generation');
+  strictEqual(await confirmedWindow.modules('bbb'), null, 'bundles-4: the confirmed generation fills the window');
   await rm(file);
   strictEqual(await store({ directory: target }).has('aaa'), true, 'bundles-4: missing order leaves current bytes usable');
   const reader = store({ directory: target, generation: THIRD, retain: 1 });

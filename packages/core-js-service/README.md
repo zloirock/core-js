@@ -119,7 +119,9 @@ For example, with `retain: 1`, start a rollback from B to A and cancel it before
 
 Reserve `<directory>/core-js-service/` for this application's cache. After confirmation, cleanup keeps the current generation and the previous generations selected at startup. It deletes each obsolete directory **with all its contents**, including incomplete bundles and any files you added.
 
-The service retries failed disk reads once. If the order file is missing or damaged, the service starts a new history. For positive retention it warns and loads unlisted generations last, outside the limit, until enough newer generations have been confirmed to fill both groups. A persistent error reading the order file leaves it untouched and prevents automatic cleanup. An incomplete directory scan defers cleanup. With `retain: 0`, the service can still remove accessible generations after a successful scan of the cache root.
+The service retries failed disk reads once. If the order file is missing or fails structural validation, the service starts a new history. It cannot detect changes that leave the structure valid. For positive retention it warns and loads unlisted generations last, outside the limit, until enough newer generations have been confirmed to fill both groups. Restarting one of those generations preserves its protection until it completes or both groups fill.
+
+A persistent error reading the order file leaves it untouched and prevents automatic cleanup. An incomplete directory scan defers cleanup. With `retain: 0`, the service can still remove accessible generations after a successful scan of the cache root.
 
 Upgrading only Rolldown or SWC does not change bundle IDs. To deploy changed output, use a fresh cache directory and a new public route so previously cached URLs keep their original bytes.
 

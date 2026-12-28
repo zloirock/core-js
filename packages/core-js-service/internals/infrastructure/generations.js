@@ -55,8 +55,10 @@ function moveFirst(id, ids) {
   return [id, ...ids.filter(other => other !== id)];
 }
 
-export async function recordActivation({ orderPath, id, active, confirmed }, complete = false) {
+export async function recordActivation({ orderPath, id, active, confirmed, recovering }, complete = false) {
   const order = { active, confirmed: complete ? moveFirst(id, confirmed) : confirmed };
+  const remaining = complete ? recovering.filter(other => other !== id) : recovering;
+  if (remaining.length) order.recovering = remaining;
   await writeFileAtomically(orderPath, JSON.stringify(order));
 }
 
@@ -69,7 +71,11 @@ function parseOrder(bytes) {
   }
   if (!Array.isArray(order?.active) || !Array.isArray(order.confirmed)) return;
   const known = new Set(order.active);
-  if (known.size !== order.active.length || new Set(order.confirmed).size !== order.confirmed.length) return;
+  const confirmed = new Set(order.confirmed);
+  if (known.size !== order.active.length || confirmed.size !== order.confirmed.length) return;
+  const { recovering = [] } = order;
+  if (!Array.isArray(recovering) || new Set(recovering).size !== recovering.length
+    || recovering.some(id => !known.has(id) || confirmed.has(id))) return;
   if (order.active.every(id => typeof id == 'string' && /^[0-9a-f]{16}$/.test(id))
     && order.confirmed.every(id => known.has(id))) return order;
 }
@@ -91,6 +97,7 @@ async function scanGenerations(root, generation, retain) {
   const interrupted = [];
   const present = new Set();
   let failure = current.activationError;
+  let reactivating = false;
 
   for (const entry of listing.value ?? [name]) {
     const folder = cachePath(root, entry);
@@ -115,11 +122,16 @@ async function scanGenerations(root, generation, retain) {
     }
     const entries = await readWithRetry(readdir, folder);
     const files = entries.value?.filter(file => file.endsWith('.json'));
-    if (id === generation) current.files = files ?? [];
-    else if (files) previous.set(id, { id, folder, files });
+    if (id === generation) {
+      current.files = files ?? [];
+      // An interrupted reactivation cannot establish whether the lost history confirmed this generation.
+      reactivating = !order?.active.includes(id) && (current.files.length > 0 || !!entries.error);
+    } else if (files) previous.set(id, { id, folder, files });
     else failure ??= entries.error;
   }
 
+  current.recovering = order?.recovering?.filter(id => present.has(id)) ?? [];
+  if (reactivating) current.recovering.push(generation);
   current.active = moveFirst(generation, order?.active.filter(id => present.has(id)) ?? []);
   current.confirmed = order?.confirmed.filter(id => present.has(id)) ?? [];
   return { current, previous, interrupted, failure };
@@ -137,10 +149,18 @@ export async function discover(root, generation, retain) {
   const recent = current.active.filter(published);
   const confirmed = current.confirmed.filter(published).slice(0, limit);
   const selected = new Set([...recent.slice(0, limit), ...confirmed]);
+  const unordered = [];
+  if (confirmed.length < limit) {
+    for (const id of current.recovering) {
+      if (published(id) && !selected.has(id)) {
+        selected.add(id);
+        unordered.push(id);
+      }
+    }
+  }
   const retained = recent.filter(id => selected.has(id)).map(id => previous.get(id));
 
   // After losing the order, keep unlisted bundles until newer confirmations fill both windows.
-  const unordered = [];
   if (confirmed.length < limit) {
     const known = new Set(current.active);
     for (const [id, row] of previous) {
