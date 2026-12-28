@@ -249,6 +249,28 @@ use(second.m.fround(1.25));`;
   check(`${ method }/moved member of a tree without positions`, again.code, fresh.code);
 }
 
+// A rewritten pattern splits its declaration and moves the constructor captured beside it, along with the class that
+// reads it. No span leads back to either in such a tree, and the static method is still served.
+for (const [name, capture] of [['alias', 'Array'], ['heritage', 'class extends Array {}']]) {
+  const source = `const { parse } = JSON, C = ${ capture }, Reader = class { list = C.from([1]); }; `
+    + 'export function patch(value) { globalThis.Array = value; } export { parse, Reader };';
+  const { code } = await transformFromAstAsync(await parseWithoutPositions(source), source, { ...base, cloneInputAst: false, plugins: [[plugin, options]] });
+  checkTruthy(`${ name } beside a rewritten pattern of a tree without positions`, /array\/from/.test(code));
+}
+
+// Another plugin builds member nodes without positions. The class stored right before the read still owns it, so the
+// output needs no native static.
+{
+  const source = 'export function patch(value) { globalThis.self = value; } '
+    + 'export function read(x) { globalThis.Array = class { static from() { return [9]; } }; return self.Array.from(x); }';
+  const ast = await parseAsync(source, base);
+  t.traverseFast(ast, node => {
+    if (node.type === 'MemberExpression') node.start = node.end = node.loc = null;
+  });
+  const { code } = await transformFromAstAsync(ast, source, { ...base, cloneInputAst: false, plugins: [[plugin, options]] });
+  check('member without a position after its constructor is replaced', /array\/from/.test(code), false);
+}
+
 // A sibling plugin edits the tree at the exit of the program, within the same transform: each loop that reads its
 // own variable becomes a plain declaration, its argument node renamed in place and its call node moved, and the
 // reader after the loops is put anew. What the loops marked before the edit is judged anew, and the static method

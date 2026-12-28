@@ -853,20 +853,490 @@ try {
       ['function', 'stored'],
     ]);
   }
-  for (const [label, body, expected, missing = ['Promise']] of crossScope) {
+  // A rewritten pattern splits its declaration and moves the constructor captured beside it. The capture still
+  // holds what the slot held where it runs, whatever an exported writer stores between two calls of the reader.
+  for (const [label, capture, expected] of [
+    ['alias of the module', 'const { parse } = JSON, C = Map; function read() { return C.groupBy([3], parse).get(3)[0]; }', 3],
+    ['alias read by a constant key', 'const { parse } = JSON, C = Map, k = "groupBy"; function read() { return C[k]([3], parse).get(3)[0]; }', 3],
+    ['alias of each call', 'function read() { const { parse } = JSON, C = Map; return C.groupBy([3], parse).get(3)[0]; }', 'stored'],
+    ['heritage ahead of the pattern', 'function read() { const C = class extends Map {}, { parse } = JSON; return C.groupBy([3], parse).get(3)[0]; }', 'stored'],
+    ['heritage ahead of its reader', 'const { parse } = JSON, C = class extends Map {}, read = () => C.groupBy([3], parse).get(3)[0];', 3],
+    [
+      'heritage storing in its own body',
+      'const { parse } = JSON, C = class extends Map { static put(value) { globalThis.Map = value; } }; '
+        + 'function read() { return C.groupBy([3], parse).get(3)[0]; }',
+      3,
+    ],
+    [
+      'alias ahead of a store beside the pattern',
+      'const C = Map; function read() { const { parse } = JSON, held = globalThis.Map = globalThis.Map; '
+        + 'return held && C.groupBy([3], parse).get(3)[0]; }',
+      3,
+    ],
+  ]) {
+    crossScope.push([
+      `captured constructor beside a rewritten pattern/${ label }`,
+      'Shim.groupBy = () => ({ get: () => ["stored"] }); const saved = Object.getOwnPropertyDescriptor(globalThis, "Map").value; '
+        + `${ capture } export function install(value) { globalThis.Map = value; } `
+        + 'export const r = [read(), (install(Shim), read()), (install(saved), read())];',
+      [3, expected, 3],
+      ['Map.groupBy'],
+    ]);
+  }
+  // The base of a class is read ahead of its body, so a method that puts the class into the global slot stores later.
+  for (const [label, declaration] of [
+    ['declaration', 'class C extends Array { static install() { globalThis.Array = this; } }'],
+    ['expression', 'const C = class extends Array { static install() { globalThis.Array = this; } };'],
+    ['expression beside a rewritten pattern', 'const { parse } = JSON, C = class extends Array { static install() { globalThis.Array = this; } };'],
+  ]) {
+    crossScope.push([
+      `subclass that replaces its own base/${ label }`,
+      `${ declaration } export function read() { const list = C.from([3]); return [list[0], list instanceof C]; } `
+        + 'export const r = [read(), (C.install(), read())];',
+      [[3, true], [3, true]],
+      ['Array.from'],
+    ]);
+  }
+  // A constructor captured ahead of every store stays the original one, so it still needs its missing static. A method
+  // the file puts on it afterwards wins, although the global slot names another constructor by then and even where
+  // nothing ties the store to the alias.
+  for (const [label, capture, read = 'C.from([3])[0]'] of [
+    ['alias', 'const C = Array;'],
+    ['optional alias', 'const C = Array;', 'C?.from([3])[0]'],
+    ['heritage', 'const C = class extends Array {};'],
+    ['alias beside a rewritten pattern', 'const { parse } = JSON, C = Array;'],
+    ['pattern beside a rewritten pattern', 'const { parse } = JSON, { Array: C } = globalThis;'],
+  ]) for (const [change, store, expected] of [
+    ['nothing', '', 3],
+    ...label === 'heritage' ? [] : [['no method', 'if (!C) C.from = () => [9];', 3]],
+    ['a method', 'if (C) C.from = () => [9];', 9],
+    ['a method in a call', 'function put(target) { target.from = () => [9]; } put(C);', 9],
+    ['two methods in a call', 'Object.assign(C, { from: () => [9], of: () => [8] });', 9],
+    ['a method through a wrapper', '({ C }).C.from = () => [9];', 9],
+    ['a method in a callback', '[C].forEach(target => { target.from = () => [9]; });', 9],
+    ['a method in a direct eval', 'eval("C.from = () => [9]");', 9],
+    ['a method on this', 'function put() { this.from = () => [9]; } put.call(C);', 9],
+    ['a method on an argument', 'function put() { arguments[0].from = () => [9]; } put(C);', 9],
+    ['a method on a collection entry', 'new Map([[0, C]]).get(0).from = () => [9];', 9],
+    ['a method on a global property', 'globalThis.saved = C; globalThis.saved.from = () => [9];', 9],
+    ['a method on this beside a visible one', 'if (!C) C.from = () => [8]; function put() { this.from = () => [9]; } put.call(C);', 9],
+    ...label === 'optional alias' ? [] : [[
+      'a method that watches its reads',
+      'function put() { this.from = new Proxy(() => [9], { get() { throw C; } }); } put.call(C);',
+      9,
+    ]],
+    [
+      'a lazy getter',
+      'if (!Reflect.defineProperty(C, "from", { configurable: true, get() { const value = () => [9]; '
+        + 'Object.defineProperty(this, "from", { value }); return value; } })) throw C;',
+      9,
+    ],
+    ['a removal', 'delete C.from;', label === 'heritage' ? 3 : 'TypeError'],
+  ]) {
+    crossScope.push([
+      `constructor captured ahead of every store/${ label }/${ change }`,
+      `${ capture } globalThis.Array = Shim; ${ store } export function read() { try { return ${ read }; } catch (error) { return error.name; } } `
+        + 'export const r = read();',
+      expected,
+      ['Array.from'],
+    ]);
+  }
+  // Another function reads the constructor it gets without a polyfill. The test in front of it agrees with that read,
+  // and so does an optional call which chooses the fallback.
+  for (const [capture, use] of [
+    ['const C = Array;', 'C.from ? copy(C, x) : x.slice()'],
+    ['const C = Array;', 'typeof C.from === "function" ? copy(C, x) : x.slice()'],
+    ['const C = Array;', 'C.from?.(x, item => copy(C, [item])[0]) ?? x.slice()'],
+    ['const C = Array;', 'C.from?.(x, item => C.from?.call(C, [item])[0]) ?? x.slice()'],
+    ['class C extends Array {}', '(() => { if (C.from) { const { from } = C; return from.call(C, x); } return x.slice(); })()'],
+  ]) crossScope.push([
+    `constructor captured ahead of every store/a test ahead of another reader/${ capture }/${ use }`,
+    `${ capture } globalThis.Array = Shim; function copy(T, x) { return T.from(x); } const x = [3]; export const r = [...${ use }];`,
+    [3],
+    ['Array.from'],
+  ]);
+  crossScope.push([
+    'constructor captured in a function/a method stored by a computed key',
+    'function read(key) { const { parse } = JSON, C = Array; [C].forEach(target => { target[key] = () => [9]; }); return C.from([3])[0]; } '
+      + 'export function install(value) { globalThis.Array = value; } export const r = read("from");',
+    9,
+    ['Array.from'],
+  ], [
+    'constructor captured in a function/visible and unseen stores with an optional call',
+    'function read() { const { parse } = JSON, C = Array; if (!C) C.from = parse; [C].forEach(target => { target.from = () => [9]; }); '
+      + 'return C.from?.([3])[0]; } export function install(value) { globalThis.Array = value; } install(Array); export const r = read();',
+    9,
+    ['Array.from'],
+  ], [
+    'constructor captured beside a later store/an unseen method behind an optional receiver',
+    'const C = Array; [C].forEach(target => { target.from = () => [9]; }); export function install(value) { globalThis.Array = value; } '
+      + 'install(Shim); export const r = C?.from([3])[0];',
+    9,
+    ['Array.from'],
+  ], [
+    'heritage beside a later store/a store to the base method',
+    'const { parse } = JSON, C = class extends Array {}; export function put(value) { Array.from = value; } '
+      + 'export function install(value) { globalThis.Array = value; } install(Shim); export const r = [parse(C.from("3")[0]), C.from([3]) instanceof C];',
+    [3, true],
+    ['Array.from'],
+  ], [
+    'heritage beside a later store/a removal of the base method and an optional receiver',
+    'class C extends Array {} export function remove() { delete Array.from; } export function install(value) { globalThis.Array = value; } '
+      + 'install(Shim); export const r = C?.from([3])[0];',
+    3,
+    ['Array.from'],
+  ], [
+    'a source branch around a guard from an earlier build',
+    'import _Array$from from "@core-js/pure/actual/array/from"; import _globalThis from "@core-js/pure/actual/global-this"; '
+      + 'var _nativeglobalThis$Array = _globalThis.Array; const C = Array; function read(flag) { return (flag == null ? Array '
+      + ': C != null && C === _nativeglobalThis$Array ? { from: _Array$from.bind(C) } : C).from([3])[0]; } export const r = read();',
+    3,
+    ['Array.from'],
+  ], [
+    'bare constructor replaced while its method is read',
+    'export function install(value) { globalThis.Array = value; } function from(list) { return this.isArray(list); } '
+      + 'if (!Reflect.defineProperty(Array, "from", { configurable: true, get() { '
+      + 'Object.defineProperty(this, "from", { value: from }); install(Shim); return from; } })) throw Array; '
+      + 'export function read(list) { return Array.from(list); } export const r = read([3]);',
+    true,
+    ['Array.from'],
+  ], [
+    'constructor captured ahead of every store/statics that are not functions',
+    'const C = Number, called = []; globalThis.Number = Shim; try { C.EPSILON(called.push("argument")); } catch { /* not callable */ } '
+      + 'export const r = [typeof C.EPSILON, typeof C.MAX_SAFE_INTEGER, typeof C.MIN_SAFE_INTEGER, ...called];',
+    ['number', 'number', 'number', 'argument'],
+    [],
+  ]);
+  // A later pass over an optional read keeps the method that nothing ties to the alias.
+  // `values` is an instance method too, and it must not look like a second candidate.
+  for (const [owner, key, reads, argument] of [
+    ['Array', 'from', ['C?.from', 'C?.["fr" + "om"]', 'C["fr" + "om"]'], '[3]'],
+    ['Object', 'values', ['C?.values', 'C?.["value" + "s"]', 'C["value" + "s"]'], '{ a: 3 }'],
+  ]) for (const read of reads) crossScope.push([
+    `optional read beside a later store/a method in a callback/${ read }`,
+    `const C = ${ owner }; [C].forEach(target => { target.${ key } = () => [9]; }); export function install(value) { globalThis.${ owner } = value; } `
+      + `install(Shim); export function read() { return ${ read }(${ argument })[0]; } export const r = read();`,
+    9,
+    [`${ owner }.${ key }`],
+  ]);
+  crossScope.push([
+    'selection saved ahead of a called store/a constructor beside a rewritten pattern',
+    'function install(value) { globalThis.Array = value; } function select(flag) { return flag; } '
+      + 'const { parse } = JSON, g = select(true) ? globalThis : { Array: null }, C = g.Array; install(Shim); '
+      + 'export function read() { return C.from([3])[0]; } export const r = parse(read());',
+    3,
+    ['Array.from'],
+  ]);
+  // A saved constructor still needs the method its file installs, so the test of such an install reads the actual
+  // slot. Answered by the polyfill, it would skip the install, and every reader outside the served calls would
+  // miss the method.
+  const installs = [
+    'if (!C.from) C.from = own;',
+    'C.from || (C.from = own);',
+    'if (typeof C["fr" + "om"] !== "function") C.from = own;',
+  ];
+  const all = [
+    ...installs,
+    '(() => { if (C.from) return; C.from = own; })();',
+    '(() => { const { from } = C; if (from) return; C.from = own; })();',
+    '(() => { const { from } = C; if (!from) C.from = own; })();',
+    'switch (typeof C.from) { case "undefined": C.from = own; }',
+  ];
+  const later = 'export function install(value) { globalThis.Array = value; } install(Shim);';
+  for (const [label, capture, order, store, forms] of [
+    ['alias', 'const C = Array;', 'without a store', '', installs],
+    ['alias', 'const C = Array;', 'ahead of a store', 'globalThis.Array = Shim;', all],
+    ['alias', 'const C = Array;', 'beside a later store', later, installs],
+    ['alias', 'const { parse } = JSON, C = Array;', 'beside a rewritten pattern and a later store', later, installs],
+    ['heritage', 'class C extends Array {}', 'ahead of a store', 'globalThis.Array = Shim;', all],
+    ['heritage', 'class C extends Array {}', 'beside a later store', later, installs],
+    ['heritage', 'const { parse } = JSON, { Array: B } = globalThis; class C extends B {}', 'beside a rewritten pattern', later, installs],
+  ]) for (const form of forms) crossScope.push([
+    `install of a missing method/${ label } ${ order }/${ form }`,
+    `const own = () => [9]; ${ capture } ${ store } ${ form } export function read() { return C.from([3])[0]; } export const r = [read(), "from" in C];`,
+    [9, true],
+    ['Array.from'],
+  ]);
+  for (const capture of ['const C = Array;', 'const { parse } = JSON, C = Array;']) for (const form of installs) crossScope.push([
+    `install of a missing method in a function/${ capture }/${ form }`,
+    `const own = () => [9]; export function install(value) { globalThis.Array = value; } function setup() { ${ capture } ${ form } `
+      + 'return [C.from([3])[0], "from" in C]; } export const r = setup();',
+    [9, true],
+    ['Array.from'],
+  ]);
+  // Both constructors of the alias can carry the method, so the test is read ahead of its own visit. The pure `Map`
+  // already has the method, and then the install does not run.
+  for (const capture of ['const C = Map || Object;', 'const C = globalThis.Object || Map;']) for (const form of [
+    'if (!C.groupBy) C.groupBy = own;',
+    'if (typeof C.groupBy !== "function") C.groupBy = own;',
+  ]) crossScope.push([
+    `install of a missing method on a choice of constructors/${ capture }/${ form }`,
+    `const own = () => []; ${ capture } ${ form } export const r = typeof C.groupBy([3], value => value);`,
+    'object',
+    ['Map.groupBy', 'Object.groupBy'],
+  ]);
+  // Beside a store that can run at any time, the same test can also guard a wrapper of the existing method.
+  for (const form of [
+    'if (C.from) { const { from } = C; C.from = (...args) => ["own", ...from.apply(C, args)]; } else throw C;',
+    'if (!C.from) throw C; const { from } = C; C.from = (...args) => ["own", ...from.apply(C, args)];',
+    'C.from && (C.from = (from => (...args) => ["own", ...from.apply(C, args)])(C.from));',
+  ]) crossScope.push([
+    `wrapper of an existing method/${ form }`,
+    `const C = Array; ${ form } export function install(value) { globalThis.Array = value; } install(Shim); export const r = C.from([3]);`,
+    ['own', 3],
+    ['Array.from'],
+  ]);
+  // A read which does not decide the store after it keeps the polyfill.
+  for (const [label, source, expected, missing = 'Array.from'] of [
+    ['a call in the test of a container store', 'const box = { C: Array }; export let r = 0; if (box.C.from([3])[0]) { box.C = null; r = 3; }', 3],
+    [
+      'a type test of a nested container store',
+      'const box = { held: { C: Array } }; export let r = 0; if (typeof box.held.C.from === "function") { box.held = null; r = 3; }',
+      3,
+    ],
+    ['a call in the test of a subclass store', 'class C extends Array {} export let r = 0; if (C.from([3])[0]) { C.from = () => [9]; r = 3; }', 3],
+    ...['const C = Array;', ''].map(capture => [
+      `a method removed by a computed key/${ capture || 'bare constructor' }`,
+      `${ capture } export function install(value) { globalThis.Array = value; } export function remove(key) { delete ${ capture ? 'C' : 'Array' }[key]; } `
+        + `remove("from"); export const r = ${ capture ? 'C' : 'Array' }.from?.([3]) ?? false;`,
+      false,
+    ]),
+    // `isError` is inherited, so its file can change it on either constructor.
+    ...[
+      ['a method removed by a computed key', 'function remove(key) { delete Error[key]; delete C.isError; } remove("isError");'],
+      ['a method removed from both constructors', 'delete Error.isError; delete C.isError;'],
+      ['a method cleared on the saved constructor', 'C.isError = undefined;'],
+      ['a method cleared on the global', 'function clear() { TypeError.isError = undefined; } clear();'],
+      ['a method cleared by its descriptor', 'Object.defineProperty(C, "isError", { value: undefined, configurable: true, writable: true });'],
+    ].map(([change, statement]) => [
+      change,
+      `const C = TypeError; export function install(value) { globalThis.TypeError = value; } ${ statement } `
+        + 'export const r = C.isError?.(new SyntaxError()) ?? false;',
+      false,
+      'Error.isError',
+    ]),
+    // Only a test which runs the store without the method reads the actual slot. A wrapper needs the polyfill.
+    [
+      'a method of a subclass ahead of an unrelated exit',
+      'class C extends Array {} export let r; (() => { const { length } = C, from = C.from; if (length > 9) return; '
+        + 'C.from = () => [9]; r = from.call(C, [3])[0]; })();',
+      3,
+    ],
+    ...[
+      'if (C.from) { const original = C.from; C.from = (...args) => ["own", ...original(...args)]; } else throw new Error("missing");',
+      'if (!C.from) throw new Error("missing"); const original = C.from; C.from = (...args) => ["own", ...original(...args)];',
+    ].map(wrapper => [
+      `a wrapper of a subclass method/${ wrapper }`,
+      `class C extends Array {} ${ wrapper } export const r = C.from([3]);`,
+      ['own', 3],
+    ]),
+    ...['case "function": wrap(); break; default: throw Shim;', 'case "undefined": throw Shim; default: wrap();'].map(clauses => [
+      `a wrapper in a switch/${ clauses }`,
+      'function wrap() { const { from } = Array; Array.from = (...args) => ["own", ...from.apply(Array, args)]; } '
+        + `switch (typeof Array.from) { ${ clauses } } export const r = Array.from([3]);`,
+      ['own', 3],
+    ]),
+  ]) crossScope.push([`read that does not decide a store/${ label }`, source, expected, [missing]]);
+  // `isError` lives on `Error`, so removing it from `TypeError` leaves the inherited method in place.
+  // A single pass of unplugin still takes the removal for a store and reads the missing method.
+  for (const [label, capture] of [
+    ['alias', 'const C = TypeError;'],
+    ['alias beside a rewritten pattern', 'const { parse } = JSON, C = TypeError;'],
+  ]) for (const removal of ['delete C.isError;', 'Reflect.deleteProperty(C, "isError");']) crossScope.push([
+    `removal of an inherited static/${ label }/${ removal }`,
+    `export function install(value) { globalThis.TypeError = value; } export function read() { ${ capture } ${ removal } `
+      + 'return (({ isError }) => isError.call(C, new RangeError()))(C); } export const r = read();',
+    true,
+    ['Error.isError'],
+    ['babel', 'pre+post'],
+  ]);
+  // A saved `this` can name any caller, so a pattern reads the method that caller has.
+  for (const [label, store, reads, expected] of [
+    ['alone', '', 'read()', [3, 9, null, 7]],
+    [
+      'beside a visible method store',
+      'export function put(value) { Array.from = value; } ',
+      '[read(), (install(Shim), read())]',
+      [[3, 9, null, 7], [3, 9, null, 7]],
+    ],
+  ]) crossScope.push([
+    `pattern over a saved this/a replaceable global ${ label }`,
+    'class C extends Array { static read(list) { const self = this; const { from } = self; return from?.call(self, list)[0]; } } '
+      + `class Own extends C { static from() { return [9]; } } class Disabled extends C { static from = null; } ${ store }`
+      + 'export function install(value) { globalThis.Array = value; } const read = () => [C, Own, Disabled, { from: () => [7] }]'
+      + `.map(caller => C.read.call(caller, [3]) ?? null); export const r = ${ reads };`,
+    expected,
+    ['Array.from'],
+  ]);
+  // A template tag passes its receiver too, although no argument list follows the read.
+  for (const [label, store] of [
+    ['ahead of every store', 'globalThis.String = Shim;'],
+    ['beside a later store', 'export function install(value) { globalThis.String = value; } install(Shim);'],
+  ]) crossScope.push([
+    `static used as a template tag/constructor captured ${ label }`,
+    `const C = String; ${ store } Object.assign(C, { prefix: "!", raw(parts) { return this.prefix + parts[0]; } }); `
+      + 'export const r = [C.raw`a`, (C.raw)`b`, C["raw"]`c`];',
+    ['!a', '!b', '!c'],
+    ['String.raw'],
+  ]);
+  for (const [label, body, expected, missing = ['Promise'], hosts = ['babel', 'unplugin', 'pre+post']] of crossScope) {
     const source = `function Shim() {} export const effects = []; ${ body }`;
     const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
     const outputs = [['babel', await babelOutput(source, options)]];
     if (!repeatsDefaultPass('unplugin')) outputs.push(
-      ['unplugin', createUnplugin(options).transform(source, 'input.mjs').code],
-      ['pre+post', transformPrePost(createUnplugin(options), source, 'input.mjs').code],
+      ['unplugin', createUnplugin(options).transform(source, 'input.mjs')?.code ?? source],
+      ['pre+post', transformPrePost(createUnplugin(options), source, 'input.mjs')?.code ?? source],
     );
     for (const [host, output] of outputs) {
+      if (!hosts.includes(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       // The worker serializes the exported result using the host's Array.
       await fs.outputFile(file, `const nativeArray = Array;\n${ output }\nglobalThis.Array = nativeArray;`);
       check(`${ label }/${ host }`, await runInWorker(file, { stripGlobals: [], missing }), `OK|${ JSON.stringify(expected) }|[]`);
     }
+  }
+  // A later build phase meets this output again. The guarded read already covers the replaced global.
+  for (const read of ['C?.from(list)', 'C.from?.(list)', 'C?.from?.(list)', 'C?.["fr" + "om"](list)']) for (const host of ['babel', 'unplugin']) {
+    if (repeatsDefaultPass(host)) continue;
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    async function transform(code) {
+      return host === 'babel' ? babelOutput(code, options) : createUnplugin(options).transform(code, 'input.mjs')?.code ?? code;
+    }
+    const once = await transform(`const C = Array; if (!C) C.from = null; export function read(list) { return ${ read }; }
+      export function install(value) { globalThis.Array = value; }`);
+    check(`captured constructor in a repeated pass/${ read }/${ host }`, await transform(once), once);
+  }
+  // An alias that can hold another value needs the method of that value too, and a later pass supplies it.
+  // The constructor that an earlier pass serves keeps its own method.
+  for (const [absent, source, expected = 3, label = absent] of [
+    [
+      'Object.groupBy',
+      'export function install(value) { Object.assign(globalThis, { Object: value }); } const C = globalThis.Object || Map; '
+        + 'if (!C.groupBy) C.groupBy = () => []; export const r = typeof C.groupBy([3], value => value);',
+      'object',
+      'an install on a choice',
+    ],
+    [
+      'Object.groupBy',
+      'export function install(value) { globalThis.Map = value; } function read(list) { const C = Map ?? Object; '
+        + 'return C?.groupBy(list, value => value)[3][0]; } install(null); export const r = read([3]);',
+    ],
+    [
+      'Array.prototype.values',
+      'export function install(value) { globalThis.Object = value; } function read(list) { const C = Object ?? list; '
+        + 'return [...C?.values(list)][0]; } install(null); export const r = read([3]);',
+    ],
+    [
+      'Error.isError',
+      'export function install(first, second) { globalThis.TypeError = first; globalThis.Error = second; } function read(value) { '
+        + 'const C = TypeError ?? Error; if (C === TypeError) [C].forEach(target => { target.isError = () => false; }); return C?.isError(value); } '
+        + 'const error = new SyntaxError(); export const r = [read(error), (install(null, Error), read(error))];',
+      [false, true],
+    ],
+    [
+      'Array.prototype.entries',
+      'function select(flag) { return flag; } const g = select(false) ? globalThis : { Object: [3] }, C = g.Object; '
+        + 'const { entries } = C, { entries: direct } = g.Object; let assigned; ({ entries: assigned } = C); globalThis.Object = class {}; '
+        + 'export const r = [entries, direct, assigned].map(method => [...method.call(C)][0][1]);',
+      [3, 3, 3],
+    ],
+    [
+      'Array.prototype.keys',
+      'function select(flag) { return flag; } const g = select(false) ? globalThis : { Object: [3] }, C = g.Object; '
+        + 'if (!C.keys) C.keys = () => [9]; globalThis.Object = class {}; export const r = C.keys({ a: 3 })[0];',
+      9,
+    ],
+    [
+      'Array.prototype.entries',
+      'export function install(value) { globalThis.Object = value; } function select(flag) { return flag; } '
+        + 'const { parse } = JSON, g = select(false) ? globalThis : { Object: [parse("3")] }, C = g.Object; '
+        + 'export function read() { const { entries } = C; return [...entries.call(C)][0][1]; } '
+        + 'export const r = [read(), (install(null), read())];',
+      [3, 3],
+      'a selection below a declared writer',
+    ],
+    // The borrowed method stays that of the saved constructor, so its receiver is not replaced.
+    ...[
+      'const { isError } = C; export const r = isError.call(C, 1);',
+      'const isError = C.isError; export const r = isError.call(C, 1);',
+      'let isError; ({ isError } = C); export const r = isError.apply(C, [1]);',
+    ].map(read => [
+      'Error.isError',
+      `const C = TypeError; globalThis.TypeError = class {}; function change() { Error.isError = () => "own"; } change(); ${ read }`,
+      'own',
+      `a borrowed method/${ read }`,
+    ]),
+    // The method compares the constructor its caller passed, so a later pass keeps that value as well.
+    ...['C.isError(C)', 'isError.call(C, C)'].map(call => [
+      'Error.isError',
+      'const C = TypeError; globalThis.TypeError = class {}; function change() { Error.isError = value => value === C; } change(); '
+        + `const { isError } = C; export const r = [${ call }, typeof isError];`,
+      [true, 'function'],
+      `a method that compares its argument/${ call }`,
+    ]),
+    [
+      'Error.isError',
+      'const C = TypeError; export function install(value) { globalThis.TypeError = value; } '
+        + 'const { isError } = C; export const r = [isError.call(C, 1), "isError" in C];',
+      [false, true],
+      'a borrowed method without a store',
+    ],
+  ]) for (const host of ['babel', 'unplugin', 'pre+post']) {
+    if (repeatsDefaultPass(host)) continue;
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    async function transform(code) {
+      return host === 'babel' ? babelOutput(code, options) : createUnplugin(options).transform(code, 'input.mjs')?.code ?? code;
+    }
+    const output = host === 'pre+post' ? transformPrePost(createUnplugin(options), source, 'input.mjs').code : await transform(await transform(source));
+    const file = path.join(DIR, `case-${ count++ }.mjs`);
+    await fs.outputFile(file, `const native = [Map, Object, TypeError];\ndelete ${ absent };\n${ output }
+      [globalThis.Map, globalThis.Object, globalThis.TypeError] = native;\nexport const effects = [];`);
+    check(
+      `alias that can hold another value in a repeated pass/${ label }/${ host }`,
+      await runInWorker(file, { stripGlobals: [], missing: [] }),
+      `OK|${ JSON.stringify(expected) }|[]`,
+    );
+  }
+  // An importer in a cycle calls an exported function before this module body saves the original constructor and its method.
+  function installer(method) {
+    return 'export function install() { const saved = Array; let reads = 0; '
+      + `globalThis.Array = class { ${ method } }; return () => { globalThis.Array = saved; return reads; }; } `
+      + 'export function read(list) { const C = Array; return C.from(list)[0]; } ';
+  }
+  for (const [label, importer, source, expected, after = ''] of [
+    [
+      'a method',
+      'import { put } from ENTRY; put(Array); export const undo = null;',
+      'const C = Array; globalThis.Array = class {}; export function put(target) { target.from = () => [9]; } '
+        + 'export const again = () => put(C); export const r = C.from([3])[0];',
+      9,
+      'globalThis.Array = nativeArray;',
+    ],
+    [
+      'a constructor',
+      'import { install } from ENTRY; export const undo = install();',
+      `${ installer('static from() { return [9]; }') } export const r = [read([3]), undo(), read([3])];`,
+      [9, 0, 3],
+    ],
+    [
+      'a constructor whose method is not read',
+      'import { install } from ENTRY; export const undo = install();',
+      `${ installer('static get from() { ++reads; return () => [9]; }') } export const r = [undo(), read([3])];`,
+      [0, 3],
+    ],
+  ]) for (const host of ['babel', 'unplugin', 'pre+post']) {
+    if (repeatsDefaultPass(host)) continue;
+    const entry = `case-${ count++ }.mjs`;
+    const helper = `case-${ count++ }.mjs`;
+    const input = `import { undo } from './${ helper }'; export const effects = []; ${ source }`;
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    const output = host === 'babel' ? await babelOutput(input, options)
+      : host === 'unplugin' ? createUnplugin(options).transform(input, 'input.mjs').code
+        : transformPrePost(createUnplugin(options), input, 'input.mjs').code;
+    await fs.outputFile(path.join(DIR, helper), importer.replace('ENTRY', `'./${ entry }'`));
+    await fs.outputFile(path.join(DIR, entry), `const nativeArray = Array;\n${ output }\n${ after }`);
+    const actual = await runInWorker(path.join(DIR, entry), { stripGlobals: [], missing: ['Array.from'] });
+    check(`${ label } stored in a module cycle/${ host }`, actual, `OK|${ JSON.stringify(expected) }|[]`);
   }
   const construction = 'export function read(scope) { const box = { C: window.Map }; const get = () => window.Map; '
     + 'const size = new box.C().size + new (get())().size; globalThis.window = scope; return size; }';

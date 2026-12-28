@@ -605,7 +605,8 @@ export function buildDestructuringInitMeta({
       paramDefault,
     });
     if (origin?.object && origin.placement === 'static') {
-      const candidate = { ...origin, capturedStaticAlias: { name: origin.object, path, conditional: true } };
+      const writer = adapter.repeatedGlobalWriter(origin.object, path);
+      const candidate = { ...origin, capturedStaticAlias: { name: origin.object, conditional: true, writer } };
       const fallback = adapter.repeatedStaticFallback(candidate, path);
       if (fallback) return { ...candidate, inheritedFallbackOwner: initNode, selectedWriter: fallback.selectedWriter };
     }

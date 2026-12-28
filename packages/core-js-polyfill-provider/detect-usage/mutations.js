@@ -3954,9 +3954,8 @@ export function prepareRepeatedRealmReads(program, mutated, adapter, escaped, in
       const parent = read.parentPath?.node;
       const member = isMemberAccessNode(parent) && parent.object === read.node && parent;
       const owner = member && staticMemberKeyName(member);
-      if (member && (member.computed || hasStaticDefinitionKey(owner)) && !isTSTypeOnlyIdentifierPath(path)) {
-        remember(path, path.node, owner);
-      }
+      const keyCtx = { member, scope: path.scope, adapter, path: read.parentPath, resolveStaticKey: adapter.resolveStaticKey };
+      if (hasStaticDefinitionKey(owner ?? resolveKey(keyCtx)) && !isTSTypeOnlyIdentifierPath(path)) remember(path, path.node, owner);
       if (!realms.includes(name) || adapter.isOptedOut?.(path.node) || isTSTypeOnlyIdentifierPath(path)) return;
       const enclosing = parent?.type === 'LogicalExpression' && (parent.operator !== '&&' || parent.right === read.node)
         && climbTransparentWrapperPath(read.parentPath).parentPath?.node;
@@ -17947,23 +17946,19 @@ function firstIterationInstall(site, target, object, adapter) {
   }) ? loop.get(head.type === 'ForOfStatement' ? 'right' : 'init') : null;
 }
 
+// The value a presence test probes, and what the test answers while that value is missing.
+function presenceProbe(test) {
+  const node = unwrapRuntimeExpr(test);
+  if (node?.operator === '!') return { probe: unwrapRuntimeExpr(node.argument), whenAbsent: true };
+  const sides = EQUALITY_OPERATORS.has(node?.operator) ? [unwrapRuntimeExpr(node.left), unwrapRuntimeExpr(node.right)] : [];
+  const literal = sides.find(side => typeof side.value === 'string');
+  const probe = literal && unwrapRuntimeExpr(sides.find(side => side.operator === 'typeof')?.argument);
+  return { probe: probe ?? node, whenAbsent: !!probe && node.operator.startsWith(literal.value === 'undefined' ? '=' : '!') };
+}
+
 // What an installer's if test answers when this slot is absent, or null for an independent condition.
 function staticTestWhenAbsent(branch, site, object, key, adapter, target) {
-  let test = unwrapRuntimeExpr(branch.node.test);
-  let whenAbsent = false;
-  if (test.operator === '!') {
-    test = unwrapRuntimeExpr(test.argument);
-    whenAbsent = true;
-  } else if (EQUALITY_OPERATORS.has(test.operator)) {
-    const left = unwrapRuntimeExpr(test.left);
-    const right = unwrapRuntimeExpr(test.right);
-    const [probe, literal] = left.operator === 'typeof' ? [left, right] : [right, left];
-    if (probe.operator === 'typeof' && typeof literal.value === 'string') {
-      const equal = literal.value === 'undefined';
-      whenAbsent = test.operator.startsWith('=') ? equal : !equal;
-      test = probe.argument;
-    }
-  }
+  const { probe: test, whenAbsent } = presenceProbe(branch.node.test);
   if (writeTargetsReadSlot(test, { objectName: object, keyName: key, scope: branch.scope, adapter, path: branch })) return whenAbsent;
   const receiver = unwrapRuntimeExpr(test.object);
   if (target?.type === 'Identifier' && target.name === receiver?.name && staticMemberKeyName(test) === key) {
@@ -18131,7 +18126,7 @@ function selectedStaticWriter(write, object, key, path, adapter) {
 
 function observedStaticStores(record, object, key, path, adapter, getInjector, resolvePure, nativeOnly = false) {
   const program = rootProgramOf(path);
-  if (!getInjector || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
+  if (!getInjector || !record.live.length || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
   const sites = [];
   const writes = new Set(record.live);
   for (const write of writes) {
@@ -18199,7 +18194,9 @@ function observedStaticStores(record, object, key, path, adapter, getInjector, r
   const ctor = sites.some(site => site.receiver) && (object === 'globalThis'
     ? { entry: 'global-this', hintName: object } : resolvePure?.({ kind: 'global', name: object }, path)) || sites.some(at => at.shadow);
   if (nativeOnly && ctor && mayCallBeforeModuleBody(program)) return null;
-  return { flag: injectImport => getInjector().staticWriteFlag(object, key, sites, injectImport, ctor, nativeOnly && ctor && program) };
+  // A replaced global no longer names the constructor its alias holds.
+  const replaced = nativeOnly && (ctor || isMutatedStaticPair('globalThis', object, adapter.mutatedStatics));
+  return { flag: injectImport => getInjector().staticWriteFlag(object, key, sites, injectImport, ctor, replaced && program) };
 }
 
 function liveStaticWrites(owners, key, mutated, adapter) {
@@ -18208,8 +18205,7 @@ function liveStaticWrites(owners, key, mutated, adapter) {
     for (const slot of [key, MUTATED_MEMBERS_UNKNOWN]) {
       const pair = mutatedStaticKey(owner, slot);
       if (!mutated.has(pair)) continue;
-      const settled = settleCensusWrites({ mutatedSet: mutated, adapter });
-      const record = recordedWriteSites(MUTATION_WRITE_SITES.get(mutated)?.get(pair), settled);
+      const record = recordedWriteSites(MUTATION_WRITE_SITES.get(mutated)?.get(pair), settleCensusWrites({ mutatedSet: mutated, adapter }));
       if (!record?.live) return null;
       live.push(...record.live);
     }
@@ -18234,24 +18230,30 @@ function repeatedStaticWriter({ object, key, path, mutated, adapter, getInjector
   if (!realm && !hasOwnStaticDefinition(object, key) && !inherited) return null;
   if (!getInjector || !capturedAlias?.realm && !isMutatedStaticPair('globalThis', realm ? key : object, mutated)) return null;
   // A restored native constructor can still need its missing static. A bare read observes every successful store.
-  let writer;
+  let writer, stores;
   if (capturedAlias && !realm) {
-    const capturedWriter = !capturedAlias.realm && adapter.repeatedGlobalWriter(object, capturedAlias.path);
-    if (!capturedAlias.realm && !capturedWriter) return null;
-    const stores = liveStaticWrites(['globalThis'], object, mutated, adapter);
-    if (!stores || !stores.length && !capturedAlias.realm) return null;
-    if (!writesPastCeiling(stores) && stores.every(write => writesFreshGlobal(write, object, adapter))
-      && staticInstallDominates(stores, capturedAlias.path, adapter)) return null;
+    stores = liveStaticWrites(['globalThis'], object, mutated, adapter);
+    if (!stores || !capturedAlias.realm && (!capturedAlias.writer || !stores.length)) return null;
+    if (capturedAlias.realm && !writesPastCeiling(stores) && stores.every(write => writesFreshGlobal(write, object, adapter))
+      && staticInstallDominates(stores, pathOfNode(path, capturedAlias.path.node) ?? capturedAlias.path, adapter)) return null;
     writer = originalSlotWriter('globalThis', object, path, stores, getInjector);
-    if (!capturedAlias.conditional && !capturedAlias.realm) {
-      writer.flag = capturedWriter.flag;
-    }
+    if (!capturedAlias.conditional && !capturedAlias.realm) writer.flag = capturedAlias.writer.flag;
   } else writer = adapter.repeatedGlobalWriter(realm ? key : object, path, path.node, !realm);
   if (!writer || realm) return writer;
   const receiverWriter = writer.initial ? { receiverInitial: writer.initial, flag: writer.flag } : writer;
   const live = liveStaticWrites(inherited ? [object, inherited] : [object], key, mutated, adapter);
-  if (!live) return null;
-  if (!live.length) {
+  // Serve a constructor saved ahead of every store only where its method is called. Passed to a function it keeps
+  // the actual slot, so a test or an optional call that the polyfill answers would not match the read behind it.
+  const saved = capturedAlias?.writer === true;
+  if (saved && !usedAsStaticCall(path) && !staticReadOnlyCalled(path, adapter)) return null;
+  // The source wrote its method on the constructor served at that point. Read it from that constructor.
+  // A read that decides an install needs the actual slot too.
+  if (!live || (live.length || saved) && resolvePure?.({ kind: 'global', name: object }, path)
+    || capturedAlias && selectedInstallProbe({ live }, path, adapter, true)) return null;
+  // A saved constructor can receive its method through any holder, so its read also compares the method.
+  const unseen = capturedAlias?.path && !capturedAlias.realm && !(inherited && live.length);
+  if (saved && !unseen) return null;
+  if (!live.length && !unseen) {
     // The bare global read already imports its constructor on targets missing both it and its static.
     const receiver = unwrapRuntimeExpr(path.node.object);
     if (receiver?.type === 'Identifier' && receiver.name === object && !adapter.hasBinding({ name: object, scope: path.scope, path })) {
@@ -18260,11 +18262,12 @@ function repeatedStaticWriter({ object, key, path, mutated, adapter, getInjector
     }
     return receiverWriter;
   }
-  // The source wrote its method on the constructor served at that point. Read it from that constructor.
-  if (resolvePure?.({ kind: 'global', name: object }, path)) return null;
-  const method = observedStaticStores({ live }, object, key, path, adapter, getInjector, resolvePure)
-    ?? originalSlotWriter(object, key, path, live, getInjector);
-  return { receiverWriter, method };
+  // The comparison sees a store to the derived constructor. Without it every store needs its own mark.
+  const method = observedStaticStores({ live }, object, key, path, adapter, getInjector, resolvePure, unseen && capturedAlias);
+  const pair = method ? { receiverWriter, method } : receiverWriter;
+  // An early store to the constructor hides its original method as well, so capture both ahead of that store.
+  const early = unseen ? [...live, ...stores] : live;
+  return method && !unseen ? pair : { receiverWriter: pair, method: originalSlotWriter(object, key, path, early, getInjector) };
 }
 
 // An ESM dependency may invoke one of these writers before the module captures the original slot.
@@ -18299,11 +18302,21 @@ function originalSlotWriter(owner, key, path, live, getInjector, dynamic = null)
 }
 
 // A selection's native slot can itself decide whether the selected installer runs.
-function selectedInstallProbe(record, path, adapter) {
-  if (usedAsStaticCall(path)) return false;
-  const guarded = writesPastCeiling(record.live) || record.live.some(write => !provablyPrecedes(write, path.node)
-    && readDecidesWrite({ readNode: path.node, write, usagePath: MUTATION_WRITE_PATHS.get(write), adapter }));
-  return guarded && !staticReadOnlyCalled(path, adapter);
+// Beside a captured constructor only a store that a present method skips is such an install: a wrapper needs the method.
+function selectedInstallProbe({ live }, path, adapter, captured = false) {
+  if (usedAsStaticCall(path) || staticReadOnlyCalled(path, adapter)) return false;
+  const frame = findNearestVarScopeOwner(path)?.node;
+  const read = path.node.init ?? path.node.right ?? path.node;
+  const held = new Set([read, ...closedCallableReferences(path, adapter)?.map(ref => ref.node) ?? []]);
+  function whenPresent(test) {
+    const { probe, whenAbsent } = presenceProbe(test);
+    return held.has(probe) ? !whenAbsent || null : undefined;
+  }
+  return writesPastCeiling(live) ? !captured : live.some(write => {
+    const site = !provablyPrecedes(write, read) && (pathOfNode(path, write) ?? path);
+    return site && (captured ? literalGuardSkips(site, whenPresent, frame)
+      : readDecidesWrite({ readNode: read, write, usagePath: site, adapter }));
+  });
 }
 
 // A loop can repeat the read, but every later tracked change is also an installation.
@@ -18496,7 +18509,7 @@ function slotReadPrecedesItsWrites({ object, key, read = null, mutatedSet, adapt
           return call && before(call, call.node);
         })) return false;
       }
-      if (selected && selectedInstallProbe(record, read.path, adapter)) return false;
+      if (selected && selectedInstallProbe(record, pathOfNode(read.path, read.node) ?? read.path, adapter)) return false;
     } else splits.push(record.live);
   }
   if (!splits.length) return true;
@@ -19577,7 +19590,8 @@ export function createDetectionAdapter({
       if (!record?.live?.length) return false;
       if (direct) {
         if (possible && (record.allPossible ??= record.live.every(write => possible.has(write)))) {
-          if ((guardedReceiver || isMemberAccessNode(receiver)) && selectedInstallProbe(record, path, adapter)) return false;
+          if ((guardedReceiver || capturedAlias?.writer || isMemberAccessNode(receiver))
+            && selectedInstallProbe(record, path, adapter)) return false;
           if (fallback && record.live.length === 1 && receiver?.type === 'Identifier' && receiver.name === object) {
             const writer = selectedStaticWriter(record.live[0], object, key, path, adapter);
             if (writer === true) return false;
@@ -19926,6 +19940,7 @@ export function createDetectionAdapter({
           const liveWrites = bySlot?.get(prefix);
           const classNode = CLASS_NODE_TYPES.has(declaration.type) ? declaration : unwrapRuntimeExpr(declaration.init);
           const constructor = CLASS_NODE_TYPES.has(classNode?.type) && classConstructorFunction(classNode);
+          // A read that decides an install must see the actual slot, or that install would never run.
           return !!liveWrites?.every(Boolean) && noReassignmentReachesUsage({
             reassignmentNodes: liveWrites,
             usagePath,
@@ -19934,7 +19949,7 @@ export function createDetectionAdapter({
             bindingAnchor: bindingLoopAnchor(binding),
             deferredWriteFollows: constructor ? node => nodeRangeContains(constructor, node)
               && classExposureFollowsRead(declaration, usagePath, usageNode, binding) : null,
-          });
+          }) && !(options?.writer && selectedInstallProbe({ live: liveWrites }, usagePath, adapter, true));
         },
       });
     },

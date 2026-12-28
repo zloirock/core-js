@@ -1860,7 +1860,12 @@ export function capturedRealmConstructor(node, { scope, path, adapter, resolveSt
       } else name = known;
     }
   }
-  return name && (realm || isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)) ? { name, path: at, conditional, realm } : null;
+  if (!name || !realm && !isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)) return null;
+  // The answer belongs to the source tree: an emitter may move or replace the node before the alias is read.
+  // `true` marks a capture ahead of every store: it holds the original constructor for good.
+  const writer = !realm && (adapter.repeatedGlobalWriter?.(name, at) ?? !isMutatedGlobalSlot(adapter, name, { node: at.node, path: at }));
+  // A visitor can also replace a class base, while the class itself stays in the tree.
+  return { name, path: bare && !source.readNode ? path : at, conditional, realm, writer };
 }
 
 // does a hinted alias still name the pristine realm `hint`? the alias CAPTURES the realm where its declaration

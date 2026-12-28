@@ -180,7 +180,7 @@ import {
   claimAlreadyRendered,
   readKeepingAdapter,
 } from './resolve.js';
-import { isOwnSealedBindTagRead, ownEmittedLogicalPatch } from './own-output.js';
+import { isOwnSealedBindTagRead, ownEmittedLogicalPatch, ownOutputTests, ownStaticWriteReceiver } from './own-output.js';
 import { identifier, memberExpression, planReceiverMemo } from '../render.js';
 
 // A logical patch's implicit read takes an instance dispatcher before its conditional write.
@@ -2135,7 +2135,9 @@ export function planGuardedStaticNarrow({
     // one comparator, spelled as the realm root: a bare `window` / `self` would throw where the
     // realm lacks it, while `globalThis` is the realm under every spelling
     const ctorName = guardComparatorName(name);
-    if (candidates.some(candidate => candidate.ctorName === ctorName)) continue;
+    // A constructor that an earlier pass already guards keeps the method its guard found.
+    if (candidates.some(candidate => candidate.ctorName === ctorName)
+      || injectorState && ownStaticWriteReceiver(memberNode, path, ownOutputTests(injectorState), meta.key) === name) continue;
     const readsStatic = POSSIBLE_GLOBAL_OBJECTS.has(name) ? readKeys.find(key => typeof key === 'string'
       && resolvePure({ kind: 'property', object: meta.key, key, placement: 'static' }, null)?.kind === 'static') : undefined;
     const carriesStatics = meta.carriesStatics || definition.kind === 'global' && memberNode.computed && !staticMemberKeyName(memberNode)

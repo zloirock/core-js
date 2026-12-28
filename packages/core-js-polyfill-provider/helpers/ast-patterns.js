@@ -14069,7 +14069,7 @@ function descendThroughSpanless(path, node) {
       for (const [at, item] of value.entries()) {
         if (!isASTNode(item) || hasRange(item)) continue;
         const child = cachedContainerPaths(path, key)[at];
-        const found = child?.node === item ? descendToNode(child, node) : null;
+        const found = descendToNode(child?.node === item && !child.removed ? child : path.get(key)[at], node);
         if (found) return found;
       }
     } else if (isASTNode(value) && !hasRange(value)) {
