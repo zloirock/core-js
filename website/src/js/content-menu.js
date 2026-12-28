@@ -1,21 +1,46 @@
 import scrollToElement, { smoothScroll } from './scroll-to.js';
 
+function getVisibleTarget(trigger) {
+  const target = document.querySelector(trigger.dataset.hash);
+  // A heading in closed details can have a layout box even when it is not rendered.
+  if (target && (target.checkVisibility?.() ?? target.getClientRects().length)) return target;
+}
+
 function init() {
   const triggers = document.querySelectorAll('.scroll-to');
-  const offset = 10;
-  let activeItem;
+  if (!triggers.length) return;
+  let sections, activeItem;
 
   function observeMenu() {
-    let nextItem;
-    for (const trigger of triggers) {
-      const target = document.querySelector(trigger.dataset.hash);
-      // A heading in closed details can have a layout box even when it is not rendered.
-      if (!target || !(target.checkVisibility?.() ?? target.getClientRects().length)) continue;
-      const { top } = target.getBoundingClientRect();
-      if (top > window.innerHeight / 2) break;
-      nextItem = trigger.parentElement;
-      if (top >= 0) break;
+    // A fragment jump can round up by half a pixel, more in CSS pixels when zoomed out.
+    // Match the precision of the coordinates returned by Chromium.
+    const threshold = Math.fround(-0.5 / Math.min(1, window.devicePixelRatio || 1));
+    // Find the first heading we haven't passed.
+    let low = 0;
+    let high = sections.length;
+    let top = Infinity;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const position = sections[mid].target.getBoundingClientRect().top;
+      if (position < threshold) low = mid + 1;
+      else {
+        high = mid;
+        top = position;
+      }
     }
+
+    let section = sections[top <= window.innerHeight / 2 ? low : low - 1];
+    const { clientHeight, scrollHeight } = document.documentElement;
+    // Hiding the address bar on Android can enlarge the visual viewport without changing clientHeight.
+    const height = Math.max(clientHeight, window.visualViewport?.height || 0);
+    if (scrollHeight - height - window.pageYOffset < 1) {
+      // Several headings can share the same final scroll position. Prefer the requested one.
+      const { hash } = location;
+      if (window.pageYOffset > 0) section = sections.at(-1);
+      if (hash) section = sections.slice(low).find(item => item.trigger.hash === hash) ?? section;
+    }
+
+    const nextItem = section?.trigger.parentElement;
     if (nextItem !== activeItem) {
       activeItem?.classList.remove('active');
       nextItem?.classList.add('active');
@@ -23,29 +48,38 @@ function init() {
     }
   }
 
-  triggers.forEach(trigger => {
-    trigger.addEventListener('click', function (e) {
-      // the scripted scroll is only for smoothness, without it the native jump to the fragment serves; a click with
-      // a modifier key or another button opens the section in another tab or window
-      if (smoothScroll && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
-        e.preventDefault();
-        const { hash } = this.dataset;
-        const href = this.getAttribute('href');
-        const target = document.querySelector(hash);
-        if (target) {
-          // a scripted scroll leaves the keyboard where it was, so the section takes the focus
-          target.setAttribute('tabindex', '-1');
-          target.focus({ preventScroll: true });
-          scrollToElement(target, offset);
-          history.pushState(null, null, href);
-        }
-      }
-    }, false);
-  });
+  function updateSections() {
+    sections = [];
+    triggers.forEach(trigger => {
+      const target = getVisibleTarget(trigger);
+      if (target) sections.push({ trigger, target });
+    });
+    observeMenu();
+  }
 
+  function onClick(e) {
+    // Use native navigation without smooth scrolling, for modified clicks and for closed details.
+    if (!smoothScroll || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const target = getVisibleTarget(this);
+    if (!target) return;
+    e.preventDefault();
+    // a scripted scroll leaves the keyboard where it was, so the section takes the focus
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+    scrollToElement(target, 10);
+    if (this.href !== location.href) history.pushState(null, null, this.href);
+    // pushState doesn't fire hashchange, and the page may already be at the bottom.
+    observeMenu();
+  }
+
+  triggers.forEach(trigger => trigger.addEventListener('click', onClick));
   document.addEventListener('scroll', observeMenu);
-  document.addEventListener('toggle', observeMenu, true);
-  observeMenu();
+  document.addEventListener('toggle', updateSections, true);
+  window.addEventListener('resize', updateSections);
+  window.addEventListener('hashchange', observeMenu);
+  // Back can also restore a different path or query, without a hashchange event.
+  window.addEventListener('popstate', observeMenu);
+  updateSections();
 }
 
 // the legacy chunks run after DOMContentLoaded
