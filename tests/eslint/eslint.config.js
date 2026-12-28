@@ -2581,6 +2581,8 @@ const e2eUsagePureTS = {
   '@typescript-eslint/no-unused-vars': [ERROR, { ...base['no-unused-vars'][1], args: 'none' }],
   'no-useless-constructor': OFF,
   '@typescript-eslint/no-useless-constructor': base['no-useless-constructor'],
+  // node/no-sync requests type information on every match, but these tests are parsed without a TypeScript program
+  'node/no-sync': OFF,
 };
 
 const typeDefinitionsTests = {
