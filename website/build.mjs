@@ -193,8 +193,12 @@ const renderer = {
   // a paragraph with nothing but links to modules is a list in columns, each as wide as the longest name; the minimum
   // keeps the columns of the lists of one page in line
   paragraph({ tokens }) {
-    const modules = tokens.filter(({ type, href }) => type === 'link' && href.includes('/packages/core-js/modules/'));
-    if (!modules.length || tokens.some(it => !modules.includes(it) && !/^(?:, | and |\.)$/.test(it.raw))) return false;
+    const modules = [];
+    for (const token of tokens) {
+      if (token.type === 'link' && token.href.includes('/packages/core-js/modules/')) modules.push(token);
+      else if (!/^(?:, | and |\.)$/.test(token.raw)) return false;
+    }
+    if (!modules.length) return false;
     // a character of monospace fonts takes 0.6em, `ch` is narrower in IE 11
     const width = (Math.max(25, ...modules.map(it => it.tokens[0].text.length)) * 0.61).toFixed(1);
     return `<ul class="modules" style="column-width: ${ width }em">${ modules.map(it => `<li>${ this.parser.parseInline([it]) }</li>`).join('') }</ul>\n`;
@@ -245,14 +249,22 @@ const marked = new Marked();
 marked.use(alertIcons, markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
 marked.use({ hooks, renderer });
 
+const headingIds = gfmHeadingId({ prefix: HEADING_ID_PREFIX });
 const markedWithContents = new Marked();
-markedWithContents.use(alertIcons, markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
+markedWithContents.use(alertIcons, markedAlert(), headingIds);
 markedWithContents.use({
   hooks: {
     ...hooks,
     postprocess: buildMenus,
   },
-  renderer,
+  renderer: {
+    ...renderer,
+    heading(token) {
+      // The plugin appends this heading to the list used by the table of contents.
+      const html = headingIds.renderer.heading.call(this, token);
+      return token.depth > 1 ? `${ headingWithAnchor(getHeadingList().at(-1)) }\n` : html;
+    },
+  },
 });
 
 // the toggle of a menu folded into a strip on narrow screens, a button for the keyboard; main.js keeps `aria-expanded`
@@ -272,11 +284,6 @@ function headingWithAnchor({ id, level, text }) {
 
 function buildMenus(html) {
   const headings = getHeadingList().filter(({ level }) => level > 1);
-  for (const heading of headings) {
-    const { id, level, text } = heading;
-    // found by the markup `marked-gfm-heading-id` renders, a function replacement keeps `$` patterns of the text as is
-    html = html.replace(`<h${ level } id="${ id }">${ text }</h${ level }>`, () => headingWithAnchor(heading));
-  }
   let result = '<div class="wrapper">';
   if (pageMenu !== undefined) {
     result += `<div class="docs-menu sticky"><div class="container"><div class="docs-links" id="docs-links">${
