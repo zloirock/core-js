@@ -22,6 +22,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
   let stopped = false;
   let cancelPoll;
   let warming = false;
+  let baselineBatch;
 
   function isExpired(retiredAt) {
     return now() / 1000 - retiredAt >= retentionSeconds;
@@ -42,20 +43,26 @@ export default function createReleases({ directory, retentionSeconds, createLife
     }
   }
 
+  function hasPendingWork() {
+    // After an outage even an empty batch must resume to warm buckets or unblock retries.
+    return baselineBatch !== undefined || pending.baseline.size > 0 || pending.buckets.size > 0;
+  }
+
   async function warmReleases() {
     warming = true;
     try {
       // A continuous stream of new releases must not starve prepared releases.
-      while (pending.baseline.size || pending.buckets.size) {
-        const baselineBatch = [...pending.baseline];
+      while (hasPendingWork()) {
+        if (stopped || unreadableReleases === null) return;
+        baselineBatch ??= new Map(pending.baseline);
         for (const [release, entry] of baselineBatch) {
-          if (stopped || unreadableReleases === null) return;
-          if (pending.baseline.get(release) !== entry) continue;
+          baselineBatch.delete(release);
           pending.baseline.delete(release);
           if (!canWarm(release, entry)) continue;
           await prepareRelease(release, entry);
+          if (stopped || unreadableReleases === null) return;
         }
-        if (stopped || unreadableReleases === null) break;
+        baselineBatch = undefined;
         const entry = takePreparedRelease();
         deferredReads.clear();
         if (entry) {
@@ -66,7 +73,6 @@ export default function createReleases({ directory, retentionSeconds, createLife
         }
       }
     } finally {
-      deferredReads.clear();
       warming = false;
     }
   }
@@ -104,6 +110,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
       if (!manifests.has(release) || isExpired(entry.retiredAt)) {
         entries.delete(release);
         deferredReads.delete(entry);
+        baselineBatch?.delete(release);
         pending.baseline.delete(release);
         pending.buckets.delete(release);
         // The next scan could register the same ID and reuse its cache.
@@ -158,7 +165,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
     if (stopped) return;
     if (scan.failure) failScan(scan.failure);
     else state = 'ready';
-    if (!warming && (pending.baseline.size || pending.buckets.size)) warmReleases();
+    if (!warming && hasPendingWork()) warmReleases();
   }
 
   async function scanFiles(names, retry = true) {
@@ -242,6 +249,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
     start: poll,
     stop() {
       stopped = true;
+      baselineBatch = undefined;
+      deferredReads.clear();
       cancelPoll?.();
       cancelPoll = undefined;
     },

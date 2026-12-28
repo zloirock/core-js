@@ -213,27 +213,55 @@ async function checkBaselineRecovery(path) {
   }
 }
 
-async function checkBaselineBatch(path) {
+async function withBatch(path, run) {
+  const order = [];
+  const baselines = [];
   const first = Promise.withResolvers();
   const second = Promise.withResolvers();
-  const order = [];
   const catalog = controlledReleases({
     directory: path,
     retentionSeconds: 60,
     createLifecycle(manifest, release) {
       return {
         async prepareBaseline() {
+          const result = baselines.shift();
           order.push(`baseline:${ release }`);
-          await (release === 'first' ? first : second).promise;
+          if (result === false) return false;
+          await result;
           return true;
         },
         start() { order.push(`buckets:${ release }`); },
       };
     },
-    log() { /* no directory failures expected */ },
+    log() { /* expected directory outage */ },
   });
   try {
     await mkdir(path);
+    await run({ catalog, baselines, order, first, second });
+  } finally {
+    catalog.stop();
+    first.resolve();
+    second.resolve();
+  }
+}
+
+async function withDeferredBatch(path, run) {
+  await withBatch(path, async ({ catalog, baselines, order, first, second }) => {
+    // Directory order varies. Fail the first read and pause the last baseline in the batch.
+    baselines.push(false, first.promise);
+    await writeFile(join(path, 'a.json'), EMPTY_MANIFEST);
+    await writeFile(join(path, 'b.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => order.length === 2);
+    const retry = order[0] === 'baseline:a' ? 'a' : 'b';
+    const prepared = retry === 'a' ? 'b' : 'a';
+    await run({ catalog, baselines, order, first, second, prepared, retry });
+  });
+}
+
+async function checkBaselineBatch(path) {
+  await withBatch(path, async ({ catalog, baselines, order, first, second }) => {
+    baselines.push(first.promise, second.promise);
     await writeFile(join(path, 'first.json'), EMPTY_MANIFEST);
     await catalog.start();
     await until(() => order.length === 1);
@@ -245,11 +273,44 @@ async function checkBaselineBatch(path) {
     second.resolve();
     await until(() => order.length >= 4);
     deepStrictEqual(order.slice(2), ['baseline:second', 'buckets:second'], 'container-releases-5 #11: an arrival during baseline preparation goes in the next batch');
-  } finally {
-    catalog.stop();
+  });
+}
+
+async function checkPausedBatch(path) {
+  await withDeferredBatch(path, async ({ catalog, baselines, order, first, second, prepared, retry }) => {
+    baselines.push(second.promise);
+    await writeFile(join(path, 'later.json'), EMPTY_MANIFEST);
+    await catalog.scan();
+    await rename(path, `${ path }-hidden`);
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: the scan failed during preparation');
     first.resolve();
+    await rename(`${ path }-hidden`, path);
+    await catalog.scan();
+    await until(() => order.length >= 3);
+    strictEqual(order[2], `buckets:${ prepared }`, 'container-releases-5: resume the prepared release before new arrivals');
     second.resolve();
-  }
+    await until(() => order.length >= 5);
+    deepStrictEqual(order.slice(3), ['baseline:later', 'buckets:later'], 'container-releases-5: finish the waiting release before retrying');
+    await catalog.scan();
+    await until(() => order.includes(`buckets:${ retry }`));
+    deepStrictEqual(order.slice(5), [`baseline:${ retry }`, `buckets:${ retry }`], 'container-releases-5: resume failed reads on a later scan');
+  });
+}
+
+async function checkWithdrawnBatch(path) {
+  await withDeferredBatch(path, async ({ catalog, order, first, prepared, retry }) => {
+    await rename(path, `${ path }-hidden`);
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: the directory is unavailable before withdrawal');
+    first.resolve();
+    await rename(`${ path }-hidden`, path);
+    await rm(join(path, `${ prepared }.json`));
+    await catalog.scan();
+    await catalog.scan();
+    await until(() => order.includes(`buckets:${ retry }`));
+    deepStrictEqual(order, [`baseline:${ retry }`, `baseline:${ prepared }`, `baseline:${ retry }`, `buckets:${ retry }`], 'container-releases-5: retry after the only prepared release is withdrawn');
+  });
 }
 
 async function checkRecoveryWithoutBuckets(path) {
@@ -963,6 +1024,8 @@ try {
   await checkBaselineRetries(join(directory, 'priority-retries'));
   await checkBaselineRecovery(join(directory, 'priority-recovery'));
   await checkBaselineBatch(join(directory, 'priority-batch'));
+  await checkPausedBatch(join(directory, 'paused-batch'));
+  await checkWithdrawnBatch(join(directory, 'withdrawn-batch'));
   await checkRecoveryWithoutBuckets(join(directory, 'priority-no-buckets'));
   await checkExpiredBucketTurn(join(directory, 'priority-expired'));
   await checkEntryFailures(join(directory, 'entry-failures'));
@@ -1066,7 +1129,7 @@ try {
 }
 
 const unavailable = createReleases({
-  directory: releases,
+  directory: join(directory, 'never-published'),
   retentionSeconds: 60,
   createLifecycle() { throw new Error('unexpected lifecycle'); },
   log() { throw new Error('fixture logging failed'); },
