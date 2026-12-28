@@ -58,6 +58,8 @@ core-js(-pure)/stable|actual|full/dom-collections/iterator
 core-js/stable|actual|full/dom-collections/for-each
 ```
 
+In `core-js-pure`, use [`getIterator`]({docs-version}/docs/features/iteration-helpers) to get an iterator for a DOM collection.
+
 ## Examples
 ```js
 for (let { id } of document.querySelectorAll('*')) {
