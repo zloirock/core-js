@@ -190,12 +190,14 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(new (load(NS, 'error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'error/is-error')(new Error()));
     ok(new (load(NS, 'error'))(1, { cause: 7 }).cause === 7);
-    ok(load(NS, 'error/constructor') === Error);
-    ok(load(NS, 'error') === Error);
+    if (PATH === 'core-js') {
+      ok(load(NS, 'error/constructor') === Error);
+      ok(load(NS, 'error') === Error);
+    }
     ok(new (load(NS, 'eval-error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(new (load(NS, 'eval-error'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'eval-error/is-error')(new Error()));
-    ok(load(NS, 'eval-error') === EvalError);
+    if (PATH === 'core-js') ok(load(NS, 'eval-error') === EvalError);
     ok(load(NS, 'math/acosh')(1) === 0);
     ok(Object.is(load(NS, 'math/asinh')(-0), -0));
     ok(load(NS, 'math/atanh')(1) === Infinity);
@@ -334,11 +336,11 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(new (load(NS, 'range-error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(new (load(NS, 'range-error'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'range-error/is-error')(new Error()));
-    ok(load(NS, 'range-error') === RangeError);
+    if (PATH === 'core-js') ok(load(NS, 'range-error') === RangeError);
     ok(new (load(NS, 'reference-error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(new (load(NS, 'reference-error'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'reference-error/is-error')(new Error()));
-    ok(load(NS, 'reference-error') === ReferenceError);
+    if (PATH === 'core-js') ok(load(NS, 'reference-error') === ReferenceError);
     load(NS, 'regexp/constructor');
     ok(load(NS, 'regexp/escape')('10$') === '\\x310\\$');
     load(NS, 'regexp/dot-all');
@@ -491,18 +493,18 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(new (load(NS, 'syntax-error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(new (load(NS, 'syntax-error'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'syntax-error/is-error')(new Error()));
-    ok(load(NS, 'syntax-error') === SyntaxError);
+    if (PATH === 'core-js') ok(load(NS, 'syntax-error') === SyntaxError);
     ok(new (load(NS, 'suppressed-error/constructor'))(1, 2).suppressed === 2);
     ok(load(NS, 'suppressed-error/is-error')(new Error()));
     ok(new (load(NS, 'suppressed-error'))(1, 2).suppressed === 2);
     ok(new (load(NS, 'type-error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(new (load(NS, 'type-error'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'type-error/is-error')(new Error()));
-    ok(load(NS, 'type-error') === TypeError);
+    if (PATH === 'core-js') ok(load(NS, 'type-error') === TypeError);
     ok(new (load(NS, 'uri-error/constructor'))(1, { cause: 7 }).cause === 7);
     ok(new (load(NS, 'uri-error'))(1, { cause: 7 }).cause === 7);
     ok(load(NS, 'uri-error/is-error')(new Error()));
-    ok(load(NS, 'uri-error') === URIError);
+    if (PATH === 'core-js') ok(load(NS, 'uri-error') === URIError);
     const DisposableStack = load(NS, 'disposable-stack');
     const stack = new DisposableStack();
     let disposed = false;

@@ -147,6 +147,7 @@ const cases = [
     'Array',
   ],
   ['read the written alias', 'enum E { A } const saved = E; Reflect.set(saved, 0, [7]); const result = saved[0];', 'Array'],
+  ['an alias declared by using is not followed', 'enum E { A } { using saved = E as any; use(saved.A); } const result = E[0];', null],
   ['namespace enum alias alone', 'namespace N { export enum E { A } } const { E: saved } = N; const result = N.E[0];', 'string'],
   ['namespace enum alias write', 'namespace N { export enum E { A } } const { E: saved } = N; Reflect.set(saved, 0, [7]); const result = N.E[0];', 'Array'],
   ['namespace enum conditional alias write', 'namespace N { export enum E { A } } const { E: saved } = N; if (flag) Reflect.set(saved, 0, [7]); const result = N.E[0];', null],

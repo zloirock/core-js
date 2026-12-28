@@ -1857,7 +1857,7 @@ export function createMemberResolve({
       }
       const host = value.parentPath;
       if (host?.node.type === 'VariableDeclarator' && host.node.init === value.node) {
-        if (host.parentPath.node.kind !== 'const' || host.parentPath.parentPath?.node.type === 'ExportNamedDeclaration') return false;
+        if (seen.size >= MAX_DEPTH || host.parentPath.parentPath?.node?.type === 'ExportNamedDeclaration') return false;
         let { id } = host.node;
         if (at < rest.length && id.type === 'ObjectPattern' && id.properties.length === 1) {
           const [prop] = id.properties;
@@ -1867,7 +1867,7 @@ export function createMemberResolve({
         }
         if (id.type !== 'Identifier' || isBindingExportedByName(id.name, program)) return false;
         const binding = getScopeBinding({ scope: host.scope, name: id.name, path: host });
-        if (!binding || isReassignedBeyondDeclarator(binding) || seen.has(binding) || seen.size >= MAX_DEPTH) return false;
+        if (binding?.path?.parent?.kind !== 'const' || isReassignedBeyondDeclarator(binding) || seen.has(binding)) return false;
         seen.add(binding);
         const uses = collectBindingReferences(binding, host);
         const remaining = rest.slice(at);
@@ -2037,11 +2037,10 @@ export function createMemberResolve({
     }
     const pristine = CENSUS_ENUM_RECEIVERS.get(program)?.owns(path.node, true);
     const open = pristine === false || segments.length > 1 && pathSlotWritten(path.get('object'), [key])
-      || enumSlotWrites(path, segments.at(-1), key).some(write => enumIsNearestValue(
-        segments,
-        write.scope,
-        bindingDeclaratorPath(segments[0], write.scope),
-      ));
+      || enumSlotWrites(path, segments.at(-1), key).some(write => {
+        const { scope } = write.node.type === 'ObjectMethod' ? write.parentPath : write;
+        return enumIsNearestValue(segments, scope, bindingDeclaratorPath(segments[0], scope));
+      });
     return open || pristine !== true ? null : new $Primitive('string').mark('mayBeNullish');
   }
 

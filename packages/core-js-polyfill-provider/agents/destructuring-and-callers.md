@@ -17,7 +17,7 @@ The provider plans extraction and classifies pattern contexts in `detect-usage/d
 - Object rest on a known constructor uses its whole index when this build supplies it (`constructorRestIndex`).
 - Put a parameter's global or static polyfill in the receiver default. Never add a property default to supply a polyfill.
 - Dispatch instance methods on the supplied receiver only if parameter timing, scope and TDZ survive (`planParameterInstanceExtraction`).
-- Other extractions into the body require all callers known (`qualifiesForParamBodyExtract`), except where mixed directives separate a static default from the argument (`planRetainedDefaultCapture`).
+- Other extractions into the body require all callers known (`qualifiesForParamBodyExtract`), except where mixed directives separate a static default from the argument (`planRetainedDefaultCapture`), or where a static method can have callers the file does not spell and its parameter selects by the identity of the argument (`parameterArgumentDestructureMeta`).
 - Mirroring requires known keys. Keep patterns native for an unknown computed key, or for repeated keys under an instance claim. A slot default is not an extraction. Use shared default renderers and apply flat read rules at each level.
 - The plan anchors residual patterns and selects writable targets (`memberTargetTakesExtraction`, `spelledWriteSlot`). Inspect actual lowering for each new residual. Empty trailing patterns can lose bindings or throws (`arrayWrapperResidualTrailingShed`).
 

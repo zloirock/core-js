@@ -843,3 +843,72 @@ QUnit.test('syntax loops: an alias of a global stays put past a nested var of it
   assert.deepEqual(made(false), ['a', 'b']);
   assert.same(made(true), 'local');
 });
+
+// a declaration that starts with a rewritten static pattern is split while the functions it goes on to
+// declare are still walked: a loop head in one of them is relocated once and reads every element
+QUnit.test('for-of: a head pattern in a function declared beside a rewritten static pattern', assert => {
+  function collect(list) {
+    const { parse } = JSON,
+          each = () => {
+            const out = [];
+            for (const { at } of list) out.push(at.call(list[out.length], parse('1')));
+            return out;
+          };
+    return each();
+  }
+  assert.deepEqual(collect(['xy', [3, 4]]), ['y', 4]);
+});
+
+// the statement is replaced while its receiver is still walked, the loop head in it is relocated once
+QUnit.test('for-of: a head pattern in the receiver of a rewritten assignment pattern', assert => {
+  function iteratorOf(list) {
+    const seen = [];
+    const pick = fn => ({ Array: fn() });
+    let method;
+    ({ Array: { [Symbol.iterator]: method } } = pick(() => {
+      for (const { includes } of list) seen.push(includes.call(list[seen.length], 2));
+      return [5];
+    }));
+    return [seen, method.call([6]).next().value];
+  }
+  assert.deepEqual(iteratorOf(['a2', [1]]), [[true, false], 6]);
+});
+
+// the guarded source of the loop is assigned again only after the function around the loop has run
+QUnit.test('for-of: a head pattern over a parameter assigned again later, beside a rewritten static pattern', assert => {
+  function collect(list) {
+    if (typeof list !== 'string') return [];
+    const { parse } = JSON,
+          seen = (() => {
+            const out = [];
+            for (const { at } of list) out.push(at.call(list, parse('1')));
+            return out;
+          })();
+    list = [1, 2];
+    return [seen, list];
+  }
+  assert.deepEqual(collect('xy'), [['y', 'y'], [1, 2]]);
+});
+
+// a computed key is evaluated before the static block runs, so the guard above no longer describes the value
+QUnit.test('for-of: a head pattern in a static block after a computed key wrote the guarded parameter', assert => {
+  function read(value) {
+    if (typeof value !== 'string') return null;
+    let first;
+    class Holder {
+      static {
+        const { parse } = JSON,
+              found = (() => {
+                const out = [];
+                for (const { at } of [value]) out.push(at.call(value, parse('0')));
+                return out;
+              })();
+        first = found[0];
+      }
+
+      [(value = [[7, 8]], 'key')]() { /* empty */ }
+    }
+    return [first, typeof Holder.prototype.key];
+  }
+  assert.deepEqual(read('xy'), [[7, 8], 'function']);
+});

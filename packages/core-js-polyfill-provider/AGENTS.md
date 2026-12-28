@@ -39,6 +39,7 @@ For a new combination, check the values reaching the use after shadowing and wri
 
 ## Changing the transpiler
 
+- Reuse existing walks. Add a walk over the AST or collected data only as a last resort and only with the maintainer's explicit prior approval. Show where reuse fails on supported input and estimate the cost. Reviewer agreement cannot replace that approval.
 - Fix build failures, regressions, changed behavior and lost polyfills before optimizing imports, regardless of severity.
 - Substantially reduce the implementation across the three packages and have the maintainer assess the reduction. To confirm stability, require passing checks and a completed broad review on the same revision. Investigate every potential blocker in builds, resources, behavior and coverage.
 - Fix blockers first. Stabilization is complete only when every confirmed finding in the current transpiler queue has been fixed and verified, regardless of severity. Check each observation separately, including unnumbered entries and findings added during stabilization.
@@ -48,7 +49,7 @@ For a new combination, check the values reaching the use after shadowing and wri
 
 - Until the revision is stable, allow zero net new implementation lines by default. Count each decision with its consumers across all three packages from the start of stabilization. Unrelated deletions earn no credit. Preserve readability and coverage.
 - Stop before exceeding the limit. Compare accepted work with and without the last addition on the same inputs. A full rollback cannot justify it. Only the maintainer can raise the limit or reset the start.
-- Before adding a walk, state layer, render form or hot-path cost, show where the simpler solution fails on supported input and estimate the cost.
+- Before adding a state layer, render form or hot-path cost, show where the simpler solution fails on supported input and estimate the cost.
 - If a fix needs another such addition to handle its own consequences, stop. Compare removal and narrowing before trying a different approach. If a different approach also fails, take the requirement back to the maintainer.
 
 ### Incomplete evidence

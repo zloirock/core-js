@@ -1,6 +1,7 @@
 import "core-js/modules/es.symbol.constructor";
 import "core-js/modules/es.symbol.description";
 import "core-js/modules/es.object.to-string";
+import "core-js/modules/es.error.cause";
 import "core-js/modules/es.suppressed-error.constructor";
 import "core-js/modules/es.promise.constructor";
 import "core-js/modules/es.promise.catch";

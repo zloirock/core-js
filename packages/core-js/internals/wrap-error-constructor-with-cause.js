@@ -1,4 +1,5 @@
 'use strict';
+var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
 var hasOwn = require('../internals/has-own-property');
@@ -20,6 +21,8 @@ module.exports = function (FULL_NAME, wrapper, FORCED, IS_AGGREGATE_ERROR) {
   var ERROR_NAME = path[path.length - 1];
   var OriginalError = path.length > 1 ? getBuiltInStaticMethod(path[0], path[1]) : getBuiltIn(path[0]);
 
+  // The pure AggregateError constructor already wraps the native. Stacking wrappers formats the stack before the message is set.
+  if (IS_PURE && IS_AGGREGATE_ERROR && FORCED) OriginalError = globalThis.AggregateError || OriginalError;
   if (!OriginalError) return;
 
   var OriginalErrorPrototype = OriginalError.prototype;
@@ -45,6 +48,9 @@ module.exports = function (FULL_NAME, wrapper, FORCED, IS_AGGREGATE_ERROR) {
 
   if (ERROR_NAME !== 'Error') {
     setPrototypeOf(WrappedError, BaseError);
+  } else if (IS_PURE) {
+    // Keep a native static on the constructor entry, but let the polyfill replace even a frozen copy.
+    if (hasOwn(OriginalError, 'isError')) createNonEnumerableProperty(WrappedError, 'isError', OriginalError.isError);
   } else if (STACK_TRACE_LIMIT in OriginalError) {
     proxyAccessor(WrappedError, OriginalError, STACK_TRACE_LIMIT);
     proxyAccessor(WrappedError, OriginalError, 'prepareStackTrace');
@@ -58,6 +64,11 @@ module.exports = function (FULL_NAME, wrapper, FORCED, IS_AGGREGATE_ERROR) {
       createNonEnumerableProperty(OriginalErrorPrototype, 'name', ERROR_NAME);
     }
     OriginalErrorPrototype.constructor = WrappedError;
+    // Some entries replace Error but keep a native AggregateError without cause support.
+    if (ERROR_NAME === 'Error') {
+      var Aggregate = globalThis.AggregateError;
+      if (typeof Aggregate == 'function' && Object.getPrototypeOf(Aggregate) === OriginalError) setPrototypeOf(Aggregate, WrappedError);
+    }
   } catch (error) { /* empty */ }
 
   return WrappedError;

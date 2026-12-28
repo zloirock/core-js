@@ -262,6 +262,17 @@ try {
     ['arrow', "const first = (x = 'ab') => x.at(0);"],
     ['expression', "const first = function inner(x = 'ab') { return x.at(0); };"],
     ['block', "if (true) { function first(x = 'ab') { return x.at(0); } }"],
+    // the rewritten pattern splits the declaration; the functions after it keep the callers of the next script
+    ['beside a rewritten pattern', "const { parse } = JSON, first = (x = 'ab') => x.at(0);"],
+    [
+      'a selected callee beside a rewritten pattern',
+      `const { parse } = JSON, keep = (key, value) => value, first = (text, reviver) => {
+  (reviver || keep).call({}, '', parse(text || '[]'));
+  return (reviver ? 'ab' : [123]).at(0);
+};
+first('[]', false);`,
+      "var result = first('[]', keep) === 'a' ? first('[]', false) : 0;",
+    ],
     [
       'a global var cleared before a nested static key',
       `var box = { w: Array };

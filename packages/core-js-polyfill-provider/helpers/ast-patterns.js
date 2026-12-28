@@ -486,7 +486,8 @@ export function singleQuasiString(node) {
 export function memberKeyName(node) {
   const { property, computed } = node;
   if (!computed) return property?.type === 'Identifier' ? property.name : null;
-  return property?.type === 'Identifier' ? null : plainSynthKeyName(property);
+  const key = unwrapRuntimeExpr(property);
+  return key?.type === 'Identifier' ? null : plainSynthKeyName(key);
 }
 
 // A retained member reproduces its receiver's nullish throw before any new work.
@@ -3030,11 +3031,11 @@ function isFunctionParamChild(fn, child) {
 function enclosingParameterOwners(usePath) {
   let catchParamOwner = null;
   let child = memberContextPath(usePath);
-  for (let p = child?.parentPath; p?.node; child = memberContextPath(p), p = child.parentPath) {
-    if (FUNCTION_LIKE_NODE_TYPES.has(p.node.type)) {
+  for (let p = child?.parentPath; p; child = memberContextPath(p), p = child.parentPath) {
+    if (FUNCTION_LIKE_NODE_TYPES.has(p.node?.type)) {
       return { paramOwner: isFunctionParamChild(p.node, child) ? p : null, catchParamOwner, closureRegions: parameterRegionsHolding(p) };
     }
-    if (!catchParamOwner && p.node.type === 'CatchClause' && p.node.param === child.node) catchParamOwner = p;
+    if (!catchParamOwner && p.node?.type === 'CatchClause' && p.node.param === child.node) catchParamOwner = p;
   }
   return { paramOwner: null, catchParamOwner, closureRegions: NO_PARAMETER_REGIONS };
 }
@@ -3051,9 +3052,9 @@ function parameterRegionsHolding(fnPath) {
   if (regions) return regions;
   const functions = [];
   const clauses = [];
-  for (let child = fnPath, p = fnPath.parentPath; p?.node; child = p, p = p.parentPath) {
-    if (p.node.type === 'CatchClause' && p.node.param === child.node) clauses.push(p.node);
-    if (FUNCTION_LIKE_NODE_TYPES.has(p.node.type)) {
+  for (let child = fnPath, p = fnPath.parentPath; p; child = p, p = p.parentPath) {
+    if (p.node?.type === 'CatchClause' && p.node.param === child.node) clauses.push(p.node);
+    if (FUNCTION_LIKE_NODE_TYPES.has(p.node?.type)) {
       if (isFunctionParamChild(p.node, child)) functions.push(p.node);
       const outer = parameterRegionsHolding(p);
       functions.push(...outer.functions);
@@ -3153,7 +3154,7 @@ function definitionTimeUseFrames(usePath) {
   const proved = [];
   let frames = null;
   let parameterDecoratorOwner = null;
-  for (let p = usePath; p?.node; p = p.parentPath) {
+  for (let p = usePath; p; p = p.parentPath) {
     if (noDefinitionTimeSlotAbove.has(p.node)) break;
     const parent = p.parentPath?.node;
     // only a parent that HOLDS one of the slots can answer, and that property read is what keeps
@@ -3161,7 +3162,7 @@ function definitionTimeUseFrames(usePath) {
     const slot = parent && (parent.decorators?.length || parent.key || parent.superClass)
       ? definitionTimeSlotOf(parent, p.node) : null;
     if (!slot) {
-      proved.push(p.node);
+      if (p.node) proved.push(p.node);
       continue;
     }
     // nothing BELOW a slot is proven clean of one
@@ -4683,12 +4684,12 @@ export function wrapScopeBindingLookup(lookup, nestedTSRuntimeDeclarations = () 
         entry.wrapped = { ...binding, declarationViolations: binding.constantViolations };
       }
     }
-    const { wrapped } = entry;
-    // ... and a record still naming a write a render retired takes the live writes in place: a caller
-    // pairing a guard with a use compares the binding they resolve to by identity
-    const live = path && wrapped !== binding ? liveRecordWrites({ binding: wrapped, name, usePath: path }) : null;
-    if (live) wrapped.constantViolations = live;
-    return wrapped;
+    // the view follows its record once a declaration split re-points that at the live declarator, and a record still
+    // naming a write a render retired takes the live writes in place: a guard and a use are paired by the binding's identity
+    if (entry.wrapped.path !== binding.path && entry.wrapped.path?.node === binding.path?.node) entry.wrapped.path = binding.path;
+    const live = path && entry.wrapped !== binding ? liveRecordWrites({ binding: entry.wrapped, name, usePath: path }) : null;
+    if (live) entry.wrapped.constantViolations = live;
+    return entry.wrapped;
   };
 }
 
@@ -5348,10 +5349,11 @@ export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target
 });
 
 function guardLiteralOperand(node, scalarOnly = false) {
-  if (!PRIMITIVE_LITERAL_TYPES.has(node?.type) || scalarOnly && (node.type === 'RegExpLiteral' || node.regex)) return undefined;
+  if (!PRIMITIVE_LITERAL_TYPES.has(node?.type)) return undefined;
+  // a regular expression is one truthy object, whichever parser spells it
+  if (node.type === 'RegExpLiteral' || node.regex) return scalarOnly ? undefined : node;
   if (isNullLiteralNode(node)) return null;
-  const value = literalNodeValue(node);
-  return scalarOnly && typeof value === 'object' ? undefined : value ?? undefined;
+  return literalNodeValue(node) ?? undefined;
 }
 
 // Resolve a literal guard or a scalar comparison without scope facts. An undefined result leaves the selection open.
@@ -5602,9 +5604,10 @@ function undecidedVarGuards(owner, target, adapter) {
 }
 
 // the first var-scope owner (a path) from `fromPath` up that holds `node` - the owner a write a read
-// observes from a closure stands in - or null
+// observes from a closure stands in - or null. a shorthand method written as a property is never its own owner
 function varScopeOwnerHolding(node, fromPath) {
   for (let owner = findNearestVarScopeOwner(fromPath); owner; owner = findNearestVarScopeOwner(owner.parentPath)) {
+    if (owner.node === node && node.type === 'ObjectMethod') continue;
     if (collectVarGuardsToDeclarator(owner.node, node, undefined, fromPath) !== null) return owner;
   }
   return null;
@@ -13360,7 +13363,7 @@ export function findTSRuntimeBindingInPath(path, name, stopNode = null) {
   const paramFrame = frames.paramOwner?.node ?? null;
   const closureFrames = frames.closureRegions.functions;
   for (let cur = memberContextPath(path), child; cur && cur.node !== stopNode; child = cur.node, cur = memberContextPath(cur.parentPath)) {
-    if (definitionTimeFrames?.has(cur.node) || (cur.node.type === 'SwitchStatement' && cur.node.discriminant === child)) continue;
+    if (!cur.node || definitionTimeFrames?.has(cur.node) || (child && cur.node.discriminant === child)) continue;
     if (cur.node !== paramFrame && !closureFrames.includes(cur.node)) {
       const binding = getTSRuntimeBindings(cur.node)?.get(name);
       if (binding === true || (binding && readsNamespaceConstEnum(path, name, binding))) return true;

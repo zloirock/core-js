@@ -205,6 +205,7 @@ import {
   foldInstantiationsPass,
   restoreParenCompensations,
   rebuildLaggedScopeBinding,
+  rejectDetachedPaths,
   USAGE_VISITORS_IS_HANDLED,
   USAGE_VISITORS_RELEASE_HANDLED,
   USAGE_VISITORS_RESET,
@@ -2770,7 +2771,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       // every caller routes through this single point and usage-global stays untouched
       function withProxyHopTrigger(visitors) {
         if (!isPure) return visitors;
-        return mergeVisitors(visitors, {
+        return rejectDetachedPaths(mergeVisitors(visitors, {
           'VariableDeclarator|AssignmentExpression': {
             enter(path) {
               destructureEmit.noteOwnedComments(path);
@@ -2791,7 +2792,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
               }
             },
           },
-        });
+        }));
       }
 
       // augment a visitor set with the CatchClause extractor so a catch binding still gets its

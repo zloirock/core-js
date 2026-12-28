@@ -65,21 +65,7 @@ runInContext('Function("return this")().global = Function("return this")();', co
 // silently failed to apply - a vacuous full-env pass must never wear the stripped label
 runInContext(buildStripScript(E2E_STRIP_REALM_GLOBALS, ITERATOR_PROTO_HELPERS, E2E_STRIP_STATIC), context);
 const checkScript = buildStripScript(E2E_STRIP_REALM_GLOBALS, ITERATOR_PROTO_HELPERS, E2E_STRIP_STATIC, true);
-const errorDescriptorScript = 'Object.getOwnPropertyDescriptor(Error, "isError")';
-sandbox.checkStrippedRealm = () => {
-  deepStrictEqual(
-    runInContext(errorDescriptorScript, context),
-    errorDescriptorAfterImport,
-    'tests must restore the Error.isError descriptor present after bundle import',
-  );
-  try {
-    runInContext(checkScript, context);
-  } catch (error) {
-    // The queued pure Error defect can restore this feature on import. Match the COMPLETE diagnostic:
-    // any additional restored feature must still fail, including an own-undefined property.
-    if (!errorDescriptorAfterImport || error.message !== 'strip-manifest: strip did not apply: Error.isError') throw error;
-  }
-};
+sandbox.checkStrippedRealm = () => runInContext(checkScript, context);
 
 QUnit.config.autostart = false;
 quietReporter.init(QUnit);
@@ -87,7 +73,7 @@ quietReporter.init(QUnit);
 const { 2: name } = process.argv;
 const bundle = await readFile(join(import.meta.dirname, `../bundles/${ name }.js`), 'utf8');
 runInContext(bundle, context, { filename: `${ name }.js` });
-const errorDescriptorAfterImport = runInContext(errorDescriptorScript, context);
+sandbox.checkStrippedRealm();
 
 QUnit.on('runEnd', run => {
   const { passed, failed, todo, total } = run.testCounts;

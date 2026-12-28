@@ -428,7 +428,7 @@ function servedStaticArm(node, path, tests) {
 // A rendered .call or .bind can be below the rest of the optional chain.
 // Locate its own guard without climbing out of an argument or a computed key.
 export function comparedInvocation(path, callee, target, pureEntryOf) {
-  if (!path || target?.type !== 'Identifier') return null;
+  if (!path?.node.callee || target?.type !== 'Identifier') return null;
   const key = memberKeyName(path.node.callee);
   if (key !== 'call' && key !== 'bind') return null;
   let end = climbTransparentWrapperPath(openContinuationEnd(path.node, path.parentPath) ?? path);

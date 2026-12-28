@@ -45,6 +45,265 @@ const cases = [
     ['function', 2, 3, 'function'],
     ['of'],
   ],
+  // A static with unseen callers can remove or replace a static of the constructor a visible call hands it. Only a
+  // removal that takes place ends the replacement of the static, with the native method and, where the removal names
+  // its receiver and its key, without it.
+  ...[
+    ['named', 'if (d) delete x.from;'],
+    ['returned', 'return d ? delete x.from : 0;'],
+    ['optional', 'return d ? delete x?.from : 0;'],
+    // eslint-disable-next-line no-template-curly-in-string -- the interpolation belongs to the source under test
+    ['template-key', 'if (d) delete x[`${ k }`];', false],
+    ['folded-key', "if (d) delete x['fr' + 'om'];"],
+    ['unread-key', 'if (d) delete x[k];'],
+    ['unread-key-unrelated', 'delete x[d ? k : "none"];', false],
+    ['loop-key', 'if (d) for (const each of [k]) delete x[each];'],
+    ['alias', 'const y = x; if (d) delete y[k];'],
+    ['assigned-alias', 'let y = x; y = x; if (d) delete y.from;'],
+    ['alternative-alias', 'const y = x || {}; if (d) delete y.from;'],
+    ['pattern-alias', 'const { y } = { y: x }; if (d) delete y[k];'],
+    ['sequence', 'let y = x; y = x; return d ? delete (0, y).from : 0;', false],
+    ['reflect', "if (d) Reflect.deleteProperty(x, 'from');"],
+    ['reflect-returned', 'return d && Reflect.deleteProperty(x, k);'],
+    ['reflect-called', "if (d) Reflect.deleteProperty.call(null, x, 'from');", false],
+    ['named-beside-unread', 'if (d) delete x[k]; if (!x) delete x.from;'],
+    ['dead-install', 'if (false) x.from = null; if (d) delete x[k];'],
+  ].flatMap(([label, body, stripped = true]) => [false, true].map(removed => [
+    `open-static-removal/${ label }/${ removed ? 'taken' : 'skipped' }`,
+    `class C { constructor(key) { new.target[key]?.(); } static drop(x, k, d) { ${ body } } }
+    new C();
+    C.drop(Array, 'from', effects.length ${ removed ? '===' : '!==' } 0);
+    try { return Array.from([1]); } catch (error) { return error.name; }`,
+    removed ? 'TypeError' : [1],
+    [],
+    stripped,
+  ])),
+  [
+    'open-static-removal/default-beside-a-visible-argument',
+    `class C { constructor(key) { new.target[key]?.(); } static drop(x = Array, k) { delete x[k]; } }
+    new C();
+    C.drop(Array, 'other');
+    const kept = Array.of(1);
+    C.drop(undefined, 'of');
+    try { return Array.of(2); } catch (error) { return [kept, error.name]; }`,
+    [[1], 'TypeError'],
+    [],
+  ],
+  // the removal converts its key to a property name, and the mark beside it does not convert the key once more
+  ...[
+    ['parameter', 'delete x[k];'],
+    ['returned', 'return delete x[k];'],
+    ['alternative-receiver', 'delete (x || pick())[k];'],
+    ['reflect-alternative-receiver', 'Reflect.deleteProperty(x || pick(), k);'],
+  ].flatMap(([label, body]) => [[
+    `open-static-removal/converted-key/${ label }`,
+    `function pick() { return Array; }
+    class C { constructor(key) { new.target[key]?.(); } static drop(x, k) { ${ body } } }
+    new C();
+    C.drop(pick(), ['other']);
+    const kept = Array.from([1]);
+    C.drop(pick(), ['from']);
+    try { return Array.from([2]); } catch (error) { return [kept, error.name]; }`,
+    [[1], 'TypeError'],
+    [],
+    false,
+  ], [
+    `open-static-removal/key-converted-once/${ label }`,
+    `function pick() { return Array; }
+    const key = {
+      valueOf() { throw new Error('the key is a name'); },
+      toString() { effects.push('key'); return 'other'; },
+    };
+    class C { constructor(key) { new.target[key]?.(); } static drop(x, k) { ${ body } } }
+    new C();
+    C.drop(pick(), key);
+    return Array.from([1]);`,
+    [1],
+    ['key'],
+  ]]),
+  // a wrapped receiver is the receiver, and a key that rebinds the receiver leaves the removal to the native slot
+  ...[
+    ['wrapped-receiver', "if (d) Reflect.deleteProperty((x), 'from');"],
+    ['wrapped-receiver-returned', "return d && Reflect.deleteProperty((x), 'from');"],
+  ].flatMap(([label, body]) => [false, true].map(removed => [
+    `open-static-removal/${ label }/${ removed ? 'taken' : 'skipped' }`,
+    `class C { constructor(key) { new.target[key]?.(); } static drop(x, d) { ${ body } } }
+    new C();
+    C.drop(Array, effects.length ${ removed ? '===' : '!==' } 0);
+    try { return Array.from([1]); } catch (error) { return error.name; }`,
+    removed ? 'TypeError' : [1],
+    [],
+  ])),
+  ...[
+    ['delete', "delete x[(x = {}, 'from')]"],
+    ['reflect', "Reflect.deleteProperty(x, (x = {}, 'from'))"],
+  ].map(([label, body]) => [
+    `open-static-removal/key-rebinding-the-receiver/${ label }`,
+    `class C { constructor(key) { new.target[key]?.(); } static drop(x) { return ${ body }; } }
+    new C();
+    C.drop(Array);
+    try { return Array.from([1]); } catch (error) { return error.name; }`,
+    'TypeError',
+    [],
+  ]),
+  // an install in an expression cannot be marked, the removal beside it still is
+  ...[
+    ['assignment', 'return x.from = v;'],
+    ['reflect', "return Reflect.set(x, 'from', v);"],
+    ['assign', 'Object.assign(x, { from: v, other: 1 });'],
+    ['chained', 'x.other = x.from = v;'],
+  ].flatMap(([label, body]) => [
+    ['untouched', 'const read = Array.from([1]); C.put(target(), () => 9); C.drop(target()); return read;', [1]],
+    ['installed', 'C.put(target(), () => 9); return Array.from([1]);', 9],
+    ['removed', 'C.put(target(), () => 9); C.drop(target()); try { return Array.from([1]); } catch (error) { return error.name; }', 'TypeError'],
+  ].map(([state, calls, expected]) => [
+    `open-static-removal/beside-an-install/${ label }/${ state }`,
+    `function target() { return Array; }
+    class C { constructor(key) { new.target[key]?.(); } static put(x, v) { ${ body } } static drop(x) { delete x.from; } }
+    new C();
+    ${ calls }`,
+    expected,
+    [],
+  ])),
+  [
+    'open-static-removal/unread-key-beside-a-dead-removal',
+    `class C { constructor(key) { new.target[key]?.(); } static drop(x, k) { if (false) delete x.from; delete x[k[0]]; } }
+    new C();
+    C.drop(Array, ['other']);
+    return Array.from([1]);`,
+    [1],
+    [],
+  ],
+  [
+    'open-static-removal/unread-key-beside-a-dead-write',
+    `if (false) Array.from = null;
+    class C { constructor(key) { new.target[key]?.(); } static drop(x, k) { delete x[k[0]]; } }
+    new C();
+    C.drop(Array, ['other']);
+    return Array.from([1]);`,
+    [1],
+    [],
+  ],
+  [
+    'open-static-removal/shadowed-native-in-a-module-called-early',
+    `import 'node:path';
+    export const effects = [];
+    export function run() { return Array.from([1]); }
+    class C { constructor(key) { new.target[key]?.(); }
+      static drop(x, d) { const Array = {}; if (d) delete x.from; return Array; } }
+    new C();
+    C.drop(Array, false);
+    export const r = run();`,
+    [1],
+    [],
+  ],
+  // a local of the constructor's name leaves the constructor the parameter holds the one to compare with
+  [
+    'open-static-removal/shadowed-constructor',
+    `class C { constructor(key) { new.target[key]?.(); }
+      static drop(x) { const Promise = {}; delete x.withResolvers; return Promise; }
+      static read(x) { return typeof x.withResolvers; } }
+    new C();
+    const before = C.read(Promise);
+    C.drop(Promise);
+    return [before, C.read(Promise)];`,
+    ['function', 'undefined'],
+    [],
+  ],
+  [
+    'open-static-removal/replaced-function',
+    `let drop = x => x;
+    if (effects.length === 0) drop = (x, k) => { delete x[k]; };
+    drop(Array, 'other');
+    const kept = Array.from([1]);
+    drop(Array, 'from');
+    try { return Array.from([2]); } catch (error) { return [kept, error.name]; }`,
+    [[1], 'TypeError'],
+    [],
+  ],
+  // ... and a dead or skipped write by an unread key does not stand for a live one.
+  [
+    'open-static-write/dead-unread-key-beside-a-skipped-install',
+    `class C { constructor(key) { new.target[key]?.(); }
+      static read(x, k) { if (effects.length) x.from = null; if (false) x[k] = null; return x.from([1]); } }
+    new C();
+    return [C.read(Array, 'from'), Array.from([2])];`,
+    [[1], [2]],
+    [],
+  ],
+  [
+    'open-static-write/unread-key',
+    `class C { constructor(key) { new.target[key]?.(); } static put(x, k, v) { x[k] = v; } }
+    new C();
+    C.put(Array, 'other', null);
+    const kept = Array.from([1]);
+    C.put(Array, 'from', () => 9);
+    return [kept, Array.from([2])];`,
+    [[1], 9],
+    [],
+  ],
+  // A static with unseen callers takes its argument from a slot that holds another member read or an inherited static.
+  ...[
+    ['member-of-a-member', 'const a = { s: { c: Array } }, b = { t: a.s };', 'b.t.c'],
+    ['alias-of-a-member', 'const a = { s: { c: Array } }, b = a.s;', 'b.c'],
+    ['pattern-of-a-member', 'const a = { s: { c: Array } }, { s: b } = a;', 'b.c'],
+    ['inherited-static', 'class A { static c = Array; } class B extends A {}', 'B.c'],
+    ['inherited-getter', 'class A { static get c() { return Array; } } class B extends A {}', 'B.c'],
+    ['path-off-an-inherited-static', 'class A { static s = { c: Array }; } class B extends A {}', 'B.s.c'],
+    ['pattern-of-an-inherited-static', 'class A { static s = { c: Array }; } class B extends A {} const { s: b } = B;', 'b.c'],
+    [
+      'inherited-static-behind-a-cycle',
+      'let K = class { static c = Array; }; const g = () => Z.w; class Z extends K {} Z.w = Z; K = g();',
+      'K.c',
+    ],
+  ].map(([label, setup, argument]) => [
+    `open-static-argument/${ label }`,
+    `${ setup } class C { constructor(key) { new.target[key]?.(); } static read(x) { return x.from([1]); } } new C(); return C.read(${ argument });`,
+    [1],
+    [],
+  ]),
+  // The slots form a cycle, and a read that met it half way says nothing to the read that comes next.
+  ...[
+    ['literal', 'const x = { a: { b: { c: Array } } }, y = { p: x.a.b }; if (effects.length) x.a = y.p;', 'x.a.b'],
+    ['variable', 'const x = { a: { b: { c: Array } } }; let z = { q: x.a.b }; const y = { p: z.q }; if (effects.length) x.a = z.q;', 'x.a.b'],
+    ['inherited', 'class A { static s = { b: { c: Array } }; } class B extends A {} const y = { p: B.s.b }; if (effects.length) A.s = y.p;', 'B.s.b'],
+  ].flatMap(([label, setup, other]) => [
+    ['after', `C.keep(${ other }); return C.read(w.u.c);`],
+    ['before', `const read = C.read(w.u.c); C.keep(${ other }); return read;`],
+  ].map(([order, calls]) => [
+    `open-static-argument/slot-cycle/${ label }/${ order }-another-read`,
+    `${ setup } const w = { u: y.p };
+    class C { constructor(key) { new.target[key]?.(); } static keep(x) { return x; } static read(x) { return x.from([1]); } }
+    new C();
+    ${ calls }`,
+    [1],
+    [],
+  ])),
+  // An object written over the slot that held it is held elsewhere too: one row of its values serves every holder.
+  ...[
+    ['cleared', 'list.head.next = null; const state = { current: node };', 'state.current.next', null],
+    ['replaced', 'list.head.next = shim; const state = { current: node };', 'state.current.next.from([1])', 9],
+    [
+      'replaced-by-an-unread-key',
+      "list.head.next = Array; const state = { current: node }; list.head[effects.length ? 'other' : 'next'] = shim;",
+      'state.current.next.from([1])',
+      9,
+    ],
+    [
+      'beside-a-constructor',
+      "list.head.next = null; const state = { current: node, ctor: Array }; state[effects.length ? 'ctor' : 'other'] = 1;",
+      'state.ctor.from([1])',
+      [1],
+    ],
+  ].map(([label, writes, read, expected]) => [
+    `shared-slot-row/${ label }`,
+    `const shim = { from: () => 9 }, node = {}, list = { head: { next: node } };
+    list.head = node;
+    ${ writes }
+    return ${ read };`,
+    expected,
+    [],
+  ]),
   ...[false, true].map(missing => [
     `observed-static-write/spread-receiver/${ missing ? 'missing' : 'broken' }`,
     `function appendReceiver(items) { items.push(Array); }
@@ -2019,12 +2278,19 @@ const cases = [
   [
     'inherited-borrowed-receiver',
     `class C extends RangeError { static check(x) { return this.isError(x); } }
-    function read(flag) { if (flag) Error.isError = () => 7; return C.check(0); }
+    function read(flag) {
+      if (flag) { Error.isError = () => 7; effects.push(Error.isError(0)); }
+      return C.check(0);
+    }
     const proxy = new Proxy({ isError() { return this === proxy; } }, {
       get(object, key) { effects.push(key); return object[key]; }, has() { throw Error(); }, getPrototypeOf() { throw Error(); },
     }); return [read(false), C.check.call(proxy, 0), read(true)];`,
     [false, true, 7],
-    ['isError'],
+    ['isError', 7],
+    true,
+    // a pure error constructor is a wrapper apart from the native on every engine, and the write lands on the
+    // global `Error` (the logged read sees it): the substituted base keeps the `isError` it started with
+    [false, true, false],
   ],
   ...[
     ['anonymous', 'const fn = (class extends C {}).check;'],
@@ -2036,11 +2302,14 @@ const cases = [
     `class C extends RangeError { static check(x) { return this.isError(x); } }
     class D extends C { static isError() { return 99; } } ${ extraction }
     function read(flag) {
-      if (flag) Error.isError = () => 23;
+      if (flag) { Error.isError = () => 23; effects.push(Error.isError(0)); }
       try { return fn.call({}, 0); } catch (error) { return [error.name, C.check(0), D.check(0)]; }
     } return [read(false), read(true)];`,
     [['TypeError', false, 99], ['TypeError', 23, 99]],
-    [],
+    [23],
+    true,
+    // as above: the write lands on the global `Error` and does not reach the substituted base
+    [['TypeError', false, 99], ['TypeError', false, 99]],
   ]),
   [
     'inherited-conditional-exported-range-error',
@@ -3286,6 +3555,77 @@ return C.prototype.has.call(new C(), 1);`, false, []],
   ['class-alias', 'class Bag extends Array {} const B = Bag; return B.of(3) instanceof Bag;', true, []],
   ['wrapped-class', 'class Bag extends (Array as typeof Array) {} return ((Bag as typeof Bag)!).of(3) instanceof Bag;', true, []],
   ['class-expr', 'const Bag = class extends Array {}; return Bag.of(3) instanceof Bag;', true, []],
+  // A rewritten pattern splits its declaration; the declarators after it keep their callers, aliases and bases.
+  [
+    'joined-declaration-class-alias',
+    `const { parse } = JSON, C = class extends RangeError { static m(c) { return this.isError(c); } }, D = C;
+    return [parse('1'), D.m(1), D.m(new C())];`,
+    [1, false, true],
+    [],
+  ],
+  [
+    'joined-declaration-selected-base',
+    `const local = effects.length === 0;
+    const { parse } = JSON, C = class extends RangeError { static m(c) { return this.isError(c); } }, D = local ? C : Error,
+      S = class extends D { static first = this.m(parse('1')); };
+    return [S.first, S.m(new S())];`,
+    [false, true],
+    [],
+  ],
+  // ... and a closure the body's declarations do not cover goes on reading the globals after the split.
+  [
+    'joined-declaration-in-a-parameter-default',
+    `function read(a = (() => {
+      const { parse } = JSON, first = Array.from([1]), second = () => Array.of(2);
+      return [parse('3'), first, second()];
+    })()) { var Array = { from: () => 99 }; return [a, Array.from()]; }
+    return read();`,
+    [[3, [1], [2]], 99],
+    [],
+  ],
+  // Object.assign installs its source after evaluating it: a read inside the literal still sees the old slot.
+  ...['step: function () { return 18; }', 'step() { return 18; }'].map((member, index) => [
+    `assign-source-reads-the-receiver/${ index ? 'method' : 'function' }`,
+    `class Base extends RangeError { static check(x) { return this.isError(x); } }
+    const local = effects.length !== 0;
+    class D extends (local ? RangeError : Base) {
+      static step() { return 17; }
+      static out = Object.assign(Base, { x: this.step(), ${ member } });
+    }
+    return [Object.getPrototypeOf(Base) === RangeError, D.out === Base];`,
+    [true, true],
+    [],
+  ]),
+  // ... and a callback the source only registers runs after the whole source is installed.
+  ...['step: function () { return this.check(); }', 'step() { return this.check(); }'].map((member, index) => [
+    `assign-source-registers-a-later-read/${ index ? 'method' : 'function' }`,
+    `const queue = [];
+    const local = effects.length !== 0;
+    class Base extends RangeError {
+      static check() { return this.isError?.(1) ?? 'disabled'; }
+      static step() { return 'old'; }
+    }
+    class D extends (local ? RangeError : Base) {
+      static out = Object.assign(Base, { isError: undefined, ${ member }, pending: queue.push(() => this.step()) });
+    }
+    return queue[0]();`,
+    'disabled',
+    [],
+  ]),
+  // ... and a method installed in a static block is placed by that block, like the property beside it.
+  ...['step: function () { return 2; }', 'step() { return 2; }'].map((member, index) => [
+    `assign-in-a-dead-static-block/${ index ? 'method' : 'function' }`,
+    `const flag = effects.length !== 0;
+    class Base extends RangeError { static check(x) { return this.isError(x); } }
+    class D extends (flag ? RangeError : Base) {
+      static step() { return 1; }
+      static first = this.step();
+      static { if (false) Object.assign(this, { ${ member } }); }
+    }
+    return [Object.getPrototypeOf(Base) === RangeError, D.first];`,
+    [true, 1],
+    [],
+  ]),
   ['shadowed-scope', 'class Bag extends Array {} function read() { const Array = Object; return Bag.of(3) instanceof Bag; } return read();', true, []],
   ['base-capture', 'let Base = Array; class Bag extends Base {} Base = Object; return Bag.of(3) instanceof Bag;', true, []],
   ['key-effects', 'class Bag extends Array {} const result = Bag[(effects.push("key"), "from")]((effects.push("arg"), [3])); return result instanceof Bag;', true, ['key', 'arg']],
@@ -3952,6 +4292,28 @@ try {
       check(`${ host }/iterator changed by later ${ dependency }`, await runInWorker(file, { strip: true }), 'OK|"a"|[]');
     }
   }
+  // A loop head in a static method its constructor reaches through `new.target`, all inside a declaration that a
+  // rewritten pattern splits: with the native `at` and without it, each host's output answers as the source.
+  {
+    const source = `const { parse } = JSON, go = () => {
+        class C {
+          constructor() { this.first = new.target.read(false); }
+          static read(c) { for (const { at } of c ? [[1]] : ['xy']) return at; }
+        }
+        return [C.read(true).call([1], parse('0')), new C().first.call('xy', 0)];
+      };
+      export const r = go();
+      export const effects = [];`;
+    const { code } = await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] });
+    const pre = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
+    for (const [host, output] of [['babel', code], ['unplugin', pre]]) {
+      if (repeatsDefaultPass(host)) continue;
+      const file = path.join(DIR, `loop-head-new-target-${ index++ }.mjs`);
+      await fs.outputFile(file, output);
+      check(`${ host }/loop head in a static method reached through new.target`, await runInWorker(file, { strip: false }), 'OK|[1,"x"]|[]');
+      check(`${ host }/the same without the native at`, await runInWorker(file, { strip: true }), 'OK|[1,"x"]|[]');
+    }
+  }
   for (const [title, local, changed, install] of [
     ['restore a deleted copy source', 'export const src = { groupBy: () => 0 }; delete src.groupBy;', 'src.groupBy = () => 81;', 'Object.assign(Object, src)'],
     ['append a copy source', 'export const src = [];', 'src.push({ groupBy: () => 81 });', 'Object.assign(Object, ...src)'],
@@ -4470,7 +4832,7 @@ try {
   async function takeCases() {
     while (next < cases.length) {
       const [name, body, expected, events, stripped = true, transformed = expected, setup, strippedTransformed = transformed] = cases[next++];
-      const source = scenarioSource(body.startsWith('export ') ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
+      const source = scenarioSource(/^(?:export|import) /u.test(body) ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
       // These targets already supply Promise and globalThis but still need the requested static.
       const modernSuper = name === 'inherited-native-base-super' || name === 'inherited-native-base-super-receiver';
       const chrome100 = name === 'promise' || name === 'borrowed-static-native-promise' || modernSuper;

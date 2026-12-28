@@ -7,7 +7,7 @@ const { Map: { groupBy } = Set } = globalThis;
 const { Promise: { try: attempt } = DOMException } = self;
 const { Promise: { allSettled, prototype: { then } } = Reflect } = globalThis;
 let any;
-({ Promise: { any } = Error } = globalThis);
+({ Promise: { any } = URL } = globalThis);
 const { Promise: { race } = Number, WeakMap: W } = globalThis;
 const { Promise: { withResolvers, of } = Array } = globalThis;
 export function read({ Promise: { reject } = WeakSet } = globalThis) {

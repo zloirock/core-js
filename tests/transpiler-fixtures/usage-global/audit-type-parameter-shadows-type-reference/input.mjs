@@ -2,7 +2,7 @@
 // parameter of an interface, a function, a class, an alias, and the `infer` of a conditional's true
 // branch all shadow, so not one of those names may reach the import set. outside their scope the
 // same name is the global again - the conditional's FALSE branch and the unparameterized sibling
-// are the two rows that must inject, one module each
+// are the two rows that must inject
 export interface Box<Set> { v: Set }
 export function f<WeakSet>(v: WeakSet): WeakSet { return v; }
 export class C<WeakMap> { m(v: WeakMap): void {} }

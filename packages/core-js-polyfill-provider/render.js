@@ -1052,7 +1052,10 @@ export function renderParameterInstanceCapture(plan, { receiverName, unusedName,
         const selected = plan.staticReads?.get(prop);
         if (!selected) return renderDestructureDeclarators([{ id: { ...pattern, properties: [prop] }, init: owner }], { embed });
         const { meta, pure } = selected;
-        const test = missingStaticTest(meta.key, cloneNode(owner), meta.selectedWriter, injectImport);
+        const same = meta.openParameter && binaryExpression('===', cloneNode(owner), selected.shadowed
+          ? memberFromKeyName(identifier(injectImport('global-this', 'globalThis')), meta.object) : identifier(meta.object));
+        const unwritten = meta.selectedWriter && missingStaticTest(meta.key, cloneNode(owner), meta.selectedWriter, injectImport);
+        const test = same && unwritten ? logicalExpression('&&', same, unwritten) : same || unwritten;
         const value = identifier(injectImport(pure.entry, pure.hintName));
         return variableDeclarator(embed(prop.value), conditionalExpression(test, value, memberFromKeyName(owner, meta.key)));
       })),

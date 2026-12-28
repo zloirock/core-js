@@ -1,0 +1,13 @@
+// The class has an ancestor from another module, so its static method can be called from
+// there too, and the method writes `from` on the constructor it is handed. The visible call hands
+// it `Array`. The read below takes the `Array.from` helper only until that write has run on
+// `Array` itself.
+import Base from './base.mjs';
+class C extends Base {
+  static patch(target) {
+    target.from = () => [9];
+  }
+}
+new C();
+C.patch(Array);
+export const list = Array.from([1]);

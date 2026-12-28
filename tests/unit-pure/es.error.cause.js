@@ -6,6 +6,7 @@ import ReferenceError from '@core-js/pure/es/reference-error';
 import SyntaxError from '@core-js/pure/es/syntax-error';
 import TypeError from '@core-js/pure/es/type-error';
 import URIError from '@core-js/pure/es/uri-error';
+import isError from '@core-js/pure/es/error/is-error';
 import { checkErrorStack } from '../helpers/helpers.js';
 
 const { create } = Object;
@@ -15,6 +16,7 @@ function runErrorTestCase($Error, ERROR_NAME, WEB_ASSEMBLY) {
     assert.isFunction($Error);
     assert.arity($Error, 1);
     assert.name($Error, ERROR_NAME);
+    assert.same($Error.isError, isError);
 
     checkErrorStack(assert, () => new $Error(1, { cause: 7 }));
 

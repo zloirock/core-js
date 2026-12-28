@@ -4893,7 +4893,7 @@ function createResolveNodeType(babelNodeType, t, {
           const fresh = owner?.node === sub.node || anchor?.isStatic && anchor.classPath.node === sub.node
             && Number.isFinite(classObjectMemberCluster.initializerPosition(owner, sub, true));
           if (fresh && first.end <= write.node.start) {
-            const at = classObjectMemberCluster.initializerPosition(write, sub, true);
+            const at = classObjectMemberCluster.initializerPosition(t.isObjectMethod(write.node) ? write.parentPath : write, sub, true);
             const element = sub.node.body.body[at];
             const value = element?.type === 'StaticBlock' ? element : element?.value;
             if (value && first.end <= value.start && value.start <= write.node.start) return false;
@@ -5009,9 +5009,8 @@ function createResolveNodeType(babelNodeType, t, {
           // Only an override with a recorded write needs a proof at this particular read.
           return !!fact.read || !fact.writers || selectedClass(cls, { ...fact, read: use, seen: new Set() });
         }
-        if (node.type !== 'VariableDeclarator' || use.parentPath?.node.kind !== 'const'
-          || node.id.type !== 'Identifier' || unwrapRuntimeExpr(node.init) !== ref.node) return false;
-        if (seen.has(node)) return false;
+        if (node.type !== 'VariableDeclarator' || (use.parentPath?.node ?? pathOfNode(program, node)?.parentPath.node)?.kind !== 'const'
+          || node.id.type !== 'Identifier' || unwrapRuntimeExpr(node.init) !== ref.node || seen.has(node)) return false;
         seen.add(node);
         return scopedBindingReferences(use, node.id.name)?.some(next => varInitDominatesUsage({
           declaratorNode: node,
@@ -5048,7 +5047,8 @@ function createResolveNodeType(babelNodeType, t, {
                 return record(source, slots.keyOf(prop), false, used);
               })) return true;
             } else if (access.node.type === 'VariableDeclarator' && unwrapRuntimeExpr(access.node.init) === ref.node
-              && access.node.id.type === 'Identifier' && access.parentPath.node.kind === 'const') {
+              && access.node.id.type === 'Identifier'
+              && (access.parentPath.node ?? pathOfNode(program, access.node)?.parentPath.node)?.kind === 'const') {
               const usages = scopedBindingReferences(access, access.node.id.name);
               if (!usages) continue;
               for (const next of usages) if (varInitDominatesUsage({

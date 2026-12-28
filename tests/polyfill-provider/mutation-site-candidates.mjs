@@ -783,6 +783,30 @@ for (const parser of adapters) {
   checkDeep(`${ parser.name }/cross-scope borrow namesakes`, collectWithCensus(parser, source), []);
 }
 
+// A static method whose callers construction leaves open still writes the owner a visible call hands it.
+for (const parser of adapters) for (const [name, head] of [
+  ['an ancestor of another module', 'import B from "b"; class C extends B {'],
+  ['a built-in ancestor', 'class C extends Error {'],
+  ['a call of another static through new.target', 'class C { constructor() { new.target.other(); } static other() {}'],
+  ['a constructor handing the instance out', 'class C { constructor() { hand(this); }'],
+]) {
+  const source = `${ head } static patch(c) { c.from = () => [9]; } } new C(); C.patch(Array); Array.from([1]);`;
+  checkDeep(`${ parser.name }/open static writer: ${ name }`, collectWithCensus(parser, source), ['Array.from', 'Array.+']);
+}
+
+// ... and its visible calls still pair what a pattern, a container, a selection or a forwarded argument hands it.
+for (const parser of adapters) for (const [name, method, call] of [
+  ['an object pattern', 'static patch({ c }) { c.from = () => [9]; }', 'C.patch({ c: Array })'],
+  ['an array pattern', 'static patch([c]) { c.from = () => [9]; }', 'C.patch([Array])'],
+  ['a nested function', 'static patch(c) { function p(x) { x.from = () => [9]; } p(c); }', 'C.patch(Array)'],
+  ['a container slot', 'static patch(c) { c.from = () => [9]; }', 'const o = { a: Array }; C.patch(o.a)'],
+  ['a selected argument', 'static patch(c) { c.from = () => [9]; }', 'C.patch(flag ? Array : {})'],
+  ['another static', 'static inner(x) { x.from = () => [9]; } static patch(t) { C.inner(t); }', 'C.patch(Array)'],
+]) {
+  const source = `class C extends Error { ${ method } } new C(); ${ call }; Array.from([1]);`;
+  checkTruthy(`${ parser.name }/open static writer through ${ name }`, collectWithCensus(parser, source).includes('Array.from'));
+}
+
 // Plain dynamic array reads do not open a local array, while __proto__ writes still do.
 for (const parser of adapters) {
   const readOnly = `

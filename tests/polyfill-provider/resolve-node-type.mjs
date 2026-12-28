@@ -16388,6 +16388,14 @@ const SCAN_ROOT_ROWS = [
 const SCAN_ROOT_ROWS_ASSIGN = [
   ['assign into an instance binding', 'class C { xs = [1]; }\nconst c = new C();\nObject.assign(c, { xs: "abc" });\nc.xs.at(0);', 'drop'],
   ['assign into an unrelated binding', 'class C { xs = [1]; }\nconst c = new C();\nconst other = {};\nObject.assign(other, { xs: "abc" });\nc.xs.at(0);', 'Array'],
+  // a shorthand method is a function node in one dialect and a plain property in the other: the write is the same
+  ['assign a method into an instance binding', 'class C { xs = [1]; }\nconst c = new C();\nObject.assign(c, { xs() {} });\nc.xs.at(0);', 'drop'],
+  ['assign a method into an unrelated binding', 'class C { xs = [1]; }\nconst c = new C();\nconst other = {};\nObject.assign(other, { xs() {} });\nc.xs.at(0);', 'Array'],
+  ...['slice() { return "x"; }', 'slice: function () { return "x"; }'].map(member => [
+    `assign \`${ member }\` over a method of the field value`,
+    `class C { list = [1]; has() { return this.list.slice(0).at(0); } }\nconst c = new C();\nObject.assign(c.list, { ${ member } });`,
+    'drop',
+  ]),
 ];
 for (const [label, source, want] of [...SCAN_ROOT_ROWS, ...SCAN_ROOT_ROWS_ASSIGN]) {
   runBoth(`class-field write flow: ${ label }`, source, want === 'Array' ? arrayAtReceiver : dropAtReceiver);

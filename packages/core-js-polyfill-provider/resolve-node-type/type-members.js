@@ -184,6 +184,8 @@ export function createTypeMembers({
   // near the depth cap), and the miss direction is a safe under-resolve
   let getTypeMembersCache = new WeakMap();
   function getTypeMembers(args) {
+    // without a scope there is nothing to read the members in, nor a key for the memo below
+    if (!args.scope) return null;
     if (args.visited || args.onPart) return computeGetTypeMembers(args);
     // a MAX_DEPTH refusal belongs to the CALL, not to the node: the memo is keyed by node and
     // scope only, so caching that null would answer a later SHALLOW lookup of the same node with

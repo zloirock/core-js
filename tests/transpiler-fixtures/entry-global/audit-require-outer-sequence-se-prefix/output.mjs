@@ -4,6 +4,7 @@ const spy = () => {};
 spy();
 require("core-js/modules/es.object.to-string");
 require("core-js/modules/es.reflect.own-keys");
+require("core-js/modules/es.error.cause");
 require("core-js/modules/es.aggregate-error.constructor");
 require("core-js/modules/es.promise.constructor");
 require("core-js/modules/es.promise.catch");

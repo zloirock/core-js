@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, findNode } from '../polyfill-provider/harness.mjs';
 
 const { BABEL_REQUIRE_FROM } = process.env;
 const requireBabel = BABEL_REQUIRE_FROM
@@ -122,6 +122,179 @@ for (const name of [
     return (await transformFromAstAsync(ast, first.code, { ...base, cloneInputAst: false, plugins: [[plugin, secondOptions]] })).code;
   }
   check(`${ name }/reused AST`, await reuse(options), await reuse({ ...options }));
+}
+
+// A tree edited between two transforms is judged anew. The argument reads its own variable in the first one
+// and another object in the second, and the static method behind it is served as in a fresh transform.
+for (const method of ['usage-global', 'usage-pure']) {
+  const config = { ...base, ast: true, cloneInputAst: false, plugins: [[plugin, { ...options, method }]] };
+  const first = await transformAsync(`function read({ v }) { return v; }
+const c = { v: { rows: ['abc'], v: { v: Math } } };
+const x = read(x);
+const { rows } = x;
+use(rows.at(0));
+const y = read(read(x));
+use(y.fround(1.25));`, config);
+  first.ast.program.body.find(node => node.declarations?.[0].id.name === 'x').declarations[0].init.arguments[0].name = 'c';
+  const edited = first.code.replace('read(x)', 'read(c)');
+  const again = await transformFromAstAsync(first.ast, edited, config);
+  const fresh = await transformAsync(edited, config);
+  checkTruthy(`${ method }/edited self-reading argument is served`, /math[./]fround/.test(fresh.code));
+  check(`${ method }/edited self-reading argument`, again.code, fresh.code);
+}
+
+// One call another tool has made stands in two files transformed with the same options. Its argument reads its own
+// variable in the first file and another object in the second, which is served as with a call made anew: the static
+// method behind the call where its value is asked for, the array version where the type of a receiver is.
+async function parseAround(source, call) {
+  const ast = await parseAsync(source, base);
+  findNode(ast.program.body, parent => {
+    for (const [key, child] of Object.entries(parent)) {
+      if (Array.isArray(child)) child.forEach((item, index) => {
+        if (item?.name === 'hole') child[index] = call;
+      });
+      else if (child?.name === 'hole') parent[key] = call;
+    }
+    return false;
+  });
+  return ast;
+}
+
+function readCall(args) {
+  return t.callExpression(t.identifier('read'), args.map(arg => t.identifier(arg)));
+}
+
+function sharedTreeConfig(method) {
+  return { ...base, cloneInputAst: false, plugins: [[plugin, { ...options, method }]] };
+}
+
+for (const method of ['usage-global', 'usage-pure']) for (const { name, args, first, second, served } of [
+  {
+    name: 'value',
+    args: ['x'],
+    first: `function read({ v }) { return v; }
+for (let i = 0; i < 2; i++) {
+  var { val: x } = i ? hole : { val: { v: { val: ['ab'] } } };
+}
+use(x.at(0));`,
+    second: `function read({ v }) { return v; }
+const x = { v: { v: { v: Math } } };
+const q = hole;
+const y = read(read(q));
+use(y.fround(1.25));`,
+    served: /math[./]fround/,
+  },
+  {
+    name: 'receiver type',
+    args: ['x', 'x'],
+    first: `function read({ v }) { return v; }
+(function () {
+  var { v: x } = (log(), hole);
+  use(x.at(0));
+})();`,
+    second: `function read({ v }) { return v; }
+const x = { v: { v: globalThis } };
+const q = hole;
+const g = read(q);
+use(g.Array.from(1).at(0));`,
+    served: /array[./](?:instance\/)?at/,
+  },
+]) {
+  const config = sharedTreeConfig(method);
+  const shared = readCall(args);
+  await transformFromAstAsync(await parseAround(first, shared), first, config);
+  const again = await transformFromAstAsync(await parseAround(second, shared), second, config);
+  const fresh = await transformFromAstAsync(await parseAround(second, readCall(args)), second, sharedTreeConfig(method));
+  checkTruthy(`${ method }/${ name } behind a call shared with another file is served`, served.test(fresh.code));
+  check(`${ method }/${ name } behind a call shared with another file`, again.code, fresh.code);
+}
+
+// A tree another tool has built: the nodes below the program carry no positions.
+async function parseWithoutPositions(code) {
+  const ast = await parseAsync(code, base);
+  findNode(ast.program.body, node => {
+    for (const key of ['start', 'end', 'loc', 'range']) delete node[key];
+    return false;
+  });
+  return ast;
+}
+
+// A member the source spells out is not told in such a tree from a read the plugin mints. Two loops read their own
+// variables in the first transform. Then each initializer becomes the member its literal held, the same node moved,
+// and the static method behind both is served as in a fresh transform.
+for (const method of ['usage-global', 'usage-pure']) {
+  const config = { ...base, ast: true, cloneInputAst: false, plugins: [[plugin, { ...options, method }]] };
+  const source = `function read({ v }) { return v; }
+const inner = { k: { val: { m: Math } } };
+for (let i = 0; i < 2; i++) {
+  var { val: first } = i ? read(first) : { val: { v: inner.k } };
+}
+const outer = { p: { val: first } };
+for (let i = 0; i < 2; i++) {
+  var { val: second } = i ? read(second) : { val: { v: outer.p } };
+}
+use(second.m.fround(1.25));`;
+  const edited = source.replace('i ? read(first) : { val: { v: inner.k } }', 'inner.k')
+    .replace('i ? read(second) : { val: { v: outer.p } }', 'outer.p');
+  const { ast } = await transformFromAstAsync(await parseWithoutPositions(source), source, config);
+  findNode(ast.program.body, node => {
+    if (node.type === 'VariableDeclarator' && node.init?.type === 'ConditionalExpression') {
+      node.init = node.init.alternate.properties[0].value.properties[0].value;
+    }
+    return false;
+  });
+  const again = await transformFromAstAsync(ast, edited, config);
+  const fresh = await transformFromAstAsync(await parseWithoutPositions(edited), edited, config);
+  checkTruthy(`${ method }/moved member of a tree without positions is served`, /math[./]fround/.test(fresh.code));
+  check(`${ method }/moved member of a tree without positions`, again.code, fresh.code);
+}
+
+// A sibling plugin edits the tree at the exit of the program, within the same transform: each loop that reads its
+// own variable becomes a plain declaration, its argument node renamed in place and its call node moved, and the
+// reader after the loops is put anew. What the loops marked before the edit is judged anew, and the static method
+// behind the chain is served as when the sibling has run alone first.
+function foldSelfReadingLoops() {
+  return {
+    visitor: {
+      Program: {
+        exit(program) {
+          const statements = program.get('body');
+          for (const loop of statements) {
+            if (!loop.isForStatement()) continue;
+            const [original] = loop.node.body.body;
+            const declaration = t.cloneNode(original, true);
+            const { consequent: call, alternate } = original.declarations[0].init;
+            call.arguments[0].name = alternate.properties[0].value.name;
+            declaration.declarations[0].init = call;
+            loop.replaceWith(declaration);
+          }
+          const reader = statements.at(-1);
+          reader.replaceWith(t.cloneNode(reader.node, true));
+        },
+      },
+    },
+  };
+}
+
+for (const method of ['usage-global', 'usage-pure']) {
+  const source = `function read({ v }) { return v; }
+const start = { v: { val: { v: { val: { v: { val: { v: { v: Math } } } } } } } };
+for (let i = 0; i < 2; i++) {
+  var { val: first } = i ? read(first) : { val: start };
+}
+for (let i = 0; i < 2; i++) {
+  var { val: second } = i ? read(second) : { val: first };
+}
+for (let i = 0; i < 2; i++) {
+  var { val: third } = i ? read(third) : { val: second };
+}
+use(third.v.v.fround(1.25));`;
+  const ours = [plugin, { ...options, method }];
+  const together = await transformAsync(source, { ...base, plugins: [foldSelfReadingLoops, ours] });
+  const folded = await transformAsync(source, { ...base, plugins: [foldSelfReadingLoops] });
+  const apart = await transformAsync(folded.code, { ...base, plugins: [ours] });
+  checkTruthy(`${ method }/loops folded by a sibling are served`, /math[./]fround/.test(apart.code));
+  check(`${ method }/loops folded by a sibling within the same transform`, together.code, apart.code);
 }
 
 // A later exit may really introduce code; the repeated-exit guard must still serve it.
