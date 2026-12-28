@@ -16,6 +16,7 @@ const { join } = path;
 const { tmpdir } = os;
 
 const decompress = promisify(gunzip);
+const decompressBrotli = promisify(brotliDecompress);
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const SCRIPT = '!function () { \'use strict\'; var polyfilled = true; }();\n';
 const GENERATION = 'a1b2c3d4e5f60718';
@@ -80,7 +81,7 @@ const baselineBytes = await withInfo.bundles.get(baselineId, 'identity');
 const gzipBytes = await withInfo.bundles.get(baselineId, 'gzip');
 const brotliBytes = await withInfo.bundles.get(baselineId, 'br');
 strictEqual(Buffer.compare(await decompress(gzipBytes), baselineBytes), 0, 'bundles-5 #20');
-strictEqual(Buffer.compare(await promisify(brotliDecompress)(brotliBytes), baselineBytes), 0, 'bundles-5 #21');
+strictEqual(Buffer.compare(await decompressBrotli(brotliBytes), baselineBytes), 0, 'bundles-5 #21');
 
 const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-service-'));
 const generations = join(directory, 'core-js-service');
@@ -119,6 +120,7 @@ try {
   await checkInvalidOrder();
   await checkDuplicateActivation();
   await checkLostOrderRollback();
+  await checkIncompleteWrite();
   await checkTransientFailure();
   await checkBusyDirectories();
 } finally {
@@ -1296,6 +1298,26 @@ async function checkLostOrderRollback() {
     const later = createService({ ...options, scope: [] });
     await later.start().warmed;
     strictEqual(await later.bundles.get(initial.plan.baseline.bundleId, 'gzip'), null, 'bundles-4: resume retention after confirmation');
+  }
+}
+
+async function checkIncompleteWrite() {
+  for (const extension of ['.gz', '.br']) {
+    const cache = join(directory, `blocked${ extension }`);
+    const folder = generationFolder(join(cache, 'core-js-service'), GENERATION);
+    const { warn, reported } = warnings();
+    const disk = store({ directory: cache, compression: { identity: {}, gzip: {}, br: {} }, warn });
+    await disk.activate();
+    await mkdir(join(folder, `abc.js${ extension }`));
+    await disk.put('abc', sample);
+    strictEqual(await readFile(join(folder, 'abc.js'), 'utf8'), SCRIPT, 'bundles-3: identity was published');
+    ok(!(await readdir(folder)).includes('abc.json'), 'bundles-3: withhold metadata after a compressed write fails');
+    strictEqual(await disk.has('abc'), true, 'bundles-2: keep all encodings in memory');
+    strictEqual(decoder.decode(await disk.get('abc', 'identity')), SCRIPT, 'bundles-2: read identity after a failed write');
+    strictEqual(decoder.decode(await decompress(await disk.get('abc', 'gzip'))), SCRIPT, 'bundles-2: read gzip after a failed write');
+    strictEqual(decoder.decode(await decompressBrotli(await disk.get('abc', 'br'))), SCRIPT, 'bundles-2: read Brotli after a failed write');
+    strictEqual(await disk.complete(), false, 'bundles-4: do not confirm an incomplete write');
+    deepStrictEqual(reported.map(([key]) => key), ['bundles:no-disk'], 'bundles-2: report the failed write');
   }
 }
 

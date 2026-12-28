@@ -118,7 +118,8 @@ for (const [concurrency, maxParallelBuilds, expected] of [[1, 2, 1], [3, 1, 1], 
 
 // Only builds already in flight can finish after the first bucket starts publishing.
 for (const [cores, maxParallelBuilds, expected] of [[4, 1, 1], [2, 100, 1], [4, undefined, 2]]) {
-  const cpu = mock.method(os.default, 'availableParallelism', () => cores);
+  let available = cores === 4 ? 2 : 4;
+  const cpu = mock.method(os.default, 'availableParallelism', () => available);
   syncBuiltinESMExports();
   try {
     const runtime = createRuntime({ scope: ['es.array.at', 'es.object.group-by'], targets: { chrome: '80' }, maxParallelBuilds });
@@ -127,6 +128,7 @@ for (const [cores, maxParallelBuilds, expected] of [[4, 1, 1], [2, 100, 1], [4, 
     const result = await runtime.service.start({
       signal: stop.signal,
       beforeBuckets() {
+        available = cores;
         runtime.bundles.put = (id, bundle) => {
           stop.abort();
           return put(id, bundle);
