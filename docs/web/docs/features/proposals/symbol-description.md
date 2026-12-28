@@ -16,6 +16,7 @@ class Symbol {
 ```plaintext
 core-js/proposals/symbol-description
 core-js/es|stable|actual|full/symbol/description
+{ core-js, @core-js/pure }/es|stable|actual|full/symbol/instance/description
 ```
 
 ## Examples

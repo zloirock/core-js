@@ -2,7 +2,7 @@
 
 ## Target environment
 
-Runners and fixture tools normally use Node `^22.18.0 || >=24.11.0`. Check the local guide for stricter requirements and the [root composite range](../scripts/AGENTS.md#target-environment) for full runs. Use the npm scripts below. The [zx bootstrap](../scripts/AGENTS.md#target-environment) supplies local dependencies and ambient globals.
+Runners and fixture tools follow the [development baseline](../AGENTS.md#target-environment). Check the local guide for stricter requirements and the [root composite range](../scripts/AGENTS.md#target-environment) for full runs. Use the npm scripts below. The [zx bootstrap](../scripts/AGENTS.md#target-environment) supplies local dependencies and ambient globals.
 
 Child processes spawned by a runner do not inherit `zx` globals: keep children that need a clean realm on plain `node` (importing `zx/globals` alone patches `process.cwd` and `process.chdir`), and when a test restarts itself under plain `node`, use `zx` only in the parent branch. When a child does need the globals, pass `--import zx/globals` - or run it through `zx/cli` if it also uses `require`, `__filename` or `__dirname`.
 

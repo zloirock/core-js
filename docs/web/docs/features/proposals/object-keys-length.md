@@ -1,9 +1,9 @@
-# Object.keysLength
+# `Object.keysLength`
 [Specification](https://tc39.es/proposal-object-keys-length/)\
 [Proposal repo](https://github.com/tc39/proposal-object-keys-length)
 
 ## Modules
-[`esnext.object.keys-length`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/esnext.object.keys-length.js)
+[`esnext.object.keys-length`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/esnext.object.keys-length.js).
 
 ## Built-ins signatures
 ```ts

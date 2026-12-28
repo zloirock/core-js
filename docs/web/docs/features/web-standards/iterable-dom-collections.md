@@ -59,6 +59,10 @@ core-js/stable|actual|full/dom-collections/entries
 core-js/stable|actual|full/dom-collections/keys
 core-js/stable|actual|full/dom-collections/values
 core-js/stable|actual|full/dom-collections/for-each
+{ core-js, @core-js/pure }/stable|actual|full/dom-collections/prototype/entries
+{ core-js, @core-js/pure }/stable|actual|full/dom-collections/prototype/keys
+{ core-js, @core-js/pure }/stable|actual|full/dom-collections/prototype/values
+{ core-js, @core-js/pure }/stable|actual|full/dom-collections/prototype/for-each
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

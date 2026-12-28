@@ -20,7 +20,7 @@ class %TypedArray% {
 ```plaintext
 core-js/proposals/array-includes
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/includes
-core-js/es|stable|actual|full/typed-array/includes
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/includes
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

@@ -52,4 +52,4 @@
 import '@core-js/bundle';
 ```
 
-**It's a bundled global version, for more info see [`core-js` documentation](https://core-js.io).**
+**It's a bundled global version, for more info see [`core-js` documentation](https://core-js.io/v4/docs).**

@@ -98,4 +98,4 @@ Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
 structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 ```
 
-**It's a version without global namespace pollution (the third example), for more info see [`core-js` documentation](https://core-js.io)**.
+**It's a version without global namespace pollution (the third example), for more info see [`core-js` documentation](https://core-js.io/v4/docs)**.

@@ -77,7 +77,7 @@ type KnownBuiltInReturnTypes = {
 };
 
 declare const ExportedCompatObject: typeof $compat & {
-  /** Built-in definitions - globals, static and instance properties mapped to polyfill modules */
+  /** Built-in definitions - globals, static and instance properties mapped to polyfill entry paths */
   builtInDefinitions: BuiltInDefinitions,
 
   compat: typeof $compat,

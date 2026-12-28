@@ -34,9 +34,12 @@ class AggregateError extends Error {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/error-cause
-core-js/es|stable|actual|full/error
-core-js/es|stable|actual|full/error/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/error
+{ core-js, @core-js/pure }/es|stable|actual|full/error/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/{ eval-error, range-error, reference-error, syntax-error, type-error, uri-error }
+{ core-js, @core-js/pure }/es|stable|actual|full/{ eval-error, range-error, reference-error, syntax-error, type-error, uri-error }/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/aggregate-error
+{ core-js, @core-js/pure }/es|stable|actual|full/aggregate-error/constructor
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

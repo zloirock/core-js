@@ -23,15 +23,12 @@ import 'core-js/stable';
 // polyfill all `core-js` features, including early-stage proposals:
 import 'core-js/full';
 
-// if you want to polyfill `Set`:
-// all `Set`-related features, with early-stage ES proposals:
+// Choose one entry for `Set`. These three currently include the same
+// stable ES features and the DOM collections iterator:
 import 'core-js/full/set';
-// stable required for `Set` ES features, features from web standards and stage 3 ES proposals:
 import 'core-js/actual/set';
-// stable required for `Set` ES features and features from web standards
-// (DOM collections iterator in this case):
 import 'core-js/stable/set';
-// only stable ES features required for `Set`:
+// For stable ES features alone:
 import 'core-js/es/set';
 // the same without global namespace pollution:
 import Set from '@core-js/pure/full/set';
@@ -47,11 +44,11 @@ import 'core-js/es/array/from';
 
 // polyfill async iterator helpers proposal:
 import 'core-js/proposals/async-iterator-helpers';
-// polyfill all stage 2+ proposals:
+// polyfill stable ES features and all stage 2+ proposals:
 import 'core-js/stage/2';
 ```
 
-Proposals are also available by stages, in `{ core-js, @core-js/pure }/stage/3`, `{ core-js, @core-js/pure }/stage/2.7`, `{ core-js, @core-js/pure }/stage/2`, `{ core-js, @core-js/pure }/stage/1` and `{ core-js, @core-js/pure }/stage/0` entry points. `core-js/stage/3` entry point contains stage 3 and all higher-stage proposals (including finished ones), `core-js/stage/2.7` - stage 2.7 and higher, etc.
+The `stage/*` entry points in `core-js` and `@core-js/pure` include all of `es` plus proposals at or above the selected stage, without web standards. Choose `stage/3`, `stage/2.7`, `stage/2`, `stage/1` or `stage/0`. For example, `core-js/stage/2.7` adds stage 2.7 and stage 3 proposals to `core-js/es`.
 
 > [!TIP]
 > The usage of the `/actual/` namespace is recommended since it includes all actual JavaScript features and does not include unstable early-stage proposals that are available mainly for experiments.

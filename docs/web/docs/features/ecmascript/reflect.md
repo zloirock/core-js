@@ -26,6 +26,7 @@ namespace Reflect {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/reflect
+{ core-js, @core-js/pure }/es|stable|actual|full/reflect/namespace
 { core-js, @core-js/pure }/es|stable|actual|full/reflect/apply
 { core-js, @core-js/pure }/es|stable|actual|full/reflect/construct
 { core-js, @core-js/pure }/es|stable|actual|full/reflect/define-property

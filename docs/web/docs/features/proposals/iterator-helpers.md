@@ -28,18 +28,19 @@ class Iterator {
 ```plaintext
 core-js/proposals/iterator-helpers
 { core-js, @core-js/pure }/es|stable|actual|full/iterator
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/drop
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/every
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/filter
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/find
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/flat-map
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/for-each
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/drop
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/every
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/filter
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/find
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/flat-map
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/for-each
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/from
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/map
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/reduce
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/some
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/take
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/to-array
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/map
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/reduce
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/some
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/take
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/to-array
 ```
 
 > [!WARNING]

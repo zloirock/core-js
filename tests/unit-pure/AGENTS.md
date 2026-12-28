@@ -10,7 +10,7 @@ Same as the global tests, with one restriction on top: pure tests must not touch
 
 - A test imports the entry point instead of relying on a patched global: `import at from '@core-js/pure/es/array/at'`
 - Instance methods arrive as plain functions taking the receiver first, so `[1, 2, 3].at(-1)` becomes `at([1, 2, 3], -1)`. The behavioral assertions stay the same; only the call shape changes
-- Nothing is installed anywhere, so the descriptor assertions of the global side apply only where the pure entry really is a member of something
+- Check descriptors only on members of the pure export. See the [exceptions to global isolation](../../packages/core-js-pure/AGENTS.md#semantics)
 - Not every global test has a twin here: a feature that pure does not implement, the TypedArray family above all, has no pure counterpart to test
 - The reverse also happens: the `helpers.*` files cover the iteration helper entries, which both flavors ship but only this suite tests
 - Follow the [pure metadata guarantees](../../packages/core-js-pure/AGENTS.md#semantics). Use `assert.name` only for methods known to preserve their name.

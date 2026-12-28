@@ -12,13 +12,20 @@
 [`@core-js/compat` package](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) contains data about the necessity of [`core-js`](https://core-js.io) modules and API for getting a list of required core-js modules by browserslist query.
 
 ```js
-import compat from '@core-js/compat/compat';
+import compat from '@core-js/compat';
 
 const {
   list,                       // array of required modules
   targets,                    // object with targets for each module
 } = compat({
-  targets: '> 1%',            // browserslist query or object of minimum environment versions to support, see below
+  targets: {                  // or a browserslist query like '> 1%', see below
+    chrome: '151',
+    'chrome-android': '154',
+    edge: '152',
+    ios: '18.5-18.7',
+    safari: '26.6',
+    samsung: '30',
+  },
   // when `targets` is omitted, use BROWSERSLIST, BROWSERSLIST_CONFIG, or the project Browserslist config
   configPath: './packages/app', // directory to search for browserslist config (for monorepos)
   ignoreBrowserslistConfig: false, // set to `true` to ignore browserslist config
@@ -44,12 +51,15 @@ console.log(targets);
 {
   'es.symbol.async-dispose': { ios: '18.5-18.7', safari: '26.6' },
   'es.symbol.dispose': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.error.is-error': { ios: '18.5-18.7', safari: '26.6' },
   'es.suppressed-error.constructor': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.array.includes': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.disposable-stack.constructor': { ios: '18.5-18.7', safari: '26.6' },
   'es.iterator.chunks': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
-  'es.iterator.concat': { ios: '18.5-18.7', samsung: '30' },
+  'es.iterator.concat': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', samsung: '30' },
   ...
   'web.dom-exception.stack': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
   'web.set-immediate': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
@@ -110,7 +120,7 @@ For [Google Apps Script](https://developers.google.com/apps-script/guides/v8-run
 ### Additional API:
 
 ```js
-// equals of the method from the example above
+// The same function is also available as a separate entry point:
 import compat from '@core-js/compat/compat';
 compat({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
 
@@ -135,11 +145,11 @@ getEntriesListForTargetVersion('4.0'); // => Array<EntryName>
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version';
 getModulesListForTargetVersion('4.0'); // => Array<ModuleName>
 
-// built-in definitions - globals, static and instance members mapped to polyfill modules (used by `@core-js/babel-plugin`):
+// built-in definitions - globals, static and instance members mapped to polyfill entry paths (used by `@core-js/babel-plugin` and `@core-js/unplugin`):
 import builtInDefinitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 // => { globals, statics, instance }
 
-// known return types for built-in members (used by `@core-js/babel-plugin` for type inference):
+// known return types for built-in members (used by `@core-js/babel-plugin` and `@core-js/unplugin` for type inference):
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 // => { staticMethods, staticProperties, instanceMethods, instanceProperties, ... }
 ```

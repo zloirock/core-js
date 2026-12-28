@@ -15,7 +15,7 @@ class Iterator {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/iterator-join
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/join
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/join
 ```
 
 > [!WARNING]

@@ -18,7 +18,7 @@ const { script } = await builder({
   // entry / module / regex of modules / an array of them, by default - the `actual` entry point
   modules: ['actual', 'esnext.string.dedent', /^esnext\.async-iterator\./],
   // entries / modules to exclude, by default - empty list
-  exclude: [/^es\.math\./, 'es.number.constructor'],
+  exclude: [/^es\.math\.a/, 'es.number.constructor'],
   // optional browserslist or @core-js/compat format query
   // when `targets` is omitted, use BROWSERSLIST, BROWSERSLIST_CONFIG, or the project Browserslist config
   targets: '> 0.5%, not dead, ie 11',
@@ -42,5 +42,3 @@ const { script } = await builder({
   filename: PATH_TO_MY_COREJS_BUNDLE,
 });
 ```
-
-ℹ️ When using TypeScript, make sure to set `esModuleInterop` to `true`.

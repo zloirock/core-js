@@ -4,7 +4,7 @@ The runner applies `eslint.config.js` to code and `markdown.config.js` to Markdo
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0`. The directory has its own `package.json`, so the `zxi` bootstrap installs ESLint and every plugin here rather than at the root.
+Use the [development baseline](../../AGENTS.md#target-environment). The directory has its own `package.json`, so the `zxi` bootstrap installs ESLint and every plugin here rather than at the root.
 
 ## How the code config is shaped
 
@@ -12,8 +12,8 @@ Rule sets are declared as plain objects at the top - `base` and `baseStyle` firs
 
 That bottom part decides what actually applies to a file, and it is dozens of bindings with deliberately overlapping globs - no summary here can replace reading the ones that match. Three examples, picked because they carry product consequences rather than style:
 
-- ES5 *syntax* is bound to `packages/core-js?(-pure)/**`, `tests/compat/*.js`, `tests/unit-browser/*.js`, `tests/e2e-libs/harness/*.js` and `tests/helpers/**/*.cjs` (CommonJS helpers bypass the syntax-lowering loader in test bundles)
-- the forbidden built-ins are a separate set. They apply to the same runtime packages, `tests/unit-browser/*.js`, `tests/helpers/`, `tests/unit-pure/`, `tests/wpt-url-resources/`, `tests/compat/*-runner.js` and `tests/e2e-libs/harness/*.js`. The pure tests import the helpers, and `tests/compat/tests.js` uses modern built-ins to probe the engine
+- ES5 *syntax* is bound to `packages/core-js?(-pure)/**`, `tests/compat/*.js`, `tests/karma/qunit-errors.js`, `tests/unit-browser/*.js`, `tests/e2e-libs/harness/*.js` and `tests/helpers/**/*.cjs` (CommonJS helpers bypass the syntax-lowering loader in test bundles)
+- the forbidden built-ins are a separate set. They apply to the same runtime packages, `tests/karma/qunit-errors.js`, `tests/unit-browser/*.js`, `tests/helpers/`, `tests/unit-pure/`, `tests/wpt-url-resources/`, `tests/compat/*-runner.js` and `tests/e2e-libs/harness/*.js`. The pure tests import the helpers, and `tests/compat/tests.js` uses modern built-ins to probe the engine
 - the default pass checks fenced JavaScript and JSON examples in Markdown. The second pass checks the GitHub Flavored Markdown text.
 
 Files that are not bound anywhere are usually not mis-globbed but listed in `ignores.js`, shared by both configs.

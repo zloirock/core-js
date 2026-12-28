@@ -32,19 +32,20 @@ class AsyncIterator {
 ```plaintext
 core-js/proposals/async-iterator-helpers
 { core-js, @core-js/pure }/full/async-iterator
-{ core-js, @core-js/pure }/full/async-iterator/drop
-{ core-js, @core-js/pure }/full/async-iterator/every
-{ core-js, @core-js/pure }/full/async-iterator/filter
-{ core-js, @core-js/pure }/full/async-iterator/find
-{ core-js, @core-js/pure }/full/async-iterator/flat-map
-{ core-js, @core-js/pure }/full/async-iterator/for-each
+{ core-js, @core-js/pure }/full/async-iterator/constructor
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/drop
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/every
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/filter
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/find
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/flat-map
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/for-each
 { core-js, @core-js/pure }/full/async-iterator/from
-{ core-js, @core-js/pure }/full/async-iterator/map
-{ core-js, @core-js/pure }/full/async-iterator/reduce
-{ core-js, @core-js/pure }/full/async-iterator/some
-{ core-js, @core-js/pure }/full/async-iterator/take
-{ core-js, @core-js/pure }/full/async-iterator/to-array
-{ core-js, @core-js/pure }/full/iterator/to-async
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/map
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/reduce
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/some
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/take
+{ core-js, @core-js/pure }/full/async-iterator(/prototype)/to-array
+{ core-js, @core-js/pure }/full/iterator(/prototype)/to-async
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

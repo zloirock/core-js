@@ -67,9 +67,13 @@ core-js/proposals/explicit-resource-management
 { core-js, @core-js/pure }/es|stable|actual|full/disposable-stack
 { core-js, @core-js/pure }/es|stable|actual|full/disposable-stack/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/suppressed-error
+{ core-js, @core-js/pure }/es|stable|actual|full/suppressed-error/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/symbol/async-dispose
 { core-js, @core-js/pure }/es|stable|actual|full/symbol/dispose
 ```
+
+> [!WARNING]
+> The standalone `core-js/{ es, stable, actual }/async-iterator` entries install the stage 2 `AsyncIterator` constructor without the helper methods or `Symbol.asyncDispose`. Use `core-js/full/async-iterator` for the helpers. For async generator disposal, use `core-js/es/symbol/async-dispose` with the prototype setup described above.
 
 ## Examples
 ```js

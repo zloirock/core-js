@@ -19,6 +19,7 @@ class RegExp {
 ```plaintext
 core-js/proposals/regexp-named-groups
 core-js/es|stable|actual|full/regexp/constructor
+core-js/es|stable|actual|full/regexp/exec
 core-js/es|stable|actual|full/regexp/replace
 core-js/es|stable|actual|full/string/replace
 ```

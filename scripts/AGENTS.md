@@ -4,7 +4,7 @@ Build, bundling and maintenance scripts for the monorepo.
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0`, running under `zx` through the `zxi` bootstrap:
+Scripts follow the [development baseline](../AGENTS.md#target-environment). Run them under `zx` through the `zxi` bootstrap:
 
 ```sh
 npm run zxi [time] [cd] path/to/script.mjs [-- -- args...]
@@ -30,7 +30,7 @@ Plain Node exceptions use only `node:` builtins. `prepare-monorepo.mjs` and the 
 
 `prepare.mjs` is the whole of `npm run prepare`, and the order is a dependency chain, not a preference:
 
-- `clean.mjs` deletes what the following steps regenerate - the entry layers of `packages/core-js`, the test bundles, and everything in `packages/core-js-pure` outside a whitelist of hand-written files. A new hand-written file there has to join that whitelist or it disappears on the next prepare. No script of its own, it only runs as part of prepare
+- `clean.mjs` deletes what the following steps regenerate - the entry layers of `packages/core-js`, the test bundles, and everything outside the [pure package preserve list](../packages/core-js-pure/AGENTS.md#what-is-hand-written-here). No script of its own, it only runs as part of prepare
 - `build-entries-and-types/` (`npm run build-entries`) turns the feature registry into the entry points and `entries.json`; it has its own `AGENTS.md`
 - `copy.mjs` copies `core-js` into `core-js-pure`, lays `override/` over the result, and distributes `LICENSE` to every package. Also has no script of its own
 - `build-compat/` (`npm run build-compat`) generates the `.json` of `@core-js/compat` from its `src/*.mjs`, plus `tests/compat/compat-data.js`. It runs last because it reads the `entries.json` that `build-entries-and-types/` wrote

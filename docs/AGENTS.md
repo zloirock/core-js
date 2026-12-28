@@ -12,7 +12,7 @@ Snippets show the library from the consumer's side, so they use modern syntax - 
 
 - `web/docs/` - the reference pages, grouped into `features/ecmascript/`, `features/proposals/` and `features/web-standards/`, plus `usage.md`, `engines.md`, `typescript-type-definitions.md` and `missing-polyfills.md`
 - `web/index.md`, `web/404.md`
-- the blog posts at the top level of this directory; `zh_CN/` holds Chinese translations of those same posts, under the same file names. The build copies files and skips directories, so those translations reach no page today
+- dated Markdown posts at the top level. The blog copy step skips this guide and the translations in `zh_CN/`. Keep agent instructions outside `web/`, where the renderer discovers Markdown recursively.
 
 Everything else under `web/` is produced by the site build and gitignored: `web/blog/` comes from the posts above, and `web/changelog.md`, `web/contributing.md`, `web/security.md` are copies of `CHANGELOG.md`, `CONTRIBUTING.md` and `SECURITY.md` from the repository root. Edit the sources. Leave historical posts and translations alone except for currently broken repository links.
 
