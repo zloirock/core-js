@@ -11,7 +11,8 @@ CommonJS ponyfills use the [same ES3 baseline and entry rules as core-js](../cor
 
 ## Semantics
 
-- Preserve global built-ins even during detection. The `__core-js_shared__` store installed by `internals/shared-store.js` is intentional.
+- Preserve global built-ins even during detection, except for changes the project owner has explicitly approved.
+- The `__core-js_shared__` store installed by `internals/shared-store.js` is intentional.
 - Check exports with the native missing or broken as well as present. Empty overrides such as the TypedArray implementations do not provide a replacement on a host that lacks the feature.
 - Factory-created functions need not preserve `.name`. Constructor wrappers try to preserve arity where the engine permits it. See `override/internals/export.js` and `override/internals/make-built-in.js`.
 - Verify public imports with [the pure tests](../../tests/unit-pure/AGENTS.md) and `npm run test-entries` after rebuilding.
