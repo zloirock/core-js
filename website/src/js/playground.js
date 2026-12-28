@@ -316,20 +316,27 @@ function init() {
     return new URLSearchParams(location.href.replace(/^[^#]*#?/, ''));
   }
 
-  function setPageParams(params) {
+  function setPageCode(code) {
+    const params = getPageParams();
+    if (code === undefined) params.delete('code');
+    else params.set('code', code);
     // A bare hash would be resolved against <base>.
     const hash = String(params);
     history.replaceState(history.state, '', location.href.split('#', 1)[0] + (hash ? `#${ hash }` : ''));
+    editedURL = undefined;
   }
 
   // Back restores this tab's draft, which may differ from storage.
   let draft = getStoredItem('code') || defaultCode;
-  let lastSaved = codeInput.value;
+  let shown = codeInput.value;
+  let saved = true;
+  let editedURL;
 
   function saveDraft() {
-    const code = codeInput.value;
-    if (code !== lastSaved && setStoredItem('code', code)) lastSaved = code;
-    return code === lastSaved;
+    if (codeInput.value !== shown) draft = shown = codeInput.value;
+    else if (saved) return;
+    saved = setStoredItem('code', draft);
+    if (saved && editedURL === location.href) setPageCode(); // reload the saved edit instead of the shared example
   }
 
   const versions = document.querySelector('.playground-versions .dropdown-block');
@@ -351,9 +358,10 @@ function init() {
   }
 
   function loadCode() {
+    editedURL = undefined;
     saveDraft();
     codeInput.value = getPageParams().get('code') ?? draft;
-    lastSaved = codeInput.value;
+    shown = codeInput.value;
     updateEditor();
   }
 
@@ -363,15 +371,19 @@ function init() {
   window.addEventListener('hashchange', loadCode);
 
   codeInput.addEventListener('input', () => {
-    lastSaved = null; // even if the user restored the original text
-    draft = codeInput.value;
-    const params = getPageParams();
-    if (params.has('code') && saveDraft()) {
-      params.delete('code'); // reload the saved edit instead of the shared example
-      setPageParams(params);
+    shown = null; // even if the user restored the original text
+    if (getPageParams().has('code')) {
+      editedURL = location.href;
+      saveDraft();
     }
     updateEditor();
   });
+  codeInput.readOnly = false;
+  // IE 11 ignores typing if the editor received focus while it was read-only.
+  if (document.documentMode && document.activeElement === codeInput) {
+    codeInput.blur();
+    codeInput.focus();
+  }
 
   codeInput.addEventListener('scroll', () => {
     codeOutput.scrollTop = codeInput.scrollTop;
@@ -387,9 +399,7 @@ function init() {
 
   linkButtons.forEach(linkButton => {
     linkButton.addEventListener('click', () => {
-      const pageParams = getPageParams();
-      pageParams.set('code', codeInput.value);
-      setPageParams(pageParams);
+      setPageCode(codeInput.value);
       copyStatus.textContent = '';
       const copy = copyToClipboard(String(location));
       latestCopy = copy;

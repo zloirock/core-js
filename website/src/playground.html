@@ -27,8 +27,8 @@
 </div>
 
 <div class="sandbox-wrapper">
-    <div class="editor">
-        <textarea id="code-input" class="input" wrap="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Code"></textarea>
+    <form class="editor" autocomplete="off">
+        <textarea id="code-input" class="input" readonly wrap="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Code"></textarea>
         <div id="code-output" class="output language-javascript" aria-hidden="true" tabindex="-1"></div>
         <div class="controls-float">
             <button type="button" class="run-button action" aria-label="Run">
@@ -38,7 +38,7 @@
                 <svg data-slot="icon" fill="none" stroke-width="1.5" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244"></path></svg>
             </button>
         </div>
-    </div>
+    </form>
     <div class="result" aria-live="polite"></div>
 </div>
 <div id="copy-status" role="status" aria-atomic="true"></div>
