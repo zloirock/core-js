@@ -1,5 +1,4 @@
 # `Number.prototype.clamp`
-[Specification](https://tc39.es/proposal-math-clamp/)\
 [Proposal repo](https://github.com/tc39/proposal-math-clamp)
 
 ## Modules

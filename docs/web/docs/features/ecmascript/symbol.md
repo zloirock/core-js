@@ -122,7 +122,8 @@ Symbol().description;      // => undefined
 
 - We can't add a new primitive type, `Symbol` returns an object.
 - `Symbol.for` and `Symbol.keyFor` can't be polyfilled cross-realm.
-- To hide symbol keys from `for...in`, the polyfill can define setters on `Object.prototype`. This requires property descriptors and is enabled by default except in Qt Script (`QObject.prototype.findChild`). With setters enabled, creating many symbols can cause a memory leak, and `Symbol() in {}` returns `true`.
+- To hide symbol keys from `for...in`, the polyfill can define setters on `Object.prototype`. This requires property descriptors and is enabled by default except in Qt Script (`QObject.prototype.findChild`). With setters enabled, `Symbol() in {}` returns `true`.
+- The polyfill retains every symbol it creates, even after `Symbol.useSimple()`. Creating many symbols can cause a memory leak in either mode.
 
 You can switch modes for newly created symbols. Without property descriptors, `Symbol.useSetter()` cannot hide keys.
 ```ts

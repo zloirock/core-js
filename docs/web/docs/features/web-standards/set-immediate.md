@@ -10,7 +10,7 @@ function setImmediate(callback: any, ...args: Array<mixed>): number | Object;
 function clearImmediate(id: number | Object): void;
 ```
 
-In Node.js, the timer handle is an `Immediate` object.
+In modern versions of Node.js, `setImmediate` returns an `Immediate` object. In browsers, it returns a numeric identifier.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

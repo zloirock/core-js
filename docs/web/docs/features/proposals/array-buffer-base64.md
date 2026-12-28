@@ -1,5 +1,5 @@
 # `Uint8Array` to/from base64 and hex
-[Specification](https://tc39.es/proposal-arraybuffer-base64/)\
+[Specification](https://tc39.es/proposal-arraybuffer-base64/spec/)\
 [Proposal repo](https://github.com/tc39/proposal-arraybuffer-base64)
 
 ## Modules

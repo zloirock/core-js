@@ -12,7 +12,7 @@ function setTimeout(callback: any, time?: any, ...args: Array<mixed>): number | 
 function setInterval(callback: any, time?: any, ...args: Array<mixed>): number | Object;
 ```
 
-In Node.js, both functions return a `Timeout` object.
+In modern versions of Node.js, both functions return a `Timeout` object.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

@@ -1,5 +1,5 @@
 # `Promise.try`
-[Specification](https://tc39.es/proposal-promise-try/)\
+[Specification](https://tc39.es/ecma262/#sec-promise.try)\
 [Proposal repo](https://github.com/tc39/proposal-promise-try)
 
 ## Modules
@@ -12,7 +12,7 @@ class Promise {
 }
 ```
 
-This method uses the constructor it is called on to create the returned promise.
+When `C.try(callback)` creates a promise, it uses `C` as the constructor. If `callback` returns a promise whose constructor is `C`, the method returns that promise unchanged.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext

@@ -22,7 +22,7 @@ core-js(-pure)/full/composite-symbol
 ```js
 // returns a symbol
 const symbol = compositeSymbol({});
-typeof symbol; // => 'symbol' with native symbols, 'object' with the Symbol polyfill
+typeof symbol; // => 'symbol' in the playground or with native symbols, 'object' with the Symbol polyfill without transpilation
 
 // returns an object without a prototype
 const key = compositeKey({});

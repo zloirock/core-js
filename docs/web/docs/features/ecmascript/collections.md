@@ -246,4 +246,4 @@ weakset.has(b);   // => false
 
 > [!WARNING]
 > - The `WeakMap` and `WeakSet` polyfills normally store data on the keys themselves, so the data can outlive the collection. They hold non-extensible keys without metadata strongly until the entry is deleted or the collection is garbage-collected.
-> - Native symbols as `WeakMap` and `WeakSet` keys can't be properly polyfilled without memory leaks.
+> - Using a native symbol as a `WeakMap` key or `WeakSet` value requires engine support for symbol keys in weak collections. Without it, insertion throws a `TypeError` because `core-js` cannot emulate weak references to symbols without leaking memory. Even with engine support, the symbol must be non-registered.
