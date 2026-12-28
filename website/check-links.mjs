@@ -31,7 +31,6 @@ function collect(node, page, main = false, menu = false) {
     for (const { name, value } of node.attrs) {
       if (name === 'href' && node.tagName !== 'base' || name === 'src' || name === 'data-src' || name === 'poster') {
         const link = name === 'href' && (node.tagName === 'a' || node.tagName === 'area');
-        if (link && value === '#') continue; // the Playground Back link
         page.links.push({ location, value, link, menu, main });
       } else if (name === 'srcset' || name === 'imagesrcset') {
         // as in HTML, an address ends at ASCII whitespace and can contain commas, a descriptor goes after it up to a comma

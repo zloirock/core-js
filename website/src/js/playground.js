@@ -34,8 +34,6 @@ function init() {
   const runButtons = document.querySelectorAll('.run-button');
   const linkButtons = document.querySelectorAll('.link-button');
   const resultBlock = document.querySelector('.result');
-  const backLinkBlock = document.querySelector('.back-link');
-  const backLink = document.querySelector('.back-link a');
   const tooltip = document.querySelector('#tooltip');
   const tooltipText = document.querySelector('#tooltip-text');
   const copyStatus = document.querySelector('#copy-status');
@@ -403,17 +401,39 @@ function init() {
     });
   });
 
-  if (document.referrer !== '') {
-    backLinkBlock.classList.add('active');
-    // a tab opened by a link starts with this entry, nothing is before it, also after a return to it; without the
-    // address, old Safari would keep the one of `<base>` in it
-    if (history.length === 1) history.replaceState('first', '', location.href);
-    backLink.addEventListener('click', e => {
-      e.preventDefault();
-      if (history.state === 'first') location.href = document.referrer;
-      else history.back();
-    });
+  initBackLink();
+}
+
+function initBackLink() {
+  const { referrer } = document;
+  if (!referrer) return;
+
+  // a tab opened by a link starts with this entry, nothing is before it, also after a return to it; without the
+  // address, old Safari would keep the one of `<base>` in it
+  if (history.length === 1) history.replaceState('first', '', location.href);
+
+  // An external referrer can be trimmed to just the origin. Only the history can take us back then.
+  const originOnly = /^https?:\/\/[^/]+\/$/.test(referrer) && !location.href.startsWith(referrer);
+  const backLinkBlock = document.querySelector('.back-link');
+  let backLink = backLinkBlock.querySelector('a');
+  if (originOnly) {
+    if (history.state === 'first') return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'back action';
+    while (backLink.firstChild) button.appendChild(backLink.firstChild);
+    backLinkBlock.replaceChild(button, backLink);
+    backLink = button;
+  } else {
+    backLink.href = referrer;
   }
+
+  backLinkBlock.classList.add('active');
+  backLink.addEventListener('click', e => {
+    if (history.state === 'first' || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    history.back();
+  });
 }
 
 if (document.readyState === 'loading') {

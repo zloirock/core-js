@@ -185,17 +185,24 @@
       margin-right: 1.5rem;
       padding-left: 0.25rem;
 
+      // Old browsers cannot make a button a flex container.
       a {
         display: flex;
         align-items: center;
+      }
+
+      .back {
+        white-space: nowrap;
 
         .icon {
+          display: inline-block;
+          vertical-align: middle;
           margin-right: 0.5rem;
         }
       }
 
       // not by default: Firefox < 22 has no flexbox and drops the `display: flex` of the shown link
-      &:not(.active) a {
+      &:not(.active) .back {
         display: none;
       }
 
