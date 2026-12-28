@@ -13,7 +13,7 @@ class Set {
   every(callbackfn: (value: any, key: any, target: any) => boolean, thisArg?: any): boolean;
   filter(callbackfn: (value: any, key: any, target: any) => boolean, thisArg?: any): Set;
   find(callbackfn: (value: any, key: any, target: any) => boolean, thisArg?: any): any;
-  join(separator: string = ','): string;
+  join(separator?: string = ','): string;
   map(callbackfn: (value: any, key: any, target: any) => any, thisArg?: any): Set;
   reduce(callbackfn: (memo: any, value: any, key: any, target: any) => any, initialValue?: any): any;
   some(callbackfn: (value: any, key: any, target: any) => boolean, thisArg?: any): boolean;

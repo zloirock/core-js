@@ -7,11 +7,11 @@
 ## Built-ins signatures
 ```ts
 class Array {
-  uniqueBy(resolver?: (item: any) => any): Array<mixed>;
+  uniqueBy(resolver?: ((item: any) => any) | null): Array<mixed>;
 }
 
 class %TypedArray% {
-  uniqueBy(resolver?: (item: any) => any): %TypedArray%;
+  uniqueBy(resolver?: ((item: any) => any) | null): %TypedArray%;
 }
 ```
 

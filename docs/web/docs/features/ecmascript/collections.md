@@ -8,7 +8,7 @@
 ### Built-ins signatures
 ```ts
 class Map {
-  constructor(iterable?: Iterable<[key, value]>): Map;
+  constructor(iterable?: Iterable<[key, value]> | null): Map;
   clear(): void;
   delete(key: any): boolean;
   forEach(callbackfn: (value: any, key: any, target: any) => void, thisArg?: any): void;
@@ -91,7 +91,7 @@ map; // => Map { 'a' => 1, 'b' => 3, 'c' => 'c' }
 ### Built-ins signatures
 ```ts
 class Set {
-  constructor(iterable?: Iterable<value>): Set;
+  constructor(iterable?: Iterable<value> | null): Set;
   add(key: any): this;
   clear(): void;
   delete(key: any): boolean;
@@ -165,7 +165,7 @@ new Set([5, 4, 3, 2, 1]).isSupersetOf(new Set([1, 2, 3]));  // => true
 ### Built-ins signatures
 ```ts
 class WeakMap {
-  constructor(iterable?: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
+  constructor(iterable?: Iterable<[object | nonRegisteredSymbol, value]> | null): WeakMap;
   delete(key: any): boolean;
   get(key: any): value | undefined;
   getOrInsert(key: object | nonRegisteredSymbol, value: any): any;
@@ -219,7 +219,7 @@ person.getName(); // => 'Vasya'
 ### Built-ins signatures
 ```ts
 class WeakSet {
-  constructor(iterable?: Iterable<object | nonRegisteredSymbol>): WeakSet;
+  constructor(iterable?: Iterable<object | nonRegisteredSymbol> | null): WeakSet;
   add(key: object | nonRegisteredSymbol): this;
   delete(key: any): boolean;
   has(key: any): boolean;

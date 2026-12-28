@@ -8,7 +8,7 @@
 ## Built-ins signatures
 ```ts
 class String {
-  static dedent(template: { raw: ReadonlyArray<string> }, ...substitutions: Array<mixed>): string;
+  static dedent(template: { raw: object & ArrayLike<string> }, ...substitutions: Array<mixed>): string;
   static dedent(tag: function): function;
 }
 ```
