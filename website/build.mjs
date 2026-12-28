@@ -3,6 +3,7 @@ import fm from 'front-matter';
 import { Marked, Renderer } from 'marked';
 import { gfmHeadingId, getHeadingList } from 'marked-gfm-heading-id';
 import markedAlert from 'marked-alert';
+import { parseFragment } from 'parse5';
 import config from './config/config.mjs';
 
 const { outputFile, readFile, readJson, readdir, writeFile } = fs;
@@ -129,7 +130,14 @@ function metadata(markdown) {
   return body;
 }
 
-const markedInline = new Marked();
+const hooks = {
+  preprocess: metadata,
+  processAllTokens(tokens) {
+    // Only a top-level heading names the page, even if a quote has its own H1.
+    fileMetadata.h1 = tokens.find(token => token.type === 'heading' && token.depth === 1);
+    return tokens;
+  },
+};
 
 function stripTags(html) {
   return html.replaceAll(/<[^<>]*>/g, '');
@@ -174,7 +182,14 @@ function resolveRepositoryPath(href, kind) {
   return `${ config.repositoryURL }/${ kind }/${ encodePath(fileMetadata.repoBranch) }/${ target }${ href.slice(link.length) }`;
 }
 
+// Keep rendered post titles and previews out of the blog index's Markdown parser.
+const blogFragments = [];
+
 const renderer = {
+  html({ text }) {
+    if (pagePath !== 'blog/') return false;
+    return text.replaceAll(/<!-- blog-fragment-(?<index>\d+) -->/g, (_, index) => blogFragments[index]);
+  },
   // a paragraph with nothing but links to modules is a list in columns, each as wide as the longest name; the minimum
   // keeps the columns of the lists of one page in line
   paragraph({ tokens }) {
@@ -228,14 +243,13 @@ const alertIcons = {
 
 const marked = new Marked();
 marked.use(alertIcons, markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
-marked.use({ hooks: { preprocess: metadata } });
-marked.use({ renderer });
+marked.use({ hooks, renderer });
 
 const markedWithContents = new Marked();
 markedWithContents.use(alertIcons, markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
 markedWithContents.use({
   hooks: {
-    preprocess: metadata,
+    ...hooks,
     postprocess: buildMenus,
   },
   renderer,
@@ -282,18 +296,39 @@ function buildMenus(html) {
   return `${ result }</div>`;
 }
 
-// the previews of the blog index are HTML already: its markdown holds placeholders, since rendered again, a blank line
-// in a preview (a code block) would end the HTML block
-const blogPreviews = [];
+// The title is itself a link in both the menu and the index.
+const markedInline = new Marked({
+  renderer: {
+    codespan: renderer.codespan,
+    link({ autolink, text, tokens }) {
+      return autolink ? escapeLabel(text) : this.parser.parseInline(tokens);
+    },
+    html({ text }) {
+      return /^<\/?a(?=[\s/>])/i.test(text) ? '' : false;
+    },
+  },
+});
 
-function insertBlogPreviews(html) {
-  return html.replaceAll(/<!-- blog-preview-(?<index>\d+) -->/g, (_, index) => blogPreviews[index]);
+function getTitle() {
+  const { h1 } = fileMetadata;
+  return h1 ? markedInline.Parser.parseInline(h1.tokens, markedInline.defaults) : '';
 }
 
 let blogMenuCache = '';
 
 async function buildBlogMenu() {
   if (blogMenuCache !== '') return blogMenuCache;
+
+  // The index owns its heading IDs. Previews link to the headings on the post pages.
+  const markedPreview = new Marked(alertIcons, markedAlert(), {
+    hooks,
+    renderer: {
+      ...renderer,
+      heading(token) {
+        return token === fileMetadata.h1 ? '' : false;
+      },
+    },
+  });
 
   const mdFiles = await getAllMdFiles(config.blogDir);
   mdFiles.reverse();
@@ -302,31 +337,23 @@ async function buildBlogMenu() {
   for (const mdPath of mdFiles) {
     if (mdPath.endsWith('/index.md')) continue;
     const content = utf8.decode(await readFile(mdPath));
-    const tokens = marked.lexer(content);
-    const firstH1 = tokens.find(token => token.type === 'heading' && token.depth === 1);
-
-    if (!firstH1) throw new Error(`H1 not found in ${ mdPath }`);
-    // the preview goes to the blog index, its in-page anchors have to point to the post page
     pagePath = mdPath.slice(config.docsDir.length, -3);
-    let htmlContent = await marked.parse(content);
-    htmlContent = htmlContent.replace(/<h1[^>]*>.*?<\/h1>/i, '');
-    const hrIndex = htmlContent.search(/<hr>/i);
-    const preview = hrIndex !== -1 ? htmlContent.slice(0, hrIndex) : htmlContent;
+    const html = markedPreview.parse(content);
+    if (!fileMetadata.h1) throw new Error(`H1 not found in ${ mdPath }`);
+    const title = getTitle();
+
+    // A separator inside a quote or <details> belongs to the preview.
+    const { childNodes } = parseFragment(html, { sourceCodeLocationInfo: true });
+    const hr = childNodes.find(node => node.tagName === 'hr');
+    const preview = html.slice(0, hr?.sourceCodeLocation.startOffset);
 
     const match = mdPath.match(/(?<date>\d{4}-\d{2}-\d{2})-/);
     const date = match?.groups?.date ?? '';
     const fileName = mdPath.replace(config.blogDir, '').replace(/\.md$/i, '');
-    // the H1 is inline markdown, its own links can't stay inside the link of the menu
-    menu += `<li><a href="./blog/${ fileName }">${ date }: ${
-      markedInline.parseInline(firstH1.text).replaceAll(/<\/?a\b[^<>]*>/g, '') }</a></li>`;
-    // nor inside the link of the index, where the text is markdown
-    let title = firstH1.text;
-    marked.walkTokens(firstH1.tokens, ({ type, raw, text }) => {
-      if (type === 'link') title = title.replace(raw, () => text);
-    });
-    index += `## [${ title }](./blog/${ fileName })\n\n`;
+    menu += `<li><a href="./blog/${ fileName }">${ date }: ${ title }</a></li>`;
+    index += `## [<!-- blog-fragment-${ blogFragments.push(title) - 1 } -->](./blog/${ fileName })\n\n`;
     if (date) index += `*${ date }*\n\n`;
-    index += `<!-- blog-preview-${ blogPreviews.push(preview) - 1 } -->\n\n`;
+    index += `<!-- blog-fragment-${ blogFragments.push(preview) - 1 } -->\n\n`;
   }
   menu += '</ul>';
   blogMenuCache = menu;
@@ -416,12 +443,6 @@ async function getVersions() {
   return expandVersionsConfig(versions);
 }
 
-function getTitle(content) {
-  const match = /^# (?<title>.+)$/m.exec(content);
-  // `<title>` is plain text, so the inline markdown of the heading is rendered and its tags are dropped
-  return match?.groups?.title ? `${ stripTags(markedInline.parseInline(match.groups.title)) } - ` : '';
-}
-
 async function build(versions) {
   const template = await readFile(config.templatePath, 'utf8');
   await buildBlogMenu();
@@ -436,7 +457,6 @@ async function build(versions) {
   const pages = new Map();
   for (const [page, mdPath] of await getPageSources(versions)) {
     const content = utf8.decode(await readFile(mdPath));
-    const title = getTitle(content);
     const docsVersion = versions.find(v => page.startsWith(`${ docsVersionPath(v.path) }docs/`));
     const version = docsVersion?.path ?? DEFAULT_VERSION;
     if (currentVersion !== version) {
@@ -448,12 +468,13 @@ async function build(versions) {
     pagePath = page === 'index' ? '' : page.replace(/\/index$/, '/');
     pageMenu = docsVersion || page.startsWith('docs/') ? docsMenu : page.startsWith('blog/') ? blogMenuCache : undefined;
     const parser = pageMenu !== undefined || page === 'changelog' ? markedWithContents : marked;
-    const htmlContent = insertBlogPreviews(parser.parse(content));
+    const htmlContent = parser.parse(content);
+    const title = stripTags(getTitle());
     const headings = new Set(getHeadingList().map(({ id }) => id));
 
     let resultHtml = template.replace('{content}', htmlContent.replaceAll('$', '&#36;'));
 
-    resultHtml = resultHtml.replace('{title}', title.replaceAll('$', '&#36;'));
+    resultHtml = resultHtml.replace('{title}', () => title ? `${ title } - ` : '');
     resultHtml = resultHtml.replace('{base}', BASE);
     resultHtml = resultHtml.replace('{core-js-bundle}', bundleScript);
     resultHtml = resultHtml.replace('{core-js-bundle-esmodules}', bundleESModulesScript);
