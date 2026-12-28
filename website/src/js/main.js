@@ -70,6 +70,18 @@ function trackScrollFocus() {
   }
 }
 
+function initThemeSwitcher() {
+  const themeSwitcher = document.querySelector('.theme-switcher');
+  const html = document.documentElement;
+  themeSwitcher.setAttribute('aria-pressed', String(html.classList.contains('theme-dark')));
+  themeSwitcher.addEventListener('click', () => {
+    const isDark = html.classList.contains('theme-dark');
+    // eslint-disable-next-line no-undef, sonarjs/no-reference-error -- global function
+    isDark ? setTheme('theme-light') : setTheme('theme-dark');
+    themeSwitcher.setAttribute('aria-pressed', String(!isDark));
+  });
+}
+
 // Decode only unreserved ASCII characters (RFC 3986, section 2.3). A %2F must not become a path separator.
 function decodeUnreserved(url) {
   return url.replaceAll(/%[2-7][\da-f]/gi, code => {
@@ -89,7 +101,6 @@ function init() {
   const dropdownTriggers = document.querySelectorAll('.dropdown .dropdown-wrapper > button');
   const versionsMenu = document.querySelectorAll('.versions-menu');
   const dropdownBackdrops = document.querySelectorAll('.dropdown .backdrop');
-  const themeSwitcher = document.querySelector('.theme-switcher');
   const docsVersionLinks = document.querySelectorAll('.with-docs-version');
   const docsMenuItems = document.querySelectorAll('.docs-menu li > a.with-docs-version');
   const docsCollapsibleMenuItems = document.querySelectorAll('.docs-menu .docs-links ul > li.collapsible');
@@ -175,6 +186,7 @@ function init() {
 
   function setActiveDocsMenuItem(item) {
     item.classList.add('active');
+    item.setAttribute('aria-current', 'page');
     let parent = item.parentElement;
     while (parent && !parent.classList.contains('docs-menu')) {
       if (parent.tagName === 'LI' && parent.classList.contains('collapsible')) {
@@ -208,17 +220,13 @@ function init() {
       const href = item.getAttribute('href').replace('./', '');
       if (href.endsWith('/') ? page.startsWith(href) : page === href) {
         item.classList.add('active');
+        item.setAttribute('aria-current', 'location');
         return;
       }
     }
   }
 
-  themeSwitcher.addEventListener('click', () => {
-    const html = document.querySelector('html');
-    const isDark = html.classList.contains('theme-dark');
-    // eslint-disable-next-line no-undef, sonarjs/no-reference-error -- global function
-    isDark ? setTheme('theme-light') : setTheme('theme-dark');
-  });
+  initThemeSwitcher();
 
   function togglePanel(panel, other) {
     panel.classList.toggle('active');

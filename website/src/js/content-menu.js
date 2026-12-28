@@ -9,7 +9,7 @@ function getVisibleTarget(trigger) {
 function init() {
   const triggers = document.querySelectorAll('.scroll-to');
   if (!triggers.length) return;
-  let sections, activeItem;
+  let sections, activeLink;
 
   function observeMenu() {
     // A fragment jump can round up by half a pixel, more in CSS pixels when zoomed out.
@@ -40,11 +40,13 @@ function init() {
       if (hash) section = sections.slice(low).find(item => item.trigger.hash === hash) ?? section;
     }
 
-    const nextItem = section?.trigger.parentElement;
-    if (nextItem !== activeItem) {
-      activeItem?.classList.remove('active');
-      nextItem?.classList.add('active');
-      activeItem = nextItem;
+    const nextLink = section?.trigger;
+    if (nextLink !== activeLink) {
+      activeLink?.parentElement.classList.remove('active');
+      activeLink?.removeAttribute('aria-current');
+      nextLink?.parentElement.classList.add('active');
+      nextLink?.setAttribute('aria-current', 'location');
+      activeLink = nextLink;
     }
   }
 
