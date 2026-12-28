@@ -45,7 +45,9 @@ try {
     'packages/core-js-builder/config.js',
   ]) await fs.ensureFile(path.join(directory, file));
   for (const [file, text] of Object.entries(documents(previous, '4.1'))) await fs.outputFile(path.join(directory, file), text);
-  await fs.outputJson(path.join(directory, 'packages/core-js/package.json'), { version: previous });
+  // The generated manifest can still contain the target version after reverting a bump.
+  await fs.outputJson(path.join(directory, 'packages/core-js/package.tpl.json'), { version: previous });
+  await fs.outputJson(path.join(directory, 'packages/core-js/package.json'), { version: target });
 
   // Supply the build outputs so the test exercises the release step in isolation.
   await fs.writeJson(path.join(directory, 'package.json'), { version: target, scripts: { 'build-compat': '', 'build-types': '' } });

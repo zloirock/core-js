@@ -25,11 +25,12 @@ jobs:
     steps:
       - run: |
           # only a completed run can be deleted, and cancellation takes a while; a failed lookup is repeated
-          until runs=$(gh run list -w ci.yml -e push -b "$GITHUB_REF_NAME" --json databaseId,status,conclusion,createdAt,updatedAt) &&
-            jq -e --argjson id $GITHUB_RUN_ID 'all(.[]; .databaseId >= $id or .status == "completed")' <<< "$runs" || (( SECONDS > 300 )); do sleep 10; done
-          # superseded is a run cancelled after a newer one had appeared: one that timed out or was cancelled by hand stays;
+          # re-runs have their own concurrency group, so we neither wait for them nor delete them
+          until runs=$(gh run list -w ci.yml -e push -b "$GITHUB_REF_NAME" --json databaseId,attempt,status,conclusion,createdAt,updatedAt) &&
+            jq -e --argjson id $GITHUB_RUN_ID 'all(.[]; .databaseId >= $id or .attempt != 1 or .status == "completed")' <<< "$runs" || (( SECONDS > 300 )); do sleep 10; done
+          # a first attempt cancelled after a newer push is considered superseded, even if the newer run was later re-run
           # the oldest goes first and a failure stops the rest, since that newer run is the only evidence
-          superseded='reverse | .[] as $run | select($run.databaseId < $id and $run.conclusion == "cancelled" and any(.[]; .databaseId > $run.databaseId and .createdAt <= $run.updatedAt)) | $run.databaseId'
+          superseded='reverse | .[] as $run | select($run.databaseId < $id and $run.attempt == 1 and $run.conclusion == "cancelled" and any(.[]; .databaseId > $run.databaseId and .createdAt <= $run.updatedAt)) | $run.databaseId'
           for id in $(jq --argjson id $GITHUB_RUN_ID "$superseded" <<< "$runs"); do gh run delete $id || break; done
 
   lint:

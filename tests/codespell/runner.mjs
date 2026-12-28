@@ -5,7 +5,6 @@ const skip = [
   '**/.git/**',
   '**/.work/**',
   '**/node_modules/**',
-  './deno/corejs/index.js',
   './tests/bundles/**',
   './tests/**/bundles/**',
   // Generated e2e-libs output contains third-party identifiers.
@@ -24,7 +23,6 @@ const ignoreWords = [
   'importEnd',
   'larg',
   'ontext',
-  'outLow',
   'prevEnd',
   'statics',
 ];

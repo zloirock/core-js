@@ -5,7 +5,7 @@ const { readJson, readFile, writeJson, writeFile } = fs;
 const { cyan, green, red } = chalk;
 
 const [PREV_VERSION, NEW_VERSION] = (await Promise.all([
-  readJson('packages/core-js/package.json'),
+  readJson('packages/core-js/package.tpl.json'),
   readJson('package.json'),
 ])).map(it => it.version);
 
