@@ -116,7 +116,7 @@
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/152.0.7977.64 Mobile/15E148 Safari/604.1",
     "engine": "ios",
     "version": "26.6.1",
-    "note": "no `Version/` token: the answer comes from the OS token, which Apple freezes - a lower bound"
+    "note": "the OS token explicitly reports iOS 26_6_1, independent of the Chrome version"
   },
   {
     "browser": "Android WebView",
@@ -332,7 +332,7 @@
     "userAgent": "Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 5.1; Trident/4.0; chromeframe; .NET CLR 2.0.50727; .NET CLR 3.0.4506.2152; .NET CLR 3.5.30729; Sleipnir 2.8.5)3.0.30729)",
     "engine": "ie",
     "version": "8",
-    "note": "a name nothing knows, on IE 8 - the engine is in the `Trident/` token and nowhere else"
+    "note": "Bowser identifies Sleipnir. Trident/4.0 establishes IE 8, consistent with MSIE 8.0"
   },
   {
     "browser": "Apple News, writing its own version into `Version/`",

@@ -57,11 +57,55 @@ for (const [bucket, script] of [['Chrome 120', modern], ['empty scope', empty]])
   ok(runInContext('Array.prototype.at === undefined && Object.groupBy === undefined', context), `builder-1 #3: ${ bucket }`);
 }
 
+// ES2015 parsing alone would also allow classes, block bindings and other untested syntax.
+const unsupported = new Set([
+  'ArrayPattern',
+  'AssignmentPattern',
+  'ClassDeclaration',
+  'ClassExpression',
+  'ForOfStatement',
+  'MetaProperty',
+  'ObjectPattern',
+  'RestElement',
+  'SpreadElement',
+  'Super',
+  'TemplateLiteral',
+  'YieldExpression',
+]);
+
+function checkSyntax(node) {
+  if (!node || typeof node != 'object') return;
+  const { type } = node;
+  ok(!unsupported.has(type), `builder-2: unsupported ${ type }`);
+  switch (type) {
+    case 'VariableDeclaration':
+      strictEqual(node.kind, 'var', 'builder-2: block bindings');
+      break;
+    case 'ArrowFunctionExpression':
+      ok(ModernSyntax.includes('arrow-functions'), 'builder-2: arrow functions');
+      break;
+    case 'Property':
+      ok(!node.method, 'builder-2: concise methods');
+      ok(!node.computed, 'builder-2: computed properties');
+      if (node.shorthand) ok(ModernSyntax.includes('shorthand-properties'), 'builder-2: shorthand properties');
+
+      break;
+    case 'Literal':
+      ok(!/^0[bo]/i.test(node.raw), 'builder-2: binary or octal literals');
+      ok(!/[uy]/.test(node.regex?.flags ?? ''), 'builder-2: regular expression flags');
+
+      break;
+  // No default
+  }
+  ok(!node.generator, 'builder-2: generator functions');
+  for (const value of Object.values(node)) checkSyntax(value);
+}
+
 // The matcher may reuse a modern bundle across engines that support these features.
 for (const feature of ModernSyntax) ok(Object.hasOwn(external, feature), `builder-2: missing syntax data for ${ feature }`);
 for (const minify of [true, false]) {
   const script = await createBuilder({ minify })({ modules: ['es.promise.try'], targets: { chrome: '120' } });
-  doesNotThrow(() => parse(script, { ecmaVersion: 2015 }), `builder-2: modern bundle, minify ${ minify }`);
+  checkSyntax(parse(script, { ecmaVersion: 2015 }));
   const context = createContext();
   runInContext('delete Promise.try', context);
   runInContext(script, context);

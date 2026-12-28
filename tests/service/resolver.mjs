@@ -286,9 +286,7 @@ strictEqual(resolveUA(GOANNA), null, 'resolver-6 #10');
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
 strictEqual(resolveUA('Mozilla/5.0 (X11; Linux x86_64; rv:60.9) Gecko/20100101 Goanna/4.1 Firefox/60.9 '
   + 'Basilisk/20190327'), null, 'resolver-6 #11');
-// and Goanna is not the only one. Ladybird runs a JavaScript engine of its own behind the `Chrome/` it claims;
-// Servo runs SpiderMonkey, and none of the Gecko the web modules are measured on; Ekioh Flow is a
-// layout engine of its own - none of them has a row, and the version they claim is not theirs
+// These compatibility tokens describe another engine. Ladybird has compat data but no visitor index.
 strictEqual(resolveUA(CHROME.replace('Chrome/', 'Ladybird/1.0 Chrome/')), null, 'resolver-6 #18');
 strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Servo/1.0 Firefox/140.0'), null, 'resolver-6 #19');
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/SpecialBrowsers.yaml
