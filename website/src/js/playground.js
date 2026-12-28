@@ -38,28 +38,49 @@ function init() {
   const backLink = document.querySelector('.back-link a');
   const tooltip = document.querySelector('#tooltip');
   const tooltipText = document.querySelector('#tooltip-text');
+  const copyStatus = document.querySelector('#copy-status');
 
   if (!codeInput) return;
 
   Babel.registerPlugin('playground-plugin', babel => {
     const { types: t } = babel;
+    function hasMarker(node) {
+      return node.trailingComments?.some(comment => comment.value.startsWith(' =>'));
+    }
+
+    function print(file, value) {
+      return t.callExpression(t.memberExpression(t.identifier(file.metadata.output), t.identifier('log')), [value]);
+    }
+
     return {
+      pre(file) {
+        // A local binding named console in the example must not capture the generated calls.
+        file.metadata.output = file.scope.generateUid('output');
+      },
       visitor: {
-        ExpressionStatement(path) {
-          const { expression, trailingComments } = path.node;
-          if (trailingComments?.[0]?.value.startsWith(' =>')) {
-            if (
-              t.isCallExpression(expression) &&
-              t.isMemberExpression(expression.callee) &&
-              expression.callee.object.name === 'console'
-            ) return;
-            path.replaceWith(
-              t.callExpression(
-                t.memberExpression(t.identifier('console'), t.identifier('log')),
-                [t.clone(expression)],
-              ),
-            );
+        'Program|BlockStatement'({ node }, { file }) {
+          // Print marked strings after the entire directive prologue, keeping 'use strict' effective.
+          if (!node.directives?.length) return;
+          const statements = node.directives.filter(it => hasMarker(it) || hasMarker(it.value))
+            .map(it => t.expressionStatement(print(file, t.stringLiteral(it.value.extra.expressionValue))));
+          node.body.unshift(...statements);
+        },
+        ExpressionStatement(path, { file }) {
+          const { node } = path;
+          const { expression } = node;
+          // Before a semicolon the marker can belong to the expression, after it to an enclosing if or loop.
+          let marked = hasMarker(expression);
+          for (let current = path; !marked && current && current.node.end === node.end; current = current.parentPath) {
+            marked = hasMarker(current.node);
           }
+          if (!marked) return;
+          if (
+            (t.isCallExpression(expression) || t.isOptionalCallExpression(expression)) &&
+            (t.isMemberExpression(expression.callee) || t.isOptionalMemberExpression(expression.callee)) &&
+            t.isIdentifier(expression.callee.object, { name: 'console' }) &&
+            !path.scope.getBinding('console')
+          ) return;
+          node.expression = print(file, expression);
         },
         ImportDeclaration(path) {
           const { node } = path;
@@ -71,18 +92,23 @@ function init() {
     };
   });
 
+  let activeConsole;
   function runCode(code) {
-    // Formatting a value can run a getter that starts another run. Each console writes to its own node.
-    const output = document.createElement('div');
-    resultBlock.textContent = '';
-    resultBlock.appendChild(output);
-    function writeResult(text, type) {
-      if (!output.parentNode) return;
+    function writeResult(value, type) {
+      if (console !== activeConsole) return;
+      let text;
+      try {
+        text = serializeLog(value);
+      } catch {
+        text = '<unavailable>';
+      }
+      // Formatting a value can run a getter that starts another run.
+      if (console !== activeConsole) return;
       const line = document.createElement('div');
       line.className = `console ${ type }`;
       // the color alone does not tell the level of a message
-      line.textContent = `${ type === 'log' ? '' : `${ type }: ` }${ serializeLog(text) }`;
-      output.appendChild(line);
+      line.textContent = type === 'log' ? text : `${ type }: ${ text }`;
+      resultBlock.appendChild(line);
     }
 
     const origConsole = globalThis.console;
@@ -100,16 +126,26 @@ function init() {
         origConsole.error(...args);
       },
     };
+    activeConsole = console;
+    resultBlock.textContent = '';
 
     try {
-      code = Babel.transform(code, { plugins: ['playground-plugin'] }).code;
-      code = Babel.transform(`(async function () { ${ code } \n})().catch(console.error)`, {
+      // IE 11 keeps the console methods on the prototype. They need the original receiver.
+      for (let object = origConsole; object && object !== Object.prototype; object = Object.getPrototypeOf(object)) {
+        for (const key of Object.getOwnPropertyNames(object)) {
+          if (key in console) continue;
+          const { value } = Object.getOwnPropertyDescriptor(object, key);
+          if (typeof value == 'function') console[key] = value.bind(origConsole);
+        }
+      }
+      const { code: transformed, metadata: { output } } = Babel.transform(code, { plugins: ['playground-plugin'] });
+      code = Babel.transform(`(async function () { ${ transformed } \n})().catch(${ output }.error)`, {
         presets: ['env'],
         targets: 'IE 11, Chrome>=38, Safari>=7.1, FF>=15',
       }).code;
       // eslint-disable-next-line no-new-func -- it's needed to run code with monkey-patched console
-      const executeCode = new Function('console', `'use strict';\n${ code }`);
-      executeCode(console);
+      const executeCode = new Function('console', output, `'use strict';\n${ code }`);
+      executeCode(console, { log: console.log, error: console.error });
     } catch (error) {
       writeResult(error, 'error');
     }
@@ -189,7 +225,7 @@ function init() {
       const keys = Reflect.ownKeys(value);
       const props = keys.map(k => {
         // eslint-disable-next-line unicorn/no-instanceof-builtins -- it's needed here
-        const displayKey = Object(k) instanceof Symbol ? `[${ String(k) }]` : k;
+        const displayKey = Object(k) instanceof Symbol ? `[${ String(k) }]` : /^[\w$]+$/.test(k) ? k : JSON.stringify(k);
         let item;
         try {
           item = value[k];
@@ -235,19 +271,21 @@ function init() {
 
     // the fallback is synchronous: in a promise both ways answer alike, and its exception becomes the rejection
     return new Promise(resolve => {
+      const { activeElement } = document;
       const textArea = document.createElement('textarea');
       textArea.value = text;
       textArea.classList.add('copy-fallback');
       document.body.appendChild(textArea);
-      textArea.focus();
-      textArea.select();
 
       try {
+        textArea.focus();
+        textArea.select();
         if (!document.execCommand('copy')) {
           throw new Error('Copy command was unsuccessful');
         }
       } finally {
         document.body.removeChild(textArea);
+        activeElement?.focus();
       }
       resolve();
     });
@@ -262,9 +300,14 @@ function init() {
     popper?.destroy();
     tooltipText.textContent = message;
     tooltip.setAttribute('data-show', '');
+    // Let assistive technology observe the cleared status before repeating the same message.
+    setTimeout(() => {
+      if (copy === latestCopy) copyStatus.textContent = message;
+    }, 200);
     popper = createPopper(element, tooltip, { placement: 'bottom' });
     tooltipTimer = setTimeout(() => {
       tooltip.removeAttribute('data-show');
+      copyStatus.textContent = '';
       // Keep the fading tooltip in place without extending the page or tracking its anchor while hidden.
       popper.setOptions({ strategy: 'fixed', modifiers: [{ name: 'eventListeners', enabled: false }] });
     }, 3000);
@@ -349,6 +392,7 @@ function init() {
       const pageParams = getPageParams();
       pageParams.set('code', codeInput.value);
       setPageParams(pageParams);
+      copyStatus.textContent = '';
       const copy = copyToClipboard(String(location));
       latestCopy = copy;
       copy.then(() => {
