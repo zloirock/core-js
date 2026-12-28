@@ -24,7 +24,7 @@ core-js/es|stable|actual|full/function
 (function foo() { /* empty */ }).name; // => 'foo'
 ```
 
-```js
+```ts
 // pure version
 import getName from '@core-js/pure/es/function/name';
 

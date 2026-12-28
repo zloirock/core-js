@@ -247,5 +247,5 @@ weakset.has(b);   // => false
 ```
 
 > [!WARNING]
-> - Weak-collections polyfill stores values as hidden properties of keys. It works correctly and does not leak in most cases. However, it is desirable to store a collection longer than its keys.
+> - In IE11, the `WeakMap` and `WeakSet` polyfills hold a strong reference to any key that is already non-extensible when added. They keep it until the entry is deleted or the collection is garbage-collected.
 > - Native symbols as `WeakMap` and `WeakSet` keys can't be properly polyfilled without memory leaks.

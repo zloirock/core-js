@@ -223,7 +223,6 @@ QUnit.test('WeakMap with frozen keys on a frozen instance', assert => {
   assert.false(weakmap.has(key), 'has after delete');
 });
 
-// the native `freeze` leaves no metadata on the keys
 QUnit.test('WeakMap with frozen keys on an instance frozen by the native Object.freeze', assert => {
   const key = Object.freeze({});
   const weakmap = Object.freeze(new WeakMap());

@@ -118,7 +118,7 @@ Symbol().description;      // => undefined
 ```
 
 The pure getter preserves native symbols in engines without `Symbol.prototype.description`:
-```js
+```ts
 import Symbol from '@core-js/pure/es/symbol';
 import getDescription from '@core-js/pure/es/symbol/instance/description';
 

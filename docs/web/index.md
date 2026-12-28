@@ -42,7 +42,7 @@
             </svg></span>
             <span>Easy to Optimize</span>
         </div>
-        <div class="desc">It can be automatically injected and optimized by tools like Babel and SWC</div>
+        <div class="desc">Plugins for Babel, Vite and Webpack can automatically inject the polyfills you need</div>
     </div>
     <div class="feature">
         <div class="title">
