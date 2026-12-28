@@ -41,6 +41,17 @@ async function getAllMdFiles(dir) {
   return files;
 }
 
+// The renderer looks for `{docs-version}/` and the client for the resolved version only at the start of a URL, `./` before
+// it changes nothing. Its place is checked here: `check-links.mjs` can't tell a placeholder encoded by Marked from a
+// literal `%7B`
+function normalizeDocsUrl(url, location) {
+  const result = url.replace(/^(?:\.\/)+(?=\{docs-version\}\/)/, '');
+  if (result.replace(/^\{docs-version\}\//, '').includes('{docs-version}')) {
+    throw new Error(`Expected "{docs-version}/" only at the start of ${ location }: ${ url }`);
+  }
+  return result;
+}
+
 const docsMenus = new Map();
 
 async function getDocsMenu(version) {
@@ -62,8 +73,9 @@ async function getDocsMenu(version) {
         return `<li class="collapsible"><button type="button" class="action">${ title }</button><ul>${ render(children, `${ at }.children`) }</ul></li>`;
       }
       if (!isNonEmptyString(url) || url !== url.trim() || url === '#') throw new Error(`Expected a page URL at ${ at }.url`);
-      firstUrl ||= url;
-      return `<li><a href="${ url }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ title }</a></li>`;
+      const href = normalizeDocsUrl(url, `${ at }.url`);
+      firstUrl ||= href;
+      return `<li><a href="${ href }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ title }</a></li>`;
     }).join('');
   }
 
@@ -181,7 +193,7 @@ const renderer = {
       .replaceAll(/core-js(?:\(-pure\))?/g, '<nobr>$&</nobr>');
   },
   link(token) {
-    let { href } = token;
+    let href = normalizeDocsUrl(token.href, `a link in ${ pagePath || 'index' }`);
     let prefix = '';
     let attributes = '';
     const inPage = href.startsWith('#');
