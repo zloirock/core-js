@@ -14,6 +14,7 @@ class ArrayBuffer {
   transfer(newLength?: number): ArrayBuffer;
   transferToFixedLength(newLength?: number): ArrayBuffer;
   static isView(arg: any): boolean;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 
 class DataView {
@@ -57,6 +58,7 @@ class [
   constructor(buffer: ArrayBuffer | SharedArrayBuffer, byteOffset?: number, length?: number): %TypedArray%;
   BYTES_PER_ELEMENT: number;
   static BYTES_PER_ELEMENT: number;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 
 class %TypedArray% {

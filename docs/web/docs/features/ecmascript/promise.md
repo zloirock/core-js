@@ -18,6 +18,7 @@ class Promise {
   static resolve(x?: any): Promise;
   static try(callbackfn: Function, ...args: Array<mixed>): Promise;
   static withResolvers(): { promise: Promise, resolve: Function, reject: Function };
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 ```
 

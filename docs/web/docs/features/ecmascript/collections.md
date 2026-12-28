@@ -23,6 +23,7 @@ class Map {
   @@iterator(): Iterator<[key, value]>;
   readonly attribute size: number;
   static groupBy(items: Iterable, callbackfn: (value: any, index: number) => key): Map<key, Array<mixed>>;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 ```
 
@@ -109,6 +110,7 @@ class Set {
   union(other: SetLike<mixed>): Set;
   @@iterator(): Iterator<value>;
   readonly attribute size: number;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 ```
 

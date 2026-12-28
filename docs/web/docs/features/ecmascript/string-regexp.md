@@ -71,6 +71,7 @@ class RegExp {
   // The constructor polyfill requires property descriptors.
   constructor(pattern?: RegExp | string, flags?: string): RegExp;
   static escape(value: string): string;
+  static readonly attribute @@species: this; // the polyfill requires property descriptors
   exec(string: string): Array<string | undefined> | null; // fixes for lastIndex, capturing groups and emulated RegExp flags
   test(string: string): boolean; // delegation to `.exec`
   toString(): string; // ES2015+ fix - generic
