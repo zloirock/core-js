@@ -57,6 +57,35 @@ strictEqual(match('safari', '15'), 'safari-14.1', 'matcher-1 #10');
 // Indexing must preserve the original version strings in the plan.
 deepStrictEqual(plan.byEngine.get('chrome').map(it => it.version), ['80', '110', '120'], 'target-2 #4');
 
+function checkVersionParsing() {
+  const reads = {};
+  function version(value) {
+    return {
+      toString() {
+        reads[value] = (reads[value] ?? 0) + 1;
+        return value;
+      },
+    };
+  }
+
+  const lookup = createMatcher({
+    ...plan,
+    byEngine: new Map([['chrome', [{ version: version('130'), bundleId: 'empty' }]]]),
+  }, {
+    listModules: () => ['a'],
+    data: { a: { chrome: version('100'), opera: '80' } },
+    external: { first: { chrome: version('60'), opera: '50' }, second: { chrome: version('61'), opera: '51' } },
+  });
+  const visitor = { engine: 'chrome', version: version('120'), alternate: { engine: 'opera', version: version('90') } };
+  strictEqual(lookup(visitor), 'empty', 'target-2: both engines qualify through fallback');
+  deepStrictEqual(reads, { 60: 1, 61: 1, 90: 1, 100: 1, 120: 1, 130: 1 }, 'target-2: parse thresholds and visitor versions once');
+
+  strictEqual(match('android', version('151.0.7922.199')), 'chrome-80', 'matcher-1: WebView uses the Chrome Android row');
+  strictEqual(reads['151.0.7922.199'], 1, 'target-2: parse the WebView version once');
+}
+
+checkVersionParsing();
+
 // A Chromium derivative needs a bundle covering both reported engines.
 strictEqual(matcher({ engine: 'opera', version: '60', alternate: { engine: 'chrome', version: '110' } }), 'opera-60', 'matcher-2 #1');
 strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '80' } }), 'chrome-80', 'matcher-2 #2');

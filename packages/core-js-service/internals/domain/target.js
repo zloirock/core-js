@@ -24,7 +24,8 @@ export function canonicalEngine(name) {
 
 // Android WebView compat versions follow Chromium starting at 37. Older rows use Android OS versions.
 export function isChromiumWebViewVersion(version) {
-  return Number.parseInt(version, 10) >= 37;
+  const major = typeof version == 'string' ? Number.parseInt(version, 10) : version.major;
+  return major >= 37;
 }
 
 export function toTarget(engine, version) {
