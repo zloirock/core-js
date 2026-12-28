@@ -33,7 +33,6 @@ module.exports = {
     ['@babel/transform-spread'],
     ['@babel/transform-template-literals'],
     ['@babel/transform-unicode-regex'],
-    // use it instead of webpack es modules for support engines without descriptors
     ['@babel/transform-modules-commonjs'],
   ],
   assumptions: {
