@@ -60,6 +60,11 @@ if (path.sep === '/') {
 deepStrictEqual(configFromEnv(cache, `sha256:${ digest }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #6');
 deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }, `sha256:${ 'b'.repeat(64) }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #7');
 throws(() => configFromEnv(cache, `sha256:../${ digest }`), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #8');
+for (const invalid of [digest.slice(1), `${ digest }0`, `${ digest.slice(1) }g`, digest.toUpperCase(), `../${ digest.slice(3) }`]) {
+  const key = `sha256:${ invalid }`;
+  throws(() => configFromEnv(cache, key), /CORE_JS_IMAGE_DIGEST/, 'container-config-3: reject an invalid built-in key');
+  throws(() => configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: key }), /CORE_JS_IMAGE_DIGEST/, 'container-config-3: reject an invalid override');
+}
 
 const versioned = { CORE_JS_RELEASES_DIR: 'deploy/releases' };
 for (const input of [{ CORE_JS_MANIFEST_PATH: 'manifest.json' }, versioned]) {

@@ -1,4 +1,5 @@
 import { deepStrictEqual, match, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { runInNewContext } from 'node:vm';
 
@@ -10,7 +11,7 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
   const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-container-image-'));
   const dockerfilePath = 'packages/core-js-service-container/Dockerfile';
   const testDockerfile = join(directory, dockerfilePath);
-  const image = `core-js-service-smoke-${ process.pid }`;
+  const image = `core-js-service-smoke-${ randomUUID() }`;
   const contextImage = `${ image }-context`;
   const changedImage = `${ image }-changed`;
   const volume = `${ image }-cache`;
