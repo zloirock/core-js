@@ -1696,6 +1696,7 @@ const forbidES2015BuiltIns = {
   'es/no-array-prototype-findindex': ERROR,
   'es/no-array-prototype-keys': ERROR,
   'es/no-array-prototype-values': ERROR,
+  'es/no-map': ERROR,
   'es/no-math-acosh': ERROR,
   'es/no-math-asinh': ERROR,
   'es/no-math-atanh': ERROR,
@@ -1730,6 +1731,7 @@ const forbidES2015BuiltIns = {
   'es/no-proxy': ERROR,
   'es/no-reflect': ERROR,
   'es/no-regexp-prototype-flags': ERROR,
+  'es/no-set': ERROR,
   'es/no-string-fromcodepoint': ERROR,
   'es/no-string-prototype-codepointat': ERROR,
   'es/no-string-prototype-endswith': ERROR,
@@ -1739,6 +1741,7 @@ const forbidES2015BuiltIns = {
   'es/no-string-prototype-startswith': ERROR,
   'es/no-string-raw': ERROR,
   'es/no-symbol': ERROR,
+  'es/no-weak-map': ERROR,
   'es/no-weak-set': ERROR,
   // enforce the use of `Math.cbrt()` instead of other cube root calculations
   'math/prefer-math-cbrt': OFF,
@@ -2054,6 +2057,25 @@ const forbidModernBuiltIns = {
   ...forbidES2023IntlBuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
+  // older engines have the constructors but lack TypedArray statics and DataView BigInt methods
+  'no-restricted-properties': [
+    ERROR,
+    ...[
+      'Int8Array',
+      'Uint8Array',
+      'Uint8ClampedArray',
+      'Int16Array',
+      'Uint16Array',
+      'Int32Array',
+      'Uint32Array',
+      'Float32Array',
+      'Float64Array',
+    ].flatMap(object => [{ object, property: 'from' }, { object, property: 'of' }]),
+    { property: 'getBigInt64' },
+    { property: 'getBigUint64' },
+    { property: 'setBigInt64' },
+    { property: 'setBigUint64' },
+  ],
   // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
   'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
@@ -2078,6 +2100,10 @@ const restrictedWebGlobals = [
 const polyfills = {
   // old Node versions have neither these globals nor the `node:` protocol and the promise APIs
   ...reset(preferModernNodeBuiltIns, {}),
+  // polyfills can rely on basic native collection operations
+  'es/no-map': OFF,
+  'es/no-set': OFF,
+  'es/no-weak-map': OFF,
   // disallow direct references to polyfillable web globals
   'no-restricted-globals': [...restrictedWebGlobals, 'setInterval', 'setTimeout'],
   // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
