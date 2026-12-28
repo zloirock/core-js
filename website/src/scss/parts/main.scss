@@ -153,6 +153,7 @@ main {
 
           li {
             padding: 0.25rem 0 0.5rem 0;
+            word-wrap: break-word;
 
             &:last-child {
               padding-bottom: 0;

@@ -22,6 +22,7 @@ const DEFAULT_VERSION = VERSIONS[0].path;
 // build have no version to strip
 const LINKS_DEFAULT_VERSION = BRANCH ? '' : DEFAULT_VERSION;
 const HEADING_ID_PREFIX = 'h-';
+const NAME_BREAKS = /(?<=[^\s<>]{5}[./])(?=[(@A-Z[a-z{])|(?<=[^\s./<>]{7})(?=[A-Z][a-z]{3})/g;
 
 let pagePath = '';
 let pageMenu;
@@ -76,7 +77,8 @@ async function getDocsMenu(version) {
       if (!isNonEmptyString(url) || url !== url.trim() || url === '#') throw new Error(`Expected a page URL at ${ at }.url`);
       const href = normalizeDocsUrl(url, `${ at }.url`);
       firstUrl ||= href;
-      return `<li><a href="${ href }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ escapeLabel(title) }</a></li>`;
+      const label = escapeLabel(title).replaceAll(/\S{15,}/g, name => name.replaceAll(NAME_BREAKS, '<wbr>'));
+      return `<li><a href="${ href }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ label }</a></li>`;
     }).join('');
   }
 
@@ -208,7 +210,7 @@ const renderer = {
   codespan(token) {
     const html = Renderer.prototype.codespan.call(this, token);
     return token.text.length < 14 ? html : html.replace('<code', '<code class="long"')
-      .replaceAll(/(?<=[^\s<>]{5}[./])(?=[(@A-Z[a-z{])|(?<=[^\s./<>]{7})(?=[A-Z][a-z]{3})/g, '<wbr>')
+      .replaceAll(NAME_BREAKS, '<wbr>')
       .replaceAll(/core-js(?:\(-pure\))?/g, '<nobr>$&</nobr>');
   },
   link(token) {
