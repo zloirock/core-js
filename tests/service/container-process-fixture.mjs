@@ -5,6 +5,15 @@ import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
 import startContainer from '../../packages/core-js-service-container/start-container.js';
 
+if (process.env.CONTAINER_PLAN_FAILURE) {
+  const { readFile } = fs;
+  mock.method(fs, 'readFile', (path, ...options) => {
+    if (path === process.env.CORE_JS_MANIFEST_PATH) process.send('manifest read');
+    return readFile(path, ...options);
+  });
+  syncBuiltinESMExports();
+}
+
 if (process.env.CONTAINER_HOLD_LOOKUP) {
   process.once('SIGINT', () => process.send('shutdown received'));
   const pending = mock.method(dns, 'lookup', async (...args) => {

@@ -14,7 +14,7 @@ const { tmpdir } = os;
 
 const entry = new URL('../../packages/core-js-service-container/index.js', import.meta.url);
 const fixtureEntry = new URL('./container-process-fixture.mjs', import.meta.url);
-const directory = await mkdtemp(join(tmpdir(), 'core-js-container-process-'));
+const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-container-process-'));
 const children = new Set();
 const validPath = join(directory, 'valid.json');
 const cacheDir = join(directory, 'cache');
@@ -428,7 +428,9 @@ async function checkLinkedEntry() {
 
 async function checkPlanFailure() {
   const planPort = await freePort();
-  const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry });
+  const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry, ipc: true });
+  const [message] = await within(once(plan.child, 'message'), 'manifest read');
+  strictEqual(message, 'manifest read', 'container-process-1: read the manifest before planning');
   const planStatus = await until(planPort, response => JSON.parse(response.body).state === 'error', 'plan failure', plan.exit);
   deepStrictEqual(JSON.parse(planStatus.body), { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'plan_failed' }, 'container-process-1 #13');
   const planScript = await get(planPort, '/polyfills.js');
@@ -516,8 +518,11 @@ async function checkShutdownDuringListen() {
   const signalled = once(starting.child, 'message');
   starting.child.kill('SIGINT');
   strictEqual((await within(signalled, 'startup signal'))[0], 'shutdown received', 'container-process-2 #18');
+  const messages = [];
+  starting.child.on('message', message => messages.push(message));
   starting.child.send('resume lookup');
   deepStrictEqual(await within(starting.exit, 'shutdown during listen'), { code: 0, signal: null }, `container-process-2 #19: ${ starting.errors() }`);
+  deepStrictEqual(messages, [], 'container-process-2: shutdown skips reading the manifest');
   ok(!starting.errors().includes('plan_failed'), 'container-process-2 #20: shutdown skips manifest preparation');
 }
 
