@@ -82,6 +82,15 @@ function checkLink(page, { location, value, link, menu, main }) {
     if (!target || target.endsWith('/')) target += 'index.html';
     else if (!files.has(target)) target += pages.has(`${ target }.html`) ? '.html' : '/index.html';
 
+    // The root playground runs the default version. Only a version directory has its own docs index.
+    const playground = main && section && defaultVersion && target.match(/^(?:(?<version>[^/]+)\/)?playground\.html$/);
+    if (playground) {
+      const docs = `${ playground.groups.version ?? defaultVersion }/docs/`;
+      if (docs !== section && pages.has(`${ docs }index.html`)) {
+        report(location, `Expected the playground for ${ section }: ${ value }`);
+      }
+    }
+
     if (menu) {
       if (page.menu.has(target)) report(location, `Duplicate menu entry: ${ value }`);
       page.menu.add(target);
