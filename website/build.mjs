@@ -70,12 +70,12 @@ async function getDocsMenu(version) {
       const { title, url, children } = item;
       if (children !== undefined) {
         if (url !== undefined) throw new Error(`Expected either url or children at ${ at }, not both`);
-        return `<li class="collapsible"><button type="button" class="action">${ title }</button><ul>${ render(children, `${ at }.children`) }</ul></li>`;
+        return `<li class="collapsible"><button type="button" class="action">${ escapeLabel(title) }</button><ul>${ render(children, `${ at }.children`) }</ul></li>`;
       }
       if (!isNonEmptyString(url) || url !== url.trim() || url === '#') throw new Error(`Expected a page URL at ${ at }.url`);
       const href = normalizeDocsUrl(url, `${ at }.url`);
       firstUrl ||= href;
-      return `<li><a href="${ href }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ title }</a></li>`;
+      return `<li><a href="${ href }" class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }">${ escapeLabel(title) }</a></li>`;
     }).join('');
   }
 
@@ -90,7 +90,7 @@ function encodePath(name) {
   return name.split('/').map(encodeURIComponent).join('/');
 }
 
-// a version label - the branch name in a branch build - as HTML text; `$` too, since the menu goes to pages by `replace`
+// a label of a menu as HTML text, it can be a branch name; `$` too, since the versions menu goes to pages by `replace`
 function escapeLabel(label) {
   return label.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('$', '&#36;');
 }
@@ -279,7 +279,7 @@ function buildMenus(html) {
             stripTags(text) }</a></div>`).join('\n') }
         </div></div></div>`;
   }
-  return result;
+  return `${ result }</div>`;
 }
 
 // the previews of the blog index are HTML already: its markdown holds placeholders, since rendered again, a blank line
