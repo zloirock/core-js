@@ -29,9 +29,8 @@ export async function createServiceWithPlanner(options, preparePlan) {
   return assembleService(config, plan, warn).service;
 }
 
-function configureService({ warn: warnSink, maxParallelBuilds, ...options }) {
-  const warn = createWarn(warnSink);
-  options.maxParallelBuilds = maxParallelBuilds;
+function configureService(options) {
+  const warn = createWarn(options.warn);
   return { config: configure(options, { warn, resolveVersions }), warn };
 }
 

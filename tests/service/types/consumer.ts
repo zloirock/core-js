@@ -73,6 +73,12 @@ const explicitLimit: number = createService({ scope: [] }).config.maxParallelBui
 // @ts-expect-error The stored identity options are not an input flag.
 createService({ scope: [], compression: service.config.compression });
 const limit: number | undefined = service.config.maxParallelBuilds;
+const { targets } = service.config;
+const ignore: boolean | null | undefined = targets?.ignoreBrowserslistConfig;
+if (targets?.browsers && typeof targets.browsers === 'object' && 'chrome' in targets.browsers) {
+  // @ts-expect-error The nested browser map is a read-only snapshot.
+  targets.browsers.chrome = '120';
+}
 const chosen: string = service.chooseBundle(headers);
 const visitor = service.identify(headers);
 const visitorEngine: string | undefined = visitor?.engine;
@@ -87,6 +93,7 @@ const versions: string = service.config.versions.coreJS;
 const builderVersion: string = service.config.versions.builder;
 
 async function run(): Promise<void> {
+  await createServiceWithPlanner({ scope: [] }, createBuildPlan);
   const versioned: typeof service = await createServiceWithPlanner({ scope: ['es.array.at'] },
     async (config, warn) => createBuildPlan(config, warn));
   const { ready, warmed } = versioned.start({ beforeBuckets: () => Promise.resolve(), signal: { aborted: false } });

@@ -58,10 +58,14 @@ export interface Options {
   warn?: ((message: string) => void) | null;
 }
 
+type ResolvedTargets = Omit<TargetObject, "browsers">
+  & Pick<Options, "configPath" | "browserslistEnv" | "ignoreBrowserslistConfig">
+  & { browsers?: Readonly<NonNullable<TargetObject["browsers"]>> };
+
 export interface Configuration {
   readonly scope: readonly string[];
   readonly exclude: readonly (string | RegExp)[];
-  readonly targets: Readonly<Targets> | null;
+  readonly targets: Readonly<ResolvedTargets> | null;
   readonly minify: boolean;
   readonly maxParallelBuilds: number | undefined;
   readonly directory: string | null;

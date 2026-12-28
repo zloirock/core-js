@@ -55,6 +55,48 @@ strictEqual(resolve({ scope: [] }).config.scope.length, 0, 'configure-3 #4');
 throws(() => resolve({ scope: [], exclude: 'es.array.at' }), /`exclude`/, 'exclude requires an array');
 throws(() => resolve({ scope: [], minify: 'yes' }), /`minify`/, 'minify requires a boolean');
 
+for (const create of [createService, options => createServiceWithPlanner(options, createBuildPlan)]) {
+  const warnings = [];
+  const settings = {
+    scope: ['es.array.at'],
+    targets: { ie: '11' },
+    retain: null,
+    route: '/shop',
+    delivery: 'fixed',
+    warn: message => warnings.push(message),
+  };
+  const reads = [];
+  const prototype = {};
+  for (const [key, value] of Object.entries(settings)) {
+    Object.defineProperty(prototype, key, {
+      get() {
+        reads.push(key);
+        return value;
+      },
+    });
+  }
+  const options = Object.create(prototype);
+  Object.defineProperty(options, 'unused', { enumerable: true, get() { throw new Error('unexpected read'); } });
+  const service = await create(options);
+  const expected = await create(settings);
+  deepStrictEqual(reads.toSorted(), Object.keys(settings).sort(), 'configure-1: read each declared option once');
+  strictEqual(warnings.length, 1, 'configure-1: warn once about the unused option');
+  ok(warnings[0].includes('unused'), 'configure-1: identify the unused option');
+  strictEqual(service.srcFor({}), expected.srcFor({}), 'serve-5: inherit route and delivery');
+  deepStrictEqual(service.plan.baseline, expected.plan.baseline, 'build-plan-1: inherit scope and targets');
+  strictEqual(service.config.retain, null, 'bundles-4: inherit unlimited retention');
+
+  for (const targets of [['chrome 80'], { browsers: ['chrome 80'] }, { browsers: { chrome: '80' } }]) {
+    const instance = await create({ scope: settings.scope, targets });
+    const browsers = targets.browsers ?? targets;
+    const original = structuredClone(browsers);
+    if (Array.isArray(browsers)) browsers[0] = 'chrome 120';
+    else browsers.chrome = '120';
+    deepStrictEqual(instance.config.targets.browsers, original, 'configure-2: snapshot browser declarations');
+    deepStrictEqual(createBuildPlan(instance.config, settings.warn).baseline, instance.plan.baseline, 'configure-2: diagnostics reproduce the plan');
+  }
+}
+
 class LimitedBuilds {
   scope = [];
   get maxParallelBuilds() { return 1; }
@@ -124,7 +166,7 @@ throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'delivery rej
 // baseline narrower than the plan around it
 const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-service-'));
 
-const variables = ['BROWSERSLIST', 'BROWSERSLIST_CONFIG', 'BROWSERSLIST_ENV', 'BROWSERSLIST_STATS', 'BROWSERSLIST_ROOT_PATH'];
+const variables = ['NODE_ENV', 'BROWSERSLIST', 'BROWSERSLIST_CONFIG', 'BROWSERSLIST_ENV', 'BROWSERSLIST_STATS', 'BROWSERSLIST_ROOT_PATH'];
 const environment = variables.map(key => [key, process.env[key]]);
 try {
   for (const key of variables) delete process.env[key];
