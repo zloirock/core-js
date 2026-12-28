@@ -963,8 +963,6 @@ const base = {
   'unicorn/prefer-iterator-to-array': ERROR,
   // prefer moving `.toArray()` to the end of iterator helper chains
   'unicorn/prefer-iterator-to-array-at-end': ERROR,
-  // prefer JSON imports over reading and parsing JSON files
-  'unicorn/prefer-json-import': ERROR,
   // prefer using a logical operator over a ternary
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3766
   'unicorn/prefer-logical-operator-over-ternary': OFF,
@@ -1452,8 +1450,12 @@ const useES5Syntax = {
   'unicorn/prefer-class-fields': OFF,
   // prefer default parameters over reassignment
   'unicorn/prefer-default-parameters': OFF,
+  // ES5 scripts cannot import JSON modules
+  'unicorn/prefer-json-import': OFF,
   // prefer using a logical operator over a ternary
   'unicorn/prefer-logical-operator-over-ternary': OFF,
+  // the autofix can introduce computed keys such as `['__proto__']`, which require ES2015
+  'unicorn/prefer-object-define-properties': OFF,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': OFF,
 };
@@ -1664,6 +1666,8 @@ const baseRules = {
   ...base,
   ...forbidNonStandardBuiltIns,
   ...forbidESAnnexBBuiltIns,
+  // Keep this out of base so Markdown examples inherit their directory's JSON import restrictions.
+  'unicorn/prefer-json-import': ERROR,
 };
 
 function reset(rules, defaults = baseRules) {
@@ -1832,6 +1836,8 @@ const forbidES2021BuiltIns = {
   'es/no-regexp-unicode-property-escapes-2021': ERROR,
   'es/no-string-prototype-replaceall': ERROR,
   'es/no-weakrefs': ERROR,
+  // enforce combining multiple single-character replacements into a single `String#replaceAll()` with a regular expression
+  'unicorn/prefer-single-replace': OFF,
   // prefer `String#replaceAll()` over regex searches with the global flag
   'unicorn/prefer-string-replace-all': OFF,
 };
@@ -1907,8 +1913,6 @@ const forbidES2025BuiltIns = {
   'unicorn/prefer-iterator-helpers': OFF,
   // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
   'unicorn/prefer-iterator-to-array': OFF,
-  // prefer JSON imports over reading and parsing JSON files
-  'unicorn/prefer-json-import': OFF,
   // prefer `Promise.try()` over promise-wrapping boilerplate
   'unicorn/prefer-promise-try': OFF,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
@@ -2021,6 +2025,8 @@ const forbidSomeES2025Syntax = {
   'es/no-dynamic-import-options': ERROR,
   'es/no-trailing-dynamic-import-commas': ERROR,
   'es/no-json-modules': ERROR,
+  // prefer JSON imports over reading and parsing JSON files
+  'unicorn/prefer-json-import': OFF,
 };
 
 const forbidModernBuiltIns = {
@@ -2052,6 +2058,8 @@ const forbidModernBuiltIns = {
   'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
+  // prefer `URLSearchParams` over manually splitting query strings
+  'unicorn/prefer-url-search-parameters': OFF,
 };
 
 const restrictedWebGlobals = [
@@ -2383,6 +2391,8 @@ const pureTests = {
   ...forbidModernBuiltIns,
   // Tests use the host timers for timeouts and scheduling.
   'no-restricted-globals': restrictedWebGlobals,
+  // Babel lowers computed keys to assignments, which can lose the `__proto__` descriptor
+  'unicorn/prefer-object-define-properties': OFF,
 };
 
 const qunit = {
@@ -2498,6 +2508,8 @@ const tsRules = {
 
 const ts = {
   ...reset(base, {}),
+  // prefer JSON imports over reading and parsing JSON files
+  'unicorn/prefer-json-import': OFF,
   ...baseStyle,
   // specify the maximum length of a line in your program
   '@stylistic/max-len': OFF,
