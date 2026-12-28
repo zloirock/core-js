@@ -70,6 +70,14 @@ function trackScrollFocus() {
   }
 }
 
+// Decode only unreserved ASCII characters (RFC 3986, section 2.3). A %2F must not become a path separator.
+function decodeUnreserved(url) {
+  return url.replaceAll(/%[2-7][\da-f]/gi, code => {
+    const char = decodeURIComponent(code);
+    return /[\w\-.~]/.test(char) ? char : code;
+  });
+}
+
 let initialized = false;
 function init() {
   if (initialized) return;
@@ -90,8 +98,15 @@ function init() {
   const sectionMenu = document.querySelector('.docs-menu');
   const sectionMenuTrigger = document.querySelector('.docs-menu .mobile-trigger');
   const mainMenuItems = document.querySelectorAll('.menu-item.highlightable > a');
-  let isDocs, docsVersion;
-  const currentPath = getRelativePath();
+  const base = document.querySelector('base')?.getAttribute('href') || '/';
+  // Count directories instead of comparing their spelling: a branch name like a+b appears as a%2Bb in <base>.
+  // The leading and trailing slashes of <base> account for the scheme and host in absolute URLs.
+  const baseDepth = base.split('/').length;
+  const path = getRelativePath(location.href);
+  // Only docs and the playground have versions. On the alias the path starts with docs/ or is just playground.
+  const versionPrefix = versionsMenu.length && !path.startsWith('docs/') ? path.slice(0, path.indexOf('/') + 1) : '';
+  const page = path.slice(versionPrefix.length);
+  const isDocs = page.startsWith('docs/');
   const syncExpanded = trackDisclosures([
     [menu, menuSwitcher],
     [contentMenu, contentMenuTrigger],
@@ -128,23 +143,9 @@ function init() {
     });
   });
 
-  function getRelativePath() {
-    const path = location.pathname;
-    const base = document.querySelector('base')?.getAttribute('href') || '';
-
-    return path.replace(base, '');
-  }
-
-  function isDocsPage() {
-    if (isDocs !== undefined) return isDocs;
-    isDocs = currentPath.startsWith('docs/') || currentPath.includes('/docs/');
-    return isDocs;
-  }
-
-  function hasCurrentVersion() {
-    if (docsVersion !== undefined) return docsVersion;
-    docsVersion = !currentPath.startsWith('docs/') && !currentPath.startsWith('playground');
-    return docsVersion;
+  function getRelativePath(href) {
+    const parts = href.split(/[#?]/, 1)[0].split(/\/+/);
+    return decodeUnreserved(parts.slice(baseDepth).join('/')).replace(/\.html$/, '');
   }
 
   function setDefaultVersion() {
@@ -158,10 +159,9 @@ function init() {
   }
 
   function processVersions() {
-    const hasVersion = hasCurrentVersion();
-    if (!hasVersion) setDefaultVersion();
-    if (!isDocsPage()) return;
-    if (hasVersion) return;
+    if (versionPrefix) return;
+    setDefaultVersion();
+    if (!isDocs) return;
 
     docsVersionLinks.forEach(link => {
       const defaultVersion = link.getAttribute('data-default-version');
@@ -185,14 +185,11 @@ function init() {
   }
 
   function highlightActiveDocsMenuItem() {
-    if (!isDocsPage() || !docsMenuItems.length) return;
+    if (!isDocs || !docsMenuItems.length) return;
 
-    function pageUrl(href) {
-      return href.split(/[#?]/, 1)[0].replace(/\.html$/, '');
-    }
-    const current = pageUrl(location.href);
+    const origin = `${ location.href.split('/', 3).join('/') }/`;
     for (const link of docsMenuItems) {
-      if (pageUrl(link.href) === current) {
+      if (link.href.startsWith(origin) && getRelativePath(link.href) === path) {
         setActiveDocsMenuItem(link);
         return;
       }
@@ -202,15 +199,14 @@ function init() {
   }
 
   function openFirstCollapsibleMenuItem() {
-    if (!isDocsPage()) return;
+    if (!isDocs) return;
     docsCollapsibleMenuItems[0]?.classList.add('active');
   }
 
   function highlightMainMenu() {
-    const path = getRelativePath();
     for (const item of mainMenuItems) {
       const href = item.getAttribute('href').replace('./', '');
-      if (path.includes(href)) {
+      if (href.endsWith('/') ? page.startsWith(href) : page === href) {
         item.classList.add('active');
         return;
       }
@@ -233,7 +229,7 @@ function init() {
   contentMenuTrigger && contentMenuTrigger.addEventListener('click', () => togglePanel(contentMenu, sectionMenu));
   sectionMenuTrigger && sectionMenuTrigger.addEventListener('click', () => togglePanel(sectionMenu, contentMenu));
 
-  hljs.addPlugin(new RunButtonPlugin());
+  hljs.addPlugin(new RunButtonPlugin(isDocs ? versionPrefix : ''));
   hljs.highlightAll();
 
   processVersions();
