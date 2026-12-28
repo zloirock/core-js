@@ -382,15 +382,20 @@ async function getPageSources(versions) {
   for (const mdPath of await getAllMdFiles(config.docsDir)) {
     sources.set(mdPath.slice(config.docsDir.length, -3), mdPath);
   }
-  // Render each docs index from its first menu page so its own anchors use the directory URL.
   for (const version of versions) {
+    const playground = sources.get(version.default ? 'playground' : `${ version.path }/playground`);
+    if (playground) throw new Error(`${ playground } conflicts with the generated playground`);
+    // Render each docs index from its first menu page so its own anchors use the directory URL.
     if (version.default && versions.length > 1) continue;
     const prefix = docsVersionPath(version.path);
     const { firstUrl } = await getDocsMenu(version.path);
     const url = firstUrl.replace('{docs-version}/', prefix);
     const source = getPage(sources, url);
     if (!source) throw new Error(`Documentation page not found: ${ url }`);
-    sources.set(`${ prefix }docs/index`, source);
+    const index = `${ prefix }docs/index`;
+    const own = sources.get(index);
+    if (own && own !== source) throw new Error(`Expected ${ own } to be the first page of the docs menu, got ${ source }`);
+    sources.set(index, source);
   }
   return sources;
 }
