@@ -126,6 +126,14 @@ export interface BundleRequest {
   method?: string | undefined;
 }
 
+export interface BundleResponse {
+  statusCode: number;
+  getHeader(name: string): unknown;
+  setHeader(name: string, value: string | number): void;
+  removeHeader?(name: string): void;
+  end(body?: Uint8Array): void;
+}
+
 export interface Service {
   readonly config: Configuration;
   readonly plan: Plan;
@@ -141,9 +149,9 @@ export interface Service {
   /** Selects a bundle ID for the visitor. */
   chooseBundle(headers: RequestHeaders): string;
   /** Handles a request for a bundle ID. */
-  serve(request: BundleRequest, response: unknown, bundleId: string): Promise<void>;
+  serve(request: BundleRequest, response: BundleResponse, bundleId: string): Promise<void>;
   /** Serves the visitor's bundle or the baseline at the fixed URL. With an acceptable encoding, returns HTTP 503 if neither is ready. */
-  serveScript(request: BundleRequest, response: unknown): Promise<void>;
+  serveScript(request: BundleRequest, response: BundleResponse): Promise<void>;
   /**
    * Starts warm-up once. `ready` resolves to `true` if the baseline was built and `false` if reused.
    * `warmed` reports bucket builds and failures. Disk writes can fail with only a warning.

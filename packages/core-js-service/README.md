@@ -31,13 +31,15 @@ Use `service.urlOf(bundleId)` to construct a bundle URL. The service strips trai
 | Script caching | `public, max-age=31536000, immutable, no-transform`. Varies by `Accept-Encoding`. | `private, no-cache, no-transform`. Varies by `User-Agent, Accept-Encoding`. |
 | Selected bundle still warming | `302` to the baseline URL with `Cache-Control: private, no-store` | Serves baseline bytes at the same URL |
 
-Bundle ID URLs work in both modes. The service's ETag includes the bundle ID, the selected stored encoding and the SHA-256 digest of that representation. The fixed URL's ETag also includes the generation ID. With a matching `If-None-Match`, GET and HEAD return `304`. Other methods return `412`. HEAD requests receive the corresponding GET headers without a body.
+Bundle ID URLs work in both modes. The service's ETag includes the bundle ID, the selected stored encoding and the SHA-256 digest of that representation. The fixed URL's ETag also includes the generation ID. With a matching `If-None-Match` within the header limit, GET and HEAD return `304`. Other methods return `412`. HEAD requests receive the corresponding GET headers without a body.
 
 A planned bundle is ready only when the current generation has all configured encodings. For a saved ID outside the plan, the bundle URL can serve encodings from retained generations. In all other cases, including unknown IDs, the handlers negotiate among the configured encodings.
 
-Both handlers return `406` when the client accepts no eligible encoding. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` when neither the selected bundle nor the baseline is available. Redirects and errors use `Cache-Control: private, no-store`. A `304` keeps the cache policy of the corresponding `200` response.
+Both handlers return `406` when an `Accept-Encoding` field within the limit rules out every eligible encoding. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` when neither the selected bundle nor the baseline is available. Redirects and errors use `Cache-Control: private, no-store`. A `304` keeps the cache policy of the corresponding `200` response.
 
 Without `Accept-Encoding`, the service prefers gzip, then identity, then Brotli. An empty field accepts only identity. For equal explicit weights, Brotli takes priority over gzip and identity.
+
+The service limits each of `User-Agent`, `Accept-Encoding` and `If-None-Match` to 1024 UTF-16 code units, counting the comma and space between repeated list fields. For browser selection, a longer `User-Agent` selects the baseline. A longer `Accept-Encoding` supplies no `zstd` signal and selects identity if available, then Brotli or gzip. Both script handlers ignore an oversized `If-None-Match` and send the normal response.
 
 For bundle delivery, verify the HTML cache key at every layer. Some CDNs ignore `Vary`. If either header is missing from the key, mark the page `private`, bypass shared caching and set the minimum TTL to zero. For shared HTML, use fixed delivery. On bundle URLs, cache immutable scripts but never force a positive TTL on the temporary `302` returned during warm-up.
 

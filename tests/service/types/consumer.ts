@@ -1,4 +1,4 @@
-import createService from '@core-js/service';
+import createService, { type BundleResponse } from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
 
@@ -107,10 +107,20 @@ async function run(): Promise<void> {
   const list = await service.bundles.modules(id);
   const cached = await service.bundles.has(id);
   console.log(built.length, failed.length, bytes?.length, list?.length, cached, floor, threshold, engine, share, chosen, versions, url);
-  await service.serve({ method: 'HEAD', headers }, {}, id);
-  await service.serveScript({ headers }, {});
+  const response: BundleResponse = {
+    statusCode: 200,
+    getHeader() { return undefined; },
+    setHeader() { /* discard headers */ },
+    end() { /* discard body */ },
+  };
+  await service.serve({ method: 'HEAD', headers }, response, id);
+  await service.serveScript({ headers }, response);
+  // @ts-expect-error A Fetch response cannot set Node response headers.
+  await service.serveScript({ headers }, new Response());
+  // @ts-expect-error A bundle response needs headers and an end method.
+  await service.serve({ headers }, {}, id);
   // @ts-expect-error The service handles framework-independent requests.
-  await service.serve({ headers, baseUrl: '/other' }, {}, id);
+  await service.serve({ headers, baseUrl: '/other' }, response, id);
   console.log(delivery, fixedUrl, src, limit);
 }
 
