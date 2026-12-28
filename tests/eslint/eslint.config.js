@@ -841,9 +841,9 @@ const base = {
   'unicorn/no-unsafe-buffer-conversion': ERROR,
   // disallow serializing values that JSON drops or changes
   'unicorn/no-unsafe-json-serialization': ERROR,
-  // disallow unsafe values as property keys
-  'unicorn/no-unsafe-promise-all-settled-values': ERROR,
   // disallow reading `.value` from `Promise.allSettled()` results without a fulfilled status guard
+  'unicorn/no-unsafe-promise-all-settled-values': ERROR,
+  // disallow unsafe values as property keys
   'unicorn/no-unsafe-property-key': ERROR,
   // disallow ignoring the return value of selected built-in methods
   'unicorn/no-unused-builtin-method-return': ERROR,
@@ -2241,6 +2241,12 @@ const nodePackages = {
   // prefer `Set` methods for `Set` operations
   'unicorn/prefer-set-methods': ERROR,
   ...forbidES2026BuiltIns,
+  // Node 22.18 supports raw JSON, reviver context and the disposal symbols.
+  'es/no-json-israwjson': OFF,
+  'es/no-json-parse-reviver-context-parameter': OFF,
+  'es/no-json-rawjson': OFF,
+  'es/no-symbol-asyncdispose': OFF,
+  'es/no-symbol-dispose': OFF,
   ...forbidES2027BuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
@@ -2412,11 +2418,15 @@ const e2eUsagePure = {
   'unicorn/require-module-specifiers': OFF,
 };
 
+const pureWebGlobals = {
+  // Tests use the host timers for timeouts and scheduling.
+  'no-restricted-globals': restrictedWebGlobals,
+};
+
 const pureTests = {
   ...transpiled,
   ...forbidModernBuiltIns,
-  // Tests use the host timers for timeouts and scheduling.
-  'no-restricted-globals': restrictedWebGlobals,
+  ...pureWebGlobals,
   // Babel lowers computed keys to assignments, which can lose the `__proto__` descriptor
   'unicorn/prefer-object-define-properties': OFF,
 };
@@ -2548,6 +2558,11 @@ const ts = {
   '@typescript-eslint/no-inferrable-types': ERROR,
   // disallow empty exports that don't change anything in a module file
   '@typescript-eslint/no-useless-empty-export': ERROR,
+};
+
+const toolingDeclarations = {
+  // Public type aliases must retain their implicit index signatures.
+  '@typescript-eslint/consistent-type-definitions': OFF,
 };
 
 const e2eUsagePureTS = {
@@ -2941,7 +2956,8 @@ const namedFile = '*.{cjs,js,mjs,json,md}';
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
 const e2eUsagePureTSFiles = 'tests/e2e-usage-pure/**/*.ts';
 const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
-const tsFiles = ['packages/core-js-types/src/**/*.d.ts', typeDefinitionsTestsFiles];
+const toolingDeclarationFiles = `${ nodePackageDirs }/*.d.ts`;
+const tsFiles = ['packages/core-js-types/src/**/*.d.ts', toolingDeclarationFiles, typeDefinitionsTestsFiles];
 
 const esModuleFiles = [
   '**/*.mjs',
@@ -3080,6 +3096,10 @@ export default [
     rules: ts,
   },
   {
+    files: [toolingDeclarationFiles],
+    rules: toolingDeclarations,
+  },
+  {
     files: [
       `tests/**/${ jsFile }`,
       e2eUsagePureTSFiles,
@@ -3111,6 +3131,11 @@ export default [
       sourceType: 'module',
     },
     rules: pureTests,
+  },
+  {
+    files: ['tests/helpers/**/*.cjs'],
+    ignores: ['**/*.md/**'],
+    rules: pureWebGlobals,
   },
   {
     files: [
