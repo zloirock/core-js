@@ -99,5 +99,5 @@ if (CURRENT_YEAR !== OLD_YEAR) echo(green('the year updated'));
 if (NEW_VERSION !== PREV_VERSION) echo(green('the version updated'));
 else if (CURRENT_YEAR === OLD_YEAR) echo(red('bump is not required'));
 
-await $`npm run bundle-package deno`;
 await $`npm run build-compat`;
+await $`npm run bundle-package deno`;
