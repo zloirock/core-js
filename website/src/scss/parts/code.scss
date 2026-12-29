@@ -145,7 +145,8 @@ pre {
 }
 
 // the run button stays in the corner of the block, the end of a long first line is scrolled out from under it
-pre code.language-js {
+// IE 11 and Firefox < 134 leave the padding of the block itself out of the scrolled width
+.hljs-run-space {
   padding-right: 2rem;
 }
 

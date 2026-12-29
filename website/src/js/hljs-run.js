@@ -10,6 +10,8 @@ export default class RunButtonPlugin {
 
   'after:highlightElement'({ el, result, text }) {
     if (result.language !== 'js') return;
+    // the button covers only the end of the first line
+    el.innerHTML = result.value.replace('\n', '<span class="hljs-run-space"></span>\n');
     if (el.parentElement.querySelector('.hljs-run-button')) return;
     const urlParams = new URLSearchParams();
     urlParams.set('code', text);
