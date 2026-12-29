@@ -1,3 +1,4 @@
+/* global getStoredItem, setStoredItem -- globals from the page */
 import '../scss/app.scss';
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -73,12 +74,20 @@ function trackScrollFocus() {
 function initThemeSwitcher() {
   const themeSwitcher = document.querySelector('.theme-switcher');
   const html = document.documentElement;
-  themeSwitcher.setAttribute('aria-pressed', String(html.classList.contains('theme-dark')));
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function setTheme(isDark) {
+    html.className = isDark ? 'theme-dark' : 'theme-light';
+    themeSwitcher.setAttribute('aria-pressed', String(isDark));
+  }
+
+  setTheme(html.classList.contains('theme-dark'));
+  // Follow the system until the switcher is used. Setting `onchange` does not throw where `addEventListener` is missing.
+  systemDark.onchange = () => getStoredItem('theme') || setTheme(systemDark.matches);
   themeSwitcher.addEventListener('click', () => {
-    const isDark = html.classList.contains('theme-dark');
-    // eslint-disable-next-line no-undef, sonarjs/no-reference-error -- global function
-    isDark ? setTheme('theme-light') : setTheme('theme-dark');
-    themeSwitcher.setAttribute('aria-pressed', String(!isDark));
+    systemDark.onchange = null;
+    setTheme(!html.classList.contains('theme-dark'));
+    setStoredItem('theme', html.className);
   });
 }
 
@@ -226,8 +235,6 @@ function init() {
     }
   }
 
-  initThemeSwitcher();
-
   function togglePanel(panel, other) {
     panel.classList.toggle('active');
     if (other && panel.classList.contains('active')) other.classList.remove('active');
@@ -247,6 +254,7 @@ function init() {
   highlightMainMenu();
   syncExpanded();
   trackScrollFocus();
+  initThemeSwitcher();
 }
 
 if (document.readyState === 'loading') {
