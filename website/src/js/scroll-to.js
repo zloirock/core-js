@@ -8,7 +8,8 @@ export default function scrollToElement(element, offset = 0) {
   if (element) {
     // `scrollY` is missing in IE
     const y = element.getBoundingClientRect().top + window.pageYOffset - offset;
-    if (smoothScroll) window.scrollTo({ top: y, behavior: 'smooth' });
-    else window.scrollTo(0, y);
+    if (smoothScroll && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.scrollTo({ top: y, behavior: 'smooth' });
+    } else window.scrollTo(0, y);
   }
 }

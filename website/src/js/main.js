@@ -237,7 +237,8 @@ function init() {
   contentMenuTrigger && contentMenuTrigger.addEventListener('click', () => togglePanel(contentMenu, sectionMenu));
   sectionMenuTrigger && sectionMenuTrigger.addEventListener('click', () => togglePanel(sectionMenu, contentMenu));
 
-  hljs.addPlugin(new RunButtonPlugin(isDocs ? versionPrefix : ''));
+  // The snippets of blog posts are illustrations, not complete programs.
+  if (!page.startsWith('blog/')) hljs.addPlugin(new RunButtonPlugin(isDocs ? versionPrefix : ''));
   hljs.highlightAll();
 
   processVersions();

@@ -60,16 +60,17 @@ function init() {
   }
 
   function onClick(e) {
-    // Use native navigation without smooth scrolling, for modified clicks and for closed details.
+    // Use native navigation where smooth scrolling is not supported, for modified clicks and for closed details.
     if (!smoothScroll || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const target = getVisibleTarget(this);
     if (!target) return;
     e.preventDefault();
+    // before any scrolling: Back restores the position that the page has at this moment
+    if (this.href !== location.href) history.pushState(null, null, this.href);
     // a scripted scroll leaves the keyboard where it was, so the section takes the focus
     target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
     scrollToElement(target, 10);
-    if (this.href !== location.href) history.pushState(null, null, this.href);
     // pushState doesn't fire hashchange, and the page may already be at the bottom.
     observeMenu();
   }
