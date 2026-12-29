@@ -9,12 +9,12 @@ const agents = [
 ];
 const protocols = ['http', 'https'];
 const limit = Number(argv._[0] ?? 100);
-const start = Date.now();
-let tested = 0;
-let withCoreJS = 0;
 
 if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('The site limit must be a non-negative integer');
 
+await $`playwright install chromium`;
+
+const start = Date.now();
 echo(green('downloading and parsing T1M Alexa data, it could take some seconds'));
 // https://s3.amazonaws.com/alexa-static/top-1m.csv.zip is no longer provided, so using the last copy of the dataset from my server
 // here could be used, for example, Cisco Umbrella statistics - http://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip,
@@ -37,6 +37,9 @@ const stealth = StealthPlugin();
 // newPage sets the user agent. The plugin's override can race navigation and page closure.
 stealth.enabledEvasions.delete('user-agent-override');
 chromium.use(stealth);
+
+let tested = 0;
+let withCoreJS = 0;
 
 // run in parallel
 await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => {

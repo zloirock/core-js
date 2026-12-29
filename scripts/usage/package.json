@@ -1,7 +1,6 @@
 {
   "name": "scripts/usage",
   "devDependencies": {
-    "@playwright/browser-chromium": "^1.66.1",
     "jszip": "^3.10.2",
     "playwright": "^1.66.1",
     "playwright-extra": "^4.3.6",
