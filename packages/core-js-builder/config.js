@@ -69,8 +69,6 @@ export const MinifyOptions = {
         keep_fnames: true,
         pure_getters: true,
         reduce_funcs: true,
-        // document.all detection case
-        typeofs: false,
         unsafe_proto: true,
         unsafe_undefined: true,
       },
