@@ -62,9 +62,11 @@ QUnit.test('Set#isSupersetOf', assert => {
   assert.true(closed, 'iterator is closed on early exit');
 
   assert.throws(() => new Set([1, 2, 3]).isSupersetOf(), TypeError);
-  assert.throws(() => isSupersetOf.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => isSupersetOf.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => isSupersetOf.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => new Set().isSupersetOf([1, 2, 3]), TypeError);
+  assert.throws(() => isSupersetOf.call({}, new Set()), TypeError);
+  assert.throws(() => isSupersetOf.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => isSupersetOf.call(undefined, new Set()), TypeError);
+  assert.throws(() => isSupersetOf.call(null, new Set()), TypeError);
 });
 
 // https://bugs.webkit.org/show_bug.cgi?id=280952

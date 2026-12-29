@@ -1531,6 +1531,12 @@ QUnit.module('structuredClone', () => {
     assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'public tag and type');
   });
 
+  // Some engines reject namespace objects like Math and JSON.
+  if (!structuredClone.sham && fromSource('structuredClone(Math)')) QUnit.test('JSON', assert => {
+    // With native JSON.rawJSON, core-js stores internal state without a type on JSON.
+    assert.deepEqual(structuredClone(JSON), {});
+  });
+
   // Non-serializable types
   QUnit.test('Non-serializable types', assert => {
     const wrapped = Iterator.from(createIterator([]));

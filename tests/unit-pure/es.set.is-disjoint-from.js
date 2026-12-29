@@ -62,9 +62,11 @@ QUnit.test('Set#isDisjointFrom', assert => {
   assert.true(closed, 'iterator is closed on early exit');
 
   assert.throws(() => new Set([1, 2, 3]).isDisjointFrom(), TypeError);
-  assert.throws(() => isDisjointFrom.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => isDisjointFrom.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => isDisjointFrom.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => new Set().isDisjointFrom([1, 2, 3]), TypeError);
+  assert.throws(() => isDisjointFrom.call({}, new Set()), TypeError);
+  assert.throws(() => isDisjointFrom.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => isDisjointFrom.call(undefined, new Set()), TypeError);
+  assert.throws(() => isDisjointFrom.call(null, new Set()), TypeError);
 });
 
 // https://bugs.webkit.org/show_bug.cgi?id=280952

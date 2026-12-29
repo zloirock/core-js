@@ -20,6 +20,7 @@ QUnit.test('Set#symmetricDifference', assert => {
   assert.deepEqual(from(new Set([1, 2, 3]).symmetricDifference(createSetLike([3, 4]))), [1, 2, 4]);
 
   assert.throws(() => new Set([1, 2, 3]).symmetricDifference(), TypeError);
+  assert.throws(() => new Set().symmetricDifference([1, 2, 3]), TypeError);
 
   assert.throws(() => new Set().symmetricDifference({
     size: -Infinity,
@@ -31,9 +32,10 @@ QUnit.test('Set#symmetricDifference', assert => {
     },
   }), RangeError);
 
-  assert.throws(() => symmetricDifference.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => symmetricDifference.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => symmetricDifference.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => symmetricDifference.call({}, new Set()), TypeError);
+  assert.throws(() => symmetricDifference.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => symmetricDifference.call(undefined, new Set()), TypeError);
+  assert.throws(() => symmetricDifference.call(null, new Set()), TypeError);
 
   // Duplicate keys in other's iterator: value present in O should be removed idempotently
   {

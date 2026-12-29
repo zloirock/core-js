@@ -43,7 +43,9 @@ QUnit.test('Set#isSubsetOf', assert => {
   }), RangeError);
 
   assert.throws(() => new Set([1, 2, 3]).isSubsetOf(), TypeError);
-  assert.throws(() => isSubsetOf.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => isSubsetOf.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => isSubsetOf.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => new Set().isSubsetOf([1, 2, 3]), TypeError);
+  assert.throws(() => isSubsetOf.call({}, new Set()), TypeError);
+  assert.throws(() => isSubsetOf.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => isSubsetOf.call(undefined, new Set()), TypeError);
+  assert.throws(() => isSubsetOf.call(null, new Set()), TypeError);
 });

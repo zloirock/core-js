@@ -143,10 +143,10 @@ for (const { name, TypedArray, bytes } of TYPED_ARRAYS) {
     assert.same(array.byteLength, 0, '#byteLength, passed buffer and byteOffset with buffer length');
     assert.arrayEqual(array, [], 'correct values, passed buffer and byteOffset with buffer length');
     // FF bug - TypeError instead of RangeError
-    assert.throws(() => new TypedArray(new ArrayBuffer(8), -1), 'If offset < 0, throw a RangeError exception');
+    assert.throws(() => new TypedArray(new ArrayBuffer(8), -1), RangeError, 'If offset < 0, throw a RangeError exception');
     if (bytes !== 1) {
       // FF bug - TypeError instead of RangeError
-      assert.throws(() => new TypedArray(new ArrayBuffer(8), 3), 'If offset modulo elementSize ≠ 0, throw a RangeError exception');
+      assert.throws(() => new TypedArray(new ArrayBuffer(8), 3), RangeError, 'If offset modulo elementSize ≠ 0, throw a RangeError exception');
     }
     if (bytes !== 1) {
       // FF bug - TypeError instead of RangeError
