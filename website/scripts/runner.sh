@@ -29,9 +29,10 @@ is_old_build() {
 
 kill_old_build() {
     # Only the lock holder removes its PID file, before releasing the lock in cleanup.
-    if OLD_PID=$(cat "$PID_FILE" 2>/dev/null) && is_old_build &&
+    if OLD_PID=$(head -n 1 "$PID_FILE" 2>/dev/null) && is_old_build &&
         [ "$(readlink "$LOCK_FILE")" = "$REPLACE_HOLDER" ]; then
         REPLACE_HOLDER=
+        echo "$OLD_PID replaced" >> "$PID_FILE"
         kill -TERM -"$OLD_PID" || return
         echo "Previous build $OLD_PID in progress. Terminating..."
         sleep 2
@@ -87,7 +88,7 @@ cleanup() {
     echo "Cleaning up from $$$REPLACED"
 }
 
-# Exit directly on signals to the shell so only the build's status can indicate a replacement.
+# Exit directly on signals to the shell so only a stopped build can indicate a replacement.
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -102,8 +103,8 @@ echo "$NODE_PID" > "$PID_FILE"
 
 wait $NODE_PID
 EXIT_CODE=$?
-# a newer build of the same target ends this one by SIGTERM, it is not a failure
-if [ "$EXIT_CODE" -eq 143 ]; then
+# a newer build of the same target marked this PID as replaced and ended it by a signal, it is not a failure
+if [ "$EXIT_CODE" -gt 128 ] && grep -qsx "$NODE_PID replaced" "$PID_FILE"; then
     EXIT_CODE=0
     REPLACED=", replaced by a newer build"
 fi
