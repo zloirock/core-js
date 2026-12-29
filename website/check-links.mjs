@@ -1,7 +1,7 @@
 import { parse } from 'parse5';
 import config from './config/config.mjs';
 
-const files = new Set(await glob('**', { cwd: config.resultDir }));
+const files = new Set(await glob('**', { cwd: config.resultDir, dot: true }));
 const pages = new Map();
 const defaultVersions = new Set();
 const errors = new Map();
@@ -22,6 +22,7 @@ function collect(node, page, main = false, menu = false) {
       if (page.ids.has(attrs.id)) report(location, `Duplicate id "${ attrs.id }"`);
       page.ids.add(attrs.id);
     }
+    if (node.tagName === 'a' && attrs.name) page.names.add(attrs.name);
     if (classes?.includes('with-docs-version')) defaultVersions.add(attrs['data-default-version']);
 
     if (node.tagName === 'main') main = true;
@@ -30,7 +31,7 @@ function collect(node, page, main = false, menu = false) {
     if (classes?.includes('versions-menu')) main = menu = false;
     for (const { name, value } of node.attrs) {
       if (name === 'href' && node.tagName !== 'base' || name === 'src' || name === 'data-src' || name === 'poster') {
-        const link = name === 'href' && (node.tagName === 'a' || node.tagName === 'area');
+        const link = name === { a: 'href', area: 'href', iframe: 'src' }[node.tagName];
         page.links.push({ location, value, link, menu, main });
       } else if (name === 'srcset' || name === 'imagesrcset') {
         // as in HTML, an address ends at ASCII whitespace and can contain commas, a descriptor goes after it up to a comma
@@ -45,9 +46,10 @@ function collect(node, page, main = false, menu = false) {
 
 for (const file of files) {
   if (!file.endsWith('.html')) continue;
-  const page = { file, bases: [], ids: new Set(), links: [], menu: new Set() };
+  const page = { file, bases: [], ids: new Set(), names: new Set(), links: [], menu: new Set() };
   const html = await fs.readFile(path.join(config.resultDir, file), 'utf8');
-  collect(parse(html, { sourceCodeLocationInfo: true }), page);
+  // with scripts enabled, the content of `noscript` is just text
+  collect(parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false }), page);
   pages.set(file, page);
 }
 
@@ -99,8 +101,9 @@ function checkLink(page, { location, value, link, menu, main }) {
   }
   if (!files.has(target)) return report(location, `Missing file: ${ value }`);
   const destination = pages.get(target);
-  if (fragment && destination && !destination.ids.has(fragment)) {
-    if (/(?:^|\/)playground\.html$/.test(target) && fragment.startsWith('code=')) return;
+  if (fragment && destination && !destination.ids.has(fragment) && !destination.names.has(fragment) && fragment.toLowerCase() !== 'top') {
+    // the editor of the playground reads the fragment as parameters
+    if (destination.ids.has('code-input') && new URLSearchParams(url.hash.slice(1)).has('code')) return;
     report(location, `Missing anchor in ${ target }: ${ value }`);
   }
 }
