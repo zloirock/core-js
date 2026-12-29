@@ -153,6 +153,11 @@ function decodeUrlPart(value) {
   }
 }
 
+// Read character references as the browser does, only for the lookup. Keep the serialized URL in the output.
+function decodeHrefEntities(value) {
+  return value.includes('&#') ? parseFragment(`<a href="${ value }">`).childNodes[0].attrs[0].value : value;
+}
+
 function getPage(pages, url) {
   const pathname = path.posix.normalize(decodeUrlPart(url.split(/[#?]/, 1)[0]));
   return pages.get(pathname.replace(/\.html$/, '')) ?? pages.get(path.posix.join(pathname, 'index'));
@@ -162,8 +167,8 @@ function getPage(pages, url) {
 // destination page, including its index alias. The code of the playground or an `id` typed as raw HTML stays as is.
 function resolveHeadingLinks(html, pages) {
   return html.replaceAll(/href="(?<page>[^"]*?)#%00(?<slug>[^"]*)"/g, (_, page, slug) => {
-    const id = decodeUrlPart(slug).toLowerCase();
-    const headings = getPage(pages, page)?.headings;
+    const id = decodeUrlPart(decodeHrefEntities(slug)).toLowerCase();
+    const headings = getPage(pages, decodeHrefEntities(page))?.headings;
     const heading = [HEADING_ID_PREFIX + id, id].find(it => headings?.has(it));
     return `href="${ page }#${ heading ? encodeURIComponent(heading) : slug }"`;
   });
@@ -218,18 +223,22 @@ const renderer = {
     let prefix = '';
     let attributes = '';
     const inPage = href.startsWith('#');
-    if (inPage || href.startsWith('{docs-version}/')) {
+    const withDocsVersion = inPage || href.startsWith('{docs-version}/');
+    if (withDocsVersion) {
       prefix = inPage ? pagePath : '{docs-version}/';
       if (!inPage) href = href.slice(prefix.length);
-      href = href.replace('#', '#\0');
       attributes = ` class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }"`;
     } else {
       if (fileMetadata.repoPath && isRelativePath(href)) href = resolveRepositoryPath(href);
       if (/^https?:\/\//.test(href)) attributes = ' target="_blank" rel="noopener"';
     }
-    // Marked encodes the address, the marker becomes `%00`; the prefix is used verbatim, as in the menus
+    // Marked escapes a literal `&` before `#`, leaving `&#` only in character references.
+    // Mark the first fragment separator, including a numeric reference to `#` itself.
     return Renderer.prototype.link.call(this, { ...token, href })
-      .replace(/^<a href="(?<url>[^"]*)"/, (_, url) => `<a href="${ prefix }${ url }"${ attributes }`);
+      .replace(/^<a href="(?<url>[^"]*)"/, (_, url) => {
+        if (withDocsVersion) url = url.replace(/(?<!&)#|&#(?:0*35|x0*23);/i, '#%00');
+        return `<a href="${ prefix }${ url }"${ attributes }`;
+      });
   },
   image(token) {
     if (!fileMetadata.repoPath || !isRelativePath(token.href)) return false;
