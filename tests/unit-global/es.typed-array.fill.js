@@ -2,7 +2,6 @@ import { createConversionChecker } from '../helpers/helpers.js';
 import { TYPED_ARRAYS } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.fill', assert => {
-  // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray } of TYPED_ARRAYS) {
     const { fill } = TypedArray.prototype;
     assert.isFunction(fill, `${ name }::fill is function`);

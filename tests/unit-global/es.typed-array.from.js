@@ -7,7 +7,6 @@ import {
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 QUnit.test('%TypedArray%.from', assert => {
-  // we can't implement %TypedArray% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray, $ } of TYPED_ARRAYS_WITH_BIG_INT) {
     assert.isFunction(TypedArray.from, `${ name }.from is function`);
     assert.arity(TypedArray.from, 1, `${ name }.from arity is 1`);

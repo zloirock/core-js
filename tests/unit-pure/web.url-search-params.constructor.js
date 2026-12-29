@@ -38,7 +38,7 @@ const FIREFOX_PROXY_ENUMERABLE = FIREFOX_VERSION >= 33 && FIREFOX_VERSION < 35;
 const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 const NODE_VERSION = NODE ? nodeVersion[0] * 100 + +nodeVersion[1] : 0;
 // The native `URL` and `URLSearchParams` are used in Node 18.20, 20.12+, 21.7+ and 22+.
-const NODE_NATIVE = !DENO_VERSION
+const NODE_NATIVE = !DENO_VERSION && typeof GLOBAL.URL == 'function' && typeof GLOBAL.URLSearchParams == 'function'
   && (NODE_VERSION >= 1820 && NODE_VERSION < 1900 || NODE_VERSION >= 2012 && NODE_VERSION < 2100 || NODE_VERSION >= 2107);
 // Node 18.18-18.20.8, 20.2-20.11.1 and 21.0-21.6.2 lose deletions after coercion updates a bound URL.
 // Fixed in 20.12 and 21.7: https://github.com/nodejs/node/pull/51520
@@ -46,7 +46,7 @@ const NODE_NATIVE = !DENO_VERSION
 const NODE_DELETE_BOUND = NODE_NATIVE && NODE_VERSION < 1900;
 // Node 24.16+ (24.x) and 26.1+ capture the list length before converting value; also fails in 27 alpha.
 // Regression introduced by https://github.com/nodejs/node/pull/62266
-const NODE_DELETE_VALUE = !DENO_VERSION && (NODE_VERSION >= 2416 && NODE_VERSION < 2500 || NODE_VERSION >= 2601);
+const NODE_DELETE_VALUE = NODE_NATIVE && (NODE_VERSION >= 2416 && NODE_VERSION < 2500 || NODE_VERSION >= 2601);
 // Native Node 20.12+ (20.x), 21.7+ (21.x), 22 and 23 drop trailing spaces of an opaque path on any update of bound parameters
 // of a URL without a fragment, even when the query remains: it is removed at once, which strips them, and written back lazily.
 // Regression introduced by https://github.com/nodejs/node/pull/51520

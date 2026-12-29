@@ -7,6 +7,8 @@ import SyntaxError from '@core-js/pure/es/syntax-error';
 import TypeError from '@core-js/pure/es/type-error';
 import URIError from '@core-js/pure/es/uri-error';
 import isError from '@core-js/pure/es/error/is-error';
+import core from '@core-js/pure/es';
+import { GLOBAL } from '../helpers/constants.js';
 import { checkErrorStack } from '../helpers/helpers.js';
 
 const { create } = Object;
@@ -67,4 +69,8 @@ const ERRORS = [
 
 for (const [ErrorConstructor, name] of ERRORS) {
   runErrorTestCase(ErrorConstructor, name);
+}
+
+if (GLOBAL.WebAssembly) for (const name of ['CompileError', 'LinkError', 'RuntimeError']) {
+  if (GLOBAL.WebAssembly[name]) runErrorTestCase(core.WebAssembly[name], name, true);
 }

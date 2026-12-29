@@ -12,7 +12,7 @@ QUnit.test('Function#name', assert => {
   baz.toString = function () {
     throw new Error();
   };
-  assert.notThrows(() => getName(baz) === 'baz', 'works with redefined `.toString`');
+  assert.returns(() => getName(baz), 'baz', 'works with redefined `.toString`');
   const qux = Object(() => { /* empty */ });
   qux.toString = function () {
     return '';

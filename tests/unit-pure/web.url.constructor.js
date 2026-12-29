@@ -22,7 +22,8 @@ const NORMALIZE = NORMALIZE_EXISTS && 'A\u030A'.normalize('NFC') === '\u00C5';
 const nodeVersion = NODE && !DENO ? GLOBAL.process.versions.node.split('.') : [0, 0];
 const NODE_VERSION = nodeVersion[0] * 100 + +nodeVersion[1];
 // The native `URL` is used in Node 18.20, 20.12+, 21.7+ and 22+.
-const NODE_NATIVE = NODE_VERSION >= 1820 && NODE_VERSION < 1900 || NODE_VERSION >= 2012 && NODE_VERSION < 2100 || NODE_VERSION >= 2107;
+const NODE_NATIVE = typeof GLOBAL.URL == 'function' && typeof GLOBAL.URLSearchParams == 'function'
+  && (NODE_VERSION >= 1820 && NODE_VERSION < 1900 || NODE_VERSION >= 2012 && NODE_VERSION < 2100 || NODE_VERSION >= 2107);
 const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Firefox 122 shipped the new parser of non-special URLs, Firefox 123 reverted it till 133
 const FIREFOX_122 = /Firefox\/122\./.test(GLOBAL.navigator?.userAgent);

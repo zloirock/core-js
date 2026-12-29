@@ -1,7 +1,6 @@
 import { TYPED_ARRAYS } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.findLastIndex', assert => {
-  // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray } of TYPED_ARRAYS) {
     const { findLastIndex } = TypedArray.prototype;
     assert.isFunction(findLastIndex, `${ name }::findLastIndex is function`);

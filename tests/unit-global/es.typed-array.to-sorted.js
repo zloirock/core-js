@@ -2,7 +2,6 @@ import { createTypedArraySortCases, withForeignRealm } from '../helpers/helpers.
 import { TYPED_ARRAYS } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.toSorted', assert => {
-  // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray, bytes } of TYPED_ARRAYS) {
     const { toSorted } = TypedArray.prototype;
 

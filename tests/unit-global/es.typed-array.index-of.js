@@ -1,7 +1,6 @@
 import { GLOBAL, TYPED_ARRAYS } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.indexOf', assert => {
-  // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray } of TYPED_ARRAYS) {
     const { indexOf } = TypedArray.prototype;
     assert.isFunction(indexOf, `${ name }::indexOf is function`);

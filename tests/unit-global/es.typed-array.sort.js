@@ -6,7 +6,6 @@ import {
 } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.sort', assert => {
-  // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray, bytes } of TYPED_ARRAYS) {
     const { sort } = TypedArray.prototype;
     assert.isFunction(sort, `${ name }::sort is function`);
