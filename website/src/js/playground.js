@@ -24,6 +24,9 @@ Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
 
 structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }`;
 
+const wrappers = new Set(['Boolean', 'Number', 'String', 'Symbol', 'BigInt']);
+const builtIns = ['Promise', 'ArrayBuffer', 'DataView', 'Blob', 'File', 'Date', 'RegExp', 'Set', 'Map', ...wrappers];
+
 let initialized = false;
 function init() {
   if (initialized) return;
@@ -149,7 +152,7 @@ function init() {
     }
   }
 
-  function serializeLog(value, visited = new WeakSet()) {
+  function serializeLog(value, visited = new Map()) {
     if (typeof value == 'string') return JSON.stringify(value);
     if (typeof value == 'function') return `[Function ${ value.name || 'anonymous' }]`;
     if (typeof value == 'bigint') return `${ value }n`;
@@ -157,18 +160,20 @@ function init() {
     // Babel's typeof transform treats polyfilled Symbol objects as primitives.
     if (Object(value) !== value) return String(value);
 
-    if (value instanceof Promise) {
-      return 'Promise { <value> }';
-    }
-
-    if (value instanceof ArrayBuffer) {
-      return `ArrayBuffer(${ value.byteLength })`;
+    const builtIn = getBuiltInName(value);
+    switch (builtIn) {
+      case 'Promise': return 'Promise { <value> }';
+      case 'ArrayBuffer': return `ArrayBuffer(${ value.byteLength })`;
+      case 'Blob':
+      case 'File': return `Blob { size: ${ value.size }, type: "${ value.type }" }`;
+      case 'Date': return `Date "${ String(value) }"`;
+      case 'RegExp': return `RegExp ${ String(value) }`;
     }
 
     if (ArrayBuffer.isView(value)) {
       const type = Object.getPrototypeOf(value).constructor.name;
       try {
-        if (value instanceof DataView) return `DataView(${ value.byteLength })`;
+        if (builtIn === 'DataView') return `DataView(${ value.byteLength })`;
         const objFormat = Array.from(value, (v, i) => `"${ i }": ${ serializeLog(v, visited) }`);
         return `${ type } { ${ objFormat.join(', ') } }`;
       } catch {
@@ -177,78 +182,82 @@ function init() {
       }
     }
 
-    if (globalThis.Blob && value instanceof Blob) {
-      return `Blob { size: ${ value.size }, type: "${ value.type }" }`;
-    }
-
     if (Error.isError(value)) {
       return `${ value.name || 'Error' }: ${ value.message }`;
     }
 
-    if (value instanceof Date) {
-      return `Date "${ String(value) }"`;
+    if (visited.has(value)) return visited.get(value);
+
+    visited.set(value, '[Circular]');
+    const text = serializeContents(value, builtIn, visited);
+    // Repeating long contents makes the output of nested shared references grow exponentially.
+    if (text.length > 100) visited.set(value, '[Repeated]');
+    else visited.delete(value);
+    return text;
+  }
+
+  function serializeContents(value, builtIn, visited) {
+    if (builtIn === 'Set') {
+      const arr = [];
+      // The collections of another window lack the polyfilled iterator in Chrome 38 and `forEach` in Firefox 15.
+      value.forEach?.(v => { arr.push(serializeLog(v, visited)); });
+      return `Set { ${ arr.join(', ') } }`;
     }
 
-    if (value instanceof RegExp) {
-      return `RegExp ${ String(value) }`;
+    if (builtIn === 'Map') {
+      const arr = [];
+      value.forEach?.((v, k) => { arr.push(`${ serializeLog(k, visited) } => ${ serializeLog(v, visited) }`); });
+      return `Map { ${ arr.join(', ') } }`;
     }
 
-    if (visited.has(value)) return '[Circular]';
-
-    visited.add(value);
-
-    try {
-      if (value instanceof Set) {
-        const arr = Array.from(value, v => serializeLog(v, visited));
-        return `Set { ${ arr.join(', ') } }`;
+    if (Array.isArray(value)) {
+      const arr = [];
+      for (let i = 0, { length } = value; i < length; i++) {
+        arr.push(i in value ? serializeLog(value[i], visited) : '<empty>');
       }
-
-      if (value instanceof Map) {
-        const arr = Array.from(
-          value,
-          ([k, v]) => `${ serializeLog(k, visited) } => ${ serializeLog(v, visited) }`,
-        );
-        return `Map { ${ arr.join(', ') } }`;
-      }
-
-      if (Array.isArray(value)) {
-        const arr = [];
-        for (let i = 0, { length } = value; i < length; i++) {
-          arr.push(i in value ? serializeLog(value[i], visited) : '<empty>');
-        }
-        return `[${ arr.join(', ') }]`;
-      }
-
-      const prototype = Object.getPrototypeOf(value);
-      const keys = Reflect.ownKeys(value);
-      const props = keys.map(k => {
-        // eslint-disable-next-line unicorn/no-instanceof-builtins -- it's needed here
-        const displayKey = Object(k) instanceof Symbol ? `[${ String(k) }]` : /^[\w$]+$/.test(k) ? k : JSON.stringify(k);
-        let item;
-        try {
-          item = value[k];
-        } catch {
-          return `${ displayKey }: <unavailable>`;
-        }
-        return `${ displayKey }: ${ serializeLog(item, visited) }`;
-      });
-
-      if (prototype === Object.prototype || prototype === null) return `{ ${ props.join(', ') } }`;
-
-      // eslint-disable-next-line es/no-bigint -- skip BigInt if unavailable
-      const wrapper = [Boolean, Number, String, Symbol, globalThis.BigInt]
-        .find(C => typeof C == 'function' && value instanceof C);
-      if (wrapper) {
-        try {
-          const primitive = wrapper.prototype.valueOf.call(value);
-          // A polyfilled symbol is its own wrapper.
-          props.unshift(primitive === value ? `Symbol(${ value.description ?? '' })` : serializeLog(primitive));
-        } catch { /* inheriting the prototype alone does not give an object a primitive value */ }
-      }
-      return `${ prototype.constructor?.name ?? 'Object' } { ${ props.join(', ') } }`;
-    } finally {
-      visited.delete(value);
+      return `[${ arr.join(', ') }]`;
     }
+
+    const prototype = Object.getPrototypeOf(value);
+    const keys = Reflect.ownKeys(value);
+    const props = keys.map(k => {
+      // eslint-disable-next-line unicorn/no-instanceof-builtins -- it's needed here
+      const displayKey = Object(k) instanceof Symbol ? `[${ String(k) }]` : /^[\w$]+$/.test(k) ? k : JSON.stringify(k);
+      let item;
+      try {
+        item = value[k];
+      } catch {
+        return `${ displayKey }: <unavailable>`;
+      }
+      return `${ displayKey }: ${ serializeLog(item, visited) }`;
+    });
+
+    if (prototype === Object.prototype || prototype === null) return `{ ${ props.join(', ') } }`;
+
+    if (wrappers.has(builtIn)) {
+      try {
+        const primitive = globalThis[builtIn].prototype.valueOf.call(value);
+        // A polyfilled symbol is its own wrapper.
+        props.unshift(primitive === value ? `Symbol(${ value.description ?? '' })` : serializeLog(primitive));
+      } catch { /* inheriting the prototype alone does not give an object a primitive value */ }
+    }
+
+    const { constructor } = isPrototype(value) ? value : prototype;
+    return `${ constructor?.name || 'Object' } { ${ props.join(', ') } }`;
+  }
+
+  function getBuiltInName(value) {
+    // Objects of another window fail `instanceof`. The built-in tag recognizes them, unless they define their own.
+    const name = value instanceof Object || Object.hasOwn(value, Symbol.toStringTag)
+      ? builtIns.find(it => globalThis[it] && value instanceof globalThis[it])
+      : Object.prototype.toString.call(value).slice(8, -1);
+    // The prototype of a subclass inherits from the built-in class, but is not its instance.
+    return builtIns.includes(name) && !isPrototype(value) ? name : null;
+  }
+
+  function isPrototype(value) {
+    // The descriptor does not run a getter.
+    return Object.getOwnPropertyDescriptor(value, 'constructor')?.value?.prototype === value;
   }
 
   function elementInViewport(el) {
