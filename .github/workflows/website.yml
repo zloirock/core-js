@@ -74,7 +74,8 @@ jobs:
           if [[ "$head" != "$GITHUB_SHA" ]]; then exit 0; fi
 
           # An interrupted transfer must leave the cached files intact. Git forbids ~ in branch names.
-          dir="/var/www/core-js/bundles/$GITHUB_REF_NAME"
+          # The directory of a branch matches getBranchPreviewName in website/scripts/helpers.mjs.
+          dir=/var/www/core-js/bundles/${GITHUB_REF_NAME//\//'~'}
           tmp="$dir/~$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           ssh -o StrictHostKeyChecking=no "$SERVER" "mkdir -p $tmp"
           trap 'ssh "$SERVER" "rm -rf $tmp"' EXIT

@@ -169,7 +169,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
 
   const target = version.branch ?? version.tag;
   console.log(`Building and copying core-js for ${ target }`);
-  const targetBundlePath = join(cacheDir ?? '', target);
+  const targetBundlePath = join(cacheDir ?? '', getBranchPreviewName(target));
   const destBundleDir = join(srcDir, 'website/src/public/bundles/', target);
 
   if (cacheDir !== null && await isCached()) {
@@ -223,7 +223,7 @@ export async function getCurrentBranch(execDir) {
   return stdout.trim();
 }
 
-// a branch build is published as one entry of `branches/`: `/` becomes `~`, which git does not allow in branch names,
+// a branch has one entry in `branches/` and in `bundles/`: `/` becomes `~`, which git does not allow in branch names,
 // so different branches never share an entry
 export function getBranchPreviewName(branch) {
   return branch.replaceAll('/', '~');
