@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS, RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 import Iterator from '@core-js/pure/es/iterator';
@@ -15,14 +16,14 @@ QUnit.test('Iterator#filter', assert => {
   assert.arrayEqual(filter.call(createIterator([1, 2, 3]), (it, counter) => counter !== 1).toArray(), [1, 3], 'counter incremented');
 
   from(filter.call(createIterator([1]), function (arg, counter) {
-    assert.same(this, undefined, 'this');
+    assert.same(this, PLAIN_CALL_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');
     assert.same(arg, 1, 'argument');
     assert.same(counter, 0, 'counter');
   }));
 
-  assert.throws(() => filter.call(undefined, () => { /* empty */ }), TypeError);
-  assert.throws(() => filter.call(null, () => { /* empty */ }), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => filter.call(undefined, () => { /* empty */ }), TypeError);
+  if (STRICT_CALL) assert.throws(() => filter.call(null, () => { /* empty */ }), TypeError);
 
   assert.throws(() => filter.call({}, () => { /* empty */ }).next(), TypeError);
   assert.throws(() => filter.call([], () => { /* empty */ }).next(), TypeError);

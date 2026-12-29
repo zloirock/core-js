@@ -1,3 +1,4 @@
+import { RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Iterator#take', assert => {
@@ -15,8 +16,8 @@ QUnit.test('Iterator#take', assert => {
   assert.arrayEqual(take.call(createIterator([1, 2, 3]), 0).toArray(), [], 'zero');
   assert.arrayEqual(take.call(createIterator([1, 2, 3]), Infinity).toArray(), [1, 2, 3], 'Infinity');
 
-  assert.throws(() => take.call(undefined, 1), TypeError);
-  assert.throws(() => take.call(null, 1), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => take.call(undefined, 1), TypeError);
+  if (STRICT_CALL) assert.throws(() => take.call(null, 1), TypeError);
 
   assert.throws(() => take.call({}, 1).next(), TypeError);
   assert.throws(() => take.call([], 1).next(), TypeError);

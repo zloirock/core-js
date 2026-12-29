@@ -1,5 +1,10 @@
 /* eslint-disable regexp/sort-flags, regexp/no-useless-flag -- required for testing */
-import { GLOBAL } from '../helpers/constants.js';
+import {
+  GLOBAL,
+  RHINO_BOXES_PRIMITIVE_RECEIVER,
+  RHINO_UNDEFINED_RECEIVER_BUG,
+  STRICT_CALL,
+} from '../helpers/constants.js';
 
 QUnit.test('RegExp#toString', assert => {
   const { toString } = RegExp.prototype;
@@ -24,11 +29,13 @@ QUnit.test('RegExp#toString', assert => {
   }), '/foo/bar');
   assert.same(toString.call({}), '/undefined/undefined');
 
-  assert.throws(() => toString.call(7));
-  assert.throws(() => toString.call('a'));
-  assert.throws(() => toString.call(false));
-  assert.throws(() => toString.call(null));
-  assert.throws(() => toString.call(undefined));
+  if (!RHINO_BOXES_PRIMITIVE_RECEIVER) {
+    assert.throws(() => toString.call(7));
+    assert.throws(() => toString.call('a'));
+    assert.throws(() => toString.call(false));
+  }
+  if (STRICT_CALL) assert.throws(() => toString.call(null));
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => toString.call(undefined));
 
   assert.throws(() => toString.call({
     source: Symbol('RegExp#toString test'),

@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS, RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator, createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Iterator#flatMap', assert => {
@@ -16,7 +17,7 @@ QUnit.test('Iterator#flatMap', assert => {
   );
   assert.arrayEqual(flatMap.call(createIterator([1, 2, 3]), (it, counter) => [counter]).toArray(), [0, 1, 2], 'counter incremented');
   flatMap.call(createIterator([1]), function (arg, counter) {
-    assert.same(this, undefined, 'this');
+    assert.same(this, PLAIN_CALL_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');
     assert.same(arg, 1, 'argument');
     assert.same(counter, 0, 'counter');
@@ -33,8 +34,8 @@ QUnit.test('Iterator#flatMap', assert => {
 
   assert.same([1].values().flatMap(() => [1]).find(() => true), 1, 'iterator without `return` method #2');
 
-  assert.throws(() => flatMap.call(undefined, () => { /* empty */ }), TypeError);
-  assert.throws(() => flatMap.call(null, () => { /* empty */ }), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => flatMap.call(undefined, () => { /* empty */ }), TypeError);
+  if (STRICT_CALL) assert.throws(() => flatMap.call(null, () => { /* empty */ }), TypeError);
 
   assert.throws(() => flatMap.call({}, () => { /* empty */ }).next(), TypeError);
   assert.throws(() => flatMap.call([], () => { /* empty */ }).next(), TypeError);

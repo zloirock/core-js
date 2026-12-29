@@ -1,3 +1,4 @@
+import { RHINO_BOXES_PRIMITIVE_RECEIVER, RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
 
 const { from } = Array;
@@ -28,10 +29,12 @@ QUnit.test('Iterator#windows', assert => {
   assert.deepEqual(result.return(), { done: true, value: undefined }, '.return with active inner iterator result');
   assert.deepEqual(result.next(), { done: true, value: undefined }, '.next on closed iterator');
 
-  assert.throws(() => windows.call('', 1), TypeError, 'iterable non-object this');
-  assert.throws(() => windows.call(undefined, 1), TypeError, 'non-iterable-object this #1');
-  assert.throws(() => windows.call(null, 1), TypeError, 'non-iterable-object this #2');
-  assert.throws(() => windows.call(5, 1), TypeError, 'non-iterable-object this #3');
+  if (!RHINO_BOXES_PRIMITIVE_RECEIVER) {
+    assert.throws(() => windows.call('', 1), TypeError, 'iterable non-object this');
+    assert.throws(() => windows.call(5, 1), TypeError, 'non-iterable-object this #3');
+  }
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => windows.call(undefined, 1), TypeError, 'non-iterable-object this #1');
+  if (STRICT_CALL) assert.throws(() => windows.call(null, 1), TypeError, 'non-iterable-object this #2');
 
   for (const [size, error] of [
     [undefined, TypeError],

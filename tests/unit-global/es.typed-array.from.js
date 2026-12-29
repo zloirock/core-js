@@ -1,4 +1,9 @@
-import { NATIVE, TYPED_ARRAYS, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
+import {
+  NATIVE,
+  RHINO_BOXES_PRIMITIVE_RECEIVER,
+  TYPED_ARRAYS,
+  TYPED_ARRAYS_WITH_BIG_INT,
+} from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 QUnit.test('%TypedArray%.from', assert => {
@@ -49,7 +54,7 @@ QUnit.test('%TypedArray%.from', assert => {
     } finally {
       delete Number.prototype[Symbol.iterator];
     }
-    assert.same(receiver, 'number', 'does not wrap primitives for @@iterator');
+    assert.same(receiver, RHINO_BOXES_PRIMITIVE_RECEIVER ? 'object' : 'number', '@@iterator receiver for a primitive number');
     assert.throws(() => TypedArray.from.call(undefined, []), "isn't generic #1");
     if (NATIVE) {
       assert.throws(() => TypedArray.from.call(Array, []), "isn't generic #2");

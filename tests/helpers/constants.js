@@ -71,9 +71,25 @@ function getThis() {
   return this;
 }
 
-// In Rhino 1.7.13-1.9.3, a plain call gets the global object even in strict mode.
-// In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
+// Rhino 1.7.13-1.9.3 passes the global object to plain calls even in strict mode.
+export const PLAIN_CALL_THIS = RHINO ? getThis() : undefined;
+
+// Rhino boxes primitive receivers independently of how it handles plain calls.
+export const RHINO_BOXES_PRIMITIVE_RECEIVER = RHINO && typeof getThis.call(42) == 'object';
+
+// In Rhino 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
 export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
+
+// Even when the receiver compares equal to undefined, Rhino can give it typeof 'object'.
+export const RHINO_UNDEFINED_RECEIVER_BUG = RHINO && typeof getThis.call(undefined) == 'object';
+
+// Rhino 1.9.x unboxes String objects before delegating to @@replace and @@split.
+// https://github.com/mozilla/rhino/issues/2681
+export const RHINO_UNBOXES_STRING_RECEIVER = RHINO && !!GLOBAL.Symbol?.replace
+  && Object('').replace({ [GLOBAL.Symbol.replace]: it => typeof it }) === 'string';
+
+// Before Rhino 1.8 (which added Proxy), Error#toString.call(null) throws a Java exception.
+export const RHINO_ERROR_TO_STRING_BUG = RHINO && typeof GLOBAL.Proxy != 'function';
 
 export const NATIVE = GLOBAL.NATIVE || false;
 

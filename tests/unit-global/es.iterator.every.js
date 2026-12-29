@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Iterator#every', assert => {
@@ -13,7 +14,7 @@ QUnit.test('Iterator#every', assert => {
   assert.false(every.call(createIterator([1, 2, 3]), it => it % 2), 'basic functionality #2');
   assert.true(every.call(createIterator([1, 2, 3]), (it, counter) => counter === it - 1), 'counter incremented');
   every.call(createIterator([1]), function (arg, counter) {
-    assert.same(this, undefined, 'this');
+    assert.same(this, PLAIN_CALL_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');
     assert.same(arg, 1, 'argument');
     assert.same(counter, 0, 'counter');

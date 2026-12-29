@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS } from '../helpers/constants.js';
 import { createAsyncIterable, createIterable/* , createIterator */ } from '../helpers/helpers.js';
 
 import ITERATOR from '@core-js/pure/es/symbol/iterator';
@@ -30,7 +31,7 @@ QUnit.test('Array.fromAsync', assert => {
   return fromAsync(createAsyncIterable([1, 2, 3]), it => it ** 2).then(it => {
     assert.arrayEqual(it, [1, 4, 9], 'async iterable and mapfn');
     return fromAsync(createAsyncIterable([1]), function (arg, index) {
-      assert.same(this, undefined, 'this');
+      assert.same(this, PLAIN_CALL_THIS, 'this');
       assert.same(arguments.length, 2, 'arguments length');
       assert.same(arg, 1, 'argument');
       assert.same(index, 0, 'index');
@@ -46,7 +47,7 @@ QUnit.test('Array.fromAsync', assert => {
   }).then(it => {
     assert.arrayEqual(it, [1, 4, 9], 'iterable and async mapfn');
     return fromAsync(createIterable([1]), function (arg, index) {
-      assert.same(this, undefined, 'this');
+      assert.same(this, PLAIN_CALL_THIS, 'this');
       assert.same(arguments.length, 2, 'arguments length');
       assert.same(arg, 1, 'argument');
       assert.same(index, 0, 'index');

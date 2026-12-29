@@ -1,3 +1,5 @@
+import { PLAIN_CALL_THIS } from '../helpers/constants.js';
+
 QUnit.test('DisposableStack constructor', assert => {
   assert.isFunction(DisposableStack);
   assert.arity(DisposableStack, 0);
@@ -54,7 +56,7 @@ QUnit.test('DisposableStack#adopt', assert => {
 
   assert.same(stack.adopt(resource, function (arg) {
     result += '1';
-    assert.same(this, undefined);
+    assert.same(this, PLAIN_CALL_THIS);
     assert.same(arguments.length, 1);
     assert.same(arg, resource);
   }), resource);
@@ -75,7 +77,7 @@ QUnit.test('DisposableStack#defer', assert => {
 
   assert.same(stack.defer(function () {
     result += '1';
-    assert.same(this, undefined);
+    assert.same(this, PLAIN_CALL_THIS);
     assert.same(arguments.length, 0);
   }), undefined);
 

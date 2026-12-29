@@ -1,4 +1,4 @@
-import { GLOBAL, RHINO } from '../helpers/constants.js';
+import { GLOBAL, RHINO, RHINO_BOXES_PRIMITIVE_RECEIVER } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -96,10 +96,9 @@ QUnit.test('RegExp#@@search basic behavior', assert => {
 });
 
 QUnit.test('String#search delegates to @@search', assert => {
-  const string = 'string';
-  const number = 42;
+  const string = RHINO_BOXES_PRIMITIVE_RECEIVER ? Object('string') : 'string';
+  const number = RHINO_BOXES_PRIMITIVE_RECEIVER ? Object(42) : 42;
   const object = {};
-  /* eslint-disable es/no-nonstandard-number-prototype-properties -- @@search */
   object[Symbol.search] = function (it) {
     return { value: it };
   };
@@ -111,7 +110,6 @@ QUnit.test('String#search delegates to @@search', assert => {
   };
   assert.same(string.search(regexp).value, string);
   assert.same(''.search.call(number, regexp).value, number);
-  /* eslint-enable es/no-nonstandard-number-prototype-properties -- @@search */
   // V8 5.0-6.3 and Firefox 49 call a null `@@search`.
   const withNull = { toString() { return 'b'; } };
   withNull[Symbol.search] = null;

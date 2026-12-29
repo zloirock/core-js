@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS } from '../helpers/constants.js';
 import Map from '@core-js/pure/es/map';
 import from from '@core-js/pure/es/array/from';
 
@@ -23,7 +24,7 @@ QUnit.test('Map#getOrInsertComputed', assert => {
 
   map = new Map([['a', 2]]);
   map.getOrInsertComputed('b', function (key) {
-    assert.same(this, undefined, 'correct handler in callback');
+    assert.same(this, PLAIN_CALL_THIS, 'correct handler in callback');
     assert.same(arguments.length, 1, 'correct number of callback arguments');
     assert.same(key, 'b', 'correct key in callback');
   });

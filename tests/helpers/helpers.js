@@ -7,7 +7,7 @@ import hasOwn from '@core-js/pure/es/object/has-own';
 import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 import ITERATOR from '@core-js/pure/es/symbol/iterator';
 import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
-import { GLOBAL, RHINO } from './constants.js';
+import { GLOBAL, RHINO, RHINO_BOXES_PRIMITIVE_RECEIVER } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
 export function checkErrorStack(assert, createError) {
@@ -256,7 +256,7 @@ export function checkPrimitiveIterable(assert, consume) {
   } finally {
     delete Number.prototype[ITERATOR];
   }
-  assert.same(receiver, 'number', 'does not wrap a primitive for @@iterator');
+  assert.same(receiver, RHINO_BOXES_PRIMITIVE_RECEIVER ? 'object' : 'number', '@@iterator receiver for a primitive number');
 }
 
 // a consumer of an iterable should read `next` once, not on each step

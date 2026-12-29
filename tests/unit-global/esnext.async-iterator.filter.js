@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS, RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 QUnit.test('AsyncIterator#filter', assert => {
@@ -9,8 +10,8 @@ QUnit.test('AsyncIterator#filter', assert => {
   assert.looksNative(filter);
   assert.nonEnumerable(AsyncIterator.prototype, 'filter');
 
-  assert.throws(() => filter.call(undefined, () => { /* empty */ }), TypeError);
-  assert.throws(() => filter.call(null, () => { /* empty */ }), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => filter.call(undefined, () => { /* empty */ }), TypeError);
+  if (STRICT_CALL) assert.throws(() => filter.call(null, () => { /* empty */ }), TypeError);
 
   assert.throws(() => filter.call(createIterator([1]), undefined), TypeError);
   assert.throws(() => filter.call(createIterator([1]), null), TypeError);
@@ -27,7 +28,7 @@ QUnit.test('AsyncIterator#filter', assert => {
   }).then(() => {
     assert.arrayEqual(counters, [0, 1, 2], 'counter incremented');
     return filter.call(createIterator([1]), function (arg, counter) {
-      assert.same(this, undefined, 'this');
+      assert.same(this, PLAIN_CALL_THIS, 'this');
       assert.same(arguments.length, 2, 'arguments length');
       assert.same(arg, 1, 'argument');
       assert.same(counter, 0, 'counter');
