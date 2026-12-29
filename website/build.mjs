@@ -203,7 +203,7 @@ const renderer = {
     if (!modules.length) return false;
     // a character of monospace fonts takes 0.6em, `ch` is narrower in IE 11
     const width = (Math.max(25, ...modules.map(it => it.tokens[0].text.length)) * 0.61).toFixed(1);
-    return `<ul class="modules" style="column-width: ${ width }em">${ modules.map(it => `<li>${ this.parser.parseInline([it]) }</li>`).join('') }</ul>\n`;
+    return `<ul class="modules" style="-webkit-column-width: ${ width }em; -moz-column-width: ${ width }em; column-width: ${ width }em">${ modules.map(it => `<li>${ this.parser.parseInline([it]) }</li>`).join('') }</ul>\n`;
   },
   // short code stays whole, long code can break at the end of a line: names also after a dot or a slash and between
   // words, but `core-js` itself stays whole
