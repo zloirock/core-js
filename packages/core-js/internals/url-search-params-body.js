@@ -222,28 +222,37 @@ var patchXMLHttpRequest = function () {
 
     $({ target: 'XMLHttpRequest', proto: true, enumerable: true, forced: true }, {
       open: function open(method, url) {
+        if (arguments.length < 2) return apply(nativeOpen, this, arguments);
         var state = enforceState(this);
         var previous;
         var xhr = {};
-        var args = arguments.length > 1 ? [method, url] : arguments.length ? [method] : [];
-        for (var i = 2; i < arguments.length; i++) push(args, arguments[i]);
-        if (args.length) args[0] = {
-          toString: function () {
-            var string = $toString(method);
-            xhr.method = toLowerCase(string);
-            return string;
-          }
+        var args = [method, url];
+        // Keep strings intact for preinstalled wrappers. Only the method, URL and credentials can run user code.
+        var index = typeof url == 'string' ? 0 : 1;
+        for (var i = 2; i < arguments.length; i++) {
+          var arg = arguments[i];
+          push(args, arg);
+          if ((i === 3 || i === 4) && arg !== undefined && arg !== null && typeof arg != 'string') index = i;
+        }
+        // Argument conversions can still access the previous request. Switch after the last conversion.
+        var startRequest = function () {
+          previous = state.xhr;
+          state.xhr = xhr;
         };
-        if (args.length > 1) {
-          var index = args.length > 4 && args[4] !== undefined && args[4] !== null ? 4
-            : args.length > 3 && args[3] !== undefined && args[3] !== null ? 3 : 1;
+        var convertMethod = function () {
+          var string = $toString(method);
+          xhr.method = toLowerCase(string);
+          if (!index) startRequest();
+          return string;
+        };
+        if (typeof method == 'string') convertMethod();
+        else args[0] = { toString: convertMethod };
+        if (index) {
           var value = args[index];
           args[index] = {
             toString: function () {
               var string = toUSVString(value);
-              // Argument conversions can still access the previous request.
-              previous = state.xhr;
-              state.xhr = xhr;
+              startRequest();
               return string;
             }
           };
@@ -258,9 +267,9 @@ var patchXMLHttpRequest = function () {
       },
       setRequestHeader: function setRequestHeader(name, value) {
         if (arguments.length < 2) return apply(nativeSetRequestHeader, this, arguments);
-        var header;
+        var header = name;
         // Convert the name once, at the native method's normal Web IDL conversion step.
-        var result = call(nativeSetRequestHeader, this, {
+        var result = call(nativeSetRequestHeader, this, typeof name == 'string' ? name : {
           toString: function () { return header = $toString(name); }
         }, value);
         if (toLowerCase(header) === 'content-type') {

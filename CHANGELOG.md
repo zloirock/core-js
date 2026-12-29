@@ -1,5 +1,6 @@
 # Changelog
 ### Unreleased
+- Fixed a regression introduced in 3.52.0 where the `URLSearchParams` polyfill passed objects instead of strings to preinstalled `XMLHttpRequest#open` and `XMLHttpRequest#setRequestHeader` wrappers, [#1595](https://github.com/zloirock/core-js/issues/1595).
 - Added a workaround for native `JSON.parse` [corrupting memory after an error in nested JSON](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) (CVE-2026-143945) in NodeJS 26.0.0-26.15.0 and early NodeJS 27 alphas. The native method is not used in these versions, so parsing is slower. It does not replace updating NodeJS since native parsing is still available to code that bypasses the polyfill
 - `AsyncIterator` helpers and `AsyncIterator.prototype[@@asyncDispose]` are now available on native async iterators, including async generators, in [modern engines](https://core-js.io/docs/features/proposals/async-iterator-helpers#h-caveats) without extra configuration
 - Updated [`AsyncIterator` helpers](https://github.com/tc39/proposal-async-iterator-helpers) following the [July](https://github.com/tc39/notes/blob/main/meetings/2026-07/july-21.md) and [October 2026 TC39 meetings](https://github.com/tc39/notes/pull/424):
