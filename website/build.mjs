@@ -289,7 +289,7 @@ function buildMenus(html) {
   let result = '<div class="wrapper">';
   if (pageMenu !== undefined) {
     result += `<div class="docs-menu sticky"><div class="container"><div class="docs-links" id="docs-links">${
-      pageMenu }</div>${ menuTrigger('docs-links', 'Menu') }</div></div>`;
+      pageMenu }</div>${ menuTrigger('docs-links', 'Section menu') }</div></div>`;
   }
   result += `<div class="content">${ html }</div>`;
   if (headings.length && !Object.hasOwn(fileMetadata, 'disableContentMenu')) {
