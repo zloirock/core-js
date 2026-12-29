@@ -20,6 +20,9 @@ const INFRASTRUCTURE_FAILURES = [
   /browserType\.launch:|page\.goto:/, // playwright never got it to the point karma sees it
 ];
 
+// Karma's ProcessLauncher disables retries when the browser is missing or cannot be executed.
+const BINARY_FAILURE = /Cannot start .+\r?\n\t(?:Can not find|Permission denied accessing) the binary |No binary for .+ browser on your platform\./;
+
 // A crash can cut off the summary, and DISCONNECTED takes precedence over ERROR there.
 // Karma also prints an ERROR heading for disconnects, followed by "  Disconnected ...".
 const TEST_FAILURE = /\(\d+ FAILED\)|TOTAL: \d+ FAILED|: Executed .* ERROR\b| FAILED$| ERROR\r?\n {2}(?!Disconnected )/m;
@@ -114,6 +117,9 @@ export async function start(files, { config, env, hasTestFailure, timeout } = {}
 
 // A suite with failOnFailingTestSuite disabled can print failed assertions on an infrastructure
 // exit. Its caller will gate the assertions from the completed retry.
-export async function shouldRetryKarma(output, hasTestFailure = text => TEST_FAILURE.test(stripVTControlCharacters(text)), timedOut = false) {
-  return (timedOut || INFRASTRUCTURE_FAILURES.some(it => it.test(output))) && !await hasTestFailure(output);
+export async function shouldRetryKarma(output, hasTestFailure, timedOut = false) {
+  const text = stripVTControlCharacters(output);
+  if (BINARY_FAILURE.test(text)) return false;
+  if (!timedOut && INFRASTRUCTURE_FAILURES.every(it => !it.test(text))) return false;
+  return hasTestFailure ? !await hasTestFailure(output) : !TEST_FAILURE.test(text);
 }

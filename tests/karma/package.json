@@ -5,6 +5,7 @@
     "karma-ie-launcher": "^1.0.0",
     "karma-qunit": "^4.2.3",
     "playwright": "^1.66.1",
-    "qunit": "^3.0.0"
+    "qunit": "^3.0.0",
+    "which": "^7.0.0"
   }
 }

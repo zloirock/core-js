@@ -25,6 +25,18 @@ equal(config.browserDisconnectTolerance, 0);
 equal(await shouldRetryKarma('Firefox: Executed 1 of 3 (1 FAILED) DISCONNECTED'), false);
 const disconnect = 'Firefox ERROR\n  Disconnected reconnect failed before timeout\nFirefox: Executed 1 of 3 DISCONNECTED';
 equal(await shouldRetryKarma(disconnect), true);
+const missing = 'Cannot start Ladybird\n\tCan not find the binary /missing/Ladybird\n\tPlease set env variable LADYBIRD_BIN';
+const denied = 'Cannot start Ladybird\r\n\tPermission denied accessing the binary /dir\r\n\tMaybe it\'s a directory?';
+equal(await shouldRetryKarma(missing), false);
+equal(await shouldRetryKarma(denied), false);
+equal(await shouldRetryKarma(`No binary for IE browser on your platform.\n${ disconnect }`), false);
+// The library runner clears its report when it allows a retry.
+const checkReport = mock.fn(() => false);
+equal(await shouldRetryKarma(`\u001B[31m${ missing }\u001B[39m\n${ disconnect }`, checkReport, true), false);
+equal(checkReport.mock.callCount(), 0);
+equal(await shouldRetryKarma(disconnect, checkReport), true);
+equal(checkReport.mock.callCount(), 1);
+equal(await shouldRetryKarma('Cannot start Ladybird\n\tprocess exited'), true);
 equal(await shouldRetryKarma(`Chromium: Executed 0 of 0 ERROR\n${ disconnect }`), false);
 equal(await shouldRetryKarma(`${ disconnect }\nChromium: Executed 0 of 0\u001B[31m ERROR\u001B[39m`), false);
 equal(await shouldRetryKarma('Firefox case FAILED\nERROR [launcher]: Firefox crashed.'), false);
@@ -86,30 +98,60 @@ try {
   await fs.writeFile(binary, '', { mode: 0o755 });
   const blocked = path.join(root, 'blocked');
   await fs.mkdir(path.join(blocked, 'iexplore.exe'), { recursive: true });
+  const name = process.platform === 'win32' ? 'ladybird.exe' : 'ladybird';
+  const ladybird = path.join(directory, name);
+  await fs.writeFile(ladybird, '', { mode: 0o755 });
+  await fs.mkdir(path.join(blocked, name));
   const entries = [blocked];
   if (process.platform !== 'win32') {
     await fs.writeFile(path.join(root, 'iexplore.exe'), '', { mode: 0o644 });
+    await fs.writeFile(path.join(root, 'ladybird'), '', { mode: 0o644 });
     entries.push(root);
   }
+  const unusable = entries.join(path.delimiter);
   entries.push(`"${ directory }"`);
   // The config selects browsers at load time and must pass the PATH hit to karma-ie-launcher.
   const configSource = await fs.readFile(new URL('./karma.conf.js', import.meta.url), 'utf8');
-  for (const [env, enabled, expected] of [
+  const load = createRequire(import.meta.url);
+  const app = '/Applications/Ladybird.app/Contents/MacOS/Ladybird';
+  for (const [env, enabled, expected, expectedLadybird, platform = 'linux', installed = true] of [
     [{ PROGRAMFILES: root }, false],
     [{ CI: 'false', ProgramFiles: root }, false],
     [{ CI: '0', ProgramFiles: root }, false],
-    [{ PATH: entries.join(path.delimiter) }, true, binary],
-    [{ PATH: directory }, true, binary],
-    [{ PATH: directory, IE_BIN: process.execPath }, true, process.execPath],
+    [{ PATH: unusable }, false],
+    [{ PATH: entries.join(path.delimiter) }, true, binary, ladybird],
+    [{ PATH: directory }, true, binary, ladybird],
+    [{ PATH: directory, IE_BIN: process.execPath }, true, process.execPath, ladybird],
+    [{ PATH: directory, LADYBIRD_BIN: '/missing/Ladybird' }, true, binary, '/missing/Ladybird'],
     [{ CI: 'true' }, true],
+    [{}, false, undefined, app, 'darwin'],
+    [{}, false, undefined, undefined, 'darwin', false],
+    [{ PATH: directory }, true, binary, ladybird, 'darwin'],
   ]) {
     const module = {};
-    const context = { env, argv: ['-f=probe.js'], getBuiltinModule: process.getBuiltinModule };
-    runInNewContext(configSource, { module, process: context, require: createRequire(import.meta.url) });
+    const context = { env, platform, argv: ['-f=probe.js'] };
+    // Use the real PATH lookup, but keep the macOS app independent of the host.
+    const lookup = {
+      sync(command, options) {
+        if (command !== 'Ladybird') return load('which').sync(command, options);
+        equal(platform, 'darwin');
+        equal(options.path, path.posix.dirname(app));
+        equal(options.nothrow, true);
+        return installed ? app : null;
+      },
+    };
+    runInNewContext(configSource, { module, process: context, require: id => id === 'which' ? lookup : load(id) });
     const probe = new Config();
     module.exports(probe);
     equal(probe.browsers.includes('IE_NFM'), enabled);
     equal(env.IE_BIN, expected);
+    equal(probe.browsers.includes('Ladybird'), Boolean(expectedLadybird));
+    const [, Ladybird] = probe.plugins.find(plugin => plugin['launcher:Ladybird'])['launcher:Ladybird'];
+    if (expectedLadybird) {
+      const command = new Ladybird(() => { /* no decorator */ }).DEFAULT_CMD[platform];
+      // On Windows which takes the extension's case from PATHEXT.
+      equal(path.relative(command, expectedLadybird), '');
+    }
   }
   for (const key of ['ProgramW6432', 'ProgramFiles(x86)', 'ProgramFiles', 'PROGRAMFILES']) {
     equal(findInternetExplorer({ CI: 'true', [key]: root }).binary, binary);
@@ -136,6 +178,12 @@ try {
   run = { exitCode: 1, stdout: 'Cannot start IE', stderr: '' };
   await rejects(start(['probe'], { env }), /probe\.js failed/);
   deepEqual(warnings.filter(it => it.includes('IE cleanup')), Array(3).fill(chalk.yellow('IE cleanup failed (SIGTERM): interrupted')));
+  for (const stderr of [missing, denied]) {
+    commands.length = 0;
+    run = { exitCode: 1, stdout: '', stderr };
+    await rejects(start(['probe'], { env: { CI: 'false', IE_BIN: '', LADYBIRD_BIN: '/missing/Ladybird' } }), /probe\.js failed/);
+    deepEqual(commands, ['karma start']);
+  }
 } finally {
   shell.mock.restore();
   warn.mock.restore();

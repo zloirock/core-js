@@ -1,6 +1,6 @@
 'use strict';
-const { statSync } = process.getBuiltinModule('node:fs');
-const { delimiter, join } = process.getBuiltinModule('node:path');
+const { join } = process.getBuiltinModule('node:path');
+const { sync: which } = require('which');
 
 const PROGRAM_FILES = [
   'ProgramW6432',
@@ -13,19 +13,13 @@ const PROGRAM_FILES = [
 module.exports = function findInternetExplorer(env) {
   const ci = env.CI === 'true' || env.CI === '1';
   if (env.IE_BIN) return { ci, binary: env.IE_BIN };
-  const directories = ci
+  if (!ci) return { ci, binary: env.PATH && which('iexplore.exe', { path: env.PATH, nothrow: true }) };
+  for (const key of PROGRAM_FILES) {
     // A copy of process.env loses Windows' case-insensitive lookup.
-    ? PROGRAM_FILES.map(key => env[key] || env[key.toUpperCase()])
-    : (env.PATH ?? '').split(delimiter);
-  for (const directory of directories) {
+    const directory = env[key] || env[key.toUpperCase()];
     if (!directory) continue;
-    const folder = ci ? join(directory, 'Internet Explorer') : directory.replace(/^"(?<dir>.+)"$/, '$<dir>');
-    const binary = join(folder, 'iexplore.exe');
-    try {
-      // eslint-disable-next-line node/no-sync -- karma resolves its configuration synchronously
-      const file = statSync(binary, { throwIfNoEntry: false });
-      if (file?.isFile() && (process.platform === 'win32' || file.mode & 0o111)) return { ci, binary };
-    } catch { /* skip inaccessible directories */ }
+    const binary = which(join(directory, 'Internet Explorer', 'iexplore.exe'), { nothrow: true });
+    if (binary) return { ci, binary };
   }
   return { ci };
 };
