@@ -75,7 +75,7 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
 
     echo`${ cyan(`${ site }:`) } ${ core
       ? green(`\`core-js\` is detected, ${ versions.length > 1
-        ? `${ cyan(versions.length) } versions: ${ cyan(versions.join(', ')) }`
+        ? `${ cyan(versions.length) } copies: ${ cyan(versions.join(', ')) }`
         : `version ${ cyan(versions[0]) }` }`)
       : gray('`core-js` is not detected') }`;
     break;
