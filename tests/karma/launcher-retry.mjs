@@ -1,6 +1,7 @@
 import { deepEqual, equal, rejects } from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mock } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { chromium } from 'playwright';
 import { Config } from 'karma/lib/config.js';
 import configure from './karma.conf.js';
@@ -24,6 +25,42 @@ const disconnect = 'Firefox ERROR\n  Disconnected reconnect failed before timeou
 equal(await shouldRetryKarma(disconnect), true);
 equal(await shouldRetryKarma(`Chromium: Executed 0 of 0 ERROR\n${ disconnect }`), false);
 equal(await shouldRetryKarma(`${ disconnect }\nChromium: Executed 0 of 0\u001B[31m ERROR\u001B[39m`), false);
+equal(await shouldRetryKarma('Firefox case FAILED\nERROR [launcher]: Firefox crashed.'), false);
+equal(await shouldRetryKarma('\u001B[31mFirefox case FAILED\u001B[39m\r\n', undefined, true), false);
+equal(await shouldRetryKarma(`Firefox ERROR\n  Uncaught Error: bundle\n${ disconnect }`), false);
+equal(await shouldRetryKarma(`\u001B[31mFirefox ERROR\u001B[39m\r\n  Uncaught Error: bundle\r\n${ disconnect }`), false);
+equal(await shouldRetryKarma('Firefox ERROR\r\n  Disconnected , because no message in 120000 ms.'), true);
+
+// Disconnect before the buffered results or the global error reach karma.complete.
+const source = await fs.readFile(new URL('./qunit-errors.js', import.meta.url), 'utf8');
+const listeners = {};
+const QUnit = {
+  begin(fn) { fn({ totalTests: 3 }); },
+  on(event, fn) { listeners[event] = fn; },
+  dump: { parse: String },
+};
+const logs = [];
+const results = [];
+const karma = {
+  info({ log, type, total }) {
+    if (log) equal(type, 'error');
+    logs.push(log ?? total);
+  },
+  result(entry) { results.push(entry.description); },
+  complete() { /* empty */ },
+};
+runInNewContext(source, { window: { QUnit, __karma__: karma } });
+karma.result({ description: 'pass', success: true });
+karma.result({ description: 'skip', skipped: true, success: true });
+deepEqual(logs, []);
+karma.result({ description: 'fail', success: false });
+equal(await shouldRetryKarma(`${ logs.pop() }\n${ disconnect }`), false);
+listeners.error(new Error('outside test'));
+equal(await shouldRetryKarma(`${ logs.pop() }\n${ disconnect }`), false);
+deepEqual(results, ['pass', 'skip', 'fail']);
+karma.complete();
+deepEqual(results, ['pass', 'skip', 'fail', 'Global failure']);
+deepEqual(logs, [4]);
 
 const commands = [];
 const shell = mock.method(globalThis, '$', () => ([command]) => {
@@ -47,7 +84,9 @@ function tick() {
 }
 const [, Launcher] = launchers['launcher:Chromium'];
 
-for (const order of ['old first', 'new first', 'late rejection', 'pending page', 'pending close']) {
+for (const order of ['old first', 'new first', 'late rejection', 'pending page', 'pending close', 'active failure']) {
+  const captureFailed = order === 'pending close' || order === 'active failure';
+  const opened = order === 'pending page' || captureFailed;
   const launches = [];
   const pages = [];
   const visited = [];
@@ -58,7 +97,7 @@ for (const order of ['old first', 'new first', 'late rejection', 'pending page',
       async newPage() {
         pages.push(id);
         if (id === 1 && order === 'pending page') await pending.promise;
-        if (id === 1 && order === 'pending close') throw new Error('capture failed');
+        if (id === 1 && captureFailed) throw new Error('capture failed');
         return { goto() { visited.push(id); } };
       },
       close() {
@@ -87,11 +126,11 @@ for (const order of ['old first', 'new first', 'late rejection', 'pending page',
       { create: () => ({ error(error) { errors.push(error.message); } }) },
     );
     launcher.start('http://localhost/');
-    if (order.startsWith('pending')) {
+    if (opened) {
       launches[0].resolve(browser(1));
       await tick();
     }
-    timeout();
+    if (order !== 'active failure') timeout();
     await tick();
     equal(launches.length, 2, order);
     if (order === 'old first') {
@@ -105,9 +144,9 @@ for (const order of ['old first', 'new first', 'late rejection', 'pending page',
     else pending.resolve();
     await tick();
     equal(launches.length, 2, order);
-    deepEqual(pages, order.startsWith('pending') ? [1, 2] : [2], order);
+    deepEqual(pages, opened ? [1, 2] : [2], order);
     deepEqual(visited, [2], order);
-    deepEqual(errors, order === 'pending close' ? ['capture failed'] : [], order);
+    deepEqual(errors, captureFailed ? ['capture failed'] : [], order);
     launcher.markCaptured();
     await launcher.forceKill();
     deepEqual(closed, order === 'late rejection' ? [2] : [1, 2], order);

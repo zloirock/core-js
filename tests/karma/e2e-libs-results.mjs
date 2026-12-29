@@ -11,7 +11,8 @@ function resultStatus(result) {
   return isExpectedFailure(result) ? 'diagnostic-failed' : 'failed';
 }
 
-export function hasUnexpectedBrowserFailure({ results, errors }) {
+export function hasUnexpectedBrowserFailure({ results, errors, early }) {
+  if (early?.length) return true;
   // Karma emits browser_error for both script errors and disconnects (lib/browser.js).
   return errors.some(({ error }) => !error.startsWith('Disconnected '))
     || results.some(result => {

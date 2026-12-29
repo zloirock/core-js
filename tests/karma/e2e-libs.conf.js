@@ -5,7 +5,7 @@
 // names. One session runs every cell, so the session's exit code cannot say which cell failed, and
 // karma's text output reports a test failure and a load error in two different shapes.
 const { renameSync, writeFileSync } = process.getBuiltinModule('node:fs');
-const { hasExpectedFailure } = require('./e2e-libs-diagnostics.mjs');
+const { hasExpectedFailure, isExpectedFailure } = require('./e2e-libs-diagnostics.mjs');
 const base = require('./karma.conf.js');
 
 // served after the included files: karma includes a file matched twice as its FIRST pattern says
@@ -22,9 +22,11 @@ function resultsReporter(save) {
     this.adapters = [];
     const results = new Map();
     const errors = new Map();
+    const early = new Map();
     function checkpoint() {
       save({
         browsers: [], // a partial report can gate retries, never declare a successful run
+        early: early.values().toArray(),
         results: results.values().toArray().flat().filter(isCheckpointResult),
         errors: errors.values().toArray().flat(),
       });
@@ -32,8 +34,20 @@ function resultsReporter(save) {
     this.onBrowserStart = browser => {
       const retry = results.has(browser.id);
       results.set(browser.id, []);
-      errors.delete(browser.id);
-      if (retry) checkpoint();
+      if (retry) {
+        errors.delete(browser.id);
+        early.delete(browser.id);
+        checkpoint();
+      }
+    };
+    // A global QUnit error can arrive before browser_start. Keep the first unexpected
+    // failure per browser separate from the results counted by browserOutcome.
+    this.onBrowserInfo = (browser, { coreJsResult: result }) => {
+      if (!result || early.has(browser.id)) return;
+      const entry = { browser: browser.name, label: result.description, log: result.log };
+      if (isExpectedFailure(entry)) return;
+      early.set(browser.id, entry);
+      checkpoint();
     };
     this.onSpecComplete = (browser, result) => {
       const entry = {
@@ -51,8 +65,10 @@ function resultsReporter(save) {
       errors.get(browser.id).push({ browser: browser.name, error: String(error?.message ?? error) });
       checkpoint();
     };
-    this.onRunComplete = browsers => save({
+    this.onRunComplete = (browsers, outcome) => save({
       browsers: browsers.map(browser => browser.name),
+      // Karma also completes a disconnected run, replacing the last checkpoint.
+      early: outcome?.exitCode ? early.values().toArray() : undefined,
       results: results.values().toArray().flat(),
       errors: errors.values().toArray().flat(),
     });

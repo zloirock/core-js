@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import findInternetExplorer from './internet-explorer.js';
 
 // Skip `--with-deps`: Karma CI runs on `windows-2022`, which already has the
@@ -19,9 +20,9 @@ const INFRASTRUCTURE_FAILURES = [
   /browserType\.launch:|page\.goto:/, // playwright never got it to the point karma sees it
 ];
 
-// Karma prints an ERROR heading for disconnects too. Only a script error puts
-// ERROR on the browser's result line, even when no tests ran.
-const TEST_FAILURE = /\(\d+ FAILED\)|TOTAL: \d+ FAILED|: Executed .* ERROR\b/;
+// A crash can cut off the summary, and DISCONNECTED takes precedence over ERROR there.
+// Karma also prints an ERROR heading for disconnects, followed by "  Disconnected ...".
+const TEST_FAILURE = /\(\d+ FAILED\)|TOTAL: \d+ FAILED|: Executed .* ERROR\b| FAILED$| ERROR\r?\n {2}(?!Disconnected )/m;
 
 $.quote = it => `'${ it }'`;
 
@@ -106,6 +107,6 @@ export async function start(files, { config, env, hasTestFailure, timeout } = {}
 
 // A suite with failOnFailingTestSuite disabled can print failed assertions on an infrastructure
 // exit. Its caller will gate the assertions from the completed retry.
-export async function shouldRetryKarma(output, hasTestFailure = text => TEST_FAILURE.test(text), timedOut = false) {
+export async function shouldRetryKarma(output, hasTestFailure = text => TEST_FAILURE.test(stripVTControlCharacters(text)), timedOut = false) {
   return (timedOut || INFRASTRUCTURE_FAILURES.some(it => it.test(output))) && !await hasTestFailure(output);
 }
