@@ -29,6 +29,7 @@
   "main": "index.js",
   "exports": {
     ".": "./index.js",
+    "./package.json": "./package.json",
     "./index.js": "./index.js",
     "./resolve-node-type": "./resolve-node-type.js",
     "./resolve-node-type.js": "./resolve-node-type.js",

@@ -1,8 +1,31 @@
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import konan from 'konan';
 
 const allModules = await fs.readJson('packages/core-js-compat/modules.json');
 const entries = await fs.readJson('packages/core-js-compat/entries.json');
+
+for (const name of ['core-js', '@core-js/pure']) {
+  const { exports } = await fs.readJson(require.resolve(`${ name }/package.json`));
+  // Modern Node also resolves these via patterns that older versions misinterpret.
+  for (const module of allModules) {
+    const key = `./modules/${ module }`;
+    strictEqual(exports[key], `${ key }.js`);
+    strictEqual(exports[`${ key }.js`], `${ key }.js`);
+  }
+  throws(() => require.resolve(`${ name }/modules/README.md`), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+  throws(() => require.resolve(`${ name }/modules/nonexistent.js`), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+  for (const layer of ['es', 'stable', 'actual', 'full']) {
+    const prefix = `./${ layer }/`;
+    strictEqual(exports[prefix], prefix);
+    strictEqual(exports[`${ prefix }*`], `${ prefix }*.js`);
+    strictEqual(exports[`${ prefix }*.js`], `${ prefix }*.js`);
+    strictEqual(exports[`${ prefix }global-this`], `${ prefix }global-this.js`);
+    strictEqual(exports[`${ prefix }global-this.js`], `${ prefix }global-this.js`);
+    strictEqual(exports[`${ prefix }set`], `${ prefix }set/index.js`);
+    const entry = `${ name }/${ layer }/array/from`;
+    strictEqual(require.resolve(entry), require.resolve(`${ entry }.js`));
+  }
+}
 
 let fail = false;
 

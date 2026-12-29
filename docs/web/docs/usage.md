@@ -48,6 +48,11 @@ import 'core-js/proposals/async-iterator-helpers';
 import 'core-js/stage/2';
 ```
 
+For compatibility across Node.js versions, omit `.js` in both `import` and `require` when using `es`, `stable`, `actual` or `full` entry points in `core-js` and `@core-js/pure`. This applies to namespaces such as `core-js/actual/set` and individual methods such as `@core-js/pure/actual/array/from`.
+
+> [!NOTE]
+> On Node.js 12.17-12.19, 13 and 14.0-14.12, native ES module imports of nested files without `.js` require `--experimental-specifier-resolution=node` (called `--es-module-specifier-resolution=node` in Node.js 13.0-13.3). This flag affects module resolution for the entire process.
+
 The `stage/*` entry points in `core-js` and `@core-js/pure` include all of `es` plus proposals at or above the selected stage, without web standards. Choose `stage/3`, `stage/2.7`, `stage/2`, `stage/1` or `stage/0`. For example, `core-js/stage/2.7` adds stage 2.7 and stage 3 proposals to `core-js/es`.
 
 > [!TIP]

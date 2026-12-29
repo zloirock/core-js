@@ -24,16 +24,24 @@ const exportsFields = {
   './package.json': './package.json',
   './configurator': './configurator.js',
   './configurator.js': './configurator.js',
-  './modules/*': './modules/*.js',
-  './modules/*.js': './modules/*.js',
-  // Node 12.17-12.19, 13, 14.0-14.12
-  './modules/': './modules/',
 };
 
-const entriesMap = AllModules.reduce((memo, it) => {
-  memo[`modules/${ it }`] = [it];
-  return memo;
-}, {});
+const entriesMap = {};
+
+// Older Node versions lack subpath patterns or cannot match a suffix after *.
+for (const module of AllModules) {
+  const entry = `modules/${ module }`;
+  entriesMap[entry] = [module];
+  exportsFields[`./${ entry }`] = `./${ entry }.js`;
+  exportsFields[`./${ entry }.js`] = `./${ entry }.js`;
+}
+
+for (const layer of ['es', 'stable', 'actual', 'full']) {
+  exportsFields[`./${ layer }/*`] = `./${ layer }/*.js`;
+  exportsFields[`./${ layer }/*.js`] = `./${ layer }/*.js`;
+  // Node 12.17-12.19, 13, 14.0-14.12
+  exportsFields[`./${ layer }/`] = `./${ layer }/`;
+}
 
 async function buildEntry(entry, options) {
   let {
@@ -88,16 +96,9 @@ async function buildEntry(entry, options) {
   built++;
 
   if (entry.endsWith('/index')) exportsFields[`./${ entry.slice(0, -6) }`] = `./${ entry }.js`;
-  const split = entry.split('/');
-  if (!entryFromNamespace || split.length < 3) {
+  if (!entryFromNamespace || level < 2) {
     exportsFields[`./${ entry }`] = `./${ entry }.js`;
     exportsFields[`./${ entry }.js`] = `./${ entry }.js`;
-  } else if (entryFromNamespace) {
-    const entrySlice2 = split.slice(0, 2).join('/');
-    exportsFields[`./${ entrySlice2 }/*`] = `./${ entrySlice2 }/*.js`;
-    exportsFields[`./${ entrySlice2 }/*.js`] = `./${ entrySlice2 }/*.js`;
-    // Node 12.17-12.19, 13, 14.0-14.12
-    exportsFields[`./${ entrySlice2 }/`] = `./${ entrySlice2 }/`;
   }
 
   entriesMap[entry.replace(/\/index$/, '')] = modules;
