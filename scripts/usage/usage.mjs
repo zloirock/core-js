@@ -8,9 +8,10 @@ const agents = [
   'Mozilla/5.0 (compatible, MSIE 11, Windows NT 6.3; Trident/7.0; rv:11.0) like Gecko',
 ];
 const protocols = ['http', 'https'];
-const limit = Number(argv._[0] ?? 100);
+const rawLimit = String(argv._.find(arg => arg !== '--') ?? 100).trim();
+const limit = Number(rawLimit);
 
-if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('The site limit must be a non-negative integer');
+if (!rawLimit || !Number.isSafeInteger(limit) || limit < 0) throw new RangeError('The site limit must be a non-negative integer');
 
 await $`playwright install chromium`;
 
@@ -96,4 +97,4 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
 }));
 
 echo(green(`\n\`core-js\` is detected on ${ cyan(withCoreJS) } from ${ cyan(tested) } tested websites, ${
-  cyan(`${ (withCoreJS / tested * 100).toFixed(2) }%`) }, problems with access to ${ cyan(limit - tested) } websites`));
+  cyan(tested ? `${ (withCoreJS / tested * 100).toFixed(2) }%` : 'n/a') }, problems with access to ${ cyan(limit - tested) } websites`));
