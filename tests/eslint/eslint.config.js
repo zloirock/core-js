@@ -3091,6 +3091,8 @@ export default [
     ],
     rules: {
       ...reset(forbidES5BuiltIns),
+      // NodeJS 0.8 only provides os.tmpDir.
+      'node/no-deprecated-api': [ERROR, { ignoreModuleItems: ['os.tmpDir'] }],
       // The install script uses function declarations like other Node scripts.
       'unicorn/consistent-function-style': base['unicorn/consistent-function-style'],
     },

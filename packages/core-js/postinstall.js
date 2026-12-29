@@ -35,7 +35,7 @@ function is(it) {
 
 function isBannerRequired() {
   if (ADBLOCK || CI || DISABLE_OPENCOLLECTIVE || SILENT || OPEN_SOURCE_CONTRIBUTOR) return false;
-  var file = path.join(os.tmpdir(), 'core-js-banners');
+  var file = path.join((os.tmpdir || os.tmpDir)(), 'core-js-banners');
   var banners = [];
   try {
     var DELTA = Date.now() - fs.statSync(file).mtime;

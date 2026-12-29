@@ -110,6 +110,7 @@
 - Fixed error stacks and source locations pointing to the constructor wrapper instead of the caller in JavaScriptCore (Safari 10+)
 - Fixed a stack overflow when the `Error` polyfill captured a stack trace in Rhino 1.7.14-1.7.15.1
 - Fixed `Number.fromString` throwing a `SyntaxError` on some valid decimal fractions, like `'1.14'`
+- Fixed the `postinstall` message not appearing on NodeJS 0.8 and early 0.9 releases, a regression since 3.3.0
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings
 - `core-js-compat` and `core-js-builder`
