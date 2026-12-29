@@ -13,8 +13,10 @@ deepEqual(desktop('internet explorer', '11', 'Windows 10'), {
   capabilities: { browserName: 'internet explorer', version: '11', platform: 'Windows 10' },
 }, 'runs IE11 of the full matrix with the JSON Wire protocol');
 
-for (const name of ['firefox 7', 'firefox 11', 'internet explorer 10']) {
-  equal(platforms.some(platform => platform.name === name), false, `${ name } is below the supported baseline`);
+for (const { name, capabilities: { browserName, browserVersion, version } } of platforms) {
+  const major = parseInt(browserVersion ?? version, 10);
+  const belowBaseline = browserName === 'firefox' && major < 15 || browserName === 'internet explorer' && major < 11;
+  equal(belowBaseline, false, `${ name } is below the supported baseline`);
 }
 
 deepEqual(
