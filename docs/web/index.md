@@ -157,7 +157,9 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 <div align="center">
     <details>
         <summary>More backers</summary>
-        <a href="https://opencollective.com/core-js#backers" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/backers.svg?width=890" alt="Backers"></a>
+        <div>
+            <a href="https://opencollective.com/core-js#backers" target="_blank" rel="noopener"><img src="https://opencollective.com/core-js/backers.svg?width=890" alt="Backers"></a>
+        </div>
     </details>
 </div>
 
