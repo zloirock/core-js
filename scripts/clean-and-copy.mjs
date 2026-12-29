@@ -20,7 +20,12 @@ await Promise.all((await glob([
   // TODO: drop it from `core-js@4`
   'packages/core-js/features',
   'packages/core-js-pure/!(override|agents|.npmignore|package.json|README.md|AGENTS.md)',
-], { onlyFiles: false })).map(file => remove(file)));
+], {
+  onlyFiles: false,
+  expandDirectories: false,
+  followSymbolicLinks: false,
+  ignore: ['tests/**/node_modules/**'],
+})).map(file => remove(file)));
 
 echo(chalk.green('old copies removed'));
 
