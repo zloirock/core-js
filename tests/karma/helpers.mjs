@@ -108,11 +108,31 @@ export async function start(files, { config, env, hasTestFailure, timeout } = {}
     // a signal leaves `exitCode` null and means something outside stopped the run - neither a pass
     // nor a browser that deserves another chance
     if ((signal && !timedOut) || attempt === ATTEMPTS || !await shouldRetryKarma(output, hasTestFailure, timedOut)) {
-      throw new Error(`${ target } ${ timedOut ? `timed out after ${ timeout }ms` : 'failed' }`);
+      const error = new Error(`${ target } ${ timedOut ? `timed out after ${ timeout }ms` : 'failed' }`);
+      // Karma reports failed tests with 1. A shell can turn a signal into 128 + the signal number.
+      if (exitCode === 1 && !timedOut && !hasTestFailure) {
+        const text = stripVTControlCharacters(output);
+        error.testFailure = !BINARY_FAILURE.test(text) && TEST_FAILURE.test(text);
+      }
+      throw error;
     }
 
     echo(chalk.yellow(`${ target } failed to run the browsers, retrying (${ attempt + 1 } of ${ ATTEMPTS })`));
   }
+}
+
+// Only test failures are recoverable between bundles.
+export async function startAll(bundles, options) {
+  const errors = [];
+  for (const files of bundles) {
+    try {
+      await start(files, options);
+    } catch (error) {
+      errors.push(error);
+      if (!error.testFailure) break;
+    }
+  }
+  if (errors.length) throw errors.length === 1 ? errors[0] : new AggregateError(errors, 'Karma failed');
 }
 
 // A suite with failOnFailingTestSuite disabled can print failed assertions on an infrastructure

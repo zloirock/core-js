@@ -5,24 +5,26 @@ import { generateTestsIndex } from '../../scripts/bundle-tests/generate-tests-in
 const cwd = process.cwd();
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-test-index-'));
 const helper = "import '../helpers/qunit-helpers';\n\n";
+const unitImports = ['es.sample.js', 'esnext.sample.js', 'helpers.sample.js', 'web.sample.js'];
+const e2eImports = [...unitImports, 'aa-first.js', 'es-ignored.js', 'es.sample.ts', 'same.js', 'same.ts', 'typed.ts', 'zz-last.js'].sort();
 let cleanupFailed = false;
 try {
   const scripts = path.join(directory, 'scripts/bundle-tests');
   await fs.ensureDir(scripts);
   process.chdir(scripts);
   for (const [name, options, imports, hook] of [
-    ['unit-global', { pkg: 'core-js' }, ['es.sample.js', 'web.sample.js'], ''],
-    ['unit-pure', { pkg: '@core-js/pure' }, ['es.sample.js', 'web.sample.js'], "\nimport core from '@core-js/pure';\ncore.globalThis.core = core;\ncore.globalThis.PURE = true;\n"],
+    ['unit-global', { pkg: 'core-js' }, unitImports, ''],
+    ['unit-pure', { pkg: '@core-js/pure' }, unitImports, "\nimport core from '@core-js/pure';\ncore.globalThis.core = core;\ncore.globalThis.PURE = true;\n"],
     [
       'e2e-usage-pure',
       { pkg: '@core-js/pure', filter: /^[a-z]/, extensions: ['.js', '.ts'], exportCore: false },
-      ['aa-first.js', 'es.sample.js', 'same.js', 'same.ts', 'typed.ts', 'web.sample.js', 'zz-last.js'],
+      e2eImports,
       '',
     ],
   ]) {
     const dir = path.join(directory, 'tests', name);
     await fs.ensureDir(dir);
-    for (const file of ['zz-last.js', 'typed.ts', 'same.ts', 'same.js', 'web.sample.js', 'aa-first.js', 'es.sample.js', 'index.js', 'README.md', 'ignored.mjs']) {
+    for (const file of [...e2eImports.toReversed(), 'es.sample.js.bak', 'index.js', 'README.md', 'ignored.mjs']) {
       await fs.writeFile(path.join(dir, file), '');
     }
     const expected = helper + imports.map(file => `import './${ file }';\n`).join('') + hook;

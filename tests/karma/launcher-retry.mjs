@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { Config } from 'karma/lib/config.js';
 import configure from './karma.conf.js';
 import findInternetExplorer from './internet-explorer.js';
-import { shouldRetryKarma, start } from './helpers.mjs';
+import { shouldRetryKarma, start, startAll } from './helpers.mjs';
 import launchers from './playwright-launcher.js';
 import Base from 'karma/lib/launchers/base.js';
 import CaptureTimeout from 'karma/lib/launchers/capture_timeout.js';
@@ -79,16 +79,19 @@ deepEqual(logs, [4]);
 const commands = [];
 const warnings = [];
 let cleanup = { exitCode: 0 };
-let run = { exitCode: 0, stdout: '', stderr: '' };
+const pass = { exitCode: 0, stdout: '', stderr: '' };
+let run = pass;
 const warn = mock.method(globalThis, 'echo', message => warnings.push(message));
-const shell = mock.method(globalThis, '$', options => ([command]) => {
+const targets = [];
+const shell = mock.method(globalThis, '$', options => ([command], configFile, target) => {
   commands.push(command.trim());
   if (command.startsWith('taskkill')) {
     equal(options.shell, true);
     equal(options.prefix, '');
     return cleanup;
   }
-  return run;
+  targets.push(target);
+  return Array.isArray(run) ? run.shift() : run;
 });
 const root = tmpdir();
 try {
@@ -183,6 +186,26 @@ try {
     run = { exitCode: 1, stdout: '', stderr };
     await rejects(start(['probe'], { env: { CI: 'false', IE_BIN: '', LADYBIRD_BIN: '/missing/Ladybird' } }), /probe\.js failed/);
     deepEqual(commands, ['karma start']);
+  }
+
+  const fail = { exitCode: 1, stdout: 'Firefox: Executed 1 of 3 (1 FAILED) DISCONNECTED', stderr: '' };
+  const all = ['../../first.js', '../../second.js', '../../third.js'];
+  for (const [runs, expected, error] of [
+    [[fail, pass, pass], all, /first\.js failed/],
+    [[pass, fail, pass], all, /second\.js failed/],
+    [[pass, pass, fail], all, /third\.js failed/],
+    [[fail, pass, fail], all, AggregateError],
+    [[{ ...fail, exitCode: null, signal: 'SIGTERM' }], [all[0]], /first\.js failed/],
+    [[{ ...fail, exitCode: 137 }], [all[0]], /first\.js failed/],
+    [[{ ...fail, stderr: missing }], [all[0]], /first\.js failed/],
+    [Array(3).fill({ ...fail, stdout: disconnect }), Array(3).fill(all[0]), /first\.js failed/],
+    [[pass, pass, pass], all],
+  ]) {
+    targets.length = 0;
+    run = runs;
+    const result = startAll([['first'], ['second'], ['third']], { env: { CI: 'false', IE_BIN: '' } });
+    await (error ? rejects(result, error) : result);
+    deepEqual(targets, expected);
   }
 } finally {
   shell.mock.restore();
