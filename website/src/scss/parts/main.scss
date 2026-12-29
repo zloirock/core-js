@@ -461,7 +461,6 @@ main {
       // the space between the cards is their margin, not `gap`, which old engines lack in flex layout:
       // each card has half of it on every side, the container takes the outer halves back
       margin: -1rem;
-      text-align: start;
 
       .feature {
         // shares of the width the cards had before the negative margin of the container

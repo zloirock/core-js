@@ -13,6 +13,9 @@ export default defineConfig({
     },
     outDir: '../templates',
     emptyOutDir: true,
+    // otherwise the legacy script inserts a second copy of the styles
+    cssCodeSplit: false,
+    modulePreload: { polyfill: false },
     // oxc minifies the legacy chunks with an es2015 target (template literals, arrows) - terser keeps them ES5
     minify: 'terser',
   },
