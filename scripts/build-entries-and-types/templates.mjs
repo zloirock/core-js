@@ -231,6 +231,7 @@ export const $static = p => ({
 // its wrapper forwards whatever else a call carries - dropping that tail would change the call, and checking
 // for it would cost every other wrapper on every call
 export const $staticWithContext = p => {
+  const named = isAllowedFunctionName(p.name);
   const arity = globalThis?.[p.namespace]?.[p.name]?.length ?? p.arity;
   const args = Array(arity).fill().map((_, i) => `arg${ i }`).join(', ');
   return {
@@ -244,10 +245,10 @@ export const $staticWithContext = p => {
     
       var method = getBuiltInStaticMethod('${ p.namespace }', '${ p.name }');
     
-      module.exports = function ${ isAllowedFunctionName(p.name) ? p.name : '' }(${ args }) {
+      module.exports = ${ named ? `function ${ p.name }` : `{ ${ p.name }: function ` }(${ args }) {
         var context = isCallable(this) ? this : getBuiltIn('${ p.namespace }');
         return ${ p.rest ? `arguments.length > ${ arity } ? apply(method, context, arguments) : call(method, context` : 'call(method, context' }${ arity ? `, ${ args }` : '' });
-      };
+      }${ named ? '' : ` }.${ p.name }` };
     `,
     types: dedent`
       declare module '${ buildModulePath(p) }' {
