@@ -46,22 +46,24 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
     let errors = 0;
     for (const protocol of protocols) for (const userAgent of agents) try {
       const page = await browser.newPage({ userAgent });
-      page.setDefaultNavigationTimeout(6e4);
-      const navigation = await page.goto(`${ protocol }://${ site }`);
+      try {
+        page.setDefaultNavigationTimeout(6e4);
+        const navigation = await page.goto(`${ protocol }://${ site }`);
 
-      // seems js hangs on some sites, so added a time limit
-      const { core, modern, legacy } = await timeout(page.evaluate(`({
-        core: !!window['__core-js_shared__'] || !!window.core || !!window._babelPolyfill,
-        modern: window['__core-js_shared__']?.versions,
-        legacy: window.core?.version,
-      })`), 1e4);
-      const versions = modern ? modern.map(({ version, mode }) => `${ version } (${ mode } mode)`) : legacy ? [legacy] : [];
+        // seems js hangs on some sites, so added a time limit
+        const { core, modern, legacy } = await timeout(page.evaluate(`({
+          core: !!window['__core-js_shared__'] || !!window.core || !!window._babelPolyfill,
+          modern: window['__core-js_shared__']?.versions,
+          legacy: window.core?.version,
+        })`), 1e4);
+        const versions = modern ? modern.map(({ version, mode }) => `${ version } (${ mode } mode)`) : legacy ? [legacy] : [];
 
-      await page.close();
-
-      if (core) return { core, versions };
-      // an error page is not the site itself, so count it as an access problem
-      if (!navigation.ok()) throw new Error(`HTTP ${ navigation.status() }`);
+        if (core) return { core, versions };
+        // an error page is not the site itself, so count it as an access problem
+        if (!navigation.ok()) throw new Error(`HTTP ${ navigation.status() }`);
+      } finally {
+        await page.close();
+      }
     } catch (error) {
       if (++errors === 4) throw error;
     } return {};
