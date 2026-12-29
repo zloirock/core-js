@@ -1,5 +1,6 @@
 // Generated dispatch entries retain one inherited method read and replace only a native or missing method.
 import { strictEqual } from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import arrayMethod from '@core-js/pure/es/array/instance/at';
 import genericMethod from '@core-js/pure/es/instance/at';
 import entriesMethod from '@core-js/pure/actual/instance/entries';
@@ -11,6 +12,8 @@ import arrayEntries from '@core-js/pure/actual/array/prototype/entries';
 import numberToFixed from '@core-js/pure/es/number/prototype/to-fixed';
 import stringRepeat from '@core-js/pure/es/string/prototype/repeat';
 import { restoreProperty } from '../helpers/restore-property.cjs';
+
+const require = createRequire(import.meta.url);
 
 for (const [lookup, entry, key] of [
   [arrayMethod, 'es/array/instance/at', 'at'],
@@ -37,12 +40,12 @@ for (const [lookup, entry, key] of [
 }
 
 const nativeCases = [
-  [arrayMethod, 'es/array/instance/at', 'at', Array.prototype],
-  [genericMethod, 'es/instance/at, array arm', 'at', Array.prototype],
-  [genericMethod, 'es/instance/at, string arm', 'at', String.prototype],
-  [entriesMethod, 'actual/instance/entries', 'entries', Array.prototype],
-  [numberMethod, 'es/number/instance/to-fixed', 'toFixed', Number.prototype],
-  [stringMethod, 'es/string/instance/repeat', 'repeat', String.prototype],
+  [arrayMethod, 'es/array/instance/at', 'at', Array.prototype, arrayAt],
+  [genericMethod, 'es/instance/at, array arm', 'at', Array.prototype, arrayAt, 'es/instance/at'],
+  [genericMethod, 'es/instance/at, string arm', 'at', String.prototype, stringAt, 'es/instance/at'],
+  [entriesMethod, 'actual/instance/entries', 'entries', Array.prototype, arrayEntries],
+  [numberMethod, 'es/number/instance/to-fixed', 'toFixed', Number.prototype, numberToFixed],
+  [stringMethod, 'es/string/instance/repeat', 'repeat', String.prototype, stringRepeat],
 ];
 
 for (const [lookup, entry, key, prototype] of nativeCases) {
@@ -109,17 +112,20 @@ function checkDefinedKeys({ lookup, entry, key, prototype, state }) {
   strictEqual(lookup(presenceGuarded), own, `${ entry } decides a defined method without a presence check ${ state }`);
 }
 
-for (const [lookup, polyfill, entry, key, prototype] of [
-  [arrayMethod, arrayAt, 'es/array/instance/at', 'at', Array.prototype],
-  [genericMethod, arrayAt, 'es/instance/at, array arm', 'at', Array.prototype],
-  [genericMethod, stringAt, 'es/instance/at, string arm', 'at', String.prototype],
-  [entriesMethod, arrayEntries, 'actual/instance/entries', 'entries', Array.prototype],
-  [numberMethod, numberToFixed, 'es/number/instance/to-fixed', 'toFixed', Number.prototype],
-  [stringMethod, stringRepeat, 'es/string/instance/repeat', 'repeat', String.prototype],
-]) {
+for (const [lookup, entry, key, prototype, polyfill, name = entry] of nativeCases) {
+  const file = require.resolve(`@core-js/pure/${ name }`);
+  const cached = require.cache[file];
   const previous = Object.getOwnPropertyDescriptor(prototype, key);
   if (previous) checkDefinedKeys({ lookup, entry, key, prototype, state: 'beside a defined method' });
   try {
+    // Reload just the selector so its captured method differs from the cached polyfill.
+    Object.defineProperty(prototype, key, { configurable: true, value: () => 42 });
+    delete require.cache[file];
+    // eslint-disable-next-line import/no-dynamic-require -- reload the generated selector
+    const fresh = require(file);
+    strictEqual(fresh(prototype), polyfill, `${ entry } replaces the prototype method`);
+    strictEqual(fresh(Object.create(prototype)), polyfill, `${ entry } replaces the captured method`);
+    if (prototype !== Array.prototype) strictEqual(fresh(prototype.valueOf()), polyfill, `${ entry } replaces the method of a primitive`);
     delete prototype[key];
     strictEqual(lookup(Object.create(prototype)), polyfill, `${ entry } falls back on a missing method`);
     checkDefinedKeys({ lookup, entry, key, prototype, state: 'over a missing method' });
@@ -128,6 +134,7 @@ for (const [lookup, polyfill, entry, key, prototype] of [
     Object.defineProperty(prototype, key, { configurable: true, value: undefined });
     strictEqual(lookup(Object.create(prototype)), polyfill, `${ entry } falls back on an undefined prototype slot`);
   } finally {
+    require.cache[file] = cached;
     restoreProperty(prototype, key, previous);
   }
 }

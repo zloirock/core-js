@@ -95,10 +95,13 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(load(NS, 'object/lookup-getter')(O, 'a') === Object.getOwnPropertyDescriptor(O, 'a').get);
     O = { set a(value) { this.b = value; } };
     ok(load(NS, 'object/lookup-setter')(O, 'a') === Object.getOwnPropertyDescriptor(O, 'a').set);
-    ok(typeof load(NS, 'object/prototype/define-getter') == 'function');
-    ok(typeof load(NS, 'object/prototype/define-setter') == 'function');
-    ok(typeof load(NS, 'object/prototype/lookup-getter') == 'function');
-    ok(typeof load(NS, 'object/prototype/lookup-setter') == 'function');
+    load(NS, 'object/prototype/define-getter').call(O = {}, 'a', () => 42);
+    load(NS, 'object/prototype/define-setter').call(O, 'a', function (value) { this.b = value; });
+    ok(O.a === 42);
+    O.a = 7;
+    ok(O.b === 7);
+    ok(load(NS, 'object/prototype/lookup-getter').call(O, 'a') === Object.getOwnPropertyDescriptor(O, 'a').get);
+    ok(load(NS, 'object/prototype/lookup-setter').call(O, 'a') === Object.getOwnPropertyDescriptor(O, 'a').set);
     deepEqual(load(NS, 'object').values({ a: 1 }), [1]);
     // eslint-disable-next-line prefer-arrow-callback -- required
     ok(load(NS, 'function/name')(function test() { /* empty */ }) === 'test');
@@ -240,7 +243,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(load(NS, 'number/prototype/to-fixed').call(1, 1) === '1.0');
     ok(load(NS, 'number/prototype/to-precision').call(1.234, 3) === '1.23');
     ok(load(NS, 'number').isNaN(NaN) === true);
-    ok(typeof load(NS, 'reflect/namespace') == 'object');
+    const reflect = load(NS, 'reflect/namespace');
     ok(load(NS, 'reflect/apply')((a, b) => a + b, null, [1, 2]) === 3);
     ok(load(NS, 'reflect/construct')(function () {
       return this.a = 2;
@@ -264,7 +267,8 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(O.a === 42);
     load(NS, 'reflect/set-prototype-of')(O = {}, []);
     ok(O instanceof Array);
-    ok(load(NS, 'reflect').has({ a: 1 }, 'a') === true);
+    ok(load(NS, 'reflect') === reflect);
+    ok(reflect.has({ a: 1 }, 'a') === true);
     ok(load(NS, 'string/from-code-point')(97) === 'a');
     ok(load(NS, 'string/raw')({ raw: 'test' }, 0, 1, 2) === 't0e1s2t');
     ok(load(NS, 'string/at')('a', 0) === 'a');
@@ -352,7 +356,11 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     load(NS, 'regexp/search');
     load(NS, 'regexp/split');
     load(NS, 'regexp/sticky');
-    load(NS, 'regexp/test');
+    const regexpTest = load(NS, 'regexp/test');
+    if (PATH === 'core-js') {
+      ok(regexpTest(/a/, 'cat') === true);
+      ok(regexpTest(/a/, 'dog') === false);
+    }
     load(NS, 'regexp/to-string');
     load(NS, 'regexp');
     ok(load(NS, 'json').stringify([1]) === '[1]');
@@ -362,8 +370,9 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(load(NS, 'json/stringify')([1]) === '[1]');
     ok(load(NS, 'date/to-json')(Infinity) === null);
     ok(load(NS, 'date/prototype/to-json').call(Infinity) === null);
-    ok(load(NS, 'date'));
-    ok(typeof load(NS, 'symbol/constructor') == 'function');
+    if (PATH === 'core-js') ok(load(NS, 'date') === Date);
+    else ok(load(NS, 'date').toJSON(Infinity) === null);
+    ok(load(NS, 'symbol/constructor') === load(NS, 'symbol'));
     ok(load(NS, 'symbol/for')('entry') === Symbol.for('entry'));
     ok(load(NS, 'symbol/key-for')(Symbol.for('entry')) === 'entry');
     ok(load(NS, 'symbol/has-instance') === Symbol.hasInstance);
@@ -394,7 +403,9 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(new WeakMap([[O = {}, 42]]).get(O) === 42);
     const WeakSet = load(NS, 'weak-set/constructor');
     ok(new WeakSet([O = {}]).has(O));
-    ok(load(NS, 'map/group-by')([], it => it) instanceof Map);
+    const groups = load(NS, 'map/group-by')([1, 2, 3], it => it % 2);
+    ok(groups instanceof Map);
+    deepEqual(groups.get(1), [1, 3]);
     ok(load(NS, 'map/get-or-insert')(new Map([[1, 2]]), 1, 3) === 2);
     ok(load(NS, 'map/get-or-insert-computed')(new Map([[1, 2]]), 1, key => key) === 2);
     ok(load(NS, 'map/prototype/get-or-insert').call(new Map([[1, 2]]), 1, 3) === 2);
@@ -448,7 +459,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(load(NS, 'get-iterator-method')([]).call([42]).next().value === 42);
     ok(load(NS, 'get-iterator')([42]).next().value === 42);
     ok(new (load(NS).Map)([[1, 2]]).get(1) === 2);
-    ok(typeof load(NS, 'iterator/constructor') == 'function');
+    const Iterator = load(NS, 'iterator/constructor');
     deepEqual([...load(NS, 'iterator/chunks')([1, 2, 3].values(), 2)], [[1, 2], [3]]);
     ok(load(NS, 'iterator/concat')([2]).next().value === 2);
     deepEqual([...load(NS, 'iterator/from')([1, 2])], [1, 2]);
@@ -472,22 +483,24 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok([...iteratorZip([[1], [2]])][0][1] === 2);
     const iteratorZipKeyed = load(NS, 'iterator/zip-keyed');
     ok([...iteratorZipKeyed({ first: [1], second: [2] })][0].second === 2);
-    ok(typeof load(NS, 'iterator/prototype/chunks') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/drop') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/every') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/filter') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/find') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/flat-map') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/for-each') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/includes') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/join') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/map') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/reduce') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/some') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/take') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/to-array') == 'function');
-    ok(typeof load(NS, 'iterator/prototype/windows') == 'function');
-    const Iterator = load(NS, 'iterator');
+    deepEqual([...load(NS, 'iterator/prototype/chunks').call([1, 2, 3].values(), 2)], [[1, 2], [3]]);
+    deepEqual([...load(NS, 'iterator/prototype/drop').call([1, 2, 3].values(), 2)], [3]);
+    ok(load(NS, 'iterator/prototype/every').call([1, 2, 3].values(), it => it > 1) === false);
+    deepEqual([...load(NS, 'iterator/prototype/filter').call([1, 2, 3].values(), it => it > 1)], [2, 3]);
+    ok(load(NS, 'iterator/prototype/find').call([1, 2, 3].values(), it => it > 1) === 2);
+    deepEqual([...load(NS, 'iterator/prototype/flat-map').call([1, 2].values(), it => [it, it + 10])], [1, 11, 2, 12]);
+    O = [];
+    ok(load(NS, 'iterator/prototype/for-each').call([1, 2].values(), it => O.push(it * 2)) === undefined);
+    deepEqual(O, [2, 4]);
+    ok(load(NS, 'iterator/prototype/includes').call([1, 2].values(), 2) === true);
+    ok(load(NS, 'iterator/prototype/join').call([1, 2].values()) === '1,2');
+    deepEqual([...load(NS, 'iterator/prototype/map').call([1, 2, 3].values(), it => it * 2)], [2, 4, 6]);
+    ok(load(NS, 'iterator/prototype/reduce').call([1, 2, 3].values(), (memo, it) => memo * 10 + it, 0) === 123);
+    ok(load(NS, 'iterator/prototype/some').call([1, 2, 3].values(), it => it > 1) === true);
+    deepEqual([...load(NS, 'iterator/prototype/take').call([1, 2, 3].values(), 2)], [1, 2]);
+    deepEqual(load(NS, 'iterator/prototype/to-array').call([1, 2, 3].values()), [1, 2, 3]);
+    deepEqual([...load(NS, 'iterator/prototype/windows').call([1, 2, 3].values(), 2)], [[1, 2], [2, 3]]);
+    ok(load(NS, 'iterator') === Iterator);
     throws(() => new Iterator(), TypeError);
     deepEqual(Iterator.from([1, 2]).toArray(), [1, 2]);
     ok(new (load(NS, 'syntax-error/constructor'))(1, { cause: 7 }).cause === 7);
@@ -516,7 +529,10 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(load(NS, 'symbol/async-dispose') === load(NS, 'symbol').asyncDispose);
     ok(typeof load(NS, 'symbol/dispose') === 'symbol');
     ok(load(NS, 'symbol/dispose') === load(NS, 'symbol').dispose);
-    load(NS, 'async-iterator');
+    const AsyncIterator = load(NS, 'async-iterator');
+    ok(typeof AsyncIterator == 'function');
+    throws(() => new AsyncIterator(), TypeError);
+    ok(typeof AsyncIterator.prototype[Symbol.asyncDispose] == 'function');
     const AsyncDisposableStack = load(NS, 'async-disposable-stack');
     const asyncStack = new AsyncDisposableStack();
     let asyncDisposed = false;
@@ -861,7 +877,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const arrayInstanceEntries = load(NS, 'array/instance/entries');
     ok(typeof arrayInstanceEntries == 'function');
-    ok(typeof arrayInstanceEntries([]) == 'function');
+    ok(arrayInstanceEntries([]) === load(NS, 'array/prototype/entries'));
 
     const arrayInstanceFill = load(NS, 'array/instance/fill');
     ok(typeof arrayInstanceFill == 'function');
@@ -920,7 +936,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const arrayInstanceKeys = load(NS, 'array/instance/keys');
     ok(typeof arrayInstanceKeys == 'function');
-    ok(typeof arrayInstanceKeys([]) == 'function');
+    ok(arrayInstanceKeys([]) === load(NS, 'array/prototype/keys'));
 
     const arrayInstanceLastIndexOf = load(NS, 'array/instance/last-index-of');
     ok(typeof arrayInstanceLastIndexOf == 'function');
@@ -942,12 +958,12 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     const arrayInstanceReduce = load(NS, 'array/instance/reduce');
     ok(typeof arrayInstanceReduce == 'function');
     ok(typeof arrayInstanceReduce([]) == 'function');
-    ok(arrayInstanceReduce([]).call([1, 2, 3], (a, b) => a + b, 0) === 6);
+    ok(arrayInstanceReduce([]).call([1, 2, 3], (a, b) => a * 10 + b, 0) === 123);
 
     const arrayInstanceReduceRight = load(NS, 'array/instance/reduce-right');
     ok(typeof arrayInstanceReduceRight == 'function');
     ok(typeof arrayInstanceReduceRight([]) == 'function');
-    ok(arrayInstanceReduceRight([]).call([1, 2, 3], (a, b) => a + b, 0) === 6);
+    ok(arrayInstanceReduceRight([]).call([1, 2, 3], (a, b) => a * 10 + b, 0) === 321);
 
     const arrayInstanceReverse = load(NS, 'array/instance/reverse');
     ok(typeof arrayInstanceReverse == 'function');
@@ -961,11 +977,11 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const arrayInstanceSort = load(NS, 'array/instance/sort');
     ok(typeof arrayInstanceSort == 'function');
-    ok(typeof arrayInstanceSort([]) == 'function');
+    ok(arrayInstanceSort([]) === load(NS, 'array/prototype/sort'));
 
     const arrayInstanceSplice = load(NS, 'array/instance/splice');
     ok(typeof arrayInstanceSplice == 'function');
-    ok(typeof arrayInstanceSplice([]) == 'function');
+    ok(arrayInstanceSplice([]) === load(NS, 'array/prototype/splice'));
 
     const arrayInstanceToReversed = load(NS, 'array/instance/to-reversed');
     ok(typeof arrayInstanceToReversed == 'function');
@@ -1002,7 +1018,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     // type-specific string/instance/* entries
     const stringInstanceAnchor = load(NS, 'string/instance/anchor');
     ok(typeof stringInstanceAnchor == 'function');
-    ok(typeof stringInstanceAnchor('') == 'function');
+    ok(stringInstanceAnchor('') === load(NS, 'string/prototype/anchor'));
 
     const stringInstanceAt = load(NS, 'string/instance/at');
     ok(typeof stringInstanceAt == 'function');
@@ -1011,15 +1027,15 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const stringInstanceBig = load(NS, 'string/instance/big');
     ok(typeof stringInstanceBig == 'function');
-    ok(typeof stringInstanceBig('') == 'function');
+    ok(stringInstanceBig('') === load(NS, 'string/prototype/big'));
 
     const stringInstanceBlink = load(NS, 'string/instance/blink');
     ok(typeof stringInstanceBlink == 'function');
-    ok(typeof stringInstanceBlink('') == 'function');
+    ok(stringInstanceBlink('') === load(NS, 'string/prototype/blink'));
 
     const stringInstanceBold = load(NS, 'string/instance/bold');
     ok(typeof stringInstanceBold == 'function');
-    ok(typeof stringInstanceBold('') == 'function');
+    ok(stringInstanceBold('') === load(NS, 'string/prototype/bold'));
 
     const stringInstanceCodePointAt = load(NS, 'string/instance/code-point-at');
     ok(typeof stringInstanceCodePointAt == 'function');
@@ -1033,15 +1049,15 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const stringInstanceFixed = load(NS, 'string/instance/fixed');
     ok(typeof stringInstanceFixed == 'function');
-    ok(typeof stringInstanceFixed('') == 'function');
+    ok(stringInstanceFixed('') === load(NS, 'string/prototype/fixed'));
 
     const stringInstanceFontcolor = load(NS, 'string/instance/fontcolor');
     ok(typeof stringInstanceFontcolor == 'function');
-    ok(typeof stringInstanceFontcolor('') == 'function');
+    ok(stringInstanceFontcolor('') === load(NS, 'string/prototype/fontcolor'));
 
     const stringInstanceFontsize = load(NS, 'string/instance/fontsize');
     ok(typeof stringInstanceFontsize == 'function');
-    ok(typeof stringInstanceFontsize('') == 'function');
+    ok(stringInstanceFontsize('') === load(NS, 'string/prototype/fontsize'));
 
     const stringInstanceIncludes = load(NS, 'string/instance/includes');
     ok(typeof stringInstanceIncludes == 'function');
@@ -1055,15 +1071,15 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const stringInstanceItalics = load(NS, 'string/instance/italics');
     ok(typeof stringInstanceItalics == 'function');
-    ok(typeof stringInstanceItalics('') == 'function');
+    ok(stringInstanceItalics('') === load(NS, 'string/prototype/italics'));
 
     const stringInstanceLink = load(NS, 'string/instance/link');
     ok(typeof stringInstanceLink == 'function');
-    ok(typeof stringInstanceLink('') == 'function');
+    ok(stringInstanceLink('') === load(NS, 'string/prototype/link'));
 
     const stringInstanceMatchAll = load(NS, 'string/instance/match-all');
     ok(typeof stringInstanceMatchAll == 'function');
-    ok(typeof stringInstanceMatchAll('') == 'function');
+    ok(stringInstanceMatchAll('') === load(NS, 'string/prototype/match-all'));
 
     const stringInstancePadEnd = load(NS, 'string/instance/pad-end');
     ok(typeof stringInstancePadEnd == 'function');
@@ -1087,7 +1103,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const stringInstanceSmall = load(NS, 'string/instance/small');
     ok(typeof stringInstanceSmall == 'function');
-    ok(typeof stringInstanceSmall('') == 'function');
+    ok(stringInstanceSmall('') === load(NS, 'string/prototype/small'));
 
     const stringInstanceStartsWith = load(NS, 'string/instance/starts-with');
     ok(typeof stringInstanceStartsWith == 'function');
@@ -1096,15 +1112,15 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const stringInstanceStrike = load(NS, 'string/instance/strike');
     ok(typeof stringInstanceStrike == 'function');
-    ok(typeof stringInstanceStrike('') == 'function');
+    ok(stringInstanceStrike('') === load(NS, 'string/prototype/strike'));
 
     const stringInstanceSub = load(NS, 'string/instance/sub');
     ok(typeof stringInstanceSub == 'function');
-    ok(typeof stringInstanceSub('') == 'function');
+    ok(stringInstanceSub('') === load(NS, 'string/prototype/sub'));
 
     const stringInstanceSup = load(NS, 'string/instance/sup');
     ok(typeof stringInstanceSup == 'function');
-    ok(typeof stringInstanceSup('') == 'function');
+    ok(stringInstanceSup('') === load(NS, 'string/prototype/sup'));
 
     const stringInstanceToWellFormed = load(NS, 'string/instance/to-well-formed');
     ok(typeof stringInstanceToWellFormed == 'function');
@@ -1168,10 +1184,6 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     load(NS, 'dom-collections/keys');
     load(NS, 'dom-collections/values');
     load(NS, 'dom-collections/entries');
-    load(NS, 'dom-collections/prototype/for-each');
-    load(NS, 'dom-collections/prototype/entries');
-    load(NS, 'dom-collections/prototype/keys');
-    load(NS, 'dom-collections/prototype/values');
     ok(load(NS, 'self').Math === Math);
     const setImmediate = load(NS, 'set-immediate');
     ok(await new Promise(resolve => setImmediate(resolve, 42)) === 42);
@@ -1185,30 +1197,30 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     await Promise.resolve();
     ok(microtaskCalled);
     const URL = load(NS, 'url/constructor');
-    ok(typeof URL == 'function');
+    ok(new URL('/b', 'https://example.com/a').href === 'https://example.com/b');
     ok(load(NS, 'url/can-parse')('a:b') === true);
     ok(load(NS, 'url/parse')('a:b').href === 'a:b');
     ok(load(NS, 'url') === URL);
     const URLSearchParams = load(NS, 'url-search-params/constructor');
-    ok(typeof URLSearchParams == 'function');
+    ok(new URLSearchParams('a=1&b=2').get('b') === '2');
     ok(load(NS, 'url-search-params') === URLSearchParams);
 
     const instanceForEach = load(NS, 'instance/for-each');
     ok(typeof instanceForEach == 'function');
     ok(instanceForEach({}) === undefined);
-    ok(typeof instanceForEach([]) == 'function');
+    const values = [];
+    ok(instanceForEach([]).call([1, 2], (it, index) => values.push(it + index)) === undefined);
+    deepEqual(values, [1, 3]);
 
-    const domInstanceForEach = load(NS, 'dom-collections/instance/for-each');
-    ok(typeof domInstanceForEach == 'function');
-
-    const domInstanceEntries = load(NS, 'dom-collections/instance/entries');
-    ok(typeof domInstanceEntries == 'function');
-
-    const domInstanceKeys = load(NS, 'dom-collections/instance/keys');
-    ok(typeof domInstanceKeys == 'function');
-
-    const domInstanceValues = load(NS, 'dom-collections/instance/values');
-    ok(typeof domInstanceValues == 'function');
+    const list = { [Symbol.toStringTag]: 'NodeList', 0: 42, length: 1 };
+    const forEach = load(NS, 'dom-collections/prototype/for-each');
+    ok(forEach === Array.prototype.forEach);
+    ok(load(NS, 'dom-collections/instance/for-each')(list) === forEach);
+    for (const key of ['entries', 'keys', 'values']) {
+      const method = load(NS, 'dom-collections/prototype', key);
+      ok(method === load(NS, 'array/prototype', key));
+      ok(load(NS, 'dom-collections/instance', key)(list) === method);
+    }
   }
 
   for (const NS of ['actual', 'full']) {
@@ -1223,7 +1235,9 @@ for (PATH of ['@core-js/pure', 'core-js']) {
   for (const NS of ['full']) {
     ok(typeof load(NS, 'symbol/metadata') === 'symbol');
     ok(load(NS, 'symbol/metadata') === load(NS, 'symbol').metadata);
-    ok(typeof load(NS, 'async-iterator/constructor') == 'function');
+    const AsyncIterator = load(NS, 'async-iterator/constructor');
+    ok(load(NS, 'async-iterator') === AsyncIterator);
+    ok((await AsyncIterator.from([Promise.resolve(1)]).next()).value === 1);
     const asyncIteratorFrom = load(NS, 'async-iterator/from');
     ok((await load(NS, 'async-iterator/drop')(asyncIteratorFrom([1, 2, 3]), 2).next()).value === 3);
     ok(await load(NS, 'async-iterator/every')(asyncIteratorFrom([1, 2, 3]), async it => it > 1) === false);
@@ -1239,26 +1253,28 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     ok(await load(NS, 'async-iterator/some')(asyncIteratorFrom([1, 2, 3]), async it => it > 1) === true);
     deepEqual(await load(NS, 'async-iterator/take')(asyncIteratorFrom([1, 2, 3]), 2).toArray(), [1, 2]);
     deepEqual(await load(NS, 'async-iterator/to-array')(asyncIteratorFrom([1, 2, 3])), [1, 2, 3]);
-    ok(typeof load(NS, 'async-iterator/prototype/drop') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/every') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/filter') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/find') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/flat-map') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/for-each') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/map') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/reduce') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/some') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/take') == 'function');
-    ok(typeof load(NS, 'async-iterator/prototype/to-array') == 'function');
+    ok((await load(NS, 'async-iterator/prototype/drop').call(asyncIteratorFrom([1, 2, 3]), 2).next()).value === 3);
+    ok(await load(NS, 'async-iterator/prototype/every').call(asyncIteratorFrom([1, 2, 3]), async it => it > 1) === false);
+    ok((await load(NS, 'async-iterator/prototype/filter').call(asyncIteratorFrom([1, 2, 3]), async it => it > 1).next()).value === 2);
+    ok(await load(NS, 'async-iterator/prototype/find').call(asyncIteratorFrom([1, 2, 3]), async it => it > 1) === 2);
+    ok((await load(NS, 'async-iterator/prototype/flat-map').call(asyncIteratorFrom([1, 2]), async it => [it * 2]).next()).value === 2);
+    asyncValues.length = 0;
+    ok(await load(NS, 'async-iterator/prototype/for-each').call(asyncIteratorFrom([1, 2]), async it => asyncValues.push(it * 2)) === undefined);
+    deepEqual(asyncValues, [2, 4]);
+    ok((await load(NS, 'async-iterator/prototype/map').call(asyncIteratorFrom([1, 2]), async it => it * 2).next()).value === 2);
+    ok(await load(NS, 'async-iterator/prototype/reduce').call(asyncIteratorFrom([1, 2, 3]), async (memo, it) => memo * 10 + it, 0) === 123);
+    ok(await load(NS, 'async-iterator/prototype/some').call(asyncIteratorFrom([1, 2, 3]), async it => it > 1) === true);
+    deepEqual(await load(NS, 'async-iterator/prototype/take').call(asyncIteratorFrom([1, 2, 3]), 2).toArray(), [1, 2]);
+    deepEqual(await load(NS, 'async-iterator/prototype/to-array').call(asyncIteratorFrom([1, 2, 3])), [1, 2, 3]);
     load(NS, 'data-view/get-uint8-clamped');
     load(NS, 'data-view/set-uint8-clamped');
     ok(load(NS, 'iterator/range')(1, 2).next().value === 1);
     ok((await load(NS, 'iterator/to-async')([1, 2].values()).next()).value === 1);
     deepEqual([...load(NS, 'iterator/windows')([1, 2, 3].values(), 2)], [[1, 2], [2, 3]]);
-    ok(typeof load(NS, 'iterator/prototype/to-async') == 'function');
+    ok((await load(NS, 'iterator/prototype/to-async').call([1, 2].values()).next()).value === 1);
     ok(load(NS, 'number/clamp')(6, 2, 4) === 4);
     ok(load(NS, 'number/prototype/clamp').call(6, 2, 4) === 4);
-    ok(typeof load(NS, 'object/keys-length') == 'function');
+    ok(load(NS, 'object/keys-length')({ a: 1, b: 2 }) === 2);
     ok(load(NS, 'string/cooked')`a${ 1 }b` === 'a1b');
     ok(load(NS, 'string/dedent')`
       a${ 1 }b
@@ -1278,7 +1294,7 @@ for (PATH of ['@core-js/pure', 'core-js']) {
 
     const numberInstanceClamp = load(NS, 'number/instance/clamp');
     ok(typeof numberInstanceClamp == 'function');
-    ok(typeof numberInstanceClamp(1) == 'function');
+    ok(numberInstanceClamp(1) === load(NS, 'number/prototype/clamp'));
   }
 
   load('proposals/accessible-object-hasownproperty');
@@ -1338,11 +1354,10 @@ for (PATH of ['@core-js/pure', 'core-js']) {
   load('proposals/well-formed-stringify');
   load('proposals/well-formed-unicode-strings');
 
-  load('stage/3');
-  load('stage/2.7');
-  load('stage/2');
-  load('stage/1');
-  load('stage/0');
+  for (const stage of [3, 2.7, 2, 1, 0]) {
+    const { Map } = load('stage', stage);
+    ok(new Map([[1, 2]]).get(1) === 2);
+  }
 
   for (const key of Object.keys(entries)) {
     if (key.startsWith('modules/')) {
@@ -1350,7 +1365,9 @@ for (PATH of ['@core-js/pure', 'core-js']) {
     }
   }
 
-  ok(load('index'));
+  const root = load();
+  ok(root === load('index'));
+  ok(new root.Map([[1, 2]]).get(1) === 2);
 }
 
 for (const NS of ['es', 'stable', 'actual', 'full']) {
@@ -1366,27 +1383,26 @@ for (const NS of ['es', 'stable', 'actual', 'full']) {
   load(NS, 'array-buffer/detached');
   load(NS, 'array-buffer/transfer');
   load(NS, 'array-buffer/transfer-to-fixed-length');
-  ok(typeof load(NS, 'data-view/constructor') == 'function');
+  const DataView = load(NS, 'data-view/constructor');
   load(NS, 'data-view/get-float16');
   load(NS, 'data-view/set-float16');
-  const view = new (load(NS, 'data-view'))(buffer);
+  ok(load(NS, 'data-view') === DataView);
+  const view = new DataView(buffer);
   view.setUint8(0, 42);
   ok(view.getUint8(0) === 42);
   ok(view.buffer === buffer);
 
-  ok(typeof load(NS, 'typed-array').Uint32Array == 'function');
-
-  const typedArrays = [
-    'float32-array',
-    'float64-array',
-    'int8-array',
-    'int16-array',
-    'int32-array',
-    'uint8-array',
-    'uint8-clamped-array',
-    'uint16-array',
-    'uint32-array',
-  ];
+  const typedArrays = {
+    'float32-array': Float32Array,
+    'float64-array': Float64Array,
+    'int8-array': Int8Array,
+    'int16-array': Int16Array,
+    'int32-array': Int32Array,
+    'uint8-array': Uint8Array,
+    'uint8-clamped-array': Uint8ClampedArray,
+    'uint16-array': Uint16Array,
+    'uint32-array': Uint32Array,
+  };
 
   // individual typed array entry points
   const typedArrayCommonMethods = [
@@ -1426,15 +1442,16 @@ for (const NS of ['es', 'stable', 'actual', 'full']) {
     'with',
   ];
 
-  for (const TA of typedArrays) {
-    ok(typeof load(NS, TA) == 'function');
-    ok(typeof load(NS, `${ TA }/constructor`) == 'function');
+  for (const [TA, Constructor] of Object.entries(typedArrays)) {
+    ok(load(NS, TA) === Constructor);
+    ok(load(NS, `${ TA }/constructor`) === Constructor);
   }
 
-  load(NS, 'typed-array/constructors');
+  ok(load(NS, 'typed-array').Uint32Array === Uint32Array);
+  ok(load(NS, 'typed-array/constructors').Uint32Array === Uint32Array);
   load(NS, 'typed-array/methods');
 
-  for (const TA of ['typed-array', ...typedArrays]) {
+  for (const TA of ['typed-array', ...Object.keys(typedArrays)]) {
     for (const method of typedArrayCommonMethods) load(NS, `${ TA }/${ method }`);
   }
 
