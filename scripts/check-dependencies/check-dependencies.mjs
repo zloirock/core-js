@@ -68,7 +68,7 @@ async function checkPackage(path) {
 
 let i = 0;
 
-await Promise.all(Array(os.cpus().length).fill().map(async () => {
+await Promise.all(Array(os.availableParallelism()).fill().map(async () => {
   while (i < pkgs.length) {
     const path = pkgs[i++];
     try {

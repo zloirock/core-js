@@ -25,7 +25,7 @@ export default function run(patterns, {
   // check-selection.js matches the selected files against the patterns as given
   return $({ env: { ...$.env, TEST262_SELECTION: JSON.stringify(patterns) } })`test262-harness \
     --error-for-failures \
-    --threads=${ os.cpus().length } \
+    --threads=${ os.availableParallelism() } \
     --timeout=60000 \
     --host-args="--unhandled-rejections=none" \
     --preprocessor=${ fileURLToPath(new URL(preprocessor, import.meta.url)) } \

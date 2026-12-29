@@ -43,7 +43,7 @@ let tested = 0;
 let withCoreJS = 0;
 
 // run in parallel
-await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => {
+await Promise.all(Array(Math.ceil(os.availableParallelism() / 2)).fill().map(async () => {
   let browser, site;
 
   async function check() {
