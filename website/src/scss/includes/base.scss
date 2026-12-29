@@ -133,7 +133,7 @@ table {
   tr {
     &:nth-child(odd) {
       @include themify($themes) {
-        background-color: themed('background-highlight');
+        background-color: themed('table-stripe');
       }
     }
 
@@ -151,7 +151,11 @@ table {
   @include media("max", "lg") {
     display: block;
     overflow-x: auto;
-    white-space: nowrap;
+
+    // Keep the description column in option tables readable.
+    td:nth-child(4):last-child {
+      min-width: 16rem;
+    }
   }
 }
 
