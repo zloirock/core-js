@@ -5,6 +5,7 @@ import { generateTestsIndex } from '../../scripts/bundle-tests/generate-tests-in
 const cwd = process.cwd();
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-test-index-'));
 const helper = "import '../helpers/qunit-helpers';\n\n";
+let cleanupFailed = false;
 try {
   const scripts = path.join(directory, 'scripts/bundle-tests');
   await fs.ensureDir(scripts);
@@ -32,9 +33,20 @@ try {
   }
   await rejects(generateTestsIndex({ name: 'missing', pkg: '@core-js/pure' }), { code: 'ENOENT' });
 } finally {
-  process.chdir(cwd);
-  await fs.remove(directory);
+  try {
+    process.chdir(cwd);
+  } catch (error) {
+    console.error(error);
+    cleanupFailed = true;
+  }
+  try {
+    await fs.remove(directory);
+  } catch (error) {
+    console.error(error);
+    cleanupFailed = true;
+  }
 }
+if (cleanupFailed) throw new Error('Failed to clean up the test index check');
 
 // Also check the real caller, not just the generator's option in isolation.
 const e2eDirectory = new URL('../e2e-usage-pure/', import.meta.url);

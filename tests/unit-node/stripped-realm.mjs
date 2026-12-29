@@ -72,10 +72,27 @@ quietReporter.init(QUnit);
 
 const { 2: name } = process.argv;
 const bundle = await readFile(join(import.meta.dirname, `../bundles/${ name }.js`), 'utf8');
+
+// Match the QUnit CLI. The pure Promise emits unhandledRejection even without a listener.
+process.on('unhandledRejection', reason => {
+  if (!QUnit.config.ignoreUnhandledRejections) QUnit.onUncaughtException(reason);
+});
+QUnit.on('error', () => {
+  process.exitCode = 1;
+});
+
 runInContext(bundle, context, { filename: `${ name }.js` });
 sandbox.checkStrippedRealm();
 
+let runEnded = false;
+process.on('exit', () => {
+  if (!runEnded) {
+    console.error(`Stripped-realm ${ name } exited before QUnit finished`);
+    process.exitCode = 1;
+  }
+});
 QUnit.on('runEnd', run => {
+  runEnded = true;
   const { passed, failed, todo, total } = run.testCounts;
   console.log(`# stripped-realm ${ name }${ withWindow ? ' (window present)' : '' }: ${ passed }/${ total } passed, ${ failed } failed, ${ todo } todo`);
   if (passed === 0 || failed > 0 || run.status === 'failed') process.exitCode = 1;

@@ -1,5 +1,5 @@
 import Promise from '@core-js/pure/es/promise';
-import Symbol from '@core-js/pure/es/symbol';
+import Symbol from '@core-js/pure/es/symbol/constructor';
 import defineProperty from '@core-js/pure/es/object/define-property';
 import freeze from '@core-js/pure/es/object/freeze';
 import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
@@ -7,6 +7,7 @@ import hasOwn from '@core-js/pure/es/object/has-own';
 import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 import ITERATOR from '@core-js/pure/es/symbol/iterator';
 import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
+import SPECIES from '@core-js/pure/es/symbol/species';
 import { GLOBAL, RHINO, RHINO_BOXES_PRIMITIVE_RECEIVER } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
@@ -90,11 +91,11 @@ export function withIndexSetter(assert, run) {
 }
 
 export function checkNoArraySpecies(assert, run) {
-  const species = getOwnPropertyDescriptor(Array, Symbol.species);
+  const species = getOwnPropertyDescriptor(Array, SPECIES);
   if (!species || !species.configurable) return;
   let reads = 0;
   try {
-    defineProperty(Array, Symbol.species, {
+    defineProperty(Array, SPECIES, {
       configurable: true,
       get() {
         reads++;
@@ -103,7 +104,7 @@ export function checkNoArraySpecies(assert, run) {
     });
     run();
   } finally {
-    defineProperty(Array, Symbol.species, species);
+    defineProperty(Array, SPECIES, species);
   }
   assert.same(reads, 0, 'does not read Array[@@species]');
 }
