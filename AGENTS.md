@@ -37,6 +37,7 @@ Each npm workspace lives under `packages/` and has the same directory and packag
 ## Conventions
 
 - Run commands from the repository root. Use kebab-case file names and English comments, ASCII where possible.
+- Use Conventional Commits 1.0.0 for proposed and authored messages. Write a short English imperative, for example `fix(array): preserve sparse entries`. Omit the scope for unrelated areas. Mark breaking changes with both `!` and a `BREAKING CHANGE:` footer explaining the migration.
 - Cover behavior changes with related tests. Never remove or retarget a failing test to get a green run.
 - Record user-visible changes to published packages under `### Unreleased` in `CHANGELOG.md`. Group related fixes, name the affected API and include the regressing release when known.
 - Edit the sources of generated files. Check [the generation pipeline](scripts/AGENTS.md#the-generation-pipeline) before editing an index or pure copy.

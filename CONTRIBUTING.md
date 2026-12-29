@@ -92,6 +92,8 @@ The coding style should follow our [`eslint.config.js`](./tests/eslint/eslint.co
 
 File names should be in kebab-case. Names of polyfill modules should follow the naming convention `namespace.subnamespace-where-required.feature-name`, for example, `esnext.set.intersection`. The top-level namespace should be `es` for stable ECMAScript features, `esnext` for ECMAScript proposals and `web` for other web standards.
 
+We recommend [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) for commit messages. Use a short imperative description in English, for example `fix(array): preserve sparse entries` or `docs: clarify the testing instructions`.
+
 ## Testing
 
 Before testing, you should prepare the monorepo and install dependencies:
