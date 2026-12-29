@@ -134,43 +134,67 @@ let delegated = null;
 options.onLog('warn', { code: 'CIRCULAR_DEPENDENCY' }, (level, log) => delegated = log.code);
 strictEqual(delegated, 'CIRCULAR_DEPENDENCY', 'other diagnostics reach the default handler');
 
-// point the OS temporary directory at one the test owns, so both the location of the scratch files and their
-// removal are observable - an unreachable one has to break the build, a writable one has to come back empty
-const sandbox = await fs.mkdtemp(join(tmpdir(), 'core-js-builder-test-'));
-const restore = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
 const bundleOptions = { modules: ['es.object.group-by', 'es.array.at'], targets: { ie: 11 }, format: 'bundle' };
+
+strictEqual(
+  await build({ ...bundleOptions, format: 'cjs' }),
+  `${ banner }\nrequire('core-js/modules/es.object.group-by');\nrequire('core-js/modules/es.array.at');\n`,
+  'the cjs format emits require calls for the selected modules',
+);
 
 function redirectTempDirectory(directory) {
   Object.assign(process.env, { TMPDIR: directory, TEMP: directory, TMP: directory });
 }
 
-redirectTempDirectory(join(sandbox, 'missing'));
-
-await rejects(builder(bundleOptions), { code: 'ENOENT' }, 'bundle ie 11 #1');
-
-redirectTempDirectory(sandbox);
-
-strictEqual(tmpdir(), sandbox, 'bundle ie 11 #2');
-
-const { script: bundle } = await builder(bundleOptions);
-const leftovers = await fs.readdir(sandbox);
-
-// a readable bundle labels modules with their paths, the OS temporary directory can be a relative path
-const readableOptions = { ...bundleOptions, targets: { chrome: 80 }, minify: false };
-const readableBundle = await build(readableOptions);
+// point the OS temporary directory at one the test owns, so both the location of the scratch files and their
+// removal are observable - an unreachable one has to break the build, a writable one has to come back empty
 const workingDirectory = process.cwd();
-ok(readableBundle.includes('// modules/es.array.at.js\n'), 'a readable bundle labels modules with paths inside `core-js`');
-process.chdir(sandbox);
-redirectTempDirectory('.');
-strictEqual(await build(readableOptions), readableBundle, 'a readable bundle does not depend on the working directory');
-process.chdir(workingDirectory);
+const restore = {
+  TMPDIR: process.env.TMPDIR,
+  TEMP: process.env.TEMP,
+  TMP: process.env.TMP,
+  BROWSERSLIST_ROOT_PATH: process.env.BROWSERSLIST_ROOT_PATH,
+};
+const sandbox = await fs.mkdtemp(join(tmpdir(), 'core-js-builder-test-'));
+let bundle;
+try {
+  redirectTempDirectory(join(sandbox, 'missing'));
+  await rejects(builder(bundleOptions), { code: 'ENOENT' }, 'bundle ie 11 #1');
 
-for (const [key, value] of Object.entries(restore)) {
-  if (value === undefined) delete process.env[key];
-  else process.env[key] = value;
+  redirectTempDirectory(sandbox);
+  strictEqual(tmpdir(), sandbox, 'bundle ie 11 #2');
+  bundle = await build(bundleOptions);
+  deepStrictEqual(await fs.readdir(sandbox), [], 'the builder removes its scratch files');
+
+  const readableOptions = { ...bundleOptions, targets: { chrome: 80 }, minify: false };
+  const readableBundle = await build(readableOptions);
+  ok(readableBundle.includes('// modules/es.array.at.js\n'), 'a readable bundle labels modules with paths inside `core-js`');
+
+  await fs.writeFile(join(sandbox, '.browserslistrc'), 'chrome 80');
+  process.env.BROWSERSLIST_ROOT_PATH = sandbox;
+  strictEqual(
+    await build({ modules: [...bundleOptions.modules, 'es.array.includes'], configPath: sandbox, minify: false }),
+    readableBundle,
+    'configPath selects both modules and syntax',
+  );
+
+  // The OS temporary directory can be a relative path.
+  process.chdir(sandbox);
+  redirectTempDirectory('.');
+  strictEqual(await build(readableOptions), readableBundle, 'a readable bundle does not depend on the working directory');
+} finally {
+  for (const [key, value] of Object.entries(restore)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    process.chdir(workingDirectory);
+    await fs.remove(sandbox);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }
-
-await fs.remove(sandbox);
 
 // SWC has its own Browserslist lookup, but only compat may read the project config
 const modernOptions = { ...bundleOptions, targets: { chrome: 80 } };
@@ -205,7 +229,10 @@ for (const minify of [true, false]) for (const [targets, expected] of [
   [{ rhino: '1.7.15' }, !minify],
 ]) {
   const code = await build({ modules: 'es.regexp.escape', targets, minify });
-  strictEqual(code.includes('\\u{'), expected, `code point escapes for ${ JSON.stringify(targets) }, minify: ${ minify }`);
+  const body = code.slice(banner.length);
+  const label = `for ${ JSON.stringify(targets) }, minify: ${ minify }`;
+  strictEqual(code.includes('\\u{'), expected, `code point escapes ${ label }`);
+  strictEqual(Buffer.byteLength(body), body.length, `ASCII body ${ label }`);
 }
 
 const context = createContext({});
@@ -218,7 +245,6 @@ strictEqual(runInContext('typeof Array.prototype.at', context), 'function', 'bun
 strictEqual(runInContext('JSON.stringify(Object.groupBy([1, 2, 3], it => it % 2))', context), '{"0":[2],"1":[1,3]}', 'bundle ie 11 #5');
 strictEqual(runInContext('[1, 2, 3].at(-1)', context), 3, 'bundle ie 11 #6');
 strictEqual(runInContext('typeof structuredClone', context), 'undefined', 'bundle ie 11 #7');
-strictEqual(leftovers.length, 0, 'bundle ie 11 #8');
 
 // npm links node_modules/core-js to the workspace regardless of the workspace directory name.
 // Rolldown expands Windows short names like `RUNNER~1` in link targets, `realpath` in the builder keeps them
