@@ -137,6 +137,163 @@ for (const depth of [16, 32, 64]) {
   }
 }
 
+// A mutator records the argument as written, including its parser wrappers.
+for (const [label, read, filename] of [
+  ['optional', 'c0?.[i]'],
+  ['parentheses', '(c0[i])'],
+  ['cast', 'c0[i] as any', 'chain.ts'],
+  ['sequence', '(side(), c0[i])'],
+]) {
+  const writes = Array.from({ length: 5 }, (_, i) => `if (flags[${ i }]) c0.push(${ read.replace('[i]', `[${ i }]`) });`);
+  const type = filename ? ': any[]' : '';
+  const source = `export function f(rows${ type }, flags${ type }, items${ type }) {
+    const c0 = [...rows];
+    ${ writes.join('\n') }
+    return c0[0].fromEntries(items);
+  }`;
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(source, filename, emitter);
+    check(`${ emitter }: repeated push with ${ label } (${ lookups })`, lookups > 0 && lookups < 500, true);
+  }
+}
+
+// Adjacent rows can refer to each other through assignments at computed indices.
+const adjacent = `
+  export function layout(rows) {
+    const c0 = [...rows];
+    for (let i = 0; i + 1 < c0.length; i++) {
+      const item = c0[i], next = c0[i + 1];
+      if (item.type === 0 && next.type === 1) {
+        item.document = item.text;
+        item.type = next.type;
+      }
+    }
+    for (let i = 1; i + 1 < c0.length; i++) {
+      const item = c0[i], next = c0[i + 1], before = c0[i - 1];
+      if (next.type === 2) before.document = [before.document, item.document, next.document];
+      else {
+        item.document = [item.document, next.document];
+        item.type = -1;
+      }
+    }
+    return c0;
+  }
+`;
+for (const optional of [false, true]) {
+  const source = optional ? adjacent.replaceAll('next.', 'next?.') : adjacent;
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(source, 'chain.mjs', emitter);
+    check(`${ emitter }: updates to adjacent rows, optional=${ optional } (${ lookups })`, lookups > 0 && lookups < 20_000, true);
+  }
+}
+
+// A named write and a write on another array can each supply the only constructor.
+for (const [label, source] of [
+  [
+    'exact index',
+    `
+      const rows = [...input];
+      if (flag) rows[0] = { d: Object };
+      rows[one] = rows[0];
+      use(rows[1].d.fromEntries(items));
+    `,
+  ],
+  [
+    'two arrays',
+    `
+      const rows = [...input], bag = [{}, {}];
+      for (let i = 0; i + 1 < rows.length; i++) {
+        const cur = rows[i];
+        if (flag) bag[i + 1].e = Object;
+        if (flag) bag[i].e = bag[i + 1].e;
+        if (flag) cur.d = bag[i].e;
+      }
+      use(rows[0].d.fromEntries(items));
+    `,
+  ],
+]) {
+  const outputs = await transformBoth(source, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: computed writes with ${ label }`, code.includes('es.object.from-entries'), true);
+  }
+}
+
+// The same unknown-key writes can reach both rows. Only the second row has a named write to Type.
+const rows = await transformBoth(`
+  const rows = [];
+  rows.push({}, {});
+  rows[k] = rows[1];
+  if (flag) rows[1].Type = Map;
+  use(rows[0].Type.groupBy(items, fn));
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(rows)) {
+  check(`${ emitter }: named field of a row copied to an unknown index`, code.includes('es.map.group-by'), true);
+}
+
+// A later overwrite of the source cannot change the value copied to the previous row.
+const capturedRows = await transformBoth(`
+  const source = { G: Math };
+  const { G: owner } = source;
+  const rows = [...input];
+  for (let i = 1; i < rows.length - 1; i++) {
+    const row = rows[i], next = rows[i + 1], previous = rows[i - 1];
+    if (first) previous.G = owner;
+    if (second) row.G = next.G;
+    if (third) row.G = {};
+  }
+  source.G = Object;
+  rows[0].G.f16round(1);
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(capturedRows)) {
+  check(`${ emitter }: the previous row keeps the captured Math`, code.includes('es.math.f16round'), true);
+}
+
+// A conditional write of a primitive can coexist with a deeper write on another path.
+for (const value of ['null', '`v`']) {
+  const outputs = await transformBoth(`
+    const box = {};
+    Object.assign(box, init);
+    if (flag) box.a = ${ value };
+    box.a.b = Object;
+    use(box.a.b.fromEntries(items));
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: nested write beside ${ value }`, code.includes('es.object.from-entries'), true);
+  }
+}
+
+// A copied value can have a written field even when the initializer has no fields.
+const copied = await transformBoth(`
+  const state = { node: null };
+  state.node = createNode();
+  state.node.Type = Map;
+  const stack = [];
+  stack[0] = state.node;
+  use(stack[0].Type.groupBy(items, fn));
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(copied)) {
+  check(`${ emitter }: written field of a copied value`, code.includes('es.map.group-by'), true);
+}
+
+// The first and last choices can reach the same object. Only the path through b leaves the
+// assignment through a available for the final step. A single assignment cannot do both.
+for (const [label, root, expected] of [
+  ['shared', '{ a: row, b: row }', true],
+  ['single', '{ a: row }', false],
+]) {
+  const outputs = await transformBoth(`
+    const row = { c: { a: { v: Object } } };
+    const cells = [${ root }];
+    if (path[0]) cells[0] = cells[0].b;
+    if (path[1]) cells[0] = cells[0].c;
+    if (path[2]) cells[0] = cells[0].a;
+    use(cells[0].v.fromEntries(items));
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } slot path`, code.includes('es.object.from-entries'), expected);
+  }
+}
+
 // A locally bound name can itself have slots; it cannot skip the rest of the path.
 const bound = await transformBoth('const local = Map; const box = { a: {} }; box[k] = local;'
   + ' export const result = box.a.x.x.Map.groupBy(list, pick);', 'usage-global');
@@ -241,6 +398,29 @@ for (const [label, source] of [
       replace();
       class Second extends Base { static H = Object; }
       const box = Second;
+    `,
+  ],
+  [
+    'copied destructured value in a pushed element',
+    `
+      let source = { G: Math };
+      const { G: owner } = source;
+      const cells = [];
+      if (first) cells.push(cells?.[0]);
+      if (second) cells.push((owner));
+      source.G = Object;
+      const box = { G: cells[1] };
+    `,
+  ],
+  [
+    'copied destructured value at a computed key',
+    `
+      let source = { G: Math };
+      const { G: owner } = source;
+      const box = {};
+      if (first) box[k] = box.G;
+      if (second) box[i] = owner;
+      source.G = Object;
     `,
   ],
   [

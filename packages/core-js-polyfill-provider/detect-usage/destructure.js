@@ -5420,8 +5420,11 @@ function collectStoredParameterStatics(valuePath, adapter, sink) {
 // standing in an arm the build never takes reaches nothing (`writeNeverRuns`). each is read for its
 // VALUE, as the mirror reads a level (`levelLiteralThroughIife`): an effect prefix runs where the
 // source spells it, which the selection standing in place keeps, and a store yields what it installs
-function walkAlternativesIntoSink({ hop, walk, values, walkPath = walk.walkPath, containerPath = walk.containerPath, written = false }) {
+function walkAlternativesIntoSink({ hop, walk, values, walkPath = walk.walkPath, containerPath = walk.containerPath, written, skip = 0 }) {
   for (const value of values) {
+    // At the leaf only a member restarts the slot read at the write itself. A destructured name
+    // can still depend on the outer read. Count even dead writes, but never skip a value without its own path.
+    const repeated = skip-- > 0;
     if (writeNeverRuns({ write: value, usagePath: hop.ctx.path, adapter: hop.ctx.adapter })) continue;
     const valuePath = written ? pathOfNode(hop.ctx.path, value) : null;
     const slotHop = valuePath ? { ...hop, node: value, readNode: value, ctx: { ...hop.ctx, scope: valuePath.scope, path: valuePath } }
@@ -5430,6 +5433,7 @@ function walkAlternativesIntoSink({ hop, walk, values, walkPath = walk.walkPath,
       collectStoredParameterStatics(valuePath, hop.ctx.adapter, walk.unionSink);
     }
     const { literal } = levelLiteralThroughIife(installedWriteValue(slotHop.node));
+    if (repeated && valuePath && (walkPath.length || isMemberAccessNode(literal))) continue;
     const resolved = walkStaticReceiverAlternative({
       ...slotHop,
       node: literal,
@@ -6841,14 +6845,29 @@ function walkStaticContainerSlot({ hop, walk }) {
   const writeSink = adapter.method === 'usage-global' ? unionSink : walk.privateKey && slotWritten && walk.selectionSink;
   if (writeSink && containerName) {
     const slotPath = [...containerPath, walkPath[0]];
-    const alternatives = [...adapter.writtenContainerSlotValues?.(containerName, slotPath, containerNode) ?? []];
+    const alternatives = adapter.writtenContainerSlotValues?.(containerName, slotPath, containerNode) ?? [];
+    // Only the root wildcard contributes at every position. Re-entering that same group on
+    // this path can replay its writes in every order. The array elements appended below are separate.
+    const token = walk.stateTokens && alternatives.length && alternatives.wildcardOnly
+      && contextAnswerTable(walk.stateTokens, walkStaticContainerSlot, [
+        containerName,
+        containerNode,
+        walk.yieldedArgs,
+        walk.getterReceiver,
+        walk.rescueSink && walk.navKeys,
+        walkPath.length === 1 ? null : walk.slotReadNode,
+        ...walkPath.slice(1),
+      ]);
+    const repeated = token && cycleGuardHas(walk.foldedNavs, token) ? alternatives.length : 0;
+    const foldedNavs = token && !repeated ? new Set(walk.foldedNavs).add(token) : walk.foldedNavs;
     if (current?.type === 'ArrayExpression' && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode)) {
       for (const element of current.elements) if (canHoldBuiltIn(element)) alternatives.push(element);
     }
     const skipped = repeatedWrittenSlotSteps(hop, walk, alternatives);
     walkAlternativesIntoSink({
       hop,
-      walk: { ...walk, unionSink: writeSink, depth: depth + skipped },
+      walk: { ...walk, foldedNavs, unionSink: writeSink, depth: depth + skipped },
+      skip: repeated,
       values: alternatives,
       walkPath: walkPath.slice(1 + skipped),
       containerPath: skipped ? [...slotPath, ...walkPath.slice(1, skipped + 1)] : slotPath,

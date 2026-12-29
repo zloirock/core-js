@@ -18818,6 +18818,10 @@ function recordedSlotWriteValues(slots, keys, keyPath, depths, shared) {
     for (const prefix of prefixes) {
       if (!complete || prefix !== exact || exact.endsWith('.*')) appendSlotCandidates(`${ prefix }.*`);
     }
+    // Only the root wildcard supplied values. A later array shuffle can add more candidates.
+    if (values.length && keys.length === 1 && max === 1 && !(complete && slots.has(exact))) {
+      Object.defineProperty(values, 'wildcardOnly', { value: true });
+    }
   }
   return values;
 }
