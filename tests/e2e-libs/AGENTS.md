@@ -9,7 +9,7 @@ Use the [development baseline](../../AGENTS.md#target-environment) under `zx` th
 - `npm run test-e2e-libs` chains `test-e2e-libs-check-exercise`, `test-e2e-libs-runtime` and `test-e2e-libs-karma-run`. The three inner scripts each take a library name as a positional filter (and `test-e2e-libs-check-exercise` also accepts an exercise file path), as in `npm run test-e2e-libs-runtime three`
 - It is not part of `npm test` (and is ignored by `scripts/prepare-monorepo.mjs` so `npm run refresh` leaves its lockfile intact): the `e2e-libs` CI job runs it, and locally it and its dependency updates are run by hand
 - Both providers and preset-env compile for `SUPPORTED_ENGINES` in `cells.mjs`, the targets of the e2e-usage-pure bundles: IE11 alone would hide what the others lack
-- The browser leg runs out of `tests/karma`: the local browsers anywhere, plus IE11 on CI or on a machine that has it. IE11 is the one engine no other tier here reaches, so the CI job runs on Windows, and no other job may run this suite: on a CI runner without IE11 the karma config starts it and fails. A green local run is therefore not a green CI
+- The browser leg follows the [Karma browser selection rules](../karma/AGENTS.md). IE11 is the one engine no other tier here reaches, so the CI job runs on Windows, and no other job may run this suite. On a CI runner without IE11 the Karma run fails. A green local run can omit IE11
 
 ## Dependencies
 

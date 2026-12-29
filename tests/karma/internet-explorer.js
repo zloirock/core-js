@@ -1,22 +1,31 @@
 'use strict';
-const { existsSync } = process.getBuiltinModule('node:fs');
-const { join } = process.getBuiltinModule('node:path');
+const { statSync } = process.getBuiltinModule('node:fs');
+const { delimiter, join } = process.getBuiltinModule('node:path');
 
 const PROGRAM_FILES = [
-  'PROGRAMW6432',
-  'PROGRAMFILES(X86)',
-  'PROGRAMFILES',
+  'ProgramW6432',
+  'ProgramFiles(x86)',
+  'ProgramFiles',
 ];
 
-// where `karma-ie-launcher` itself resolves the browser: `IE_BIN`, then the standard location
-// under each flavor of the program files directory - PATH never mentions Internet Explorer
+// On desktop Windows the copy in Program Files can just open Edge. Only CI
+// requires IE and can fall back to the launcher's default locations.
 module.exports = function findInternetExplorer(env) {
   const ci = env.CI === 'true' || env.CI === '1';
-  const binary = env.IE_BIN || PROGRAM_FILES
-    .map(variable => env[variable])
-    .filter(Boolean)
-    .map(prefix => join(prefix, 'Internet Explorer', 'iexplore.exe'))
-    // eslint-disable-next-line node/no-sync -- karma resolves its configuration synchronously
-    .find(file => existsSync(file));
-  return { ci, binary };
+  if (env.IE_BIN) return { ci, binary: env.IE_BIN };
+  const directories = ci
+    // A copy of process.env loses Windows' case-insensitive lookup.
+    ? PROGRAM_FILES.map(key => env[key] || env[key.toUpperCase()])
+    : (env.PATH ?? '').split(delimiter);
+  for (const directory of directories) {
+    if (!directory) continue;
+    const folder = ci ? join(directory, 'Internet Explorer') : directory.replace(/^"(?<dir>.+)"$/, '$<dir>');
+    const binary = join(folder, 'iexplore.exe');
+    try {
+      // eslint-disable-next-line node/no-sync -- karma resolves its configuration synchronously
+      const file = statSync(binary, { throwIfNoEntry: false });
+      if (file?.isFile() && (process.platform === 'win32' || file.mode & 0o111)) return { ci, binary };
+    } catch { /* skip inaccessible directories */ }
+  }
+  return { ci };
 };

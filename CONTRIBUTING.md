@@ -145,7 +145,7 @@ You can run parts of the test case separately:
   ```sh
   npm run codespell -- path/to/changed-file.js
   ```
-- Unit test case in Karma (modern Chromium, Firefox, WebKit (Playwright), IE11 and Ladybird (if available)); the test bundles are built by the script itself, `bundle-package` provides the `core-js-bundle` legs:
+- Karma runs unit tests in Chromium, Firefox and WebKit through Playwright, plus Ladybird when available. All Karma suites require IE11 in CI. To include IE11 locally, set `IE_BIN` to the executable or put `iexplore.exe` on `PATH`. The script builds the test bundles and `bundle-package` provides the `core-js-bundle` legs.
   ```sh
   npx run-s prepare bundle-package test-unit-karma
   ```
@@ -227,7 +227,7 @@ You can run parts of the test case separately:
   ```sh
   npm run test-transpiler-perf
   ```
-- Real-library end-to-end suite — real third-party libraries (`tests/e2e-libs/libraries.mjs`, with selected packages built from TypeScript sources) bundled with Rollup, down-compiled to ES5 with Babel, polyfilled through `@core-js/babel-plugin` (reference snapshots) and `@core-js/unplugin` (phase delta snapshots), and run in Node and browsers (Chromium, Firefox, WebKit, plus real IE11 on CI or where installed). Heavy, so it is outside `npm test` and runs in its own CI job:
+- Real-library end-to-end suite — real third-party libraries (`tests/e2e-libs/libraries.mjs`, with selected packages built from TypeScript sources) bundled with Rollup, down-compiled to ES5 with Babel, polyfilled through `@core-js/babel-plugin` (reference snapshots) and `@core-js/unplugin` (phase delta snapshots), and run in Node and the same browsers as the Karma unit tests. Heavy, so it is outside `npm test` and runs in its own CI job:
   ```sh
   npm run test-e2e-libs                # full chain: check-exercise -> runtime -> karma
   npm run test-e2e-libs-check-exercise # suite self-tests + every exercise raw (no bundler, no polyfills)

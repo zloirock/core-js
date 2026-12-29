@@ -85,7 +85,14 @@ export async function start(files, { config, env, hasTestFailure, timeout } = {}
     // Without wmic a leftover IE process can take over the next launch.
     // The sweep kills every IE on the machine, so keep it on CI runners.
     if (ci && binary) {
-      await $({ nothrow: true, quiet: true })`taskkill /F /IM iexplore.exe`;
+      // Use the system shell. Git Bash can convert /F and /IM to paths.
+      const cleanup = await $({ nothrow: true, quiet: true, shell: true, prefix: '' })`taskkill /F /IM iexplore.exe`;
+      // taskkill returns 128 when there is no matching process.
+      if (cleanup.exitCode !== 0 && cleanup.exitCode !== 128) {
+        const code = cleanup.signal ?? cleanup.exitCode ?? cleanup.cause?.code ?? 'unknown';
+        const reason = cleanup.stderr || cleanup.stdout || cleanup.cause?.message || cleanup.message;
+        echo(chalk.yellow(`IE cleanup failed (${ code }): ${ reason.trim() }`));
+      }
     }
 
     const command = $({ nothrow: true, env: karmaEnv })`karma start ${ config ?? [] } -f=${ target }`;

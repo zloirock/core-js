@@ -71,7 +71,7 @@ jobs:
   karma:
     if: *not-duplicate
     runs-on: windows-2022
-    env:
+    env: &karma-env
       IE_BIN: C:\Program Files\Internet Explorer\iexplore.exe
       PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
     steps:
@@ -97,8 +97,7 @@ jobs:
   e2e-usage-pure-karma:
     if: *not-duplicate
     runs-on: windows-2022
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
+    env: *karma-env
     steps:
       - *checkout
       - uses: actions/setup-node@v7
@@ -128,8 +127,7 @@ jobs:
         shard: [1, 2, 3, 4]
     runs-on: windows-2022
     timeout-minutes: 45
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
+    env: *karma-env
     steps:
       - *checkout
       - uses: actions/setup-node@v7

@@ -1,10 +1,12 @@
 import { deepEqual, equal, rejects } from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { createRequire } from 'node:module';
 import { mock } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { chromium } from 'playwright';
 import { Config } from 'karma/lib/config.js';
 import configure from './karma.conf.js';
+import findInternetExplorer from './internet-explorer.js';
 import { shouldRetryKarma, start } from './helpers.mjs';
 import launchers from './playwright-launcher.js';
 import Base from 'karma/lib/launchers/base.js';
@@ -63,11 +65,55 @@ deepEqual(results, ['pass', 'skip', 'fail', 'Global failure']);
 deepEqual(logs, [4]);
 
 const commands = [];
-const shell = mock.method(globalThis, '$', () => ([command]) => {
+const warnings = [];
+let cleanup = { exitCode: 0 };
+let run = { exitCode: 0, stdout: '', stderr: '' };
+const warn = mock.method(globalThis, 'echo', message => warnings.push(message));
+const shell = mock.method(globalThis, '$', options => ([command]) => {
   commands.push(command.trim());
-  return { exitCode: 0, stdout: '', stderr: '' };
+  if (command.startsWith('taskkill')) {
+    equal(options.shell, true);
+    equal(options.prefix, '');
+    return cleanup;
+  }
+  return run;
 });
+const root = tmpdir();
 try {
+  const directory = path.join(root, 'Internet Explorer');
+  const binary = path.join(directory, 'iexplore.exe');
+  await fs.mkdir(directory);
+  await fs.writeFile(binary, '', { mode: 0o755 });
+  const blocked = path.join(root, 'blocked');
+  await fs.mkdir(path.join(blocked, 'iexplore.exe'), { recursive: true });
+  const entries = [blocked];
+  if (process.platform !== 'win32') {
+    await fs.writeFile(path.join(root, 'iexplore.exe'), '', { mode: 0o644 });
+    entries.push(root);
+  }
+  entries.push(`"${ directory }"`);
+  // The config selects browsers at load time and must pass the PATH hit to karma-ie-launcher.
+  const configSource = await fs.readFile(new URL('./karma.conf.js', import.meta.url), 'utf8');
+  for (const [env, enabled, expected] of [
+    [{ PROGRAMFILES: root }, false],
+    [{ CI: 'false', ProgramFiles: root }, false],
+    [{ CI: '0', ProgramFiles: root }, false],
+    [{ PATH: entries.join(path.delimiter) }, true, binary],
+    [{ PATH: directory }, true, binary],
+    [{ PATH: directory, IE_BIN: process.execPath }, true, process.execPath],
+    [{ CI: 'true' }, true],
+  ]) {
+    const module = {};
+    const context = { env, argv: ['-f=probe.js'], getBuiltinModule: process.getBuiltinModule };
+    runInNewContext(configSource, { module, process: context, require: createRequire(import.meta.url) });
+    const probe = new Config();
+    module.exports(probe);
+    equal(probe.browsers.includes('IE_NFM'), enabled);
+    equal(env.IE_BIN, expected);
+  }
+  for (const key of ['ProgramW6432', 'ProgramFiles(x86)', 'ProgramFiles', 'PROGRAMFILES']) {
+    equal(findInternetExplorer({ CI: 'true', [key]: root }).binary, binary);
+  }
   for (const CI of ['false', '0', 'true', '1']) {
     const env = { CI, IE_BIN: `"${ process.execPath }"` };
     await start(['probe'], { env });
@@ -75,8 +121,29 @@ try {
   }
   await rejects(start(['probe'], { env: { CI: 'true', IE_BIN: `${ process.execPath }/missing.exe` } }), /IE_BIN/);
   deepEqual(commands, []);
+  const env = { CI: 'true', IE_BIN: '', ProgramW6432: root };
+  cleanup = { exitCode: 128 };
+  await start(['probe'], { env });
+  deepEqual(commands.splice(0), ['taskkill /F /IM iexplore.exe', 'karma start']);
+  deepEqual(warnings, []);
+  cleanup = { exitCode: 1, stderr: 'cleanup diagnostic' };
+  await start(['probe'], { env });
+  deepEqual(warnings.splice(0), [chalk.yellow('IE cleanup failed (1): cleanup diagnostic')]);
+  cleanup = { exitCode: null, cause: { code: 'ENOENT', message: 'missing shell' } };
+  await start(['probe'], { env });
+  deepEqual(warnings.splice(0), [chalk.yellow('IE cleanup failed (ENOENT): missing shell')]);
+  cleanup = { exitCode: null, signal: 'SIGTERM', stdout: 'interrupted', stderr: '' };
+  run = { exitCode: 1, stdout: 'Cannot start IE', stderr: '' };
+  await rejects(start(['probe'], { env }), /probe\.js failed/);
+  deepEqual(warnings.filter(it => it.includes('IE cleanup')), Array(3).fill(chalk.yellow('IE cleanup failed (SIGTERM): interrupted')));
 } finally {
   shell.mock.restore();
+  warn.mock.restore();
+  try {
+    await fs.rm(root, { recursive: true, force: true });
+  } catch (error) {
+    echo(error);
+  }
 }
 
 function tick() {

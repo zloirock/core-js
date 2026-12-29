@@ -1,6 +1,6 @@
 'use strict';
-// The browser leg of tests/e2e-libs: the shared configuration - browsers, launcher, IE11 where there
-// is one, timeouts - plus the files the driver loads into its iframes, which karma has to SERVE but
+// The browser leg of tests/e2e-libs: the shared configuration - browsers, launcher,
+// timeouts - plus the files the driver loads into its iframes, which karma has to SERVE but
 // must not include, and a reporter that writes every cell's result per browser to the file the runner
 // names. One session runs every cell, so the session's exit code cannot say which cell failed, and
 // karma's text output reports a test failure and a load error in two different shapes.

@@ -22,6 +22,8 @@ const browsers = [
 // on CI IE is not optional: if the image ever drops it, the run has to fail on a missing binary
 // instead of quietly skipping the only engine that covers the bottom of the supported baseline
 const { ci, binary: ie } = findInternetExplorer(process.env);
+// karma-ie-launcher does not search PATH itself.
+if (ie) process.env.IE_BIN = ie;
 if (ci || ie) browsers.push('IE_NFM');
 
 const LADYBIRD_BIN = process.env.LADYBIRD_BIN || [
