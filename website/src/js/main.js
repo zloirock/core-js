@@ -7,6 +7,7 @@ import json from 'highlight.js/lib/languages/json';
 import bash from 'highlight.js/lib/languages/bash';
 import plaintext from 'highlight.js/lib/languages/plaintext';
 import RunButtonPlugin from './hljs-run.js';
+import { revealMenuLink } from './scroll-to.js';
 
 hljs.registerLanguage('js', javascript);
 hljs.registerLanguage('ts', typescript);
@@ -206,7 +207,7 @@ function init() {
   }
 
   function highlightActiveDocsMenuItem() {
-    if (!isDocs || !docsMenuItems.length) return;
+    if (!docsMenuItems.length) return;
 
     const origin = `${ location.href.split('/', 3).join('/') }/`;
     for (const link of docsMenuItems) {
@@ -219,9 +220,16 @@ function init() {
     setActiveDocsMenuItem(docsMenuItems[0]);
   }
 
-  function openFirstCollapsibleMenuItem() {
-    if (!isDocs) return;
+  function initDocsMenu() {
+    if (!isDocs || !sectionMenu) return;
+    highlightActiveDocsMenuItem();
     docsCollapsibleMenuItems[0]?.classList.add('active');
+    revealMenuLink(sectionMenu);
+    // The logo can move the menu down when it loads.
+    if (document.readyState !== 'complete') window.addEventListener('load', () => {
+      if (sectionMenuTrigger?.offsetWidth) return;
+      if (!sectionMenu.scrollTop && !sectionMenu.contains(document.activeElement)) revealMenuLink(sectionMenu);
+    });
   }
 
   function highlightMainMenu() {
@@ -237,7 +245,10 @@ function init() {
 
   function togglePanel(panel, other) {
     panel.classList.toggle('active');
-    if (other && panel.classList.contains('active')) other.classList.remove('active');
+    if (panel.classList.contains('active')) {
+      other?.classList.remove('active');
+      revealMenuLink(panel);
+    }
     syncExpanded();
   }
 
@@ -249,8 +260,7 @@ function init() {
   hljs.highlightAll();
 
   processVersions();
-  highlightActiveDocsMenuItem();
-  openFirstCollapsibleMenuItem();
+  initDocsMenu();
   highlightMainMenu();
   syncExpanded();
   trackScrollFocus();

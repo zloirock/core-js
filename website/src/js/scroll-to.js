@@ -1,6 +1,24 @@
 // smooth scrolling comes with the options form of `scrollTo`, an engine without it reads the object as 0 - the top
 export const smoothScroll = 'scrollBehavior' in document.documentElement.style;
 
+// `scrollIntoView` would also scroll the page. Narrow layouts scroll the list inside the panel.
+export function revealMenuLink(panel, previousLink, link = panel?.querySelector('[aria-current]')) {
+  if (!link?.getClientRects().length) return;
+  const list = getComputedStyle(panel).overflowY === 'auto' ? panel : panel.querySelector('.docs-links, .toc-links');
+  const box = list.getBoundingClientRect();
+  const { top, bottom } = link.getBoundingClientRect();
+  // Without sticky positioning the whole list can be off screen.
+  const height = Math.max(document.documentElement.clientHeight, window.visualViewport?.height || 0);
+  const onScreen = box.bottom > 0 && box.top < height;
+  const start = onScreen ? Math.max(box.top, 0) : box.top;
+  const end = onScreen ? Math.min(box.bottom, height) : box.bottom;
+  // Leave the list alone if the reader scrolled away from the previous section.
+  // On Home the header can push the previous link below the viewport without scrolling the list.
+  const previous = previousLink?.getBoundingClientRect();
+  if (previous && (previous.bottom <= box.top || previous.top >= (top < start ? box.bottom : end))) return;
+  if (top < start || bottom > end) list.scrollTop += (top + bottom - start - end) / 2;
+}
+
 export default function scrollToElement(element, offset = 0) {
   if (typeof element !== 'object') {
     element = document.querySelector(element);

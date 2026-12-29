@@ -1,4 +1,4 @@
-import scrollToElement, { smoothScroll } from './scroll-to.js';
+import scrollToElement, { revealMenuLink, smoothScroll } from './scroll-to.js';
 
 function getVisibleTarget(trigger) {
   const target = document.querySelector(trigger.dataset.hash);
@@ -9,6 +9,7 @@ function getVisibleTarget(trigger) {
 function init() {
   const triggers = document.querySelectorAll('.scroll-to');
   if (!triggers.length) return;
+  const menu = document.querySelector('.table-of-contents');
   let sections, activeLink;
 
   function observeMenu() {
@@ -42,6 +43,7 @@ function init() {
 
     const nextLink = section?.trigger;
     if (nextLink !== activeLink) {
+      if (!menu.contains(document.activeElement)) revealMenuLink(menu, activeLink ?? triggers[0], nextLink ?? triggers[0]);
       activeLink?.parentElement.classList.remove('active');
       activeLink?.removeAttribute('aria-current');
       nextLink?.parentElement.classList.add('active');
