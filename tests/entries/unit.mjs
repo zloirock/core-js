@@ -1476,9 +1476,11 @@ ok(globalThis.tests['es.array.to-spliced']());
 // native throws, silently changing transpiled output with nothing to catch it
 for (const flavor of ['@core-js/pure', 'core-js']) {
   for (const entry of nullishRejectingEntries) {
-    const helper = require(`${ flavor }/${ entry }`);
+    const path = `${ flavor }/${ entry }`;
+    const helper = require(path);
+    ok(typeof helper == 'function', path);
     for (const nullish of [null, undefined]) {
-      throws(() => helper(nullish).call(nullish), TypeError, `${ flavor }/${ entry } accepted a nullish receiver`);
+      throws(() => helper(nullish), TypeError, `${ path }(${ nullish })`);
     }
   }
 }
