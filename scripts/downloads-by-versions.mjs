@@ -1,6 +1,6 @@
 import semver from 'semver';
 
-const { coerce, cmp } = semver;
+const { coerce, compare } = semver;
 const { cyan, green } = chalk;
 const packages = argv._.includes('main-only')
   ? ['core-js']
@@ -32,9 +32,10 @@ for (const [patch, downloads] of Object.entries(downloadsByPatch)) {
 }
 
 function log(kind, map) {
+  const options = { includePrerelease: true };
   echo(green(`downloads for 7 days by ${ cyan(kind) } releases:`));
   console.table(Object.fromEntries(Object.entries(map).toSorted(([a], [b]) => {
-    return cmp(coerce(a), '>', coerce(b)) ? 1 : -1;
+    return compare(coerce(a, options), coerce(b, options));
   }).map(([version, downloads]) => [
     version,
     { downloads, '%': `${ (downloads / total * 100).toFixed(2).padStart(5) } %` },
