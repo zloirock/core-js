@@ -9,7 +9,6 @@ const agents = [
 ];
 const protocols = ['http', 'https'];
 const limit = Number(argv._[0] ?? 100);
-const attempts = new Map();
 const start = Date.now();
 let tested = 0;
 let withCoreJS = 0;
@@ -65,7 +64,7 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
     } return {};
   }
 
-  while (site = sites.pop()) try {
+  while (site = sites.pop()) for (let attempts = 3; attempts; attempts--) try {
     await browser?.close();
     browser = await chromium.launch();
 
@@ -79,12 +78,10 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
         ? `${ cyan(versions.length) } versions: ${ cyan(versions.join(', ')) }`
         : `version ${ cyan(versions[0]) }` }`)
       : gray('`core-js` is not detected') }`;
+    break;
   } catch {
-    const attempting = (attempts.get(site) ?? 0) + 1;
-    attempts.set(site, attempting);
-    if (attempting < 3) sites.push(site);
+    if (attempts > 1) await sleep(3e3);
     else echo(red(`${ cyan(`${ site }:`) } problems with access`));
-    await sleep(3e3);
   }
 
   return browser?.close();
