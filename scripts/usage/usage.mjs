@@ -33,7 +33,10 @@ function timeout(promise, time) {
   return Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), time).unref())]);
 }
 
-chromium.use(StealthPlugin());
+const stealth = StealthPlugin();
+// newPage sets the user agent. The plugin's override can race navigation and page closure.
+stealth.enabledEvasions.delete('user-agent-override');
+chromium.use(stealth);
 
 // run in parallel
 await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => {
