@@ -10,14 +10,16 @@ import {
 import {
   presenceDecision,
   realmSelectingHostCollapses,
+  inlineCallReturnExpression,
   resolveKey,
   resolveObjectName,
   withFreshPresenceQuestion,
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
-import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
+import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
 import {
   allProxySelectingInit,
+  CENSUS_KEY_NAMES,
   collectFileCensus,
   findNearestVarScopeOwner,
   memberChainKeys,
@@ -355,6 +357,217 @@ for (const parser of adapters) {
   };
   const key = withCanonQuestion(() => withReentrantQuestion(() => read(property, 0), 'census'));
   checkDeep(`${ parser.name }/fresh key during census`, [key, nested], ['Symbol.iterator', null]);
+}
+
+// Different calls can reach the same return expression. Count binding lookups
+// for both equal branches and branches that reach a shared node at different depths.
+for (const parser of adapters) for (const depth of [6, 10]) for (const effect of ['', 'log();']) {
+  for (const shape of ['addition', 'template', 'uneven']) {
+    const calls = [`function k0() { ${ effect } return ""; }`];
+    for (let i = 1; i <= depth; i++) {
+      const prev = `k${ i - 1 }()`;
+      const other = shape === 'uneven' && i > 1 ? `k${ i - 2 }()` : prev;
+      const pair = shape === 'template' ? `\`\${${ prev }}\${${ other }}\`` : `${ prev } + ${ other }`;
+      calls.push(`function k${ i }() { ${ effect } return ${ pair }; }`);
+    }
+    const program = parser.parseAndScope(`${ calls.join('\n') } M["group" + k${ depth }() + "By"] ??= f;`);
+    const path = parser.pickPath(program, 'MemberExpression');
+    const adapter = detectionAdapter(parser, 'usage-pure');
+    const counter = countLookups(adapter);
+    const label = `${ parser.name }/computed install/${ depth }/${ effect }/${ shape }`;
+    check(label, resolveKey({ member: path.node, scope: path.scope, path, adapter, keepsKeyNode: 'whole' }), 'groupBy');
+    const limit = shape === 'uneven' ? 4 * depth ** 2 : 12 * depth;
+    checkTruthy(`${ label }/binding lookups`, counter.lookups > 0 && counter.lookups <= limit, String(counter.lookups));
+  }
+}
+
+// A number stays numeric inside another addition. Only a retained key can
+// include the call, and a depth cutoff cannot decide a shallower question.
+for (const parser of adapters) {
+  const tree = parser.parseAndScope('function k() { log(); return 2; } M[1 + k()] ??= f;');
+  const path = parser.pickPath(tree, 'MemberExpression');
+  const adapter = detectionAdapter(parser, 'usage-pure');
+  const args = { member: path.node, adapter, path, scope: path.scope, keepsKeyNode: 'whole' };
+  const values = withCanonQuestion(() => [
+    resolveKey({ ...args, depth: 64 }),
+    resolveKey(args),
+    resolveKey({ ...args, plusOperand: true }),
+    resolveKey({ ...args, keepsKeyNode: true }),
+    resolveKey({ ...args, depth: 64 }),
+  ]);
+  checkDeep(`${ parser.name }/shared operands`, values, [null, '3', 3, null, null]);
+}
+
+// Lookup and decision-root questions need a private answer per key. A cached
+// answer for one argument cannot name a slot in the next argument.
+for (const parser of adapters) for (const depth of [6, 10]) {
+  const calls = ['function k0() { return ""; }'];
+  for (let i = 1; i <= depth; i++) {
+    const prev = `k${ i - 1 }`;
+    calls.push(`function k${ i }() { return ${ prev }() + ${ prev }(); }`);
+  }
+  const program = parser.parseAndScope(`${ calls.join('\n') }
+    const pick = ({ m }) => m;
+    pick({ ["m" + k${ depth }()]: Map }).groupBy(x, f);
+    pick({ ["m" + k${ depth }()]: Array }).from(x);`);
+  const adapter = detectionAdapter(parser, 'usage-pure');
+  const counter = countLookups(adapter);
+  const label = `${ parser.name }/shared key/${ depth }`;
+  const paths = parser.collectPaths(program, 'MemberExpression');
+  const owners = withCanonQuestion(() => paths.map(path => inlineCallReturnExpression({
+    node: path.node.object,
+    ctx: { scope: path.scope, path, adapter, resolveKey },
+  })?.node?.name));
+  checkDeep(`${ label }/paired arguments`, owners, ['Map', 'Array']);
+  checkTruthy(`${ label }/paired lookups`, counter.lookups > 0 && counter.lookups <= 24 * depth, String(counter.lookups));
+
+  const key = parser.collectPaths(program, 'BinaryExpression').at(-1);
+  const args = { node: key.node, computed: true, scope: key.scope, path: key, adapter };
+  for (const kind of ['lookup', 'root']) withCanonQuestion(() => {
+    for (let i = 0; i < 2; i++) withReentrantQuestion(() => {
+      counter.lookups = 0;
+      check(`${ label }/${ kind } key`, resolveKey(args), 'm');
+      checkTruthy(`${ label }/${ kind } private lookups`, counter.lookups > 0 && counter.lookups <= 12 * depth, String(counter.lookups));
+    }, kind);
+  });
+}
+
+// A write can reach a repeated binding under different sets of active aliases.
+// Crossed aliases above a cycle and a depth cutoff must not expand every route.
+for (const parser of adapters) for (const shape of ['addition', 'cycle', 'depth', 'uneven']) {
+  const keys = [shape === 'cycle' ? 'var k0 = "", b = ""; k0 = b + "x"; b = k0 + "y";' : 'const k0 = "";'];
+  if (shape === 'depth') for (let i = 1; i <= 58; i++) keys.push(`const k${ i } = k${ i - 1 };`);
+  const root = shape === 'depth' ? 'k58' : 'k0';
+  keys.push(`const a0 = ${ root }, b0 = ${ root };`);
+  const depth = shape === 'uneven' ? 14 : 10;
+  for (let i = 1; i <= depth; i++) {
+    const left = `a${ i - 1 }`;
+    const right = shape === 'uneven' && i > 1 ? `a${ i - 2 }` : `b${ i - 1 }`;
+    if (shape === 'depth') keys.push(`const a${ i } = c ? ${ left } : ${ right }, b${ i } = c ? ${ right } : ${ left };`);
+    else keys.push(`const a${ i } = ${ left } + ${ right }, b${ i } = ${ right } + ${ left };`);
+  }
+  const program = parser.parseAndScope(`${ keys.join('\n') } h[a${ depth }] = f;`);
+  const { property } = parser.pickPath(program, 'MemberExpression').node;
+  collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
+  const names = CENSUS_KEY_NAMES.get(program.node);
+  const choice = shape === 'depth';
+  const paths = parser.collectPaths(program, choice ? 'ConditionalExpression' : 'BinaryExpression');
+  const count = countReads(paths.map(path => path.node), choice ? 'consequent' : 'left');
+  const label = `${ parser.name }/write key/${ shape }`;
+  checkDeep(label, names(property, false, { knownArms: true }), choice || shape === 'cycle' ? [] : ['']);
+  checkTruthy(`${ label }/reads`, count.reads > 0 && count.reads <= 2 * depth ** 2, String(count.reads));
+}
+// A cyclic arm that stops at one incoming binding can still reach it through
+// another. Reusing the first partial answer loses two of the four names.
+for (const parser of adapters) {
+  const program = parser.parseAndScope(`
+    var a = "from", b = "fr";
+    if (c) a = b + "";
+    if (c) b = a + "";
+    const q = b, p = q;
+    h[a + p] = f;
+  `);
+  const { property } = parser.pickPath(program, 'MemberExpression').node;
+  collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
+  const names = CENSUS_KEY_NAMES.get(program.node);
+  checkDeep(`${ parser.name }/distinct cycle paths`, names(property, false, { knownArms: true }), ['fromfr', 'fromfrom', 'frfr', 'frfrom']);
+  check(`${ parser.name }/fresh write question`, names(property), null);
+}
+
+// A template's static text consumes no further depth at the last alias.
+for (const parser of adapters) for (const depth of [64, 65]) {
+  const keys = ['const k0 = `from`;'];
+  for (let i = 1; i < depth; i++) keys.push(`const k${ i } = k${ i - 1 };`);
+  const program = parser.parseAndScope(`${ keys.join('\n') } M[k${ depth - 1 }] ??= f;`);
+  const { property } = parser.pickPath(program, 'MemberExpression').node;
+  collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
+  const names = CENSUS_KEY_NAMES.get(program.node);
+  checkDeep(`${ parser.name }/template depth ${ depth }`, names(property), depth === 64 ? ['from'] : null);
+}
+
+// The same binding can exhaust the depth budget on one arm but fit on the
+// other. Only the addition needs to account for the early enum read.
+for (const parser of adapters) {
+  const keys = ['const k0 = "from";'];
+  for (let i = 1; i <= 64; i++) keys.push(`const k${ i } = k${ i - 1 };`);
+  for (const [label, code, expected] of [
+    ['depth', `${ keys.join('\n') } h[c ? k64 : k1] = f;`, ['from']],
+    ['addition', 'function r() { const k = E.A; return Map[c ? (d ? k : k) : k + ""]; } r(); enum E { A = "groupBy" }', null],
+  ]) {
+    const program = parser.parseAndScope(code);
+    const { property } = parser.pickPath(program, 'MemberExpression', path => path.node.computed).node;
+    collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+    const names = CENSUS_KEY_NAMES.get(program.node);
+    const actual = label === 'depth' ? names(property, false, { knownArms: true }) : names(property, true);
+    checkDeep(`${ parser.name }/shared key/${ label }`, actual, expected);
+  }
+}
+
+// Even a hit must report the names it tested to its caller.
+for (const parser of adapters) {
+  const program = parser.parseAndScope(`
+    var a = b, b = d, c = e;
+    if (flag) c = "x";
+    var d = c;
+    if (flag) d = b + "of";
+    var e = b, g = a;
+    h[c + g] = f;
+  `);
+  const { property } = parser.pickPath(program, 'MemberExpression').node;
+  collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+  const names = CENSUS_KEY_NAMES.get(program.node);
+  checkDeep(`${ parser.name }/nested cycle checks`, names(property, false, { knownArms: true }), ['xx']);
+}
+
+// The same source expression can be handed to two bindings through a pattern,
+// even when its identifier occurs only once in the file.
+for (const parser of adapters) for (const array of [false, true]) {
+  const keys = ['const k0 = "";'];
+  for (let i = 1; i <= 12; i++) {
+    const prev = `k${ i - 1 }`;
+    keys.push(
+      array
+        ? `const o${ i } = [${ prev }], [a${ i }] = o${ i }, [b${ i }] = o${ i };`
+        : `const o${ i } = { x: ${ prev } }, { x: a${ i }, x: b${ i } } = o${ i };`,
+      `const k${ i } = a${ i } + b${ i };`,
+    );
+  }
+  const program = parser.parseAndScope(`${ keys.join('\n') } h[k12] = f;`);
+  const { property } = parser.pickPath(program, 'MemberExpression').node;
+  collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
+  const names = CENSUS_KEY_NAMES.get(program.node);
+  const paths = parser.collectPaths(program, 'BinaryExpression');
+  const count = countReads(paths.map(path => path.node), 'left');
+  const label = `${ parser.name }/shared pattern key/${ array }`;
+  checkDeep(label, names(property), ['']);
+  checkTruthy(`${ label }/reads`, count.reads > 0 && count.reads <= 3 * paths.length, String(count.reads));
+}
+
+// Doubling a nonempty string can exceed the engine limit in a small source.
+// Stop on excessive work before an accidental loss of sharing can hang the test.
+for (const parser of adapters) for (const template of [true, false]) {
+  const keys = ['const k0 = "x";'];
+  for (let i = 1; i <= 29; i++) {
+    const prev = `k${ i - 1 }`;
+    const pair = template ? `\`\${${ prev }}\${${ prev }}\`` : `${ prev } + ${ prev }`;
+    keys.push(`const k${ i } = ${ pair };`);
+  }
+  const program = parser.parseAndScope(`${ keys.join('\n') } M[k29] ??= f;`);
+  const path = parser.pickPath(program, 'MemberExpression');
+  const adapter = detectionAdapter(parser, 'usage-pure');
+  let visits = 0;
+  const leaf = program.node.body[0].declarations[0].init;
+  Object.defineProperty(leaf, 'value', {
+    configurable: true,
+    get() {
+      if (++visits > 100) throw new Error('Repeated key expansion');
+      return 'x';
+    },
+  });
+  const label = `${ parser.name }/string limit/${ template }`;
+  check(`${ label }/read`, resolveKey({ member: path.node, scope: path.scope, path, adapter }) === null, true);
+  collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
+  check(`${ label }/write`, CENSUS_KEY_NAMES.get(program.node)(path.node.property) === null, true);
 }
 
 // A logical key asks for both the name and its symbol source. In a cycle of

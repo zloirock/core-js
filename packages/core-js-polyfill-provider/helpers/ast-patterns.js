@@ -172,18 +172,18 @@ export function asProxyGlobalName(name) {
 // they touch no user-declared field, unlike a base this module holds a binding for but cannot read
 export const KNOWN_GLOBAL_CONSTRUCTORS = new Set(Object.keys(knownBuiltInReturnTypes.constructors));
 
-// an entry-path segment is kebab-case and its capitalization is NOT recoverable by conversion:
-// `is-nan` reads back as `isNan`, `raw-json` as `rawJson`, `utc` as `utc`. every one of those
-// misses the registry, and a miss is silent - the caller reads it as "not a known static" and
-// falls back to its widest answer. the registry spells the member exactly and no two built-in
-// names differ only by case, so its own keys resolve what the conversion cannot. the CONSTRUCTOR
-// half of the same question already has a canonical answer in `entryToGlobalHint`
-export function staticMemberFromEntrySegment(constructor, segment) {
-  const camel = kebabToCamel(segment);
-  const methods = knownBuiltInReturnTypes.staticMethods[constructor];
-  if (!methods || Object.hasOwn(methods, camel)) return camel;
-  const lowered = camel.toLowerCase();
-  return Object.keys(methods).find(key => key.toLowerCase() === lowered) ?? camel;
+// an entry-path segment is kebab-case and loses both capitalization and underscores: `is-nan` reads
+// back as `isNan`, `raw-json` as `rawJson`, `utc` as `utc`, `max-safe-integer` as `maxSafeInteger`.
+// a wrong key can hide a type, discard a live import or trigger recursive rewriting.
+// `builtInDefinitions.statics` resolves exact camelCase and uppercase snake-case constants, and
+// `knownBuiltInReturnTypes.staticMethods` resolves acronym methods like `isNaN`, `rawJSON` and
+// `Date.UTC`. the CONSTRUCTOR half of the same question already lives in `entryToGlobalHint`
+export function staticMemberFromEntrySegment(owner, segment) {
+  const name = kebabToCamel(segment);
+  if (Object.hasOwn(builtInDefinitions.statics, owner) && Object.hasOwn(builtInDefinitions.statics[owner], name)) return name;
+  const member = VALID_KEBAB.test(segment) ? segment.replaceAll('-', '_').toUpperCase() : name;
+  if (Object.hasOwn(builtInDefinitions.statics, owner) && Object.hasOwn(builtInDefinitions.statics[owner], member)) return member;
+  return Object.keys(knownBuiltInReturnTypes.staticMethods[owner] ?? {}).find(key => key.toLowerCase() === name.toLowerCase()) ?? name;
 }
 
 // typed AST node predicate - excludes scalars, SourceLocation objects, and foreign markers
@@ -1369,9 +1369,8 @@ export function bodyRunsAtInvocation(fnNode, callNode, parentNode) {
 // the invocation whose evaluation runs this function's body at its own source position, or null: the
 // IIFE exemption every timing question shares. ONE shape forfeits it - a named function EXPRESSION
 // that reads its own name can hand itself out (`return f`) and re-run after any later write, so the
-// body does not run only here. what the ARGUMENT region does is a READ-side question and lives with
-// the read step: the region runs before the body and so before everything after the call, which is
-// exactly why it cannot disturb lifting a write OUT of that body
+// body does not run only here. Arguments run before the body, so they cannot disturb lifting
+// a write out of it. They can still affect the order of reads and conditional writes inside it.
 export function runsAtImmediateInvocation(fnPath) {
   const call = immediateInvocationOf(fnPath);
   if (!call || !bodyRunsAtInvocation(fnPath.node, call.node, fnPath.parentPath?.node)) return null;
@@ -2736,12 +2735,11 @@ export function refuseReentry() {
   refusedReentries++;
 }
 
-// A test, its static receiver and a computed key in the mutation census
-// can each share answers locally. A binding or decision lookup can re-enter
-// an unfinished proof, so even these private scopes stay closed there.
-export function presenceReadScope() {
-  const { lookup, root } = narrowingQuestions;
-  return reentrantQuestions && !lookup && !root ? { depth: reentrantQuestions } : null;
+// Only a single computed key may share answers inside an unfinished lookup.
+// An outer test or key can supply its scope only at the same reentry depth.
+export function presenceReadScope(ownKey = false, present = null, outer = null) {
+  return !reentrantQuestions || !ownKey && (narrowingQuestions.root || narrowingQuestions.lookup) ? null
+    : present?.depth === reentrantQuestions ? present : outer?.depth === reentrantQuestions ? outer : { depth: reentrantQuestions };
 }
 
 // ... the presence test's own read, re-entrant for the per-node answers alone
@@ -3805,9 +3803,9 @@ function anySloppyOwnerAbove(path) {
   let answer = anySloppyOwnerAboveCache.get(nearest.node);
   if (answer === undefined) {
     answer = false;
-    // Modules cannot have an Annex-B owner. Do not inspect function directives there,
-    // especially when the lookup is in a parameter and cannot see the body at all.
-    if (programIsScript(rootProgramOf(path))) {
+    // Skip function directives in modules. A path cut short by a split declaration cannot rule out a script.
+    const root = rootProgramOf(path);
+    if (root?.type !== 'Program' || programIsScript(root)) {
       for (let owner = nearest; owner && !answer; owner = findNearestVarScopeOwner(owner.parentPath)) {
         answer = isSloppyAtPath(owner);
       }
@@ -13356,14 +13354,14 @@ export function findTSRuntimeBindingInPath(path, name, stopNode = null) {
   // which slots evaluate at definition time is the shared slot canon (`definitionTimeSlotOf`);
   // this climb asks it the binding question, the `this`-anchor walks ask it theirs
   const frames = useRegionFrames(path);
-  const { definitionTimeFrames } = frames;
   // a use in a function's PARAMETER LIST sees the parameter properties beside it, but nothing
   // the body declares - the same region rule the var climb and the native trackers apply - and so
   // does a use inside a closure written in one (`closureRegions`)
   const paramFrame = frames.paramOwner?.node ?? null;
   const closureFrames = frames.closureRegions.functions;
-  for (let cur = memberContextPath(path), child; cur && cur.node !== stopNode; child = cur.node, cur = memberContextPath(cur.parentPath)) {
-    if (!cur.node || definitionTimeFrames?.has(cur.node) || (child && cur.node.discriminant === child)) continue;
+  for (let cur = memberContextPath(path), child; cur; child = cur.node, cur = memberContextPath(cur.parentPath)) {
+    if (cur.node && cur.node === stopNode) break;
+    if (!cur.node || frames.definitionTimeFrames?.has(cur.node) || (child && cur.node.discriminant === child)) continue;
     if (cur.node !== paramFrame && !closureFrames.includes(cur.node)) {
       const binding = getTSRuntimeBindings(cur.node)?.get(name);
       if (binding === true || (binding && readsNamespaceConstEnum(path, name, binding))) return true;
@@ -17052,7 +17050,7 @@ export function programHasModuleThis(program) {
 export function programExposesDeclaration(program, path) {
   if (!programTopLevelIsRealm(program)) return false;
   const holder = path.parentPath;
-  if (holder?.node === program) return true;
+  if (holder?.node === null || holder?.node === program) return true;
   if (holder?.node.type === 'VariableDeclaration') {
     return holder.parentPath?.node === program || holder.node.kind === 'var' && findNearestVarScopeOwner(holder)?.node === program;
   }
@@ -17677,8 +17675,8 @@ function isDeferredFieldValueNode(node, childNode) {
 // function body (runs at call time) OR an INSTANCE class-field initializer VALUE (runs at
 // construction / `new`-time)? a static field, a StaticBlock, any computed key and a method's
 // decorators run at class-eval (straight-line), so they are NOT deferred. the function arm is
-// conservative about an immediately invoked body: the READ-side step below exempts it, the write side
-// keeps the conservative answer. single source of truth for the deferral predicate
+// conservative about an immediately invoked body. The caller can refine this answer using
+// the call site and the order of argument evaluation.
 export function isDeferredContextStep(node, child) {
   if (!node) return false;
   if (FUNCTION_LIKE_NODE_TYPES.has(node.type)) {
@@ -17695,9 +17693,7 @@ export function readStepIsDeferred(p, child) {
   if (!isDeferredContextStep(p.node, child)) return false;
   if (!FUNCTION_LIKE_NODE_TYPES.has(p.node.type)) return true;
   const call = runsAtImmediateInvocation(p);
-  // the argument region evaluates BEFORE the body, so a write there lands between the source position
-  // of a read inside that body and the read itself: the read is not straight-line after all. only the
-  // READ side asks this - a write lifted OUT of the body is unaffected, the region ran before it too
+  // Arguments run before the body, so a write there precedes reads and conditional writes inside it.
   return !call || invocationArgumentWrites(call.node);
 }
 
@@ -17723,7 +17719,7 @@ export function throwCatchHandler(path) {
 // runs at construction. bounded at the binding's own scope, so a read in the SAME activation as the
 // writes keeps its positional order. the one predicate behind both the value-union and the type narrow
 export function readRunsDeferredWithin(usagePath, stopNode) {
-  for (let p = usagePath?.parentPath, child = usagePath; p?.node && p.node !== stopNode; child = p, p = p.parentPath) {
+  for (let p = usagePath?.parentPath, child = usagePath; p && p.node !== stopNode; child = p, p = p.parentPath) {
     if (readStepIsDeferred(p, child)) return true;
   }
   return false;

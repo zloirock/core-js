@@ -146,6 +146,38 @@ for (const parser of adapters) for (const [name, expression, expected, parameter
 check('all guarded rows were checked', guardedChecked, adapters.length * guardedRows.length);
 check('guarded selection coverage floor', guardedChecked >= 32, true);
 
+// A guard can supply a read, but cannot take the place of the assignment target.
+for (const parser of adapters) for (const [source, expected] of [
+  ['(flag ? globalThis : other).Array.from', 'Array'],
+  ['(flag ? globalThis : other).Array.from ||= fallback', null],
+  ['(flag ? globalThis : other).Array.from++', null],
+  ['let C: any = []; if (flag) C = Array; ((C.from as any)!) ??= fallback', null],
+]) {
+  const tree = parser.parseAndScope(`function install(flag, other, fallback) { ${ source }; }`);
+  const path = parser.pickPath(tree, 'MemberExpression', at => at.node.property.name === 'from');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const meta = handleMemberExpressionNode({
+    node: path.node,
+    path,
+    scope: path.scope,
+    adapter,
+    resolvePure: resolve,
+    handledObjects: new WeakSet(),
+    suppressProxyGlobals: new WeakSet(),
+  });
+  check(`${ parser.name }: ${ source }`, meta?.guardedAliasHint ?? null, expected);
+  // An imported receiver can supply a hint independently of member detection.
+  const plan = planGuardedStaticNarrow({
+    memberNode: path.node,
+    parent: path.parentPath.node,
+    path,
+    adapter,
+    resolvePure: resolve,
+    meta: { key: 'from', guardedAliasHint: 'Array', captureGuardReceiver: true },
+  });
+  check(`${ parser.name }: ${ source } plan`, Boolean(plan), expected !== null);
+}
+
 // A reparse keeps the raw arm of the already rendered identity guard. A constructor
 // imported for a different member, or a test against a different object, settles nothing.
 for (const parser of adapters) for (const [name, test, fallback, expected] of [

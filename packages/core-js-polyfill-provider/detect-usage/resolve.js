@@ -2959,7 +2959,7 @@ export function decidedLiveOperand(node, ctx) {
 // the name and symbol walks can still meet the same choice along many paths.
 function guardedKeyAnswer(kind, context, node, seen, question) {
   const outer = keyScope;
-  keyScope = presenceScope ?? outer ?? presenceReadScope();
+  keyScope = presenceReadScope(true, presenceScope, outer);
   try {
     return guardedCanonAnswer(kind, context, node, seen, question, keyScope);
   } finally {
@@ -5905,6 +5905,8 @@ export function resolveKey({
   requireInitialized = false,
   plusOperand = false,
 }) {
+  // Only 'whole' keeps calls inside a template or addition. A receiver rewrite can replay just a top-level call.
+  const keepsParts = keepsKeyNode === 'whole' && keepsKeyNode;
   while (true) {
     // an over-deep chain and an ABSENT key answer alike: a mutator called with fewer arguments than it
     // takes (`Object.defineProperty(target)`) leaves the key slot empty - legal source that throws at
@@ -5942,41 +5944,6 @@ export function resolveKey({
     if (adapter.isStringLiteral(node) || isNumericLiteralKeyNode(node)) {
       return adapter.isStringLiteral(node) ? adapter.getStringValue(node) : plusOperand ? node.value : String(node.value);
     }
-    // `at` -> 'at'; `${'iter'}${'ator'}` -> 'iterator' when every interpolation resolves to a literal
-    if (node.type === 'TemplateLiteral') {
-      const single = singleQuasiString(node);
-      if (single !== null) return single;
-      let out = '';
-      for (let i = 0; i < node.quasis.length; i++) {
-        // tagged template with invalid escape (`\\xZ`, `\\u{...}`) leaves `cooked === null`
-        // post-ES2018. bailing here is right - the cooked form is what runtime concat would
-        // see, so we can't form a valid lookup key without it
-        const { cooked } = node.quasis[i].value;
-        if (cooked === null || cooked === undefined) return null;
-        out += cooked;
-        if (i < node.expressions.length) {
-          // fork `seen` per interpolation - same-binding reuse (`${k}${k}`) must not
-          // trip the cycle guard after the first interpolation mutates a shared Set.
-          // mirrors the fork pattern in the BinaryExpression `+` branch below
-          const part = resolveKey({
-            scope,
-            adapter,
-            path,
-            resolveStaticKey,
-            usageNode,
-            bailOnSideEffectKey,
-            requireInitialized,
-            node: node.expressions[i],
-            computed: true,
-            seen: new Set(seen),
-            depth: depth + 1,
-          });
-          if (part === null) return null;
-          out += part;
-        }
-      }
-      return out;
-    }
     if (node.type === 'Identifier' && computed) {
       const hop = followKeyIdentifier({ node, seen, scope, adapter, path, usageNode, requireInitialized });
       if (hop?.symbolKey) return plusOperand ? null : hop.symbolKey;
@@ -5988,39 +5955,54 @@ export function resolveKey({
         continue;
       }
     }
-    // string concatenation: 'a' + 'b'
-    if (node.type === 'BinaryExpression' && node.operator === '+') {
-      // fork `seen` per branch so `a + a` (same binding both sides) doesn't mis-trigger the
-      // cycle guard on the right branch after the left added `a` to the shared Set
-      const left = resolveKey({
+    // Two calls or aliases can reach the same return expression at every level.
+    // Share its fold within the current question, with each operand's own cycle guard.
+    if (node.type === 'TemplateLiteral' || node.type === 'BinaryExpression' && node.operator === '+') {
+      if (node.type === 'TemplateLiteral' && !node.expressions.length) return singleQuasiString(node);
+      const inputs = {
         scope,
         adapter,
         path,
         resolveStaticKey,
         usageNode,
         bailOnSideEffectKey,
+        keepsKeyNode: keepsParts,
         requireInitialized,
-        plusOperand: true,
-        node: node.left,
         computed: true,
-        seen: new Set(seen),
         depth: depth + 1,
+      };
+      const answer = guardedKeyAnswer(resolveKey, [...Object.values(inputs), plusOperand], node, seen, () => {
+        if (node.type === 'BinaryExpression') {
+          const [left, right] = [node.left, node.right].map(operand => resolveKey({
+            ...inputs,
+            node: operand,
+            plusOperand: true,
+            seen: new Set(seen),
+          }));
+          if (left === null || right === null) return null;
+          try {
+            return plusOperand ? left + right : String(left + right);
+          } catch (error) {
+            if (error instanceof RangeError) return null;
+            throw error;
+          }
+        }
+        let out = '';
+        for (let i = 0; i < node.quasis.length; i++) {
+          const { cooked } = node.quasis[i].value;
+          if (cooked === null || cooked === undefined) return null;
+          const value = i < node.expressions.length ? resolveKey({ ...inputs, node: node.expressions[i], seen: new Set(seen) }) : '';
+          if (value === null) return null;
+          try {
+            out += cooked + value;
+          } catch (error) {
+            if (error instanceof RangeError) return null;
+            throw error;
+          }
+        }
+        return out;
       });
-      const right = resolveKey({
-        scope,
-        adapter,
-        path,
-        resolveStaticKey,
-        usageNode,
-        bailOnSideEffectKey,
-        requireInitialized,
-        plusOperand: true,
-        node: node.right,
-        computed: true,
-        seen: new Set(seen),
-        depth: depth + 1,
-      });
-      if (left !== null && right !== null) return plusOperand ? left + right : String(left + right);
+      if (answer !== null || node.type === 'TemplateLiteral') return answer;
     }
     // Symbol.X computed access - Symbol.iterator, Symbol['iterator'], Symbol[key] where key = 'iterator'
     // fork `seen` per side so shared-binding probe (e.g. `obj[s[s]]` re-entering `s`) doesn't

@@ -24,7 +24,6 @@ import {
   isAliasProxyRoot,
   isForXWriteTarget,
   isMemberMutationContext,
-  peelTransparentExprAncestorPath,
   isMemberWriteHost,
   logicalSlotPatchHost,
   isDeoptedStaticRead,
@@ -1768,8 +1767,7 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
     }
     // ... none for a member the source WRITES through (`box.C.groupBy ||= f`, `++`, `delete`): the write needs
     // the member as its target, and a guard would split it into a read
-    const host = path && peelTransparentExprAncestorPath(path);
-    const written = !!host && isMemberMutationContext(host.node, host.parentPath?.node, host.parentPath?.parentPath?.node);
+    const written = isMemberWriteHost(path);
     if (guardedConstructors.length && !keyEffects.length && !written) Object.assign(meta, {
       guardedAliasHint: guardedConstructors[0],
       guardedWriteObjects: guardedConstructors,
@@ -1823,7 +1821,7 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
           && resolvePure({ kind: 'global', name: branch.object }, null));
       if (realm) guardedRealms.push(realm.object);
     }
-    if (!objectName && guardedRealms.length && !keyEffects.length
+    if (!objectName && !written && guardedRealms.length && !keyEffects.length
       && (!isMutatedGlobalSlot(adapter, key, slotRead) || heldRealm && adapter.repeatedGlobalWriter?.(key, path))) {
       Object.assign(meta, {
         guardedAliasHint: guardedRealms[0],
@@ -1854,7 +1852,7 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
     // root the alias question names is the receiver's VALUE - a sequence's tail, its prefix
     // running once inside the captured receiver (`(eff(), realm).Array.of` reads `realm`)
     // A prototype-only key cannot produce this static guard, whatever the alias chain names.
-    const receiver = !objectName && !keyEffects.length && hasStaticDefinitionKey(key) && unwrapRuntimeExpr(classifyTarget);
+    const receiver = !objectName && !written && !keyEffects.length && hasStaticDefinitionKey(key) && unwrapRuntimeExpr(classifyTarget);
     const receiverRoot = peelReceiverSequenceTail(receiver?.object);
     // ... a chain ROOTED AT A SELECTION (`(c ? realm() : opaque()).Array.of`), read directly or through
     // a const alias of the chain (`const h = (...).Array; h.of`), names its candidates by the ARMS: an
@@ -2079,7 +2077,7 @@ export function planGuardedStaticNarrow({
   pattern = null,
   injectorState = null,
 }) {
-  if (!isMemberAccessNode(memberNode) || parent?.operator === 'delete') return null;
+  if (!isMemberAccessNode(memberNode) || (path?.node === memberNode ? isMemberWriteHost(path) : parent?.operator === 'delete')) return null;
   // A lowered optional still observes the environment probe; substituting a backed
   // realm hop here would let the following unguarded reads run on an absent host.
   if (POSSIBLE_GLOBAL_OBJECTS.has(meta.key) && runStandsInLoweredGuardTest(path, unwrapRuntimeExpr)) return { bail: true };
@@ -2669,8 +2667,7 @@ export function handleMemberExpressionNode({
       // ... and a member the source WRITES through (`A.from += x`, `A.from++`, `delete A.from`) is
       // no read the guard may split: its alternate would hold the write while the consequent drops it
       const hasKeyEffects = (meta?.sideEffects?.length ?? 0) > (meta?.receiverEffectCount ?? 0);
-      if (guardedHint && (!hasKeyEffects || parameterOwners?.size)
-        && !isMemberMutationContext(node, path.parentPath?.node, path.parentPath?.parentPath?.node)) {
+      if (guardedHint && (!hasKeyEffects || parameterOwners?.size) && !isMemberWriteHost(path)) {
         // an OPTIONAL member on an unknown receiver builds no meta at all - synthesize a
         // guard-only one so the pure callbacks still see the read (they render and return).
         // `bailOnSideEffectKey` keeps the same raw canon for the synthesized shape

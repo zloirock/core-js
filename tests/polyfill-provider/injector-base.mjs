@@ -235,6 +235,64 @@ runBoth(
   },
 );
 
+runBoth(
+  'liveness/ctor-static number constants',
+  'import _Number from "@core-js/pure/actual/number/constructor";\n'
+  + 'import _Number$EPSILON from "@core-js/pure/actual/number/epsilon";\n'
+  + 'import _Number$MAX_SAFE_INTEGER from "@core-js/pure/actual/number/max-safe-integer";\n'
+  + 'import _Number$MIN_SAFE_INTEGER from "@core-js/pure/actual/number/min-safe-integer";\n'
+  + '_Number.EPSILON; _Number.MAX_SAFE_INTEGER; _Number.MIN_SAFE_INTEGER;',
+  (adapter, programPath, label) => {
+    const census = collectInjectorCensus(programPath.node, {
+      pureNames: new Set(['_Number', '_Number$EPSILON', '_Number$MAX_SAFE_INTEGER', '_Number$MIN_SAFE_INTEGER']),
+    });
+    const isLive = createPureImportLiveness({
+      pureImports: new Map([
+        ['usage-pure/number/constructor', '_Number'],
+        ['usage-pure/number/epsilon', '_Number$EPSILON'],
+        ['usage-pure/number/max-safe-integer', '_Number$MAX_SAFE_INTEGER'],
+        ['usage-pure/number/min-safe-integer', '_Number$MIN_SAFE_INTEGER'],
+      ]),
+      existingPureImports: new Map(),
+      census,
+    });
+    checkTruthy(`${ label } :: Number.EPSILON read keeps number/epsilon`, isLive('usage-pure/number/epsilon', '_Number$EPSILON'));
+    checkTruthy(
+      `${ label } :: Number.MAX_SAFE_INTEGER read keeps number/max-safe-integer`,
+      isLive('usage-pure/number/max-safe-integer', '_Number$MAX_SAFE_INTEGER'),
+    );
+    checkTruthy(
+      `${ label } :: Number.MIN_SAFE_INTEGER read keeps number/min-safe-integer`,
+      isLive('usage-pure/number/min-safe-integer', '_Number$MIN_SAFE_INTEGER'),
+    );
+  },
+);
+
+runBoth(
+  'liveness/ctor-static camelCase miss for number constant',
+  'import _Number from "@core-js/pure/actual/number/constructor";\n'
+  + 'import _Number$MAX_SAFE_INTEGER from "@core-js/pure/actual/number/max-safe-integer";\n'
+  + '_Number.maxSafeInteger;',
+  (adapter, programPath, label) => {
+    const census = collectInjectorCensus(programPath.node, {
+      pureNames: new Set(['_Number', '_Number$MAX_SAFE_INTEGER']),
+    });
+    const isLive = createPureImportLiveness({
+      pureImports: new Map([
+        ['usage-pure/number/constructor', '_Number'],
+        ['usage-pure/number/max-safe-integer', '_Number$MAX_SAFE_INTEGER'],
+      ]),
+      existingPureImports: new Map(),
+      census,
+    });
+    check(
+      `${ label } :: camelCase _Number.maxSafeInteger does not keep number/max-safe-integer`,
+      isLive('usage-pure/number/max-safe-integer', '_Number$MAX_SAFE_INTEGER'),
+      false,
+    );
+  },
+);
+
 // a use ONLY inside a `:` type slot is behind the annotation wall: erased at runtime, it
 // keeps no import (babel's own uid scan draws the same wall; the erased reference cannot
 // execute the module's attachment either)

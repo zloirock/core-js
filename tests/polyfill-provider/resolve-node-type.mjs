@@ -17326,6 +17326,20 @@ for (const [label, code, deferred] of [
   });
 }
 
+runBoth(
+  'read-side deferral through a split declaration',
+  'function read(x: string) { const { parse } = JSON, item = x.at(0); return [parse, item]; }',
+  (adapter, prog, lbl) => {
+    const call = adapter.pickPath(prog, 'CallExpression');
+    const declaration = call.parentPath.parentPath;
+    const block = declaration.parentPath;
+    declaration.node = null;
+    check(`${ lbl }/program`, readRunsDeferredWithin(call, prog.node), true);
+    check(`${ lbl }/block`, readRunsDeferredWithin(call, block.node), false);
+    check(`${ lbl }/function`, readRunsDeferredWithin(call, block.parentPath.node), false);
+  },
+);
+
 // --- the deferred read observes the writes after it: every positional narrow gates on the step ---
 
 runBoth(

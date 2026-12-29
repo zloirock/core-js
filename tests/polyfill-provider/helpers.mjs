@@ -1,5 +1,7 @@
+import builtInDefinitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import { matchSelfDefaultTernarySlot } from '../../packages/core-js-polyfill-provider/resolve-node-type/value-ops.js';
 import { receiverPerformsEveryInitEffect } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
+import { pureEntryTarget } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { entryToGlobalHint } from '../../packages/core-js-polyfill-provider/index.js';
 import {
   findUniqueName,
@@ -2903,19 +2905,38 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
     ['Array', 'from', 'from'],
     ['Array', 'from-async', 'fromAsync'],
     ['Reflect', 'set-prototype-of', 'setPrototypeOf'],
+    ['Symbol', 'to-string-tag', 'toStringTag'],
     // the conversion answers `isNan` / `rawJson` / `isRawJson` / `utc` here
     ['Number', 'is-nan', 'isNaN'],
     ['JSON', 'raw-json', 'rawJSON'],
     ['JSON', 'is-raw-json', 'isRawJSON'],
     ['Date', 'utc', 'UTC'],
+    // uppercase snake-case constants lose both case and underscores in kebab entry segments
+    ['Number', 'epsilon', 'EPSILON'],
+    ['Number', 'max-safe-integer', 'MAX_SAFE_INTEGER'],
+    ['Number', 'min-safe-integer', 'MIN_SAFE_INTEGER'],
   ];
   for (const [constructor, segment, want] of members) {
     check(`staticMemberFromEntrySegment/${ constructor }.${ segment }`, staticMemberFromEntrySegment(constructor, segment), want);
   }
-  // an unresolved constructor and a segment the table does not name both keep the plain
-  // conversion rather than inventing a key
+  // an unresolved constructor, prototype keys, malformed separators and segments the table does not
+  // name all keep the plain conversion rather than inventing or merging a key
   check('staticMemberFromEntrySegment/no constructor', staticMemberFromEntrySegment(null, 'is-nan'), 'isNan');
   check('staticMemberFromEntrySegment/unknown member', staticMemberFromEntrySegment('Number', 'no-such-method'), 'noSuchMethod');
+  check('staticMemberFromEntrySegment/wrong owner constant', staticMemberFromEntrySegment('Array', 'epsilon'), 'epsilon');
+  check('staticMemberFromEntrySegment/missing separators', staticMemberFromEntrySegment('Number', 'maxsafeinteger'), 'maxsafeinteger');
+  check('staticMemberFromEntrySegment/shifted separator', staticMemberFromEntrySegment('Number', 'maxs-afe-integer'), 'maxsAfeInteger');
+  check('staticMemberFromEntrySegment/underscore input', staticMemberFromEntrySegment('Number', 'max_safe_integer'), 'max_safe_integer');
+  check('staticMemberFromEntrySegment/prototype owner key', staticMemberFromEntrySegment('toString', 'call'), 'call');
+  // every pure static dependency in compat definitions must round-trip back to its exact owner and key
+  for (const [owner, statics] of Object.entries(builtInDefinitions.statics)) {
+    for (const [key, desc] of Object.entries(statics)) {
+      if (desc.pure?.dependencies) for (const dep of desc.pure.dependencies) {
+        check(`staticMemberFromEntrySegment/round-trip ${ dep }`, staticMemberFromEntrySegment(owner, dep.split('/').at(-1)), key);
+        checkDeep(`pureEntryTarget/round-trip ${ dep }`, pureEntryTarget(dep), { global: owner, member: key });
+      }
+    }
+  }
 }
 
 // the desugared-default ternary (`_ref === void 0 ? D : _ref`) is matched by SHAPE, and equality has

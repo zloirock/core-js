@@ -258,6 +258,29 @@ for (const [name, capture] of [['alias', 'Array'], ['heritage', 'class extends A
   checkTruthy(`${ name } beside a rewritten pattern of a tree without positions`, /array\/from/.test(code));
 }
 
+// The write moves with the class when the pattern splits the declaration.
+// The reader can run before either writer, even without source positions.
+for (const other of ['', 'export function replace(value) { globalThis.Array = value; }']) {
+  const source = `${ other } export function install(value) { const { parse } = JSON, C = class { static stored = (globalThis.Array = value); }; `
+    + 'return C; } export function read(xs) { return Array.from(xs); }';
+  const { code } = await transformFromAstAsync(await parseWithoutPositions(source), source, { ...base, cloneInputAst: false, plugins: [[plugin, options]] });
+  checkTruthy(`global store in a moved field without positions/additional writer: ${ !!other }`, /array\/from/.test(code));
+}
+
+// A previous pass moved the reference to Bag into the constructor and removed the field.
+{
+  const source = 'class Bag extends Array { debug = Bag.name; constructor(...a) { super(...a); Bag.of = () => 31; } } export const r = Bag.of(6)[0];';
+  const { code } = await transformAsync(source, {
+    ...base,
+    passPerPreset: true,
+    presets: [
+      () => ({ plugins: [lowering('class-properties')] }),
+      () => ({ plugins: [[plugin, options], lowering('modules-commonjs')] }),
+    ],
+  });
+  check('a removed field containing a reference to its class', execute(code).exports.r, 6);
+}
+
 // Another plugin builds member nodes without positions. The class stored right before the read still owns it, so the
 // output needs no native static.
 {

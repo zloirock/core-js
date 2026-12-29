@@ -341,6 +341,10 @@ const CTOR_ALIAS_SOURCE_TYPES = new Set([
   'LogicalExpression',
 ]);
 
+// In-flight container slots walked from `aliasWriteCtorNames`: re-entering the same cell cuts the
+// cycle through `cycleGuardHas` so neither stack overflow nor factorial write-order walks occur.
+const aliasMemberSlots = new WeakMap();
+
 // Constructor candidates from a binding's reaching values, including selectable initializer arms
 // and writes absent from the alias registry (`M = globalThis.Map`). Candidates justify identity
 // guards, never an unconditional receiver proof; imported pure namespaces already own their entry.
@@ -414,12 +418,25 @@ export function aliasWriteCtorNames({ name, scope, adapter, path, binding = unde
     }
     const resolved = resolveObjectName({ objectNode: node, ...hop.ctx, usageNode: hop.readNode });
     if (resolved || !isMemberAccessNode(node)) return resolved;
-    const { root, keys } = containerReadChain(node, hop.ctx);
-    const arms = root && aliasSlotWritten(root, keys, adapter, hop.ctx) ? [] : null;
-    const ctx = arms ? { ...hop.ctx, unionSink: [], selectionSink: arms } : hop.ctx;
-    const found = staticContainerReceiverName({ node, ...ctx, adapter: readKeepingAdapter(hop.ctx.adapter) });
-    if (arms?.length) hints.push(...guardableSelectionArms(arms, adapter));
-    return found;
+    const { root, keys, privateKey } = containerReadChain(node, hop.ctx);
+    const rootBinding = root?.type === 'Identifier'
+      ? adapter.getBinding?.({ scope: hop.ctx.scope, name: root.name, path: hop.ctx.path, read: root }) : null;
+    const owner = rootBinding?.node ?? bindingDeclarationPath(rootBinding)?.node ?? node;
+    const slot = contextAnswerTable(aliasMemberSlots, owner, [root?.name, privateKey, ...keys]);
+    if (cycleGuardHas(slot, slot)) return null;
+    slot.set(slot, true);
+    try {
+      // In usage-global, staticContainerReceiverName only copies unionSink into selectionSink
+      // for classes and private brand checks, never for an array literal.
+      const arms = root && (adapter.method !== 'usage-global' || unwrapRuntimeExpr(owner.init)?.type !== 'ArrayExpression')
+        && aliasSlotWritten(root, keys, adapter, hop.ctx) ? [] : null;
+      const ctx = arms ? { ...hop.ctx, unionSink: [], selectionSink: arms } : hop.ctx;
+      const found = staticContainerReceiverName({ node, ...ctx, adapter: readKeepingAdapter(hop.ctx.adapter) });
+      if (arms?.length) hints.push(...guardableSelectionArms(arms, adapter));
+      return found;
+    } finally {
+      slot.delete(slot);
+    }
   }
   const values = reachableAliasValues({
     // A loop head has no declarator initializer; its proven element is a guard candidate.
@@ -5420,13 +5437,24 @@ function collectStoredParameterStatics(valuePath, adapter, sink) {
 // standing in an arm the build never takes reaches nothing (`writeNeverRuns`). each is read for its
 // VALUE, as the mirror reads a level (`levelLiteralThroughIife`): an effect prefix runs where the
 // source spells it, which the selection standing in place keeps, and a store yields what it installs
-function walkAlternativesIntoSink({ hop, walk, values, walkPath = walk.walkPath, containerPath = walk.containerPath, written, skip = 0 }) {
+// A trial checks each live write and each of its arms separately. Every one must stop
+// at an empty value or a parameter (an equal-length return still checks the cell's initial element).
+function walkAlternativesIntoSink(
+  { hop, walk, values, walkPath = walk.walkPath, containerPath = walk.containerPath, written, skip = 0 },
+  trial,
+) {
+  const returned = !!trial?.returned;
   for (const value of values) {
     // At the leaf only a member restarts the slot read at the write itself. A destructured name
     // can still depend on the outer read. Count even dead writes, but never skip a value without its own path.
     const repeated = skip-- > 0;
     if (writeNeverRuns({ write: value, usagePath: hop.ctx.path, adapter: hop.ctx.adapter })) continue;
     const valuePath = written ? pathOfNode(hop.ctx.path, value) : null;
+    const proof = (written || trial) && walk.stateTokens?.proof;
+    if (proof) {
+      if (proof !== trial || written && !valuePath) throw proof;
+      Object.assign(proof, { last: -1, returned, stopped: false });
+    }
     const slotHop = valuePath ? { ...hop, node: value, readNode: value, ctx: { ...hop.ctx, scope: valuePath.scope, path: valuePath } }
       : slotValueHop({ hop, walk }, value) ?? { ...hop, node: value };
     if (valuePath?.node.type === 'Identifier' && !walkPath.length) {
@@ -5445,6 +5473,7 @@ function walkAlternativesIntoSink({ hop, walk, values, walkPath = walk.walkPath,
       containerPath,
       privateKey: walkPath === walk.walkPath && walk.privateKey,
     });
+    if (proof && !proof.stopped) throw proof;
     if (resolved && !walk.unionSink.includes(resolved)) walk.unionSink.push(resolved);
   }
 }
@@ -5560,6 +5589,12 @@ function receiverWalkContext(hop, walk) {
 function walkStaticReceiverAlternative(hop, walk) {
   // Provenance callbacks may return the hop itself, including its guard and fresh identity.
   if (walk.resolveLeaf) return walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
+  // A trial must observe every step, and its deliberately shortened path is never a cached answer.
+  const proof = walk.stateTokens?.proof;
+  if (proof) {
+    if (walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk)) throw proof;
+    return null;
+  }
   const [context, guard] = receiverWalkContext(hop, walk);
   const sinks = [walk.unionSink, walk.selectionSink, walk.rescueSink, walk.conditionalSink];
   const { result, added } = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, guard, () => {
@@ -6253,6 +6288,12 @@ function walkStaticReceiverStep(hop, {
   const { adapter, path = null } = hop.ctx;
   if (unionSink && adapter.method === 'usage-global' && !resolveLeaf) stateTokens ??= new Map();
   let current = unwrapTransparentSeq(hop.node);
+  const proof = stateTokens?.proof;
+  if (proof) {
+    // A write starts one key past the cell. It must not consume the original suffix.
+    if (depth <= proof.last || walkPath.length < proof.tail - (proof.returned ? 0 : 1)) throw proof;
+    proof.last = depth;
+  }
   let currentScope = hop.ctx.scope;
   // where the CURRENT hop is read: the host use for the first alias, then each prior hop's declarator
   // (`const a = b` reads `b` there). the reassignment-dominance check must use this read site - a write
@@ -6388,8 +6429,17 @@ function walkStaticReceiverStep(hop, {
       if (classHopEnded) break;
       continue;
     }
+    // A parameter ends this walk before it can consume another key, except a reassigned
+    // parameter at a branch leaf whose writes still introduce a static constructor.
+    const at = proof && binding?.kind === 'param' && !walkPath.length && hop.readNode !== hop.node
+      && readNode?.type === 'VariableDeclarator' && levelLiteralThroughIife(installedWriteValue(readNode.init)).literal === current
+      && pathOfNode(path, current) || path;
+    if (proof && binding?.kind === 'param' && (walkPath.length || hop.readNode === hop.node
+      || !aliasLeafWrittenMetas({ inner: current, binding, scope: currentScope, adapter, path: at }).length)) proof.stopped = true;
     if (bindingType !== 'VariableDeclarator') return null;
     if (!binding) return null;
+    if (proof && (isReassignedBeyondDeclarator(binding) || identity?.id?.type !== 'Identifier'
+      || identity !== proof.owner && adapter.writtenSlotValueRun?.(current.name, identity, Infinity, 1) !== 0)) throw proof;
     // a function-scoped `var` whose assignment is CONDITIONAL (`if (c) { var G = globalThis }`) holds
     // that value only on paths through the branch, and a lexical binding read ahead of its own
     // initializer holds nothing. usage-pure rewrites the read receiver-less, DROPPING the access that
@@ -6497,6 +6547,7 @@ function walkStaticReceiverStep(hop, {
     const replacedAt = ignoreWrittenSlots ? -1
       : adapter.firstReplacedSlot?.(walkPath, binding.path?.node ?? binding.node, path, slotReadNode) ?? -1;
     if (replacedAt !== -1) {
+      if (proof) throw proof;
       if (unionSink) walkAlternativesIntoSink({
         ...standing(),
         values: adapter.writtenContainerSlotValues?.(
@@ -6541,6 +6592,7 @@ function walkStaticReceiverStep(hop, {
       : aliasDeclScope(binding, currentScope);
     readNode = (binding.path?.node ?? binding.node) ?? readNode;
   }
+  if (proof && (isNullLiteralNode(current) || current?.type === 'ObjectExpression' && !current.properties.length)) proof.stopped = true;
   return finishSelection(walkStaticReceiverTerminal(standing()));
   function finishSelection(result) {
     // A closure can observe the initial value and a later call's write at the same read.
@@ -6559,10 +6611,9 @@ function walkStaticReceiverStep(hop, {
 // alias axis already makes. its own function because the terminal below spends its statement budget
 // on the descent, and this arm answers before that descent starts
 function collectBranchArmStatics({ hop, walk, branchArms }) {
-  if (walk.walkPath.length) {
-    walkAlternativesIntoSink({ hop, walk, values: branchArms });
-    return;
-  }
+  // Test each branch arm separately during a trial, including a branching initial element.
+  const proof = walk.stateTokens?.proof;
+  if (proof || walk.walkPath.length) return walkAlternativesIntoSink({ hop, walk, values: branchArms }, proof);
   const { scope, adapter, path } = hop.ctx;
   for (const branch of flattenFallbackBranches({
     node: hop.node,
@@ -6593,6 +6644,7 @@ function walkStaticReceiverCallArm(callView, { hop, walk }) {
   const written = unionSink && !walk.resolveLeaf
     && hop.ctx.adapter.returnedContainerWriteCandidates?.(rootProgramOf(hop.ctx.path), callView, walk.walkPath);
   if (written) {
+    if (walk.stateTokens?.proof) throw walk.stateTokens.proof;
     for (const name of written) if (!unionSink.includes(name)) unionSink.push(name);
     return null;
   }
@@ -6612,6 +6664,7 @@ function walkStaticReceiverCallArm(callView, { hop, walk }) {
   // Mixed / missing returns and mutating argument forwarders contribute candidates only:
   // the preserved call may return another value before the runtime identity test.
   if (!returned && unionSink) {
+    if (walk.stateTokens?.proof) throw walk.stateTokens.proof;
     const candidates = [];
     const candidate = inlineCallReturnExpression(
       callHop,
@@ -6806,8 +6859,8 @@ function repeatedWrittenSlotSteps(hop, walk, values) {
 }
 
 function walkStaticContainerSlot({ hop, walk }) {
-  const { node: current, ctx: { scope: currentScope, adapter, path } } = hop;
-  const { walkPath, depth, ignoreWrittenSlots, unionSink, containerName, containerNode, containerPath, navKeys } = walk;
+  const { node: current, ctx: { adapter, path } } = hop;
+  const { walkPath, ignoreWrittenSlots, unionSink, containerName, containerNode, containerPath, stateTokens } = walk;
   // class STATIC fields and object-literal properties are both name-indexable static containers;
   // the canonical resolver descends the matching member's value with LAST-wins semantics and bails
   // on an ambiguous computed key / a method-or-accessor winner / a spread that could override
@@ -6843,9 +6896,76 @@ function walkStaticContainerSlot({ hop, walk }) {
   // resolve through the same machinery. Global candidates add imports. For a written private
   // slot pure checks the actual value's identity.
   const writeSink = adapter.method === 'usage-global' ? unionSink : walk.privateKey && slotWritten && walk.selectionSink;
-  if (writeSink && containerName) {
-    const slotPath = [...containerPath, walkPath[0]];
-    const alternatives = adapter.writtenContainerSlotValues?.(containerName, slotPath, containerNode) ?? [];
+  const slotPath = writeSink && containerName && [...containerPath, walkPath[0]];
+  const values = slotPath ? adapter.writtenContainerSlotValues?.(containerName, slotPath, containerNode) ?? [] : null;
+  const moved = slotPath && current?.type === 'ArrayExpression'
+    && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode);
+  // Each assignment can send the same cell down a different branch. On the third nested read,
+  // unwind to the first and check each right-hand side once with a fresh cycle guard. A longer
+  // path adds nothing only if every branch stops at an empty value or a parameter.
+  if (stateTokens && !moved && values?.length >= 3 && !values.wildcardOnly && !walk.written && !walk.rescueSink
+    && !walk.getterReceiver && !walk.yieldedArgs && !walk.privateKey && !ignoreWrittenSlots
+    && current?.type === 'ArrayExpression' && unwrapRuntimeExpr(containerNode?.init) === current) {
+    const cell = contextAnswerTable(stateTokens, slotSources, [containerNode, ...slotPath]);
+    const entry = cell.get('entry');
+    if (stateTokens.proof) {
+      // A branch can read this child when another assignment brings its key back to the cell.
+      if (entry !== stateTokens.proof || entry.returned || walkPath.length < entry.tail
+        || (walkPath.length > entry.tail
+          && adapter.writtenContainerSlotValues(containerName, [...slotPath, walkPath[1]], containerNode).length)) throw stateTokens.proof;
+      entry.returned = walkPath.length > entry.tail;
+      return slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, []);
+    }
+    if (entry) {
+      if (entry.live === 2) throw entry;
+      entry.live++;
+      try {
+        return slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, values);
+      } finally {
+        entry.live--;
+      }
+    }
+    if (!cell.has('refused')) {
+      const proof = { live: 1, tail: walkPath.length, owner: containerNode };
+      const { selectionSink, conditionalSink } = walk;
+      const { length: names } = unionSink;
+      const selections = selectionSink?.length;
+      const conditions = conditionalSink?.length;
+      cell.set('entry', proof);
+      try {
+        try {
+          return slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, values);
+        } catch (error) {
+          if (error !== proof) throw error;
+        }
+        unionSink.length = names;
+        if (selectionSink) selectionSink.length = selections;
+        if (conditionalSink) conditionalSink.length = conditions;
+        stateTokens.proof = proof;
+        const fresh = { ...walk, foldedNavs: null };
+        walkAlternativesIntoSink({ hop, walk: fresh, values, walkPath: walkPath.slice(1), containerPath: slotPath, written: true }, proof);
+        if (unionSink.length !== names || selectionSink?.length !== selections || conditionalSink?.length !== conditions) throw proof;
+      } catch (error) {
+        if (error !== proof) throw error;
+        unionSink.length = names;
+        if (selectionSink) selectionSink.length = selections;
+        if (conditionalSink) conditionalSink.length = conditions;
+        cell.set('refused', true);
+      } finally {
+        stateTokens.proof = null;
+        cell.delete('entry');
+      }
+      if (!cell.has('refused')) return slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, []);
+    }
+  }
+  return slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, values);
+}
+
+// Written alternatives and the original element have separate contributions to the same read.
+function slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, alternatives) {
+  const { node: current, ctx: { scope: currentScope, adapter, path } } = hop;
+  const { walkPath, depth, unionSink, containerName, containerNode, containerPath, navKeys } = walk;
+  if (slotPath) {
     // Only the root wildcard contributes at every position. Re-entering that same group on
     // this path can replay its writes in every order. The array elements appended below are separate.
     const token = walk.stateTokens && alternatives.length && alternatives.wildcardOnly
@@ -6860,7 +6980,7 @@ function walkStaticContainerSlot({ hop, walk }) {
       ]);
     const repeated = token && cycleGuardHas(walk.foldedNavs, token) ? alternatives.length : 0;
     const foldedNavs = token && !repeated ? new Set(walk.foldedNavs).add(token) : walk.foldedNavs;
-    if (current?.type === 'ArrayExpression' && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode)) {
+    if (moved) {
       for (const element of current.elements) if (canHoldBuiltIn(element)) alternatives.push(element);
     }
     const skipped = repeatedWrittenSlotSteps(hop, walk, alternatives);
@@ -6902,6 +7022,8 @@ function walkStaticContainerSlot({ hop, walk }) {
       ? literalSlotValue({ hop, walk, candidates, getters, inherited })
       : (canHoldBuiltIn(arraySlot && decidedSelectionValue(arraySlot, hop.ctx))
         || walkBranchArms(arraySlot, { hop, walk }) ? arraySlot : null);
+  const proof = walk.stateTokens?.proof;
+  if (proof && (getters.length || prototype || candidates.length > 1)) throw proof;
   const subclass = walk.getterReceiver?.walk;
   // An unconditional store on the subclass shadows an inherited data field. An inherited
   // setter can ignore the same store, so its paired getter remains a candidate.

@@ -4,6 +4,7 @@ import './mutation-cases/repeated-global-reads.js';
 import './mutation-cases/saved-realm-constructor.js';
 import './mutation-cases/constructor-read-before-a-slot-write-in-a-split-declaration.js';
 import './mutation-cases/constructor-captured-beside-a-rewritten-pattern.js';
+import './mutation-cases/global-store-beside-a-rewritten-pattern.js';
 import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 // SLOT mutations live in their OWN module: once a module writes global slot X, reads that may

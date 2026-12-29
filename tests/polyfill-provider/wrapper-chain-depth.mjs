@@ -10,7 +10,7 @@ import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createChecker, scenarioSource } from './harness.mjs';
 
-const { check, finish } = createChecker('wrapper-chain-depth');
+const { check, checkDeep, finish } = createChecker('wrapper-chain-depth');
 
 // `c<n>` wraps `c<n - 1>` down to `c0`, which holds `Object`; the write either goes down the whole chain or lands
 // on a container no chain holds
@@ -154,6 +154,580 @@ for (const [label, read, filename] of [
   for (const emitter of ['babel', 'unplugin']) {
     const lookups = slotLookups(source, filename, emitter);
     check(`${ emitter }: repeated push with ${ label } (${ lookups })`, lookups > 0 && lookups < 500, true);
+  }
+}
+
+// Each branch reads the cell that it updates. Following every permutation of the writes
+// used to exceed the lookup budget after just three branches.
+for (const depth of [3, 6]) {
+  const steps = Array.from({ length: depth }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`);
+  const choices = steps.map((_, i) => `path[${ i }] ? c0[0].left : c0[0].right`);
+  const threeArms = steps.map((_, i) => `
+    if (path[${ i }] === 0) c0[0] = c0[0].left;
+    else c0[0] = path[${ i }] === 1 ? c0[0].mid : c0[0].right;
+  `);
+  for (const [label, init, body, filename = 'chain.mjs'] of [
+    ['parameter', 'const c0 = [root];', steps],
+    ['alias', 'const input = root, c0 = [input];', steps],
+    ['parentheses', 'const c0 = ([root]);', steps],
+    ['cast', 'const c0 = [root] as any[];', steps, 'chain.ts'],
+    ['ternary', 'const c0 = [root];', choices.map(choice => `c0[0] = ${ choice };`)],
+    ['logical', 'const c0 = [root];', steps.map(() => 'c0[0] = c0[0].left || c0[0].right;')],
+    ['stored choice', 'const c0 = [root];', choices.map((choice, i) => `const s${ i } = ${ choice }; c0[0] = s${ i };`)],
+    ['last ternary', 'const c0 = [root];', [...steps.slice(0, -1), `c0[0] = ${ choices.at(-1) };`]],
+    ['last logical', 'const c0 = [root];', [...steps.slice(0, -1), 'c0[0] = c0[0].left || c0[0].right;']],
+    ['last stored choice', 'const c0 = [root];', [...steps.slice(0, -1), `const s = ${ choices.at(-1) }; c0[0] = s;`]],
+    ['three arms', 'const c0 = [root];', threeArms],
+    ['saved cell', 'const c0 = [root];', steps.map((step, i) => `const t${ i } = c0[0]; ${ step.replaceAll('c0[0].', `t${ i }.`) }`)],
+    ['empty object', 'const c0 = [{}];', steps],
+    ['forwarder', 'const c0 = [root];', steps.map(step => step.replaceAll(/c0\[0\]\.(?:left|right)/g, 'pass($&)'))],
+  ]) {
+    const source = `
+      function pass(value) { return value; }
+      export function walk(root, path) {
+        ${ init }
+        ${ body.join('\n') }
+        return c0[0].v.at(0);
+      }
+    `;
+    for (const emitter of ['babel', 'unplugin']) {
+      const lookups = slotLookups(source, filename, emitter);
+      check(`${ emitter }: ${ label } at ${ depth } branches (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+    }
+    if (depth === 3 && label === 'stored choice') {
+      const pure = await transformBoth(source, 'usage-pure');
+      for (const [emitter, code] of Object.entries(pure)) {
+        check(`${ emitter }: a stored choice still needs the pure at helper`, code.includes('@core-js/pure/actual/instance/at'), true);
+      }
+    }
+  }
+}
+
+// A call may return a mutated argument, and a mutator may move a constructor into the first slot.
+for (const [label, init, update, setup = ''] of [
+  ['returned argument', '[root]', 'if (flag) c0[0] = patch({ v: Object });', 'function patch(obj) { obj.v = Map; return obj; }'],
+  ['reordered array', '[root, { v: Map }]', 'c0.reverse();'],
+  ['initial choice', '[flag ? root : { left: { v: Map } }]', ''],
+]) {
+  const outputs = await transformBoth(`
+    ${ setup }
+    export function walk(root, flag, path) {
+      const c0 = ${ init };
+      if (path[0]) c0[0] = c0[0].right;
+      if (path[1]) c0[0] = c0[0].left;
+      ${ update }
+      if (path[2]) c0[0] = c0[0].right;
+      if (path[3]) c0[0] = c0[0].left;
+      return c0[0].v.groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } can supply Map`, code.includes('es.map.group-by'), true);
+  }
+}
+
+// A different source in just one arm can supply the only constructor. Its own v is
+// missing, so the walk must still follow left.v through the next assignment.
+const splitSource = await transformBoth(`
+  const leaf = { left: { v: Map } };
+  export function walk(root, a, b, c, d) {
+    const c0 = [root];
+    if (a) c0[0] = c ? c0[0].left : leaf;
+    if (b) c0[0] = c0[0].left;
+    if (c) c0[0] = c0[0].right;
+    if (d) c0[0] = c0[0].left;
+    return c0[0].v.groupBy([42], String);
+  }
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(splitSource)) {
+  check(`${ emitter }: a branch installs a different source`, code.includes('es.map.group-by'), true);
+}
+
+// A final choice can install the constructor itself, with no remaining property to read.
+const directChoice = await transformBoth(`
+  export function walk(root, path, flag) {
+    const c0 = [root];
+    if (path[0]) c0[0] = c0[0].left; else c0[0] = c0[0].right;
+    if (path[1]) c0[0] = c0[0].left; else c0[0] = c0[0].right;
+    c0[0] = flag ? c0[0].left : Map;
+    return c0[0].groupBy([42], String);
+  }
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(directChoice)) {
+  check(`${ emitter }: a leaf choice can install Map`, code.includes('es.map.group-by'), true);
+}
+
+// A saved cell can still lead to a constructor through its original element.
+const savedCell = await transformBoth(`
+  export function walk(path) {
+    const c0 = [{ left: { v: Map } }];
+    const saved = c0[0];
+    if (path[0]) c0[0] = saved.left;
+    if (path[1]) c0[0] = c0[0].right;
+    if (path[2]) c0[0] = c0[0].left;
+    if (path[3]) c0[0] = c0[0].right;
+    return saved.left.v.groupBy([42], String);
+  }
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(savedCell)) {
+  check(`${ emitter }: a saved element keeps its own Map`, code.includes('es.map.group-by'), true);
+}
+
+// A failed shortcut must leave both reachable alternatives intact.
+const nestedSources = await transformBoth(`
+  const c0 = [{ left: { right: { v: Map } }, right: { left: { v: Object } } }];
+  if (a) c0[0] = c0[0].left;
+  if (b) c0[0] = c0[0].right;
+  if (c) c0[0] = c0[0].left;
+  if (d) c0[0] = c0[0].right;
+  use(c0[0].v.groupBy(items, pick));
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(nestedSources)) {
+  const imports = code.match(/es\.(?:map|object)\.group-by/g);
+  checkDeep(`${ emitter }: both branches remain reachable`, imports, ['es.object.group-by', 'es.map.group-by']);
+}
+
+// A write to a child slot under the cell must remain visible when a branching assignment
+// later selects a path back through that key.
+for (const [label, setup, branch] of [
+  ['ternary', 'c0[0].left = { v: Map };', 'k[3] ? c0[0].left : c0[0].right'],
+  ['logical or', 'c0[0].left = { v: Map };', 'c0[0].left || c0[0].right'],
+  ['nullish', 'c0[0].left = { v: Map };', 'c0[0].right ?? c0[0].left'],
+  ['logical and', 'c0[0].left = { v: Map };', 'c0[0] && c0[0].left'],
+  ['forwarded ternary', 'c0[0].left = { v: Map };', 'pass(k[3] ? c0[0].left : c0[0].right)'],
+  ['aliased cell write', 'const ref = c0[0]; ref.left = { v: Map };', 'k[3] ? c0[0].left : c0[0].right'],
+]) {
+  const outputs = await transformBoth(`
+    function pass(value) { return value; }
+    export function walk(root, k) {
+      const c0 = [root];
+      ${ setup }
+      if (k[0]) c0[0] = ${ branch };
+      if (k[1]) c0[0] = c0[0].left;
+      if (k[2]) c0[0] = c0[0].right;
+      if (k[4]) c0[0] = c0[0].left;
+      return c0[0].v.groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: deep child write survives ${ label } branch`, code.includes('es.map.group-by'), true);
+  }
+}
+
+// A deeper write under a nested literal cell still reaches the read through plain steps.
+const nestedLiteralWrite = await transformBoth(`
+  export function walk(k) {
+    const c0 = [{ left: {}, right: {}, mid: {} }];
+    c0[0].left.right = { v: Map };
+    if (k[0]) c0[0] = c0[0].left;
+    if (k[1]) c0[0] = c0[0].right;
+    if (k[2]) c0[0] = c0[0].mid;
+    return c0[0].v.groupBy([42], String);
+  }
+`, 'usage-global');
+for (const [emitter, code] of Object.entries(nestedLiteralWrite)) {
+  check(`${ emitter }: nested literal child write keeps Map`, code.includes('es.map.group-by'), true);
+}
+
+// Writing an unrelated key under the cell does not disable the shortcut on left/right steps.
+const unrelatedChildWrite = `
+  export function walk(root, path) {
+    const c0 = [root];
+    c0[0].tag = { v: Map };
+    ${ Array.from({ length: 6 }, (_, i) => `c0[0] = path[${ i }] ? c0[0].left : c0[0].right;`).join('\n') }
+    return c0[0].v.at(0);
+  }
+`;
+for (const emitter of ['babel', 'unplugin']) {
+  const lookups = slotLookups(unrelatedChildWrite, 'chain.mjs', emitter);
+  check(`${ emitter }: unrelated child write stays bounded (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+}
+
+// Re-entering a written container cell through a saved alias must cut the cycle
+// without losing constructor candidates or colliding with a function named `open`.
+for (const [label, fnName, setup, write, read] of [
+  ['ternary', 'walk', '', 'flag ? t : Map', 't'],
+  ['logical or', 'walk', '', 't || Map', 't'],
+  ['nullish', 'walk', '', 't ?? Map', 't'],
+  ['closure', 'walk', 'const get = () => t;', 'flag ? t : Map', 'get()'],
+  ['function named open', 'open', '', 'flag ? t : Map', 't'],
+]) {
+  const outputs = await transformBoth(`
+    export function ${ fnName }(root, c, flag) {
+      const c0 = [root], t = c0[0];
+      ${ setup }
+      if (c) c0[0] = t.left;
+      c0[0] = ${ write };
+      return ${ read }.groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: cyclic cell alias (${ label }) keeps Map`, code.includes('es.map.group-by'), true);
+  }
+}
+
+// A direct read after a self-referential overwrite and a class static cycle keep both constructors.
+for (const [label, source] of [
+  [
+    'direct read after overwrite',
+    `
+      export function walk(c, f) {
+        const c0 = [Map];
+        if (c) c0[0] = Object;
+        const t = c0[0];
+        c0[0] = f ? t : Object;
+        const u = c0[0];
+        return u.groupBy([42], String);
+      }
+    `,
+  ],
+  [
+    'class static field cycle',
+    `
+      export class C {
+        static s = Map;
+        static run(c, f, g) {
+          if (c) C.s = Set;
+          const t = C.s;
+          C.s = f ? t : Object;
+          const u = C.s;
+          return (g ? u : Array).groupBy([42], String);
+        }
+      }
+    `,
+  ],
+]) {
+  const outputs = await transformBoth(source, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } keeps Map`, code.includes('es.map.group-by'), true);
+    check(`${ emitter }: ${ label } keeps Object`, code.includes('es.object.group-by'), true);
+  }
+}
+
+// Distinct aliases of the same cell across branching writes must stay bounded instead of
+// expanding write orders factorially.
+for (const [label, depth, step] of [
+  ['self-branching saved cell', 3, i => `const t${ i } = c0[0]; c0[0] = path[${ i }] ? t${ i }.left : t${ i };`],
+  ['self-branching saved cell', 6, i => `const t${ i } = c0[0]; c0[0] = path[${ i }] ? t${ i }.left : t${ i };`],
+  ['distinct aliases to Map', 6, i => `const t${ i } = c0[0]; c0[0] = path[${ i }] ? t${ i } : Map;`],
+]) {
+  const source = `
+    export function walk(root, path) {
+      const c0 = [root];
+      ${ Array.from({ length: depth }, (_, i) => step(i)).join('\n') }
+      return c0[0].groupBy([42], String);
+    }
+  `;
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(source, 'chain.mjs', emitter);
+    check(`${ emitter }: ${ label } at ${ depth } steps (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+  }
+}
+
+// Branches that either step to a child or keep the current cell, and saved-cell conditions
+// reading a child property, must stay within the lookup budget at both 3 and 6 steps.
+for (const depth of [3, 6]) {
+  for (const [label, step] of [
+    ['stay ternary', i => `c0[0] = path[${ i }] ? c0[0].left : c0[0];`],
+    ['stay logical or', () => 'c0[0] = c0[0].left || c0[0];'],
+    ['saved stay ternary', i => `const t${ i } = c0[0]; c0[0] = path[${ i }] ? t${ i }.left : t${ i };`],
+    ['saved stay if/else', i => `const t${ i } = c0[0]; if (path[${ i }]) c0[0] = t${ i }.left; else c0[0] = t${ i };`],
+    ['saved child condition', i => `const t${ i } = c0[0]; if (t${ i }.left.active) c0[0] = t${ i }.left; else c0[0] = t${ i }.right;`],
+    ['saved child condition stay', i => `const t${ i } = c0[0]; c0[0] = t${ i }.left.active ? t${ i }.left : t${ i };`],
+    ['leave nullish', () => 'c0[0] = c0[0].left ?? null;'],
+    ['leave empty object', i => `c0[0] = path[${ i }] ? c0[0].left : {};`],
+    ['leave param', i => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = root;`],
+    [
+      'mixed saved logical and three arms',
+      i => i < depth - 1
+        ? `const t${ i } = c0[0]; c0[0] = t${ i }.left || t${ i }.right;`
+        : `if (path[${ i }] === 0) c0[0] = c0[0].left; else c0[0] = path[${ i }] === 1 ? c0[0].mid : c0[0].right;`,
+    ],
+  ]) {
+    const source = `
+      export function walk(root, path) {
+        const c0 = [root];
+        ${ Array.from({ length: depth }, (_, i) => step(i)).join('\n') }
+        return c0[0].v.at(0);
+      }
+    `;
+    for (const emitter of ['babel', 'unplugin']) {
+      const lookups = slotLookups(source, 'chain.mjs', emitter);
+      check(`${ emitter }: ${ label } at ${ depth } steps (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+    }
+  }
+  const fallbackSource = `
+    export function walk(root, fallback, path) {
+      const c0 = [root || fallback];
+      ${ Array.from({ length: depth }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`).join('\n') }
+      return c0[0].v.at(0);
+    }
+  `;
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(fallbackSource, 'chain.mjs', emitter);
+    check(`${ emitter }: branching initial element at ${ depth } steps (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+  }
+}
+
+// A branching initial element or a mutated object arm must still refuse the trial and keep its polyfill.
+for (const [label, source] of [
+  [
+    'branching initial element with constructor arm',
+    `export function walk(root, path) {
+      const c0 = [root || { left: { v: Map } }];
+      if (path[0]) c0[0] = c0[0].left;
+      if (path[1]) c0[0] = c0[0].left;
+      if (path[2]) c0[0] = c0[0].left;
+      return c0[0].v.groupBy([42], String);
+    }`,
+  ],
+  [
+    'mutated empty object arm',
+    `export function walk(root, path) {
+      const empty = {};
+      empty.v = Map;
+      const c0 = [root];
+      c0[0] = path[0] ? c0[0].left : empty;
+      c0[0] = path[1] ? c0[0].left : empty;
+      c0[0] = path[2] ? c0[0].left : empty;
+      c0[0] = path[3] ? c0[0].left : empty;
+      return c0[0].v.groupBy([42], String);
+    }`,
+  ],
+  [
+    'inline non-empty object literal arm',
+    `export function walk(root, path) {
+      const c0 = [root];
+      if (path[0]) c0[0] = { left: { v: Map } }; else c0[0] = c0[0].right;
+      if (path[1]) c0[0] = c0[0].left;
+      if (path[2]) c0[0] = c0[0].right;
+      return c0[0].v.groupBy([42], String);
+    }`,
+  ],
+]) {
+  const outputs = await transformBoth(source, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } keeps Map.groupBy`, code.includes('es.map.group-by'), true);
+  }
+}
+
+// A loop alias that branches between the cell and another object must not be cut short during a trial.
+{
+  const outputs = await transformBoth(`
+    export function walk(root, flag) {
+      const c0 = [root];
+      const leaf = { left: { v: Map }, right: { v: Object } };
+      for (let i = 0; i < 2; i++) {
+        const t = i ? c0[0] : leaf;
+        if (i) return t.v.groupBy([42], String);
+        c0[0] = t;
+        if (flag) c0[0] = c0[0].left;
+        else c0[0] = c0[0].right;
+      }
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: loop branching alias keeps Map.groupBy`, code.includes('es.map.group-by'), true);
+    check(`${ emitter }: loop branching alias keeps Object.groupBy`, code.includes('es.object.group-by'), true);
+  }
+}
+
+// A reassigned parameter at a branch leaf can still supply a static constructor,
+// while direct writes of a reassigned parameter stay within the lookup budget.
+for (const [ctor, moduleName] of [
+  ['Object', 'es.object.group-by'],
+  ['Map', 'es.map.group-by'],
+]) {
+  const outputs = await transformBoth(`
+    export function walk(root, flag, fallback) {
+      if (!fallback) fallback = ${ ctor };
+      const c0 = [root];
+      if (flag) c0[0] = c0[0].left;
+      else c0[0] = c0[0].right;
+      c0[0] = c0[0] || fallback;
+      return c0[0].groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: reassigned fallback parameter keeps ${ ctor }.groupBy`, code.includes(moduleName), true);
+  }
+  const stayAfterNullOutputs = await transformBoth(`
+    export function walk(root, path, fallback) {
+      fallback ||= ${ ctor };
+      const c0 = [root || fallback];
+      if (path[0]) c0[0] = c0[0].left; else c0[0] = c0[0];
+      if (path[1]) c0[0] = c0[0].right;
+      fallback = null;
+      return c0[0].groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(stayAfterNullOutputs)) {
+    check(`${ emitter }: stay-in-place before fallback clear keeps ${ ctor }.groupBy`, code.includes(moduleName), true);
+  }
+  for (const [label, capture] of [
+    ['const copy', 'const tmp = fallback;'],
+    ['let copy', 'let tmp = fallback;'],
+    ['iife copy', 'const tmp = (() => fallback)();'],
+    ['identity iife copy', 'const tmp = (v => v)(fallback);'],
+  ]) {
+    const copyOutputs = await transformBoth(`
+      export function walk(root, flag, fallback) {
+        fallback ||= ${ ctor };
+        ${ capture }
+        const c0 = [root];
+        if (flag) c0[0] = c0[0].left;
+        else c0[0] = c0[0].right;
+        fallback = null;
+        c0[0] = c0[0] || tmp;
+        return c0[0].groupBy([42], String);
+      }
+    `, 'usage-global');
+    for (const [emitter, code] of Object.entries(copyOutputs)) {
+      check(`${ emitter }: reassigned parameter ${ label } before clear keeps ${ ctor }.groupBy`, code.includes(moduleName), true);
+    }
+  }
+}
+for (const [label, source] of [
+  [
+    'reassigned param direct write at 6 steps',
+    `export function walk(root, fallback, path) {
+      root ||= fallback;
+      const c0 = [root];
+      ${ Array.from({ length: 6 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = root;`).join('\n') }
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param logical fallback at 3 steps',
+    `export function walk(root, fb, path) {
+      fb ||= {};
+      const c0 = [root];
+      ${ Array.from({ length: 3 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`).join('\n') }
+      c0[0] = c0[0] || fb;
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param logical fallback at 6 steps',
+    `export function walk(root, fb, path) {
+      fb ||= {};
+      const c0 = [root];
+      ${ Array.from({ length: 6 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`).join('\n') }
+      c0[0] = c0[0] || fb;
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param ternary leaf at 3 steps',
+    `export function walk(root, fallback, path) {
+      root ||= fallback;
+      const c0 = [root];
+      if (path[0]) c0[0] = c0[0].left; else c0[0] = c0[0].right;
+      if (path[1]) c0[0] = c0[0].left; else c0[0] = c0[0].right;
+      c0[0] = path[2] ? c0[0].left : root;
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param ternary leaf at 6 steps',
+    `export function walk(root, fallback, path) {
+      root ||= fallback;
+      const c0 = [root];
+      ${ Array.from({ length: 5 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`).join('\n') }
+      c0[0] = path[5] ? c0[0].left : root;
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param saved alias at 6 steps',
+    `export function walk(root, path) {
+      root ||= {};
+      const start = root;
+      const c0 = [root];
+      ${ Array.from({ length: 6 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = start;`).join('\n') }
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param saved alias ternary at 3 steps',
+    `export function walk(root, fallback, path) {
+      root ||= fallback;
+      const start = root;
+      const c0 = [root];
+      if (path[0]) c0[0] = c0[0].left; else c0[0] = c0[0].right;
+      if (path[1]) c0[0] = c0[0].left; else c0[0] = c0[0].right;
+      c0[0] = path[2] ? c0[0].left : start;
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'reassigned param saved alias ternary at 6 steps',
+    `export function walk(root, fallback, path) {
+      root ||= fallback;
+      const start = root;
+      const c0 = [root];
+      ${ Array.from({ length: 5 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`).join('\n') }
+      c0[0] = path[5] ? c0[0].left : start;
+      return c0[0].v.at(0);
+    }`,
+  ],
+  [
+    'empty initial object stay-in-place at 6 steps',
+    `export function walk(path) {
+      const c0 = [{}];
+      ${ Array.from({ length: 6 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0];`).join('\n') }
+      return c0[0].v.at(0);
+    }`,
+  ],
+]) {
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(source, 'chain.mjs', emitter);
+    check(`${ emitter }: ${ label } (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+  }
+}
+
+// A direct write to the cell's own read key must remain visible across stay-in-place branches.
+for (const [label, write] of [
+  ['unconditional', 'c0[0].v = Map;'],
+  ['conditional', 'if (g) c0[0].v = Map;'],
+]) {
+  const outputs = await transformBoth(`
+    export function walk(root, path, g) {
+      const c0 = [root];
+      ${ write }
+      c0[0] = path[0] ? c0[0].left : c0[0];
+      c0[0] = path[1] ? c0[0].left : c0[0];
+      c0[0] = path[2] ? c0[0].left : c0[0];
+      c0[0] = path[3] ? c0[0].left : c0[0];
+      return c0[0].v.groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } direct v write survives stay-in-place branches`, code.includes('es.map.group-by'), true);
+  }
+}
+
+// Usage-pure must also cut private static field cycles through a for-of head binding
+// while preserving both constructor substitution (Map) and identity-guarded statics (Object).
+for (const [ctor, entry, guard] of [
+  ['Map', '"@core-js/pure/actual/map"', false],
+  ['Object', '@core-js/pure/actual/object/group-by', true],
+]) {
+  const outputs = await transformBoth(`
+    Set.from = () => {};
+    export class C {
+      static #s = {};
+      static run(flag) {
+        for (const t of [C.#s]) {
+          C.#s = flag ? t : ${ ctor };
+          return t.groupBy([42], String);
+        }
+      }
+    }
+  `, 'usage-pure');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: pure private static cycle keeps ${ ctor }`, code.includes(entry), true);
+    if (guard) check(`${ emitter }: pure private static cycle guards ${ ctor }`, code.includes('=== Object'), true);
   }
 }
 

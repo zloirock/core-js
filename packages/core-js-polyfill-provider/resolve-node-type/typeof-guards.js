@@ -582,7 +582,7 @@ export function createTypeofGuards({
   function findEarlyExitGuards(current, varName, binding) {
     const { node } = current;
     const siblings = getStatementSiblings(current);
-    if (!siblings || !guardAppliesToBinding(current.parentPath, varName, binding)) return EMPTY_ENTRIES;
+    if (!node || !siblings || !guardAppliesToBinding(current.parentPath, varName, binding)) return EMPTY_ENTRIES;
     const byVar = getOrInitMap(earlyExitGuardsCache, node);
     if (byVar.has(varName)) return byVar.get(varName);
     // a null binding means the name is bound by nothing - the guard applies to every read of it,

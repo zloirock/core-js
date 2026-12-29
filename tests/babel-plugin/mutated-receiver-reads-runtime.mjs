@@ -38,6 +38,23 @@ async function babelOutput(source, options) {
 }
 
 const cases = [
+  [
+    'a class name captured in a computed key can escape to a renderer',
+    `let source, make;
+    const { parse } = JSON, Component = class View {
+      items = (source = [7]);
+      clone() { return View; }
+      [(make = () => createElement(View), 'key')]() {}
+    };
+    function createElement(type) { return { type }; }
+    source = 'abc';
+    const Rendered = make().type;
+    r = [new Rendered().items[0], source.at(0), parse('1')];
+    void Component;`,
+    [7, 7, 1],
+    [],
+    'instance/at',
+  ],
   ['computed and named global stores', 'function install() { globalThis.Promise = { marker: "named" }; } '
     + 'function read() { return Promise.marker; } const key = ["Pro", "mise"].join(""); '
     + 'globalThis[key] = { marker: "computed" }; r = [read(), (install(), read())];', ['computed', 'named'], []],
@@ -823,6 +840,22 @@ try {
     ],
   ];
   const crossScope = [
+    [
+      'a static field replaces the global after the class captures its base',
+      'Shim.from = () => [9]; export function read(x) { const { parse } = JSON, '
+        + 'S = class extends Array { static installed = (globalThis.Array = Shim); }; '
+        + 'const result = S.from(x, parse); return [result[0], result instanceof S, S.installed === Shim]; } '
+        + 'export const r = [read(["3"]), read(["4"])];',
+      [[3, true, true], [9, false, true]],
+      ['Array.from'],
+    ],
+    [
+      'a conditional store beside a rewritten pattern reaches later calls',
+      'Shim.from = () => [9]; export function read(change) { if (change) { const { parse } = JSON, set = (globalThis.Array = Shim); } '
+        + 'return Array.from([3])[0]; } export const r = [read(false), read(true), read(false)];',
+      [3, 9, 9],
+      ['Array.from'],
+    ],
     [
       'separate exported reader and installer',
       'const root = typeof window !== "undefined" ? window : globalThis; export function get() { const { Promise: P } = globalThis; return P === Shim ? "shim" : typeof P; } '
@@ -2201,7 +2234,287 @@ try {
       check(`mutation regression/${ name }/${ host }`, await runInWorker(file, { stripGlobals: [], missing }), `OK|${ JSON.stringify(expected) }|[]`);
     }
   }
+  const setter = 'static set go(value) { new this(); }';
+  const base = `class Base { ${ setter } }`;
   const importChecks = [
+    ...[
+      ['deleted field', 'go', 'delete K.go; K.go = 1;', true],
+      ['field lowered to an assignment', 'go', 'K.go = 1;', true],
+      ['different key', 'label', 'K.label = 1;', false],
+    ].map(([label, key, write, canInvoke]) => [
+      `a static field may leave an inherited setter visible: ${ label }`,
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; ${ base } const { parse } = JSON, K = class extends Base { x = (s = [7]); static ${ key } = 0; }; `
+        + `s = 'abc'; ${ write } export const r = s.at(0);`,
+      [canInvoke ? '@core-js/pure/actual/instance/at' : '@core-js/pure/actual/string/instance/at'],
+      [canInvoke ? '@core-js/pure/actual/string/instance/at' : '@core-js/pure/actual/instance/at'],
+    ]),
+    ...['Base', 'Base.View'].flatMap(component => [
+      ['outer', `<${ component } />;`, false],
+      ['parameter', `function render(Base) { return <${ component } />; }`, true],
+      ['body declaration', `function render(v = <${ component } />) { var Base; } render();`, false],
+      ['earlier parameter', `function render(Base, v = <${ component } />) {} render(class { static View = () => null; });`, true],
+    ].map(([label, setup, shadowed]) => [
+      `a JSX tag can expose a base class: ${ component } / ${ label }`,
+      'a.jsx',
+      'usage-pure',
+      {},
+      "let s = ''; class Base { static get View() { Object.defineProperty(this, 'label', { set() { new this(); } }); return () => null; } } "
+        + `${ setup } const { parse } = JSON, K = class extends Base { x = (s = [7]); }; s = 'abc'; K.label = 1; export const r = s.at(0);`,
+      [shadowed ? '@core-js/pure/actual/string/instance/at' : '@core-js/pure/actual/instance/at'],
+      [shadowed ? '@core-js/pure/actual/instance/at' : '@core-js/pure/actual/string/instance/at'],
+    ])),
+    [
+      'a type assertion in a default argument still writes to the outer base',
+      'a.ts',
+      'usage-pure',
+      {},
+      "let s = ''; class Base { static set init(v) { Object.defineProperty(this, 'go', { set() { new this(); } }); } } "
+        + 'function setup(x = ((Base as any).init = 1)) { var Base; } setup(); '
+        + "const { parse } = JSON, K = class extends Base { x = (s = [7]); }; s = 'abc'; K.go = 1; export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    [
+      'a type assertion on a parameter cannot expose an outer base',
+      'a.ts',
+      'usage-pure',
+      {},
+      `let s = ''; ${ base } function setup(Base: any) { (Base as any).go = 1; } setup({}); `
+        + "const { parse } = JSON, K = class extends Base { x = (s = [7]); }; s = 'abc'; K.label = 1; export const r = s.at(0);",
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    ...[
+      ['deleted base field', `class Grand { ${ setter } } class Base extends Grand { static go = 0; } delete Base.go;`, 'Base', 'K.go = 1;'],
+      [
+        'replaced base field',
+        "class Base { static go = 0; static set init(v) { Object.defineProperty(this, 'go', { set() { new this(); } }); } } Base.init = 1;",
+        'Base',
+        'K.go = 1;',
+      ],
+      ['static getter', 'class Base { static get go() { new this(); return 2; } }', 'Base', 'K.go ||= 1;'],
+      ['defined setter', "class Base {} Object.defineProperty(Base, 'go', { set() { new this(); } });", 'Base', 'K.go = 1;'],
+      ['inherited setter', `${ base } class P {} Object.setPrototypeOf(P, Base);`, 'P', 'K.go = 1;'],
+      ['aliased parent', "class Base {} const P = Base; Reflect.defineProperty(P, 'go', { set() { new this(); } });", 'P', 'K.go = 1;'],
+      ['assigned parent', `${ base } let P = class {}; P = Base;`, 'P', 'K.go = 1;'],
+    ].map(([label, setup, parent, write]) => [
+      `an inherited accessor can invoke the constructor: ${ label }`,
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; ${ setup } const { parse } = JSON, K = class extends ${ parent } { x = (s = [7]); }; `
+        + `s = 'abc'; ${ write } export const r = s.at(0);`,
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ]),
+    ...[128, 129].map(limit => [
+      `the accessor search charges the class and its members to a common limit of 128: ${ limit }`,
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; class K { x = (s = [7]); ${ 'static get name() { return 1; } '.repeat(limit - 2) } } `
+        + "s = 'abc'; K.label = 1; export const r = s.at(0);",
+      [limit === 128 ? '@core-js/pure/actual/string/instance/at' : '@core-js/pure/actual/instance/at'],
+      [limit === 128 ? '@core-js/pure/actual/instance/at' : '@core-js/pure/actual/string/instance/at'],
+    ]),
+    [
+      'a dormant write to the same key does not hide a later call to the setter',
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; const { parse } = JSON, K = class { x = (s = [7]); ${ setter } static idle() { K.go = 1; } }; `
+        + "s = 'abc'; K.go = 2; export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    [
+      'an erased type declaration cannot shadow a setter',
+      'a.ts',
+      'usage-pure',
+      {},
+      `let s = ''; ${ base } const { parse } = JSON, K = class extends Base { x = (s = [7]); declare static go: number; }; `
+        + "s = 'abc'; K.go = 1; export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    ...[
+      ['own', '', '', setter],
+      ['second subclass', `${ base } class Other extends Base {} new Other();`, 'Base', ''],
+      ['parameter', `${ base } function isolated(Base) { Base.go = 1; }`, 'Base', ''],
+      ['inherited', base, 'Base', ''],
+      ['inline base', '', `(class { ${ setter } })`, ''],
+      ['conditional base', base, '(true ? Base : Array)', ''],
+      ['factory', `${ base } function getBase() { return Base; }`, 'getBase()', ''],
+      ['alias', `${ base } const P = Base;`, 'P', ''],
+      ['long chain', base + Array.from({ length: 65 }, (_, i) => `class B${ i } extends ${ i ? `B${ i - 1 }` : 'Base' } {}`).join(' '), 'B64', ''],
+      ['wide base', `class Base { ${ Array.from({ length: 65 }, (_, i) => `static get p${ i }() { return 1; }`).join(' ') } ${ setter } }`, 'Base', ''],
+      ['computed key', "const key = 'go';", '', 'static set [key](value) { new this(); }'],
+    ].flatMap(([label, setup, parent, body]) => ['label', 'go'].map(key => [
+      `a static write can construct the receiver through a setter: ${ label } / ${ key }`,
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; ${ setup } const { parse } = JSON, K = class ${ parent && `extends ${ parent }` } { x = (s = [7]); ${ body } }; `
+        + `s = 'abc'; K.${ key } = 1; export const r = s.at(0);`,
+      [key === 'go' ? '@core-js/pure/actual/instance/at' : '@core-js/pure/actual/string/instance/at'],
+      [key === 'go' ? '@core-js/pure/actual/string/instance/at' : '@core-js/pure/actual/instance/at'],
+    ])),
+    ...[
+      ['unrelated Object call', '', 'Object.keys({}); K.label = 1;'],
+      ['private setter', 'static set #label(v) { new this(); }', 'K.label = 1;'],
+      ['dormant method', 'static idle() { K.go = 1; }', 'K.label = 1;'],
+      ['shadowed receiver', '', 'function idle(K) { K.go = 1; }'],
+      ['different getter', 'static get other() { new this(); return 1; }', 'K.label = 1;'],
+    ].map(([label, body, write]) => [
+      `a static setter cannot run: ${ label }`,
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; const { parse } = JSON, K = class { x = (s = [7]); ${ setter } ${ body } }; s = 'abc'; ${ write } export const r = s.at(0);`,
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ]),
+    [
+      'a setter supplied by an external base can run the instance field',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = ''; const { parse } = JSON, K = class extends Base { x = (s = [7]); }; s = 'abc'; K.label = 1; export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    ...[
+      ['static property', 'class K { x = (s = [7]); static n = 1; read() { return K.n; } }'],
+      ['outer name', 'const K = class Q { x = (s = [7]); read() { return K; } };'],
+      ['anonymous class', 'const K = class { x = (s = [7]); clone() { return new K(); } };'],
+      ['nested key', 'class K { x = (s = [7]); read() { class T { [K]() {} } return T; } }'],
+      ['nested heritage', 'class K { x = (s = [7]); read() { return class extends K {}; } }'],
+    ].map(([label, declaration]) => [
+      `a reference in a dormant method cannot run an instance field: ${ label }`,
+      'a.mjs',
+      'usage-pure',
+      {},
+      `let s = ''; ${ declaration } s = 'abc'; export const r = s.at(0);`,
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ]),
+    [
+      'a JSX tag does not hide a constructor returned by an object method',
+      'a.jsx',
+      'usage-pure',
+      {},
+      'const Box = { list() { return Array; }, render() { return null; } }; render(<Box />); out(Box.list().of(1)[0]);',
+      ['@core-js/pure/actual/array/of'],
+      [],
+    ],
+    ...[64, 65].map(size => [
+      `ordinary and JSX references share the class reference limit at ${ size }`,
+      'a.jsx',
+      'usage-pure',
+      {},
+      `let s = ''; const K = class Q { x = (s = [7]); clone() { return [${ 'K,'.repeat(size - 2) }Q.n, <K />]; } }; `
+        + "s = 'abc'; export const r = s.at(0);",
+      [size === 64 ? '@core-js/pure/actual/string/instance/at' : '@core-js/pure/actual/instance/at'],
+      [size === 64 ? '@core-js/pure/actual/instance/at' : '@core-js/pure/actual/string/instance/at'],
+    ]),
+    [
+      'a static consumer can construct a class through its own name',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = ''; class K { x = (s = [7]); static clone() { return new K(); } } s = 'abc'; K.clone(); export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    [
+      'a method returning the inner class name cannot run before construction',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = ''; const K = class Q { x = (s = [7]); m() { return Q; } }; s = 'abc'; export const r = s.at(0);",
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'a computed key can expose the inner class name before construction',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = '', make; const { parse } = JSON, K = class Q { x = (s = [7]); [((make = () => new Q()), 'k')]() {} }; "
+        + "s = 'abc'; make(); export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    [
+      'a local class expression without references leaves the receiver a string',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "export function read() { let s = ''; const K = class { x = (s = [7]); }; s = 'abc'; return s.at(0); }",
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'a nested call can run in a pattern after the right hand side',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = [1]; (() => { let a; [a = (() => { if (flag) return; s = [7]; })()] = (s = 'xyz', []); })(); export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    [
+      'a write in an argument cannot outlast a later string assignment',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'let s = [1], n = 0; (function (c) { if (c) return; const { parse } = JSON, v = (s = [7]); return parse(v[0]); })(n++); '
+        + "s = 'xyz'; export const r = s.at(0);",
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'an array assignment after an early return determines the receiver',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = ''; (function (c) { if (c) return; const { parse } = JSON, v = (s = '1'); return parse(v); })(flag); "
+        + 's = [7]; export const r = s.at(0);',
+      ['@core-js/pure/actual/array/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'a conditional write can replace the argument of a nested call',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = ''; (() => { (function (c) { if (c) return; s = [7]; })((s = 'xyz', flag)); })(); export const r = s.at(0);",
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
+    [
+      'unused instance fields leave the moved string assignment intact',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = ''; class K { x = (s = [7]); y = 2; static n = 1; } const { parse } = JSON, v = (s = '1'); "
+        + 'export const r = [parse(v), s.at(0)];',
+      ['@core-js/pure/actual/string/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'a static block can expose the class without a reference to its name',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let s = '', C; class K { static { C = this; } x = (s = [7]); } const { parse } = JSON, v = (s = '1'); "
+        + 'new C(); export const r = [parse(v), s.at(0)];',
+      ['@core-js/pure/actual/instance/at'],
+      ['@core-js/pure/actual/string/instance/at'],
+    ],
     [
       'param Map shadowed by inner const keeps narrow pure Map',
       'a.mjs',
@@ -2572,14 +2885,14 @@ try {
   ];
   for (const [name, filename, method, extra, source, mustHave, mustLack] of importChecks) {
     const options = { method, version: '4.0', targets: { ie: 11 }, ...extra };
-    const typescript = filename.endsWith('.ts');
+    const syntax = filename.endsWith('.jsx') ? ['jsx'] : [];
     const script = filename.endsWith('.cjs');
     const babelCode = (await transformAsync(source, {
       filename,
       sourceType: script ? 'script' : 'module',
       configFile: false,
       babelrc: false,
-      parserOpts: { plugins: typescript ? ['typescript', 'decorators-legacy', 'decoratorAutoAccessors'] : [] },
+      parserOpts: { plugins: filename.endsWith('.ts') ? ['typescript', 'decorators-legacy', 'decoratorAutoAccessors'] : syntax },
       plugins: [[babelPlugin, options]],
     })).code;
     const hosts = [['babel', babelCode]];
@@ -2635,6 +2948,12 @@ try {
     }
   }
   const scriptRuntimeChecks = [
+    [
+      'a moved class expression in a classic script keeps its enclosing declaration visible',
+      "let s = ''; const { parse } = JSON, K = class { x = (s = [7]); }; s = 'abc'; globalThis.__p05 = s.at(0);",
+      'a',
+      true,
+    ],
     [
       'sloppy mapped arguments mutation in computed destructure key',
       'function f(source) { var { [(arguments[0] = { at: function () { return 2; } }, "at")]: fn } = source; return fn(); } '

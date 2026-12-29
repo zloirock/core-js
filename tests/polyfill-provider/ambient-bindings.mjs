@@ -70,6 +70,20 @@ for (const parser of adapters) {
   }
 }
 
+for (const parser of adapters) {
+  const program = parser.parseAndScope('function remove(C: any) { enum Array { A } const { parse } = JSON, removed = delete C.from; }');
+  const block = parser.pickPath(program, 'BlockStatement');
+  const write = parser.pickPath(program, 'UnaryExpression');
+  const declaration = write.parentPath.parentPath;
+  for (const state of ['intact', 'split']) {
+    if (state === 'split') declaration.node = null;
+    const label = `${ parser.name }/${ state } declaration`;
+    check(`${ label }/enum shadows the global at a store`, findTSRuntimeBindingInPath(write, 'Array'), true);
+    check(`${ label }/stop before the enum`, findTSRuntimeBindingInPath(write, 'Array', block.node), false);
+    check(`${ label }/stop above the enum`, findTSRuntimeBindingInPath(write, 'Array', program.node), true);
+  }
+}
+
 for (const type of ['DeclareVariable', 'TypeAlias', 'OpaqueType', 'InterfaceDeclaration', 'DeclareTypeAlias', 'DeclareOpaqueType', 'DeclareInterface']) {
   check(`${ type }/erased`, isAmbientTypeDeclaration({ type }), true);
 }

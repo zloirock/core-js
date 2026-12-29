@@ -43,6 +43,15 @@ const CASES = [
   ['delete binding', 'delete missing; var result = [3].at(0);', '/input.js', 'script', 3],
   ['CommonJS return', 'if (false) return; var result = [3].at(0);', '/input.cjs', 'commonjs', 3],
   ['wrapper return in js', 'if (false) return; var result = [3].at(0);', '/input.js', 'commonjs', 3],
+  [
+    'CommonJS block function shadows Array at a moved deletion',
+    'function remove(C) { if (true) { function Array() {} } const { parse } = JSON, run = function () { return delete C.from; }; return [run, parse]; } '
+      + 'function read(items) { remove(Array)[0](); return Array.from(items); } exports.remove = remove; exports.read = read; '
+      + 'var result; try { result = read([3])[0]; } catch (error) { result = error.name; }',
+    '/input.cjs',
+    'commonjs',
+    'TypeError',
+  ],
   ['wrapper this', 'var result = [[this === exports, new.target === undefined]].at(0);', '/input.cjs', 'commonjs', [true, true]],
 ];
 
