@@ -8,9 +8,10 @@ import { banner, getRolldownOptions } from '@core-js/builder/config.js';
 const { tmpdir } = os;
 const { join } = path;
 
-// The default-target cases run without Browserslist environment overrides.
+// Keep environment overrides and parent Browserslist configs out of the default-target cases.
 delete process.env.BROWSERSLIST;
 delete process.env.BROWSERSLIST_CONFIG;
+process.env.BROWSERSLIST_ROOT_PATH = process.cwd();
 
 const { script } = await builder({
   modules: 'actual',
@@ -273,7 +274,12 @@ try {
   const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ nodePath } --preserve-symlinks --input-type=module -e ${ code }`;
   strictEqual(/\/\/ .*name\.js/.exec(stdout)?.[0], '// internals/name.js', 'labels stay inside `core-js` with `--preserve-symlinks`');
 } finally {
-  await fs.remove(workspace);
+  try {
+    await fs.remove(workspace);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }
 
 echo(chalk.green('builder tested'));

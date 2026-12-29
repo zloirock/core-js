@@ -68,5 +68,10 @@ try {
     strictEqual(await fs.readFile(path.join(directory, file), 'utf8'), text, file);
   }
 } finally {
-  await fs.remove(directory);
+  try {
+    await fs.remove(directory);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }

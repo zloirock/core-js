@@ -1,23 +1,23 @@
-import { deepEqual, throws } from 'node:assert/strict';
+import { deepEqual, ok, throws } from 'node:assert/strict';
+import coerce from 'semver/functions/coerce.js';
+import lte from 'semver/functions/lte.js';
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version.js';
 
 const modules = await fs.readJson('packages/core-js-compat/modules.json');
 const modulesByVersions = await fs.readJson('packages/core-js-compat/modules-by-versions.json');
 
-const [modules40] = Object.values(modulesByVersions);
-const filter = new Set([...modules40, ...modulesByVersions['4.1.0'] ?? []]);
-const modules41 = modules.filter(it => filter.has(it));
+const { version: installed } = await fs.readJson('packages/core-js/package.json');
+const versions = ['4.0', '4.0.0', '4.0.1', '4.0.0-alpha.1', '4.1', '4.1.0', '4.1.1', 'node_modules'];
 
-deepEqual(getModulesListForTargetVersion('4.0'), modules40, '4.0');
-deepEqual(getModulesListForTargetVersion('4.0.0'), modules40, '4.0.0');
-deepEqual(getModulesListForTargetVersion('4.0.1'), modules40, '4.0.1');
-deepEqual(getModulesListForTargetVersion('4.0.0-alpha.1'), modules40, '4.0.0-alpha.1');
-deepEqual(getModulesListForTargetVersion('4.1'), modules41, '4.1');
-deepEqual(getModulesListForTargetVersion('4.1.0'), modules41, '4.1.0');
-deepEqual(getModulesListForTargetVersion('4.1.1'), modules41, '4.1.1');
+ok(getModulesListForTargetVersion('4.0').includes('es.array.at'), '4.0 includes the original Array.prototype.at module');
 
-// special version values
-deepEqual(getModulesListForTargetVersion('node_modules'), modules40, 'node_modules');
+for (const version of new Set([...versions, ...Object.keys(modulesByVersions)])) {
+  const target = coerce(version === 'node_modules' ? installed : version);
+  const available = new Set(Object.entries(modulesByVersions)
+    .flatMap(([release, names]) => lte(coerce(release), target) ? names : []));
+  deepEqual(getModulesListForTargetVersion(version), modules.filter(it => available.has(it)), version);
+}
+
 // 'package.json' reads from process.cwd()/package.json — root package.json has no core-js dependency
 throws(() => getModulesListForTargetVersion('package.json'), TypeError, 'package.json without core-js dep');
 

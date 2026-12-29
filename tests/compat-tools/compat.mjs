@@ -1,13 +1,15 @@
 import { deepEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import compat from '@core-js/compat/compat.js';
+import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version.js';
 import { formatReceived, patternToRegExp, safeStringify, toStatelessRegExp, validatePatternList } from '@core-js/compat/helpers';
 
-// The default-target cases run without Browserslist environment overrides.
+// Keep environment overrides and parent Browserslist configs out of the default-target cases.
 delete process.env.BROWSERSLIST;
 delete process.env.BROWSERSLIST_CONFIG;
 delete process.env.BROWSERSLIST_DISABLE_CACHE;
 delete process.env.BROWSERSLIST_STATS;
+process.env.BROWSERSLIST_ROOT_PATH = process.cwd();
 
 deepEqual(compat({
   modules: [
@@ -161,9 +163,14 @@ try {
     deepEqual(compat({ ...options, configPath: directory }).targets['es.array.at'], { ...targets, ie: '11' }, message);
   }
 } finally {
-  process.chdir(workingDirectory);
   process.env = env;
-  await fs.remove(configPath);
+  try {
+    process.chdir(workingDirectory);
+    await fs.remove(configPath);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }
 
 // --- toStatelessRegExp ---
@@ -317,6 +324,19 @@ deepEqual(compat({ modules: ['es.math.sign', 'es.array.at'], exclude: 'es\\.math
 deepEqual(compat({ modules: 'es.math.sign', exclude: 'es.math.sign' }).list, [], 'exclude subtracts even the same filter');
 deepEqual(compat({ modules: [] }).list, [], 'an empty list selects nothing');
 
+const excludeEntry = {
+  modules: ['es.array.flat', 'es.array.includes', 'es.array.species', 'es.array.unscopables.flat'],
+  exclude: 'stable/array/flat',
+};
+deepEqual(compat({ ...excludeEntry, targets: { ie: 11 } }), {
+  list: ['es.array.includes'],
+  targets: { 'es.array.includes': { ie: '11' } },
+}, 'exclude all modules of an entry point');
+deepEqual(compat({ ...excludeEntry, targets: { chrome: 100 }, inverse: true }), {
+  list: ['es.array.includes'],
+  targets: { 'es.array.includes': {} },
+}, 'inverse respects an excluded entry point');
+
 for (const flags of ['g', 'y', 'gy']) {
   const filter = new RegExp('es\\.math\\.', flags);
   filter.lastIndex = 3;
@@ -336,6 +356,12 @@ for (const flags of ['y', 'gy']) {
     message: `Specified invalid module name or pattern: /math\\./${ flags }`,
   }, `a filter with the ${ flags } flag matches from the start of a module name`);
 }
+
+deepEqual(
+  compat({ modules: /./, version: '4.0', targets: { ie: 11 } }),
+  compat({ modules: getModulesListForTargetVersion('4.0'), targets: { ie: 11 } }),
+  'an explicit version limits the selection to modules available in that release',
+);
 
 for (const version of [null, undefined]) {
   deepEqual(compat({ version }), compat(), `version: ${ version } means the latest version`);
@@ -449,10 +475,12 @@ for (const targets of ['safari TP', { safari: 'tp' }, { browsers: { safari: 'lat
   }, 'latest Safari needs polyfills only for unsupported features');
 }
 
+const { list: forward } = compat({ targets: { esmodules: true } });
 const { list: inverted1 } = compat({ targets: { esmodules: true }, inverse: true });
 
 ok(inverted1.includes('es.symbol.iterator'), 'inverse #1');
-ok(!inverted1.includes('esnext.iterator.range'), 'inverse #2');
+ok(forward.includes('esnext.promise.all-keyed'), 'the default selection includes Promise.allKeyed');
+ok(!inverted1.includes('esnext.promise.all-keyed'), 'inverse #2');
 ok(!inverted1.includes('es.array.at'), 'inverse #3');
 
 const { list: inverted2 } = compat({ modules: 'es/math', targets: { esmodules: true }, inverse: true });
