@@ -1,4 +1,4 @@
-import { deepEqual, ok, throws } from 'node:assert/strict';
+import { deepEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import coerce from 'semver/functions/coerce.js';
 import lte from 'semver/functions/lte.js';
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version.js';
@@ -28,5 +28,9 @@ throws(() => getModulesListForTargetVersion('5.0'), RangeError, '5.0');
 throws(() => getModulesListForTargetVersion('x'), TypeError, 'x');
 throws(() => getModulesListForTargetVersion('*'), TypeError, '*');
 throws(() => getModulesListForTargetVersion(), TypeError, 'no arg');
+
+const root = await import('@core-js/compat');
+strictEqual(root.getModulesListForTargetVersion, getModulesListForTargetVersion);
+strictEqual(root.default.getModulesListForTargetVersion, getModulesListForTargetVersion);
 
 echo(chalk.green('get-modules-list-for-target-version tested'));

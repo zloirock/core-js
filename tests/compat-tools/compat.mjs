@@ -1,6 +1,7 @@
 import { deepEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import compat from '@core-js/compat/compat.js';
+import getEntriesListForTargetVersion from '@core-js/compat/get-entries-list-for-target-version.js';
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version.js';
 import { formatReceived, patternToRegExp, safeStringify, toStatelessRegExp, validatePatternList } from '@core-js/compat/helpers';
 
@@ -161,6 +162,21 @@ try {
     deepEqual(compat({ ...options, configPath: directory }).targets['es.array.at'], targets, message);
     process.chdir(application);
     deepEqual(compat({ ...options, configPath: directory }).targets['es.array.at'], { ...targets, ie: '11' }, message);
+  }
+
+  // A different major distinguishes the project's dependency from the installed version even before the first v4 release.
+  delete process.env.BROWSERSLIST;
+  await fs.writeJson(path.join(project, 'package.json'), { dependencies: { 'core-js': '4.0.0' } });
+  await fs.writeJson(path.join(application, 'package.json'), { dependencies: { 'core-js': '3.0.0' } });
+  for (const select of [
+    getEntriesListForTargetVersion,
+    getModulesListForTargetVersion,
+    version => compat({ modules: 'es.array.at', targets: { ie: 11 }, version }),
+  ]) {
+    process.chdir(project);
+    deepEqual(select('package.json'), select('4.0.0'), 'supported version from package.json');
+    process.chdir(application);
+    throws(() => select('package.json'), RangeError, 'unsupported version from package.json');
   }
 } finally {
   process.env = env;
