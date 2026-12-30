@@ -542,8 +542,6 @@ const base = {
   'node/require-child-process-timeout': ERROR,
 
   // array-func:
-  // avoid reversing the array and running a method on it if there is an equivalent of the method operating on the array from the other end
-  'array-func/avoid-reverse': ERROR,
   // prefer using the `mapFn` callback of `Array.from` over an immediate `.map()` call on the `Array.from` result
   'array-func/from-map': ERROR,
   // avoid the `this` parameter when providing arrow function as callback in array functions
@@ -1411,6 +1409,8 @@ const useES3Syntax = {
   '@stylistic/comma-dangle': [ERROR, NEVER],
   // require or disallow use of quotes around object literal property names
   '@stylistic/quote-props': [ERROR, 'as-needed', { keywords: true }],
+  // Merging two mapping callbacks can introduce an arrow function.
+  'array-func/from-map': OFF,
   // legacy scripts cannot start with a hashbang
   'es/no-hashbang': ERROR,
   // enforce the use of exponentiation (`**`) operator instead of other calculations
@@ -1777,6 +1777,11 @@ const forbidES5BuiltIns = {
   'es/no-object-preventextensions': ERROR,
   'es/no-object-seal': ERROR,
   'es/no-string-prototype-trim': ERROR,
+  // These rewrites introduce ES5 array methods even when only the original method is available.
+  'unicorn/no-negated-array-predicate': OFF,
+  'unicorn/no-unnecessary-array-flat-map': OFF,
+  'unicorn/prefer-array-index-of': OFF,
+  'unicorn/prefer-array-some': OFF,
   // prefer `Date.now()` to get the number of milliseconds since the Unix Epoch
   'unicorn/prefer-date-now': OFF,
 };
@@ -1867,8 +1872,13 @@ const forbidES2015BuiltIns = {
   'unicorn/no-invalid-argument-count': [ERROR, { 'new Map': 0, 'new Set': 0, 'new WeakMap': 0 }],
   // deleting to the end with a single argument to splice was standardized in ES2015
   'unicorn/no-unnecessary-array-splice-count': OFF,
+  // avoid introducing `Array#find()` or `Array.from()`
+  'unicorn/prefer-array-find': OFF,
+  'unicorn/prefer-array-from-map': OFF,
   // prefer iterating an array directly or with `Array#keys()` over `Array#entries()` when the index or value is unused
   'unicorn/prefer-array-iterable-methods': OFF,
+  // prefer `new Map()` over `Object.fromEntries()` when using the result as a map
+  'unicorn/prefer-map-from-entries': OFF,
   // prefer modern `Math` APIs over legacy patterns
   'unicorn/prefer-modern-math-apis': OFF,
   // prefer `Set#has()` over `Array#includes()` when checking for existence or non-existence
@@ -1907,8 +1917,9 @@ const forbidES2019BuiltIns = {
   'es/no-symbol-prototype-description': ERROR,
   // disallow `String#trim()` before `String#startsWith()` or `String#endsWith()`
   'unicorn/no-unnecessary-string-trim': OFF,
-  // use `.flat()` to flatten an array of arrays
+  // avoid introducing `.flat()` or `.flatMap()`
   'unicorn/prefer-array-flat': OFF,
+  'unicorn/prefer-array-flat-map': OFF,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object
   'unicorn/prefer-object-from-entries': OFF,
   // prefer `String#{ trimStart, trimEnd }()` over `String#{ trimLeft, trimRight }()`
@@ -2010,10 +2021,11 @@ const forbidES2025BuiltIns = {
   'es/no-set-prototype-issupersetof': ERROR,
   'es/no-set-prototype-symmetricdifference': ERROR,
   'es/no-set-prototype-union': ERROR,
-  // prefer iterator helpers over temporary arrays from iterators
+  // Removing or moving `.toArray()` can require methods on the iterator itself.
+  'unicorn/no-useless-iterator-to-array': OFF,
   'unicorn/prefer-iterator-helpers': OFF,
-  // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
   'unicorn/prefer-iterator-to-array': OFF,
+  'unicorn/prefer-iterator-to-array-at-end': OFF,
   // prefer `Promise.try()` over promise-wrapping boilerplate
   'unicorn/prefer-promise-try': OFF,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
@@ -2297,6 +2309,8 @@ const nodePackages = {
   'regexp/prefer-named-capture-group': OFF,
   // enforce consistent naming of Unicode properties in regular expressions
   'regexp/unicode-property': OFF,
+  // Node 6.4 and 8.9 support `.find()` but not `.findLast()`.
+  'unicorn/prefer-array-find': [ERROR, { checkFromLast: false }],
   // prefer class field declarations over this assignments in constructors
   'unicorn/prefer-class-fields': OFF,
   // prefer using a logical operator over a ternary
@@ -2363,10 +2377,11 @@ const nodeDev = {
   'es/no-set-prototype-issupersetof': OFF,
   'es/no-set-prototype-symmetricdifference': OFF,
   'es/no-set-prototype-union': OFF,
-  // prefer iterator helpers over temporary arrays from iterators
+  // Node 22 supports iterator helpers.
+  'unicorn/no-useless-iterator-to-array': ERROR,
   'unicorn/prefer-iterator-helpers': ERROR,
-  // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
   'unicorn/prefer-iterator-to-array': ERROR,
+  'unicorn/prefer-iterator-to-array-at-end': ERROR,
   // prefer `Set` methods for `Set` operations
   'unicorn/prefer-set-methods': ERROR,
   ...forbidES2026BuiltIns,
