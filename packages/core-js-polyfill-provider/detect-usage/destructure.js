@@ -5245,7 +5245,7 @@ function blockedHopContinuation({ hop, binding, name, walk }) {
     ctx: { scope, adapter, path, resolveKey: sharedResolveKey },
   }) : null;
   if (paired) return paired;
-  collectReassignedHopUnion({ hop, binding, name, walk });
+  collectReassignedHopUnion({ hop, binding, name, walk, blocked: true });
   return null;
 }
 
@@ -5369,6 +5369,16 @@ function collectReassignedHopUnion(step, identity) {
     usageNode: hop.readNode,
     seen: hop.seen,
   }) : [];
+  // A local with a single member source captures the read at that write.
+  // Remember this particular read only for the current receiver walk.
+  if (step.blocked && walk.stateTokens && !walk.stateTokens.queue && !walk.stateTokens.proof && !walk.walkPath.length
+    && !walk.getterReceiver && !walk.yieldedArgs && !walk.privateKey && !walk.ignoreWrittenSlots && !walk.rescueSink
+    && hop.seen?.size === 1 && hop.node === hop.readNode && hop.node === path?.node
+    && values.length === 1 && isMemberAccessNode(peelTransparentExpr(values[0].node))) {
+    const declaration = binding.path?.node ?? binding.node;
+    if (declaration?.type === 'VariableDeclarator' && declaration.id.type === 'Identifier' && !declaration.init
+      && !forXHeadLoopPath(bindingDeclarationPath(binding))) (walk.stateTokens.leafLocals ??= new Set()).add(hop.node);
+  }
   // A copy in a cycle can spell the same read with a different member node.
   // Stop only on this path, after a dominating write had a chance to move the
   // read. Other slots, call arguments and reaching writes can add new owners.
@@ -5448,8 +5458,8 @@ function walkAlternativesIntoSink(
   const returned = !!trial?.returned;
   const seenValues = written && walk.stateTokens && !walk.stateTokens.proof ? new Set() : null;
   for (const value of values) {
-    // At the leaf only a member restarts the slot read at the write itself. A destructured name
-    // can still depend on the outer read. Count even dead writes, but never skip a value without its own path.
+    // A member or a local known to capture one restarts the leaf read at the write.
+    // Count even dead writes, but never skip a value without its own path.
     const repeated = skip-- > 0;
     if (seenValues && !repeated) {
       if (seenValues.has(value)) continue;
@@ -5469,6 +5479,10 @@ function walkAlternativesIntoSink(
     }
     const { literal } = levelLiteralThroughIife(installedWriteValue(slotHop.node));
     if (repeated && valuePath && (walkPath.length || isMemberAccessNode(literal))) continue;
+    // While the queue is available, skipping a local can reach a write that disables it before the retry.
+    if (repeated && valuePath && literal === value && !walkPath.length && !(walk.stateTokens.remaining >= 0)
+      && walk.stateTokens.leafLocals?.has(literal) && !walk.getterReceiver && !walk.yieldedArgs
+      && !walk.privateKey && !walk.ignoreWrittenSlots && !walk.rescueSink) continue;
     const resolved = walkStaticReceiverAlternative({
       ...slotHop,
       node: literal,
@@ -5579,12 +5593,13 @@ function receiverWalkContext(hop, walk, isolated = false) {
   const member = isolated && isMemberAccessNode(hop.node);
   const context = [];
   for (const record of [hop.ctx, { readNode: hop.readNode }, walk]) {
-    const fields = Object.entries(record);
+    const fields = Object.keys(record);
     context.push(fields.length);
-    for (const [key, value] of fields) {
+    for (const key of fields) {
       if (record === walk && (key === 'foldedNavs' || walk.stateTokens && (key === 'depth' || key === 'stateTokens')
         || isolated && (key === 'dereferencedHops' || member && (key === 'containerName' || key === 'containerNode'
           || key === 'containerPath' || key === 'slotReadNode' && !walk.walkPath.length)))) continue;
+      const value = record[key];
       context.push(key);
       if (isolated && record === walk && (key === 'unionSink' || key === 'selectionSink' || key === 'conditionalSink')) {
         context.push(Boolean(value));
@@ -5592,7 +5607,8 @@ function receiverWalkContext(hop, walk, isolated = false) {
       else context.push(value);
     }
   }
-  const guard = walk.foldedNavs ? new Set([...hop.seen ?? [], ...walk.foldedNavs]) : hop.seen;
+  const guard = !hop.seen?.size ? walk.foldedNavs ?? hop.seen
+    : walk.foldedNavs ? new Set([...hop.seen, ...walk.foldedNavs]) : hop.seen;
   return [context, guard];
 }
 
@@ -5610,7 +5626,7 @@ function walkStaticReceiverAlternative(hop, walk, monotonic = false) {
     return null;
   }
   const isolated = !!(walk.stateTokens && hop.ctx.adapter.method === 'usage-global' && walk.unionSink && !walk.rescueSink);
-  if (isolated && walk.stateTokens.remaining !== undefined) {
+  if (isolated && walk.stateTokens.remaining >= 0) {
     if (!monotonic) walk.stateTokens.remaining = undefined;
     else if (--walk.stateTokens.remaining < 0) throw walk.stateTokens;
   }
@@ -5648,14 +5664,12 @@ function enqueueReceiverAlternative(hop, walk, context) {
   if (known.get('depth') <= walk.depth) return null;
   known.set('depth', walk.depth);
   if (++queue.size > STATIC_WALK_DEPTH ** 2) throw queue.stop;
-  const bucket = queue.pending[walk.depth] ??= [];
-  bucket.push([{ ...hop, seen: new Set(hop.seen) }, { ...walk, foldedNavs: null }, known]);
+  (queue.pending[walk.depth] ??= []).push([{ ...hop, seen: new Set(hop.seen) }, { ...walk, foldedNavs: null }, known]);
   return null;
 }
 
-// Starting each alternative without inherited navigation cuts can only expose
-// more candidates. Accept just an empty answer. Any name or other effect needs
-// the ordinary walk, which also preserves the order of discoveries.
+// Dropping inherited navigation cuts can only expose more candidates. Accept just an empty answer.
+// Any name or effect needs the ordinary walk to preserve discovery order.
 function queuedReceiverNames(hop, walk, stop) {
   const queue = { pending: [], known: new Map(), attempts: 0, size: 0, limit: Math.min(walk.walkPath.length, 2), stop };
   const stateTokens = Object.assign(new Map(), presenceReadScope(), { queue });
@@ -5726,19 +5740,20 @@ export function walkStaticReceiverChain({
     const names = unionSink.length;
     const selections = selectionSink?.length;
     const conditions = conditionalSink?.length;
-    const stateTokens = Object.assign(new Map(), presenceReadScope(), { remaining: STATIC_WALK_DEPTH * 16 });
+    // If the queue fails, reuse this walk's completed answers. The negative counter prevents another retry.
+    walk.stateTokens = Object.assign(new Map(), presenceReadScope(), { remaining: STATIC_WALK_DEPTH * 16, root: walkPath.length });
     try {
-      return walkStaticReceiverStep(hop, { ...walk, stateTokens });
+      return walkStaticReceiverStep(hop, walk);
     } catch (error) {
-      if (error !== stateTokens) throw error;
+      if (error !== walk.stateTokens) throw error;
       unionSink.length = names;
       if (selectionSink) selectionSink.length = selections;
       if (conditionalSink) conditionalSink.length = conditions;
     }
     try {
-      return queuedReceiverNames(hop, walk, stateTokens);
+      return queuedReceiverNames(hop, walk, walk.stateTokens);
     } catch (error) {
-      if (error !== stateTokens) throw error;
+      if (error !== walk.stateTokens) throw error;
     }
   }
   const receiver = walkStaticReceiverStep(hop, walk);
@@ -6989,9 +7004,10 @@ function walkStaticContainerSlot({ hop, walk }) {
   const values = slotPath ? adapter.writtenContainerSlotValues?.(containerName, slotPath, containerNode) ?? [] : null;
   const moved = slotPath && current?.type === 'ArrayExpression'
     && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode);
-  // A stored member that led back to a written slot can already share answers.
-  // This only disables the retry. It is not a cycle cut for the current walk.
-  if (stateTokens?.remaining !== undefined && values?.length && walk.foldedNavs?.has(path?.node)) stateTokens.remaining = undefined;
+  // A stored read can lead into a sorting network. Skip the retry for reordered arrays and long runs of direct swaps.
+  // Allow one key for an alias or a single slot, and two for a longer initial path. Further growth usually stops the queue.
+  if (stateTokens?.remaining !== undefined && values?.length && walk.foldedNavs?.has(path?.node) && (moved || values.length >= 8
+    || current?.type !== 'ArrayExpression' || walkPath.length > (stateTokens.root > 1 ? 2 : 1))) stateTokens.remaining = undefined;
   if (stateTokens?.queue && (moved || values?.wildcardOnly || walk.privateKey || walk.getterReceiver
     || walk.yieldedArgs || walkPath.includes(null))) throw stateTokens.queue.stop;
   // Each assignment can send the same cell down a different branch. On the third nested read,

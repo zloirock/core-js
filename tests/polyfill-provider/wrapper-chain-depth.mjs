@@ -1468,6 +1468,11 @@ for (const [label, setup, save, filename] of [
     [1, 3],
     [1, 2],
   ].map(([i, j]) => `if (c0[${ i }].v[0] > c0[${ j }].v[0]) { x = c0[${ i }]; y = c0[${ j }]; c0[${ i }] = y; c0[${ j }] = x; }`).join('\n');
+  const oneTemp = comparisons.replaceAll(/y = (?<rhs>c0\[\d+\]); (?<lhs>c0\[\d+\]) = y;/g, '$<lhs> = $<rhs>;');
+  const pairs = '03 17 25 48 07 24 38 56 02 13 45 78 14 36 57 01 24 35 68 23 45 67 12 34 56'.split(' ');
+  const destructured = pairs.map(([i, j]) => `if (c0[${ i }].v[0] > c0[${ j }].v[0]) { [c0[${ i }], c0[${ j }]] = [c0[${ j }], c0[${ i }]]; }`).join('\n');
+  const tenPairs = '08 19 27 35 46 02 14 58 79 03 24 57 69 01 36 89 15 23 48 67 12 35 46 78 23 45 67 34 56'.split(' ');
+  const compared = tenPairs.map(([i, j]) => `if (cmp(c0[${ i }], c0[${ j }]) > 0) { x = c0[${ i }]; c0[${ i }] = c0[${ j }]; c0[${ j }] = x; }`).join('\n');
   const swapObjStep = 'x = c0.a; c0.a = c0.b; c0.b = x;';
   const indArms = Array.from({ length: 10 }, (_, i) => `const u${ i + 1 } = flags[${ i }] ? z${ i }.p : z${ i }.q; const z${ i + 1 } = { p: u${ i + 1 }, q: u${ i + 1 } };`).join('\n');
   for (const [label, source, ceiling] of [
@@ -1475,6 +1480,7 @@ for (const [label, setup, save, filename] of [
     ['mutual slot writes (full)', `${ mutualFull }\nuse(c2.y.from(xs));`, 45_000],
     ['swap6 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(6) } return c0[0].v.at(0); }`, 5000],
     ['swap20 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(20) } return c0[0].v.at(0); }`, 20_000],
+    ['swap30 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(30) } return c0[0].v.at(0); }`, 20_000],
     ['two temporaries', `export function swap(a, b) { const c0 = [a, b]; let x, y; ${ pairStep.repeat(6) } return c0[0].v.at(0); }`, 8000],
     [
       'two temporaries through a wrapper field',
@@ -1487,14 +1493,60 @@ for (const [label, setup, save, filename] of [
       8000,
     ],
     [
+      'nine inputs with destructured swaps',
+      `export function sort(a, b, c, d, e, f, g, h, i) { const c0 = [a, b, c, d, e, f, g, h, i];\n${ destructured }\nreturn c0[0].v.at(0); }`,
+      210_000,
+    ],
+    [
       'five inputs',
       `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x, y;\n${ comparisons }\nreturn c0[0].v.at(0); }`,
+      100_000,
+    ],
+    [
+      'five inputs with the minimum copied to another array',
+      `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x, y;\n${ comparisons }\nconst c1 = []; c1[0] = c0[0]; return c1[0].v.at(0); }`,
+      100_000,
+    ],
+    [
+      'five inputs with the copied minimum read through an alias',
+      `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x, y;\n${ comparisons }\nconst c1 = []; c1[0] = c0[0]; const m = c1[0]; return m.v.at(0); }`,
       100_000,
     ],
     [
       'five inputs copied from an argument',
       `export function sort(xs) { const c0 = []; ${ fill } let x, y;\n${ comparisons }\nreturn c0[0].v.at(0); }`,
       100_000,
+    ],
+    [
+      'five inputs with a sliding window',
+      `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x;\n${ oneTemp }\nc0.push(q); c0.shift(); return c0[2].v.at(0); }`,
+      40_000,
+    ],
+    [
+      'five inputs with a conditional step before swaps',
+      `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x; if (flag) c0[2] = c0[2].n;\n${ oneTemp }\nreturn c0[0].v.at(0); }`,
+      150_000,
+    ],
+    [
+      'five inputs with a conditional step after swaps',
+      `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x;\n${ oneTemp }\nif (flag) c0[1] = c0[1].n; return c0[0].v.at(0); }`,
+      110_000,
+    ],
+    [
+      'ten inputs with two late writes to the same slot',
+      `export function sort(a, b, c, d, e, f, g, h, i, j, cmp, p, q) {
+        const c0 = [a, b, c, d, e, f, g, h, i, j]; let x;
+        ${ compared }
+        if (p) c0[2] = c0[1];
+        if (q) c0[2] = c0[3];
+        return c0[0].at(0);
+      }`,
+      10_000,
+    ],
+    [
+      'a cursor with a growing path',
+      `const c0 = [{ a: { a: { a: { a: { a: { v: Object } } } } } }]; ${ Array.from({ length: 5 }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].a;`).join(' ') } use(c0[0].v.groupBy(xs, fn));`,
+      40_000,
     ],
     ['swap6 object', `export function swap(a, b) { const c0 = { a, b }; let x; ${ swapObjStep.repeat(6) } return c0.a.v.at(0); }`, 5000],
     ['indirect branches above mutual cycle', `${ mutualShort }\nconst z0 = { p: c2, q: c2 };\n${ indArms }\nu10.y.from(xs);`, 50_000],
@@ -1504,11 +1556,28 @@ for (const [label, setup, save, filename] of [
       check(`${ emitter }: ${ label } stays bounded (${ lookups })`, lookups > 0 && lookups < ceiling, true);
     }
   }
+  const conditionalSwaps = 'if (flag) { x = c0[0]; c0[0] = c0[1]; c0[1] = x; } if (flag) { x = c0[1]; c0[1] = c0[0]; c0[0] = x; }';
   // The other arm can hold a constructor, even after the queue runs out of space or attempts.
-  for (const [label, setup, read = 'c1.k'] of [
+  for (const [label, setup, read = 'c1.k', ceiling] of [
     [
       'repeated swaps',
       `const c0 = [a, b]; let x, y; ${ pairStep.repeat(5) } const c1 = { k: Map }; if (flag) c1.k = x;`,
+    ],
+    [
+      'copied array swaps',
+      `const c0 = [a, b]; let x, y; ${ pairStep.repeat(5) } const c1 = []; c1[0] = c0[0]; if (flag) c1[0] = Map;`,
+      'c1[0]',
+      23_000,
+    ],
+    [
+      'a destructuring default before a swap',
+      `const c0 = [a, b]; let { x = Map } = {}; c0[0] = x; ${ conditionalSwaps }`,
+      'c0[0]',
+    ],
+    [
+      'a loop binding before a swap',
+      `const c0 = [Map, b]; for (var x of a) {} ${ conditionalSwaps }`,
+      'c0[0]',
     ],
     [
       'the queue limit',
@@ -1520,8 +1589,13 @@ for (const [label, setup, save, filename] of [
       'c1.k.v',
     ],
   ]) {
-    const selected = await transformBoth(`export function select(a, b, flag) { ${ setup } return ${ read }.groupBy(xs, fn); }`, 'usage-global');
+    const source = `export function select(a, b, flag) { ${ setup } return ${ read }.groupBy(xs, fn); }`;
+    const selected = await transformBoth(source, 'usage-global');
     for (const [emitter, code] of Object.entries(selected)) {
+      if (ceiling) {
+        const lookups = slotLookups(source, 'chain.mjs', emitter);
+        check(`${ emitter }: reuse completed reads after a failed retry (${ lookups })`, lookups > 0 && lookups < ceiling, true);
+      }
       check(`${ emitter }: a late constructor survives ${ label }`, code.includes('core-js/modules/es.map.group-by'), true);
     }
   }
