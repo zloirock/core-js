@@ -1,4 +1,3 @@
-import Promise from '@core-js/pure/es/promise';
 import Symbol from '@core-js/pure/es/symbol/constructor';
 import defineProperty from '@core-js/pure/es/object/define-property';
 import freeze from '@core-js/pure/es/object/freeze';
@@ -7,7 +6,9 @@ import hasOwn from '@core-js/pure/es/object/has-own';
 import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 import ITERATOR from '@core-js/pure/es/symbol/iterator';
 import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
+// Register @@species before the Promise polyfill defines its non-enumerable getter.
 import SPECIES from '@core-js/pure/es/symbol/species';
+import Promise from '@core-js/pure/es/promise';
 import { GLOBAL, RHINO, RHINO_BOXES_PRIMITIVE_RECEIVER } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
