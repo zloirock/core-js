@@ -5,7 +5,9 @@ const allModules = await fs.readJson('packages/core-js-compat/modules.json');
 const entries = await fs.readJson('packages/core-js-compat/entries.json');
 
 for (const name of ['core-js', '@core-js/pure']) {
-  const { exports } = await fs.readJson(require.resolve(`${ name }/package.json`));
+  const { exports, sideEffects } = await fs.readJson(require.resolve(`${ name }/package.json`));
+  // Bundlers must retain the shared version marker and DOM collection tags.
+  if (name === '@core-js/pure') deepEqual(sideEffects, ['./internals/*.js', './modules/*.js']);
   strictEqual(require.resolve(name), require.resolve(`${ name }/index`));
   // Modern Node also resolves these via patterns that older versions misinterpret.
   for (const module of allModules) {

@@ -411,6 +411,7 @@ export const $instanceString = p => ({
 // or a function, is deliberately not consulted, unlike the dispatchers that check the prototype
 function instanceDOMIterableEntry(p, arrayMethodExpr) {
   return dedent`
+    ${ importInternal('dom-iterables-set-to-string-tag', p.level) }
     ${ importModules(p) }
 
     var classof = ${ importInternal('classof', p.level) }
@@ -472,6 +473,7 @@ export const $instanceArrayString = p => ({
 // passes it and throws on the `in` check - left unguarded on purpose
 export const $instanceArrayDOMIterable = p => ({
   entry: dedent`
+    ${ importInternal('dom-iterables-set-to-string-tag', p.level) }
     ${ importModules(p) }
 
     var classof = ${ importInternal('classof', p.level) }

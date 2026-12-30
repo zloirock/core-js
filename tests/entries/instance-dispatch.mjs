@@ -1,5 +1,5 @@
 // Generated dispatch entries retain one inherited method read and replace only a native or missing method.
-import { strictEqual } from 'node:assert/strict';
+import { deepEqual, strictEqual } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import arrayMethod from '@core-js/pure/es/array/instance/at';
 import genericMethod from '@core-js/pure/es/instance/at';
@@ -137,6 +137,49 @@ for (const [lookup, entry, key, prototype, polyfill, name = entry] of nativeCase
     require.cache[file] = cached;
     restoreProperty(prototype, key, previous);
   }
+}
+
+// Only selectors need the tags. Load each entry without tags supplied by earlier imports.
+const pureRoot = path.dirname(require.resolve('@core-js/pure/package.json')) + path.sep;
+const collections = ['DOMTokenList', 'NodeList', 'HTMLCollection'];
+const families = ['instance', 'dom-collections/instance', 'dom-collections', 'dom-collections/prototype'];
+const descriptors = collections.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+const cachedPure = Object.entries(require.cache).filter(([file]) => file.startsWith(pureRoot));
+try {
+  for (const layer of ['stable', 'actual', 'full']) for (const family of families) {
+    for (const [key, value] of [['entries', [0, 'abc']], ['keys', 0], ['values', 'abc'], ['forEach']]) {
+      for (const name of collections) globalThis[name] = class {};
+      const loaded = Object.keys(require.cache).filter(file => file.startsWith(pureRoot));
+      for (const file of loaded) delete require.cache[file];
+      const entry = `@core-js/pure/${ layer }/${ family }/${ key === 'forEach' ? 'for-each' : key }`;
+      // eslint-disable-next-line import/no-dynamic-require -- exercise each generated entry in isolation
+      const lookup = require(entry);
+      const selector = family.endsWith('instance');
+      deepEqual(
+        collections.map(name => globalThis[name].prototype[Symbol.toStringTag]),
+        selector ? ['DOMTokenList', 'NodeList', undefined] : [undefined, undefined, undefined],
+        entry,
+      );
+      if (!selector) continue;
+      ['DOMTokenList', 'NodeList'].forEach(name => {
+        const list = Object.assign(new globalThis[name](), { 0: 'abc', length: 1 });
+        strictEqual(key in list, false, entry);
+        const method = lookup(list);
+        const message = `${ entry } on ${ name }`;
+        if (key === 'forEach') {
+          const seen = [];
+          strictEqual(method.call(list, (item, index, target) => seen.push([item, index, target === list])), undefined, message);
+          deepEqual(seen, [['abc', 0, true]], message);
+        } else {
+          deepEqual(method.call(list).next(), { value, done: false }, message);
+        }
+      });
+    }
+  }
+} finally {
+  collections.forEach((name, i) => restoreProperty(globalThis, name, descriptors[i]));
+  for (const file of Object.keys(require.cache)) if (file.startsWith(pureRoot)) delete require.cache[file];
+  for (const [file, cached] of cachedPure) require.cache[file] = cached;
 }
 
 // A DOM collection is judged by its own chain, not by Array.prototype - either may lack the method

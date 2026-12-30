@@ -75,6 +75,7 @@
     "url": "http://zloirock.ru"
   },
   "sideEffects": [
+    "./internals/*.js",
     "./modules/*.js"
   ],
   "main": "index.js",
