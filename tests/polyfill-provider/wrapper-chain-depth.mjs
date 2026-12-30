@@ -1427,4 +1427,115 @@ for (const [label, setup, save, filename] of [
   }
 }
 
+// Mutual slot writes, repeated swaps through one temporary, and indirect branches feeding
+// a cycle stay within the lookup budget on both emitters while preserving static imports.
+{
+  const mutualLines = [
+    'function g() { return c0.y; }',
+    'let c0 = { x: Array }, c1 = { y: Array }, c2 = {};',
+    'c2.y = g();',
+    'c1 = c0.y.x;',
+    'c0.x = c1.y.y;',
+    'c2.y = c2.y.x;',
+    'c2.y.x = c0.x;',
+    'c1.x = { x: c2.y, y: c2.y.x };',
+  ];
+  const mutualShort = mutualLines.filter((_, index) => index !== 0 && index !== 2).join('\n');
+  const mutualFull = mutualLines.join('\n');
+  const swapStep = 'x = c0[0]; c0[0] = c0[1]; c0[1] = x;';
+  const swapObjStep = 'x = c0.a; c0.a = c0.b; c0.b = x;';
+  const indArms = Array.from({ length: 10 }, (_, i) => `const u${ i + 1 } = flags[${ i }] ? z${ i }.p : z${ i }.q; const z${ i + 1 } = { p: u${ i + 1 }, q: u${ i + 1 } };`).join('\n');
+  for (const [label, source, ceiling] of [
+    ['mutual slot writes (short)', `${ mutualShort }\nuse(c2.y.from(xs));`, 20_000],
+    ['mutual slot writes (full)', `${ mutualFull }\nuse(c2.y.from(xs));`, 45_000],
+    ['swap6 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(6) } return c0[0].v.at(0); }`, 5000],
+    ['swap20 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(20) } return c0[0].v.at(0); }`, 20_000],
+    ['swap6 object', `export function swap(a, b) { const c0 = { a, b }; let x; ${ swapObjStep.repeat(6) } return c0.a.v.at(0); }`, 5000],
+    ['indirect branches above mutual cycle', `${ mutualShort }\nconst z0 = { p: c2, q: c2 };\n${ indArms }\nu10.y.from(xs);`, 50_000],
+  ]) {
+    for (const emitter of ['babel', 'unplugin']) {
+      const lookups = slotLookups(source, 'chain.mjs', emitter);
+      check(`${ emitter }: ${ label } stays bounded (${ lookups })`, lookups > 0 && lookups < ceiling, true);
+    }
+  }
+  const mutualOutputs = await transformBoth(`${ mutualFull }\nexport const out = c2.y.from(xs);`, 'usage-global');
+  for (const [emitter, code] of Object.entries(mutualOutputs)) {
+    check(`${ emitter }: mutual slot writes preserve Array.from`, code.includes('core-js/modules/es.array.from'), true);
+  }
+}
+
+// Reusing a cut branch must not drop reachable constructors in either write order, nor collapse
+// private static fields with same-named string keys or blur the 64-step receiver walk ceiling.
+for (const [label, source, expected, forbidden = []] of [
+  [
+    'cut branch before direct branch',
+    `const a = { x: { y: null, w: Map } }; const b = { z: null, m: null };
+     b.m = a.x; a.x.y = b.z; b.z = b.m; const r = { p: null };
+     r.p = b.m.y; r.p = b.z; export const out = r.p.w.groupBy(q, cb);`,
+    ['es.map.group-by'],
+  ],
+  [
+    'direct branch before cut branch',
+    `const a = { x: { y: null, w: Map } }; const b = { z: null, m: null };
+     b.m = a.x; a.x.y = b.z; b.z = b.m; const r = { p: null };
+     r.p = b.z; r.p = b.m.y; export const out = r.p.w.groupBy(q, cb);`,
+    ['es.map.group-by'],
+  ],
+  [
+    'mutual writes keep Object.groupBy on d.y',
+    `let a = { x: Array, y: { x: Promise, y: Iterator } }, b = { x: { x: {}, y: Promise }, y: Map }, d = { x: { x: Promise, y: {} }, y: Object };
+     b.x = b.y; d.x.y = a.y.y; b.y = a.x.x; a.x.x = b.x.y; export const out = d.y.groupBy(q, f);`,
+    ['es.object.group-by'],
+  ],
+  [
+    'mutual writes keep Map.groupBy without Object.groupBy on b.x',
+    `let a = { x: Array, y: { x: Promise, y: Iterator } }, b = { x: { x: {}, y: Promise }, y: Map }, d = { x: { x: Promise, y: {} }, y: Object };
+     b.x = b.y; d.x.y = a.y.y; b.y = a.x.x; a.x.x = b.x.y; export const out = b.x.groupBy(q, f);`,
+    ['es.map.group-by'],
+    ['es.object.group-by'],
+  ],
+  [
+    'private static field vs string key exchange',
+    `export class C { static #x = { v: Object }; static ["#x"] = { v: Map };
+      static run(f) { if (f) { C.#x = C["#x"]; C["#x"] = C.#x; } return C.#x.v.groupBy([1], String); } }`,
+    ['es.object.group-by', 'es.map.group-by'],
+  ],
+  [
+    'wildcard and exact writes on numeric destructure walkPath',
+    `let a = []; const b = []; b[k] = [null, b]; b[1] = [Map];
+     if (flag) a = b; const [[, [, [{ groupBy }]]]] = a; export const out = groupBy(xs, fn);`,
+    ['es.map.group-by'],
+  ],
+]) {
+  const outputs = await transformBoth(source, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    for (const mod of expected) check(`${ emitter }: ${ label } keeps ${ mod }`, code.includes(`core-js/modules/${ mod }`), true);
+    for (const mod of forbidden) check(`${ emitter }: ${ label } omits ${ mod }`, code.includes(`core-js/modules/${ mod }`), false);
+  }
+}
+
+// A deeper branch hitting the 64-step walk limit must not poison a shallower branch
+// to the same written slot, while a path that only reaches past the limit stays cut.
+{
+  const chain60 = ['const a0 = { v: Map };', ...Array.from({ length: 60 }, (_, i) => `const a${ i + 1 } = { p: a${ i } };`)].join('\n');
+  for (const [label, writes, expected] of [
+    ['deep cut before shallow hit', 'u.k = r.b; u.k = r.a;', true],
+    ['shallow hit before deep cut', 'u.k = r.a; u.k = r.b;', true],
+    ['deep cut only', 'u.k = r.b;', false],
+  ]) {
+    const outputs = await transformBoth(`
+      ${ chain60 }
+      const r = { a: null, b: null };
+      r.a = a60;
+      r.b = r.a;
+      const u = { k: null };
+      ${ writes }
+      export const out = u.k${ '.p'.repeat(60) }.v.groupBy(xs, fn);
+    `, 'usage-global');
+    for (const [emitter, code] of Object.entries(outputs)) {
+      check(`${ emitter }: shared slot depth ceiling (${ label })`, code.includes('core-js/modules/es.map.group-by'), expected);
+    }
+  }
+}
+
 finish();

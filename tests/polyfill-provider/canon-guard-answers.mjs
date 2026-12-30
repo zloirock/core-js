@@ -36,6 +36,129 @@ withCanonQuestion(() => withPresenceReadQuestion((...args) => {
   check('outer scope restored', canonAnswerTable(kind, [], scope), answers);
 }));
 
+// A receiver walk has its own tables. Only an empty global answer can be reused with less
+// depth left, and only under the same tested guard. An ordinary question has no walk depth.
+withCanonQuestion(() => {
+  const scope = new Map();
+  let runs = 0;
+  for (const [depth, blocked, expected] of [
+    [null, true, 1],
+    [3, true, 2],
+    [5, true, 2],
+    [2, true, 3],
+    [3, false, 4],
+    [5, false, 5],
+    [5, false, 5],
+  ]) {
+    const seen = new Set(blocked ? ['blocked'] : []);
+    const answer = guardedCanonAnswer(kind, [], node, seen, () => {
+      runs++;
+      return cycleGuardHas(seen, 'blocked') ? null : false;
+    }, scope, depth);
+    check(`receiver at ${ depth } with blocker ${ blocked }`, answer, blocked ? null : false);
+    check(`receiver proof at ${ depth } with blocker ${ blocked }`, runs, expected);
+  }
+  for (let turn = 0; turn < 2; turn++) guardedCanonAnswer(kind, ['lookup'], node, new Set(), () => {
+    runs++;
+    refuseReentry();
+    return null;
+  }, scope, 3);
+  check('a refused lookup is not a receiver proof', runs, 7);
+});
+
+// A receiver walk reporting its peak depth can reuse an uncut answer wherever enough
+// depth remains, propagates hits to enclosing scopes, and in monotonic mode reuses
+// answers across extra outside blockers and non-cut reads while keeping actual cuts.
+withCanonQuestion(() => {
+  const scope = {};
+  let runs = 0;
+  function askDepth(depth, delta, result) {
+    return guardedCanonAnswer(kind, ['peak', delta], node, new Set(), () => {
+      runs++;
+      scope.peak = Math.max(scope.peak ?? -Infinity, depth + delta);
+      return result;
+    }, scope, depth);
+  }
+  check('prime uncut walk at depth 3', askDepth(3, 7, 'Map'), 'Map');
+  check('reuse uncut walk at depth 5', askDepth(5, 7, 'Map'), 'Map');
+  check('reuse uncut walk right at ceiling 64', askDepth(MAX_KEY_DEPTH - 7, 7, 'Map'), 'Map');
+  check('uncut walk ran once while within ceiling', runs, 1);
+  check('exceeding ceiling 64 re-evaluates', askDepth(MAX_KEY_DEPTH - 6, 7, 'cut'), 'cut');
+  check('exceeding ceiling ran again', runs, 2);
+
+  let cutRuns = 0;
+  function askCut(depth, result) {
+    return guardedCanonAnswer(kind, ['cut', result], node, new Set(), () => {
+      cutRuns++;
+      scope.peak = MAX_KEY_DEPTH + 1;
+      return result;
+    }, scope, depth);
+  }
+  check('prime cut non-null answer', askCut(3, false), false);
+  check('cut non-null answer does not reuse deeper', askCut(5, false), false);
+  check('cut non-null answer does not reuse shallower', askCut(2, false), false);
+  check('cut non-null ran for each depth', cutRuns, 3);
+
+  let outerRuns = 0;
+  let innerRuns = 0;
+  const innerNode = {};
+  function askNestedCut(depth) {
+    return guardedCanonAnswer(kind, ['nested-cut'], node, new Set(), () => {
+      outerRuns++;
+      scope.peak = Math.max(scope.peak ?? -Infinity, depth);
+      guardedCanonAnswer(kind, ['nested-inner'], innerNode, new Set(), () => {
+        innerRuns++;
+        scope.peak = MAX_KEY_DEPTH + 1;
+        return null;
+      }, scope, depth + 1);
+      return 'Object';
+    }, scope, depth);
+  }
+  check('prime nested cut null inner at depth 3', askNestedCut(3), 'Object');
+  check('deeper outer reuses inner cut null but runs outer', askNestedCut(4), 'Object');
+  check('inner cut null reused at deeper depth', innerRuns, 1);
+  check('shallower outer cannot reuse cut-tainted outer', askNestedCut(2), 'Object');
+  check('nested cut propagated to outer', outerRuns, 3);
+  check('inner re-evaluated when shallower than cut', innerRuns, 2);
+
+  let monoRuns = 0;
+  const monoNode = {};
+  function askMono(names, monotonic) {
+    const seen = new Set(names);
+    return guardedCanonAnswer(kind, ['mono'], monoNode, seen, () => {
+      monoRuns++;
+      const cut = cycleGuardHas(seen, 'a');
+      cycleGuardHas(new Set(), 'b');
+      cycleGuardHas(seen, 'c');
+      return cut ? 'cut' : 'full';
+    }, scope, 1, monotonic);
+  }
+  check('prime monotonic entry', askMono(['a', 'b'], true), 'cut');
+  check('monotonic reuses with extra outside blocker and dropped non-cut', askMono(['a', 'c'], true), 'cut');
+  check('monotonic reuse skipped callback', monoRuns, 1);
+  check('exact mode rejects extra outside blocker', askMono(['a', 'c'], false), 'cut');
+  check('exact mode ran callback', monoRuns, 2);
+  check('monotonic rejects missing actual cut', askMono(['b', 'c'], true), 'full');
+  check('missing cut ran callback', monoRuns, 3);
+});
+
+// A different guard may test the same value inside a question. Even an inner proof
+// replaying the cut cannot let the outer question reuse its earlier result.
+for (const nested of [false, true]) withCanonQuestion(() => {
+  const active = new Set(['shared']);
+  for (const expected of [null, 42]) {
+    const answer = guardedCanonAnswer(kind, [], node, new Set(), () => {
+      cycleGuardHas(new Set(), 'shared');
+      const blocked = nested
+        ? guardedCanonAnswer(kind, ['nested'], node, active, () => cycleGuardHas(active, 'shared'))
+        : cycleGuardHas(active, 'shared');
+      return blocked ? null : 42;
+    });
+    check(`foreign blocker, nested ${ nested }, active ${ !!active.size }`, answer, expected);
+    active.clear();
+  }
+});
+
 // Splitting a context prefix must preserve every previously returned answer table.
 // Context parts use Map equality, including NaN and the two spellings of zero.
 for (const reverse of [false, true]) withCanonQuestion(() => {

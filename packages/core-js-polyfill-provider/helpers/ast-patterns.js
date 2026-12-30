@@ -2842,40 +2842,59 @@ function includeGuardProof(parent, proof, peak) {
 }
 
 // The question reads inherited guard members through cycleGuardHas. Its answer needs
-// the same membership only for values it tested. A locally introduced cycle or a
-// refused reentry yields no proof. A walk that reached its ceiling needs its exact
-// starting depth; a completed walk needs only enough room to repeat its deepest step.
-export function guardedCanonAnswer(kind, context, node, seen, question, readScope = null) {
+// the same membership only for values it tested. A refused reentry always rules out reuse.
+// Only within one receiver walk (walkDepth supplied) do outside guards stay fixed across
+// arms, so a local cut can be replayed there. An enclosing question still sees every cut.
+// A receiver answer that stayed within the walk budget holds at any depth with enough room
+// left; a null answer also holds with less room left. In monotonic mode, extra outside
+// blockers can only prune paths already covered by the cached union answer. Exact mode
+// matches only its own guard; nested monotonic questions in the same read scope may still
+// add names already covered by the root union.
+export function guardedCanonAnswer(kind, context, node, seen, question, readScope = null, walkDepth = null, monotonic = false) {
   return withCanonQuestion(() => {
     const answers = canonAnswerTable(kind, context, readScope);
     if (!answers) return question();
     const entries = answers.get(node) ?? [];
     const depth = aliasWalkDepth;
-    const cached = entries.find(entry => (depth === entry.depth
-      || entry.peak < MAX_KEY_DEPTH && depth + (entry.peak - entry.depth) < MAX_KEY_DEPTH)
-      && [...entry.inside].every(value => seen?.has(value)) && (!seen?.size || entry.outside.isDisjointFrom(seen)));
+    const hasWalk = walkDepth !== null && readScope;
+    const cached = entries.find(entry => (entry.walkDepth === walkDepth
+      || hasWalk && walkDepth + entry.walkDelta <= MAX_KEY_DEPTH
+      || entry.answer === null && entry.walkDepth !== null && entry.walkDepth < walkDepth)
+      && (depth === entry.depth || entry.peak < MAX_KEY_DEPTH && depth + (entry.peak - entry.depth) < MAX_KEY_DEPTH)
+      && (monotonic
+        ? [...entry.cuts].every(value => !entry.inside.has(value) || seen?.has(value))
+        : [...entry.inside].every(value => seen?.has(value))
+          && (!seen?.size || [...seen].every(value => entry.inside.has(value) || !entry.reads.has(value)))));
     const parent = canonAnswers.guardProof;
     if (cached) {
+      if (hasWalk) readScope.peak = Math.max(readScope.peak ?? -Infinity, walkDepth + cached.walkDelta);
       for (const value of cached.cuts) cycleGuardHas(cached.cuts, value);
       if (cached.cut) cutDeepWalk();
       includeGuardProof(parent, cached, depth + (cached.peak - cached.depth));
       return cached.answer;
     }
     const proof = { reads: new Set(), cuts: new Set(), depth, peak: -Infinity, cut: false };
+    const prevWalkPeak = hasWalk ? readScope.peak : -Infinity;
+    if (hasWalk) readScope.peak = -Infinity;
     canonAnswers.guardProof = proof;
     const refusals = refusedReentries;
     let answer;
+    let walkPeak = -Infinity;
     try {
       answer = question();
     } finally {
+      if (hasWalk) {
+        walkPeak = readScope.peak;
+        readScope.peak = Math.max(prevWalkPeak ?? -Infinity, walkPeak);
+      }
       canonAnswers.guardProof = parent;
       includeGuardProof(parent, proof, proof.peak);
     }
-    if (refusedReentries === refusals && [...proof.cuts].every(value => seen?.has(value))) {
+    if (refusedReentries === refusals && (walkDepth !== null || [...proof.cuts].every(value => seen?.has(value)))) {
       const inside = new Set();
-      const outside = new Set();
-      for (const value of proof.reads) (seen?.has(value) ? inside : outside).add(value);
-      entries.push({ ...proof, answer, inside, outside });
+      if (seen?.size) for (const value of seen) if (proof.reads.has(value)) inside.add(value);
+      const walkDelta = walkPeak === -Infinity || walkPeak > MAX_KEY_DEPTH ? Infinity : walkPeak - walkDepth;
+      entries.push({ ...proof, walkDepth, walkDelta, answer, inside });
       answers.set(node, entries);
     }
     return answer;

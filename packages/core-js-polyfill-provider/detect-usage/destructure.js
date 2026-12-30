@@ -194,6 +194,7 @@ import {
   canonAnswerTable,
   contextAnswerTable,
   guardedCanonAnswer,
+  MAX_KEY_DEPTH,
   cycleGuardCuts,
   cycleGuardHas,
   canonContextPath,
@@ -5151,7 +5152,7 @@ export function canTransformDestructuring({ parentType, parentInit }) {
   return parentType === 'AssignmentExpression';
 }
 
-export const STATIC_WALK_DEPTH = 64;
+export const STATIC_WALK_DEPTH = MAX_KEY_DEPTH;
 
 // plugin-rewritten hop substitutions, shared by both spellings the injector mints:
 // - a proxy-global alias (`_globalThis`): substitute to the SOURCE proxy-global name so the
@@ -5444,10 +5445,15 @@ function walkAlternativesIntoSink(
   trial,
 ) {
   const returned = !!trial?.returned;
+  const seenValues = written && walk.stateTokens && !walk.stateTokens.proof ? new Set() : null;
   for (const value of values) {
     // At the leaf only a member restarts the slot read at the write itself. A destructured name
     // can still depend on the outer read. Count even dead writes, but never skip a value without its own path.
     const repeated = skip-- > 0;
+    if (seenValues && !repeated) {
+      if (seenValues.has(value)) continue;
+      seenValues.add(value);
+    }
     if (writeNeverRuns({ write: value, usagePath: hop.ctx.path, adapter: hop.ctx.adapter })) continue;
     const valuePath = written ? pathOfNode(hop.ctx.path, value) : null;
     const proof = (written || trial) && walk.stateTokens?.proof;
@@ -5472,7 +5478,7 @@ function walkAlternativesIntoSink(
       depth: walk.depth + 1,
       containerPath,
       privateKey: walkPath === walk.walkPath && walk.privateKey,
-    });
+    }, true);
     if (proof && !proof.stopped) throw proof;
     if (resolved && !walk.unionSink.includes(resolved)) walk.unionSink.push(resolved);
   }
@@ -5567,15 +5573,21 @@ function agreedBranchArmName({ hop, walk }, arms, candidatesOnly = false) {
 // Include path contents and the starting sink values when comparing two receiver walks.
 // A member followed as a local callee ends at its function, never at a folded selection.
 // Thus the binding and folded member guards have disjoint identities here.
-function receiverWalkContext(hop, walk) {
+// Isolated global union walks supply fresh sinks and discard fields overwritten on entry.
+function receiverWalkContext(hop, walk, isolated = false) {
+  const member = isolated && isMemberAccessNode(hop.node);
   const context = [];
   for (const record of [hop.ctx, { readNode: hop.readNode }, walk]) {
     const fields = Object.entries(record);
     context.push(fields.length);
     for (const [key, value] of fields) {
-      if (record === walk && key === 'foldedNavs') continue;
+      if (record === walk && (key === 'foldedNavs' || walk.stateTokens && (key === 'depth' || key === 'stateTokens')
+        || isolated && (key === 'dereferencedHops' || member && (key === 'containerName' || key === 'containerNode'
+          || key === 'containerPath' || key === 'slotReadNode' && !walk.walkPath.length)))) continue;
       context.push(key);
-      if (Array.isArray(value)) context.push(value.length, ...value);
+      if (isolated && record === walk && (key === 'unionSink' || key === 'selectionSink' || key === 'conditionalSink')) {
+        context.push(Boolean(value));
+      } else if (Array.isArray(value)) context.push(value.length, ...value);
       else context.push(value);
     }
   }
@@ -5584,9 +5596,10 @@ function receiverWalkContext(hop, walk) {
 }
 
 // Alternative arms keep the complete walk answer, including additions to each caller-owned sink.
-// Copied path arrays and sink prefixes are keyed by contents. Guard proofs share only under the
-// same depth and options, inside the read-only question (guardedCanonAnswer).
-function walkStaticReceiverAlternative(hop, walk) {
+// Copied paths and sink prefixes are keyed by contents. guardedCanonAnswer checks the depth.
+// Isolated global union walks use fresh sinks so cached additions stay independent of prior
+// sibling candidates, and alternative-only callers may reuse monotonic answers.
+function walkStaticReceiverAlternative(hop, walk, monotonic = false) {
   // Provenance callbacks may return the hop itself, including its guard and fresh identity.
   if (walk.resolveLeaf) return walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
   // A trial must observe every step, and its deliberately shortened path is never a cached answer.
@@ -5595,15 +5608,22 @@ function walkStaticReceiverAlternative(hop, walk) {
     if (walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk)) throw proof;
     return null;
   }
-  const [context, guard] = receiverWalkContext(hop, walk);
+  const isolated = !!(walk.stateTokens && hop.ctx.adapter.method === 'usage-global' && walk.unionSink && !walk.rescueSink);
+  const [context, guard] = receiverWalkContext(hop, walk, isolated);
   const sinks = [walk.unionSink, walk.selectionSink, walk.rescueSink, walk.conditionalSink];
-  const { result, added } = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, guard, () => {
-    const before = sinks.map(sink => sink?.length ?? 0);
-    const answer = walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
-    return { result: answer, added: sinks.map((sink, index) => sink?.splice(before[index]) ?? []) };
-  });
-  for (let index = 0; index < sinks.length; index++) sinks[index]?.push(...added[index]);
-  return result;
+  const answer = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, guard, () => {
+    const local = isolated ? [[], walk.selectionSink && [], null, walk.conditionalSink && []] : sinks;
+    const before = local.map(sink => sink?.length);
+    const next = isolated ? { ...walk, unionSink: local[0], selectionSink: local[1], conditionalSink: local[3] } : walk;
+    const result = walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, next);
+    const added = [];
+    for (const [index, sink] of local.entries()) if (sink?.length > before[index]) added.push([index, sink.splice(before[index])]);
+    return result === null && !added.length && hop.ctx.adapter.method === 'usage-global' ? null : { result, added };
+  }, walk.stateTokens, walk.stateTokens ? walk.depth : null, monotonic && isolated);
+  if (answer) for (const [index, values] of answer.added) for (const value of values) {
+    if (!isolated || !sinks[index].includes(value)) sinks[index].push(value);
+  }
+  return answer && answer.result;
 }
 
 // Resolve `walkPath` through a receiver's aliases, containers, returned values and proxy hops.
@@ -6284,9 +6304,12 @@ function walkStaticReceiverStep(hop, {
   stateTokens = null,
   getterReceiver = null,
 }) {
+  if (stateTokens && depth > (stateTokens.peak ?? -Infinity)) stateTokens.peak = depth;
   if (depth > STATIC_WALK_DEPTH) return null;
   const { adapter, path = null } = hop.ctx;
-  if (unionSink && adapter.method === 'usage-global' && !resolveLeaf) stateTokens ??= new Map();
+  // The token map also owns the answer tables for this walk. Its missing read-scope depth
+  // means zero: a reentrant question cannot use them. Provenance callbacks need fresh hops.
+  if (!resolveLeaf && (adapter.method === 'usage-global' ? unionSink : selectionSink)) stateTokens ??= new Map();
   let current = unwrapTransparentSeq(hop.node);
   const proof = stateTokens?.proof;
   if (proof) {
@@ -6449,17 +6472,16 @@ function walkStaticReceiverStep(hop, {
     // gets it here, where every hop passes
     // A loop element is a possible guard arm even when a var initializer cannot dominate - read
     // down the pattern slot the name takes off it, as the hop below reads the element itself
-    const elementPath = unionSink && destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
-    if (elementPath) {
-      const headDecl = bindingDeclarationPath(binding);
-      const headLoop = headDecl?.parentPath?.parentPath;
+    const rawInit = binding.path?.node?.init ?? binding.node?.init;
+    const head = rawInit ? null : forXHeadLoopPath(bindingDeclarationPath(binding));
+    const keyPath = head && unionSink && destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
+    if (keyPath) {
       const base = standing();
-      const headScope = headLoop?.node?.type === 'ForOfStatement' ? headLoop.parentPath?.scope ?? currentScope : currentScope;
       walkAlternativesIntoSink({
         ...base,
-        hop: { ...base.hop, ctx: { ...base.hop.ctx, scope: headScope } },
-        values: forOfHeadIterableElements(headDecl) ?? [],
-        walkPath: elementPath,
+        hop: { ...base.hop, ctx: { ...base.hop.ctx, scope: head.parentPath?.scope ?? currentScope } },
+        values: forOfHeadIterableElements(head) ?? [],
+        walkPath: keyPath,
       });
     }
     // ... and so is a default the pattern spells on the name's way down: it holds the value wherever
@@ -6569,11 +6591,10 @@ function walkStaticReceiverStep(hop, {
     // relocated head's minted name reads its element here (`for (const _ref of [{ w: e('a') }])`)
     // ... and the VALUE the init spells: its own effect prefix ran at the declaration, so the
     // alias holds the sequence's tail, the chain assignment's installed value (the write-value canon)
-    const rawInit = binding.path?.node?.init ?? binding.node?.init;
-    const headElement = rawInit ? null : forOfHeadElement(binding, current.name);
+    const headElement = head && forOfHeadElement(binding, current.name);
     const initNode = installedWriteValue(rawInit ?? headElement);
     if (!initNode) return null;
-    const aliasPath = destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
+    const aliasPath = keyPath || destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
     if (aliasPath !== walkPath) privateKey = false;
     walkPath = aliasPath;
     if (!walkPath) return null;
@@ -6581,16 +6602,17 @@ function walkStaticReceiverStep(hop, {
     // yields (the call arm walks it inside this container): a write to one of its slots replaces
     // what the literal spells, and the descent has to consult that before trusting the initial member
     enterContainer(current.name, binding.path?.node ?? binding.node);
-    const prevName = current.name;
     current = unwrapTransparentSeq(initNode);
-    const declPath = headElement && bindingDeclarationPath(binding);
-    const headLoop = declPath?.parentPath?.parentPath;
-    if (headElement && declPath?.parentPath?.node?.kind !== 'var'
-      && current?.type === 'Identifier' && current.name === prevName) return null;
-    currentScope = headLoop?.node?.type === 'ForOfStatement'
-      ? headLoop.parentPath?.scope ?? aliasDeclScope(binding, currentScope)
-      : aliasDeclScope(binding, currentScope);
+    if (headElement && head.node.left?.kind !== 'var'
+      && current?.type === 'Identifier' && current.name === containerName) return null;
+    currentScope = head?.parentPath?.scope ?? aliasDeclScope(binding, currentScope);
     readNode = (binding.path?.node ?? binding.node) ?? readNode;
+    // The main element recurs just as the alternatives do, but starts at this depth and
+    // read site. Keep alias hops in this loop. A write trial must see every step in order.
+    if (headElement && stateTokens && !proof && current?.type !== 'Identifier') {
+      const next = standing();
+      return finishSelection(walkStaticReceiverAlternative(next.hop, next.walk));
+    }
   }
   if (proof && (isNullLiteralNode(current) || current?.type === 'ObjectExpression' && !current.properties.length)) proof.stopped = true;
   return finishSelection(walkStaticReceiverTerminal(standing()));
@@ -6966,16 +6988,19 @@ function slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, alterna
   const { node: current, ctx: { scope: currentScope, adapter, path } } = hop;
   const { walkPath, depth, unionSink, containerName, containerNode, containerPath, navKeys } = walk;
   if (slotPath) {
-    // Only the root wildcard contributes at every position. Re-entering that same group on
-    // this path can replay its writes in every order. The array elements appended below are separate.
-    const token = walk.stateTokens && alternatives.length && alternatives.wildcardOnly
+    // Re-entering the same written slot group with the same remaining walk context can only
+    // replay writes already in progress on this path (0 marks wildcard-only groups because
+    // slotPath is always non-empty). Appended array elements remain separate.
+    const token = walk.stateTokens && !walk.stateTokens.proof && adapter.method === 'usage-global' && alternatives.length
       && contextAnswerTable(walk.stateTokens, walkStaticContainerSlot, [
         containerName,
         containerNode,
+        !walk.containerPath.length && walk.privateKey,
         walk.yieldedArgs,
         walk.getterReceiver,
         walk.rescueSink && walk.navKeys,
         walkPath.length === 1 ? null : walk.slotReadNode,
+        ...alternatives.wildcardOnly ? [0] : [slotPath.length, ...slotPath],
         ...walkPath.slice(1),
       ]);
     const repeated = token && cycleGuardHas(walk.foldedNavs, token) ? alternatives.length : 0;
@@ -8596,9 +8621,22 @@ function parameterArgumentDestructureMeta(objectPattern, { key, adapter, paramet
   let primary = null;
   const partial = {};
   const sources = parameterArgumentSources(objectPattern, adapter, parameterCallSites, false, false, partial)?.sources ?? [];
+  let empty;
   for (const source of sources) {
     if (!source.hops) continue;
     const candidates = adapter.method === 'usage-global' ? [] : null;
+    // Adjacent calls can read the same loop variable while building the iterable. Only reuse
+    // an empty answer. Another element or argument could put a write between those reads.
+    const { host, node: argument } = source;
+    const direct = candidates && !source.hops.length && argument.type === 'Identifier' && host.node?.type === 'CallExpression'
+      && host.node.callee.type === 'Identifier' && host.node.arguments.length === 1 && host.node.arguments[0] === argument;
+    const twin = direct && empty && empty.arguments[0].name === argument.name && host.parentPath?.node?.elements?.[host.key - 1] === empty;
+    const binding = twin && adapter.getBinding({ scope: host.scope, name: argument.name, path: host, read: argument });
+    const head = binding && empty.callee.name === host.node.callee.name && forXHeadLoopPath(bindingDeclarationPath(binding));
+    if (head && head.node.right === host.parentPath.node && !isReassignedBeyondDeclarator(binding)) {
+      empty = host.node;
+      continue;
+    }
     const selected = parameterArgumentStaticMeta(source, { key, adapter, unionSink: candidates });
     if (!selected && unionSink && adapter.method === 'usage-global' && !candidates.length) {
       const ctx = { scope: source.host.scope, adapter, path: source.host };
@@ -8613,6 +8651,7 @@ function parameterArgumentDestructureMeta(objectPattern, { key, adapter, paramet
         const value = unwrapExpressionChain(followConstIdentifierInit({ node, ctx }).node);
         return value?.type === 'ArrayExpression' || typeof literalNodeValue(value) === 'string';
       })) unionSink.push(null);
+      else empty = direct && host.node;
     }
     if (candidates?.length) {
       unionSink?.push(...candidates);
@@ -12686,16 +12725,13 @@ export function buildDestructureLeafMeta({
   }
   // A known caller and the default can name different receivers. Global owes each selected
   // static even when the default already resolves; the caller census can then keep it local.
-  const argumentMeta = adapter.method === 'usage-global' && unionSink && objectPattern
-    ? parameterArgumentDestructureMeta(objectPattern, { key, adapter, parameterCallSites, resolvePure, unionSink }) : null;
+  const argumentMeta = objectPattern && (descriptor.host === 'parameter' || adapter.method === 'usage-global' && unionSink)
+    ? parameterArgumentDestructureMeta(objectPattern, { key, adapter, parameterCallSites, resolvePure, unionSink }) : undefined;
   switch (descriptor.host) {
-    case 'parameter': {
-      const meta = argumentMeta
-        ?? parameterArgumentDestructureMeta(descriptor.objectPattern, { key, adapter, parameterCallSites, resolvePure });
+    case 'parameter':
       // A receiver with no complete caller census still owes an instance dispatch. Pure may
       // capture that whole receiver at function entry; other shapes keep their native parameter.
-      if (meta) return meta;
-    }
+      if (argumentMeta) return argumentMeta;
     // break omitted
     case 'opaque':
       return key ? { kind: 'property', object: null, key, placement: null } : null;
@@ -12740,8 +12776,8 @@ export function buildDestructureLeafMeta({
       // An opaque default cannot authorize a rewrite, but a known caller can still supply
       // the static. This claim authorizes only that caller's argument mirror.
       const opaque = !meta || meta.object === null && !meta.fromFallback && !meta.guardOnly && !resolveBuiltIn(meta);
-      const caller = opaque || adapter.method === 'usage-pure' && meta.placement === 'static'
-        ? argumentMeta ?? parameterArgumentDestructureMeta(pattern.get('left'), { key, adapter, parameterCallSites, resolvePure }) : null;
+      const caller = argumentMeta === undefined && (opaque || adapter.method === 'usage-pure' && meta.placement === 'static')
+        ? parameterArgumentDestructureMeta(objectPattern, { key, adapter, parameterCallSites, resolvePure }) : argumentMeta;
       if (opaque) return caller ?? meta;
       // callers the census cannot count pass their own constructor: the default joins the identity the callee selects by
       return caller?.openParameter && caller.object === meta.object ? { ...meta, openParameter: true } : meta;
