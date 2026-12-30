@@ -95,9 +95,15 @@ function runWorker(args) {
 
   const slow = [];
   for (let i = 0; i < targets.length; i++) {
+    if (!before[i]) continue;
     const [name, value] = targets[i];
-    if (before[i] && !hasFastProperties(value)) {
+    if (!hasFastProperties(value)) {
       slow.push(`${ name } (${ keysBefore[i] } -> ${ Reflect.ownKeys(value).length } keys)`);
+    }
+    if (typeof value != 'function') continue;
+    const current = Object.getOwnPropertyDescriptor(globalThis, name)?.value;
+    if (current !== value && typeof current == 'function' && !hasFastProperties(current)) {
+      slow.push(`${ name } (replacement, ${ Reflect.ownKeys(current).length } keys)`);
     }
   }
 
