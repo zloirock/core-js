@@ -10,6 +10,7 @@ class Promise {
   then(onFulfilled?: Function, onRejected?: Function): Promise;
   catch(onRejected?: Function): Promise;
   finally<T>(this: Promise<T>, onFinally?: any): Promise<T>;
+  @@toStringTag: 'Promise';
   static all(iterable: Iterable): Promise;
   static allSettled(iterable: Iterable): Promise;
   static any(promises: Iterable): Promise;

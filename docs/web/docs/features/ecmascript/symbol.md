@@ -8,7 +8,7 @@ const Symbol: {
   (description?): symbol;
   prototype: {
     readonly attribute description: string | void;
-    @@toPrimitive(hint: 'default' | 'number' | 'string'): symbol;
+    @@toPrimitive(hint: any): symbol; // ignores the hint passed by ToPrimitive ('default', 'number' or 'string')
     @@toStringTag: 'Symbol';
   };
   asyncDispose: @@asyncDispose;
