@@ -30,7 +30,7 @@ class String {
   padStart(length: number, fillStr?: string = ' '): string;
   padEnd(length: number, fillStr?: string = ' '): string;
   codePointAt(pos: number): number | void;
-  match(template: any): any; // ES2015+ fix for @@match support
+  match(template?: any): any; // ES2015+ fix for @@match support
   matchAll<T>(matcher: { @@matchAll(input: any): T }): T;
   matchAll(pattern?: string | RegExp): Iterator;
   replace(template: any, replacer: any): any; // ES2015+ fix for @@replace support
@@ -38,7 +38,7 @@ class String {
   replaceAll(searchValue: string | RegExp, replacement: string): string;
   replaceAll(searchValue: string, replacer: (match, offset, input) => string): string;
   replaceAll(searchValue: RegExp, replacer: (match, capture1, ..., captureN, offset, input, groups?) => string): string;
-  search(template: any): any; // ES2015+ fix for @@search support
+  search(template?: any): any; // ES2015+ fix for @@search support
   split(separator: RegExp, limit?: int): Array<string | undefined>;
   split<T>(separator: { @@split(input: any, limit: any): T }, limit?: any): T; // ES2015+ fix for @@split support, some fixes for old engines
   split(separator?: any, limit?: int): Array<string>;
@@ -72,6 +72,8 @@ class RegExp {
   constructor(pattern?: RegExp | string, flags?: string): RegExp;
   static escape(value: string): string;
   static readonly attribute @@species: this; // the polyfill requires property descriptors
+  compile(pattern: RegExp): this;
+  compile(pattern?: string, flags?: string): this;
   exec(string: string): Array<string | undefined> | null; // fixes for lastIndex, capturing groups and emulated RegExp flags
   test(string: string): boolean; // delegation to `.exec`
   toString(): string; // ES2015+ fix - generic
@@ -82,12 +84,15 @@ class RegExp {
   @@split(string: string, limit?: number): Array<string | undefined>;
   readonly attribute dotAll: boolean; // IE9+
   readonly attribute flags: string;   // IE9+
+  readonly attribute source: string;
   readonly attribute sticky: boolean; // IE9+
 }
 
 function escape(string: string): string;
 function unescape(string: string): string;
 ```
+
+The `RegExp` constructor polyfill fixes `source` to preserve group names and escape slashes and line terminators. It must be able to replace the prototype getter or define a getter on the instance it creates or recompiles while retaining access to the native pattern. If the engine provides `compile`, the polyfill patches it to update `source`, named capture groups and emulated flags on recompilation.
 
 The `RegExp` signatures assume the standard `exec`. With a custom `exec`, non-global `@@match` returns its result unchanged, `@@search` returns the `index` of a match without conversion, and `@@split` inserts the splitter's captures without converting them to strings.
 
