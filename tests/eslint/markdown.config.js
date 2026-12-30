@@ -6,6 +6,13 @@ import { blogPosts, ignores } from './ignores.js';
 const ERROR = 'error';
 const OFF = 'off';
 
+const attributes = /(?:[^"'>]|"[^"]*"|'[^']*')*/.source;
+const linkName = /(?:aria-label(?:ledby)?|title)\s*=\s*["']?\s*[^\s"'>]/.source;
+const unnamedLink = String.raw`<a(?=\s)(?!${ attributes }\s${ linkName })${ attributes }\shref\s*=${ attributes }>`;
+const emptyAltImage = String.raw`<img(?=\s)${ attributes }\salt(?:\s*=\s*(?:""|'')|(?!\s*=))(?=[\s/>])${ attributes }>`;
+// Skip complete comments while looking for a link inside an HTML block.
+const blockPrefix = /^(?:[^<]|<(?!!--)|<!--(?:[^-]|-(?!->))*-->)*?/.source;
+
 const markdownContent = {
   // require LF line breaks and a final newline
   '@stylistic/eol-last': [ERROR, 'always'],
@@ -28,8 +35,15 @@ const markdownContent = {
   'markdown/no-empty-links': ERROR,
   'markdown/no-missing-link-fragments': [ERROR, { ignoreCase: false }],
   'markdown/no-reversed-media-syntax': ERROR,
-  // require alternative text for images, including linked sponsor logos
+  // require alternative text for images
   'markdown/require-alt-text': ERROR,
+  // An image that supplies the link name needs non-empty alt text.
+  // Linked sponsor logos span three inline HTML nodes in READMEs and one HTML block on the site.
+  'no-restricted-syntax': [ERROR, {
+    selector: String.raw`html[value=/^${ unnamedLink }$/i] + html[value=/^${ emptyAltImage }$/i] + html[value=/^<\/a\s*>$/i], `
+      + String.raw`html[value=/${ blockPrefix }${ unnamedLink }\s*${ emptyAltImage }\s*<\/a\s*>/i]`,
+    message: 'Provide alternative text for the linked image.',
+  }],
   // reject extra cells that GFM drops when rendering a table
   'markdown/table-column-count': ERROR,
   // require explicit rule names in HTML directives for code examples
