@@ -84,7 +84,7 @@ export default async function ({
 
         code = await readFile(bundleFile, 'utf8');
       } finally {
-        await rm(tempDir, { force: true, recursive: true });
+        await rm(tempDir, { force: true, recursive: true, maxRetries: 4, retryDelay: 20 });
       }
 
       // without `targets`, SWC looks up the project's Browserslist config itself
