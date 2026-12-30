@@ -2,3 +2,5 @@
 .*
 
 /AGENTS.md
+/minified.js.map
+/postinstall.js

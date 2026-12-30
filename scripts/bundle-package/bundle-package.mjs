@@ -29,10 +29,10 @@ if (!process.exitCode) {
   const { script } = await builder({ modules: 'full', minify: false, ...options });
 
   log('bundling', BUNDLED_NAME, script);
-  await fs.writeFile(`${ PATH }${ BUNDLED_NAME }.js`, script);
+  await fs.outputFile(`${ PATH }${ BUNDLED_NAME }.js`, script);
 
   const { script: minified } = await builder({ modules: 'full', minify: true, ...options });
 
-  await fs.writeFile(`${ PATH }${ MINIFIED_NAME }.js`, minified);
+  await fs.outputFile(`${ PATH }${ MINIFIED_NAME }.js`, minified);
   log('bundling minified', MINIFIED_NAME, minified);
 }

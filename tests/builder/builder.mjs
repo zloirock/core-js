@@ -143,6 +143,16 @@ strictEqual(
   'the cjs format emits require calls for the selected modules',
 );
 
+// Bash on Windows needs forward slashes
+const nodePath = process.execPath.replaceAll(path.sep, '/');
+const withoutAddons = `
+  import build from '@core-js/builder';
+  await build({ modules: 'es.array.at', format: 'esm' });
+  await build({ modules: 'es.array.at', format: 'cjs' });
+  await build({ modules: [] });
+`;
+await $({ quiet: true })`${ nodePath } --no-addons --input-type=module -e ${ withoutAddons }`;
+
 function redirectTempDirectory(directory) {
   Object.assign(process.env, { TMPDIR: directory, TEMP: directory, TMP: directory });
 }
@@ -269,8 +279,6 @@ try {
   runInContext(workspaceBundle, workspaceGlobal);
   strictEqual(workspaceGlobal.loadedFrom, 'local-polyfills', 'bundle loads core-js from the linked workspace');
 
-  // Bash on Windows needs forward slashes
-  const nodePath = process.execPath.replaceAll(path.sep, '/');
   // with this flag Node keeps the link in the resolved path, but Rolldown follows it
   const code = "import build from '@core-js/builder'; console.log((await build({ modules: 'es.array.at', targets: { chrome: 80 }, minify: false })).script);";
   const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ nodePath } --preserve-symlinks --input-type=module -e ${ code }`;

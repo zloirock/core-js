@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify, styleText } from 'node:util';
-import { build } from 'rolldown';
-import { transform } from '@swc/core';
 import compat from '@core-js/compat/compat';
 import { banner, getRolldownOptions, MinifyOptions, ModernSyntax } from './config.js';
 
@@ -75,6 +73,7 @@ export default async function ({
       try {
         await writeFile(templateFile, importModules(list));
 
+        const { build } = await import('rolldown');
         await build({
           ...getRolldownOptions(templateFile, bundleFile),
           // a readable bundle labels modules with their paths relative to `cwd`. Like Rolldown, `realpath`
@@ -93,6 +92,7 @@ export default async function ({
       if (minify) Object.assign(SWCOptions, MinifyOptions);
 
       if (syntax.length || minify) {
+        const { transform } = await import('@swc/core');
         SWCOptions.jsc = { ...SWCOptions.jsc, output: { charset: 'ascii' } };
         code = (await transform(code, SWCOptions)).code;
       }
