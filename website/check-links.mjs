@@ -6,6 +6,21 @@ const pages = new Map();
 const defaultVersions = new Set();
 const errors = new Map();
 
+// HTML `<link>` types whose target can be an HTML page without `.html`; `alternate stylesheet` fails `.every()`.
+const PAGE_LINK_RELS = new Set([
+  'alternate',
+  'author',
+  'canonical',
+  'help',
+  'license',
+  'next',
+  'prefetch',
+  'prev',
+  'privacy-policy',
+  'search',
+  'terms-of-service',
+]);
+
 // A broken menu or asset can produce the same error on every page.
 function report(location, message) {
   if (!errors.has(message)) errors.set(message, new Set());
@@ -27,11 +42,14 @@ function collect(node, page, main = false, menu = false) {
 
     if (node.tagName === 'main') main = true;
     if (attrs.id === 'docs-links') menu = true;
-    // The version switcher is inside the section menu and deliberately links to other versions.
-    if (classes?.includes('versions-menu')) main = menu = false;
+    // The version switcher deliberately links across versions; a `<link>` is neither a menu item nor navigation.
+    if (classes?.includes('versions-menu') || node.tagName === 'link') main = menu = false;
+    const rels = node.tagName === 'link' ? attrs.rel?.toLowerCase().split(/[\t\n\f\r ]+/).filter(Boolean) : null;
     for (const { name, value } of node.attrs) {
       if (name === 'href' && node.tagName !== 'base' || name === 'src' || name === 'data-src' || name === 'poster') {
-        const link = name === { a: 'href', area: 'href', iframe: 'src' }[node.tagName];
+        const link = name === { a: 'href', area: 'href', iframe: 'src' }[node.tagName]
+          || (name === 'href' && rels?.length > 0 && rels.every(rel => PAGE_LINK_RELS.has(rel))
+            && /^\s*(?:$|text\/html\s*(?:;|$))/i.test(attrs.type ?? ''));
         page.links.push({ location, value, link, menu, main });
       } else if (name === 'srcset' || name === 'imagesrcset') {
         // as in HTML, an address ends at ASCII whitespace and can contain commas, a descriptor goes after it up to a comma
@@ -57,6 +75,8 @@ const root = pages.get('index.html')?.bases[0];
 if (!root?.startsWith('/') || root.startsWith('//') || !root.endsWith('/')) throw new Error('Missing or invalid base in index.html');
 const [defaultVersion] = defaultVersions;
 if (defaultVersions.size !== 1 || defaultVersion === undefined) throw new Error('Missing or inconsistent default docs version');
+// `docs` is a reserved version path, so a leading `docs/` is always the section itself.
+const docsSection = /^(?:[^/]+\/)??docs\//;
 // Resolve under a directory even when the site is served at "/". At the root, URL would silently clamp "../".
 const base = new URL('https://build.invalid/__base__/');
 
@@ -75,8 +95,8 @@ function checkLink(page, { location, value, link, menu, main }) {
   }
 
   if (link) {
-    const section = page.file.match(/^(?:[^/]+\/)?docs\//)?.[0];
-    if (main && section && /^(?:[^/]+\/)?docs(?:\/|$)/.test(target) && !`${ target }/`.startsWith(section)) {
+    const section = page.file.match(docsSection)?.[0];
+    if (main && section && docsSection.test(`${ target }/`) && !`${ target }/`.startsWith(section)) {
       report(location, `Expected a link within ${ section }: ${ value }`);
     }
     // Deployment creates the unversioned docs symlink only after it copies this build.
@@ -94,7 +114,10 @@ function checkLink(page, { location, value, link, menu, main }) {
     }
 
     if (menu) {
-      if (page.menu.has(target)) report(location, `Duplicate menu entry: ${ value }`);
+      // The docs index is either the first menu page or a generated copy of it.
+      if (page.menu.has(target) || (section && page.menu.size && target === `${ section }index.html`)) {
+        report(location, `Duplicate menu entry: ${ value }`);
+      }
       page.menu.add(target);
       if (!pages.has(target)) return report(location, `Missing menu page: ${ value }`);
     }
@@ -113,9 +136,9 @@ for (const page of pages.values()) {
   for (const link of page.links) checkLink(page, link);
 }
 
-// The index repeats the section's menu but is not itself a menu entry.
+// The index repeats the section's menu and is only listed when it is the section's own first page.
 for (const { file, menu } of pages.values()) {
-  const section = file.match(/^(?:(?:[^/]+\/)?docs|blog)\//)?.[0];
+  const section = file.startsWith('blog/') ? 'blog/' : file.match(docsSection)?.[0];
   if (!section) continue;
   if (!menu.size) report(file, 'Empty or missing section menu');
   const index = `${ section }index.html`;
