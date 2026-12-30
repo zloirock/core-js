@@ -55,9 +55,12 @@ until ln -s "$$" "$LOCK_FILE" 2>/dev/null; do
         continue
     fi
     HOLDER=$(readlink "$LOCK_FILE")
-    # a holder gone without its cleanup, or the regular lock file of the version that used `flock`
-    if [ -z "$HOLDER" ] || ! ps -p "$HOLDER" > /dev/null 2>&1; then
-        if [ "$(readlink "$LOCK_FILE")" = "$HOLDER" ]; then
+    # a holder gone without its cleanup, even if its PID was reused, or the regular lock file of the `flock` version
+    if [ -z "$HOLDER" ] || [ "$HOLDER" = "$$" ] ||
+        [[ $(LC_ALL=C.UTF-8 ps -ww -p "$HOLDER" -o args= 2>/dev/null) != *runner.sh* ]]; then
+        # a lock released meanwhile also reads as empty: re-check the dead holder or confirm a non-symlink file
+        if { [ -n "$HOLDER" ] && [ "$(readlink "$LOCK_FILE")" = "$HOLDER" ]; } ||
+            { [ -z "$HOLDER" ] && [ -e "$LOCK_FILE" ] && [ ! -L "$LOCK_FILE" ]; }; then
             rm -f "$LOCK_FILE" || exit 1
             echo "Stale lock removed"
         fi
