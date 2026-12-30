@@ -166,7 +166,7 @@ Like `usage-global`, but replaces usage of standard library features with import
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Used `core-js` version, auto-detected from the configured `package` in the project working directory by default. Can be a semver string with minor component like `'4.1'`. Special values: `'node_modules'`, `'package.json'` |
-| `targets` | `string` \| `string[]` \| `object` | from project browserslist config if present | Browserslist query or an object of minimum environment versions. Empty target objects use the project config. Without explicit targets or a config, every used feature is eligible for injection |
+| `targets` | `string` \| `string[]` \| `object` | Project Browserslist config | [Browserslist queries or minimum engine versions](https://github.com/zloirock/core-js/blob/v4/packages/core-js-compat/README.md#targets-option). With no targets or configuration, every used feature is eligible for injection |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths (defaults depend on `method`) |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` |

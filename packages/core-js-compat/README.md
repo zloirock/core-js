@@ -73,11 +73,16 @@ Both `modules` and `exclude` accept one filter or an array. Only `null` and `und
 A string names an exact module or an entry point first. Otherwise, it is a regular expression source matched against the whole module name. Escape literal dots in JavaScript strings. For example, `'es\\.array\\..*'` selects array modules, while `'es.array.*'` also matches `es.array-buffer.*`. An entry point expands to its modules before `exclude` is applied.
 
 ### `targets` option
-`targets` could be [a `browserslist` query](https://github.com/browserslist/browserslist) or a targets object that specifies minimum environment versions to support:
+
+A module is required if at least one target needs it. Specify the environments you support with a [Browserslist query](https://github.com/browserslist/browserslist) such as `'defaults, not IE 11, maintained node versions'`, an array of queries such as `['ie 11', 'chrome 80']`, or an object of minimum versions.
+
+Use `browsers` inside the object to combine a query, an array of queries or another map of engine versions with individual targets. For example, `{ browsers: 'chrome 80, firefox 68', chrome: 100 }` targets Chrome 80 and Firefox 68. When an engine appears more than once, the lowest version wins.
+
+Engine names are case-insensitive. Aliases such as `ff` for `firefox` and `ios_saf` for `ios` also work. `compat` ignores engines it does not track.
+
+Use numbers or strings for versions. Quote versions with more than one dot or significant trailing zeros, such as `'10.10'`. Use `'latest'` for the latest version or `'tp'` for Safari Technology Preview. All fields are optional.
+
 ```ts
-// browserslist query:
-'defaults, not IE 11, maintained node versions';
-// object (all these fields are optional):
 ({
   android: '38',            // Android WebView version
   bun: '0.4.0',             // Bun version
@@ -103,19 +108,36 @@ A string names an exact module or an entry point first. Otherwise, it is a regul
   safari: '14.0',           // Safari version
   samsung: '14.0',          // Samsung Internet version
   'yandex-android': '26.8', // Yandex Browser for Android version
-  /**
-   * `true` adds the minimal versions of all engines that support ES modules to the targets, ignoring the `browsers` target.
-   * 'intersect' option keeps only engines that support ES modules in the targets (including the `browsers` target),
-   * versions below the minimal ones with ES modules support are raised to them.
-   */
-  esmodules: true | 'intersect',
-  browsers: '> 0.25%',     // Browserslist query or object with target browsers
+  browsers: '> 0.25%',      // Browserslist queries or a map of engine versions
+  esmodules: true | 'intersect' | false,
 });
 ```
 
 For Cloudflare Workers, write the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) with dots, e.g. `{ cloudflare: '2023.7.1' }` for `2023-07-01`, or use `'latest'` for the latest defaults. The date selects Web API defaults. ECMAScript support follows the current Workers runtime. Custom flags and pinned versions of `workerd` can require additional polyfills.
 
 For [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime), use `{ gas: 'latest' }`. This target covers a single snapshot of the V8 runtime. Apps Script does not support ES modules, so `esmodules: 'intersect'` excludes it.
+
+#### Browserslist configuration
+
+If you omit `targets`, `compat` and `@core-js/builder` use `BROWSERSLIST`, the file named by `BROWSERSLIST_CONFIG`, or the project's Browserslist configuration. Set `configPath` to start the search in a particular directory or `ignoreBrowserslistConfig: true` to skip it. Both options apply only when you omit `targets`.
+
+An explicit query or engine list replaces the project configuration. Empty settings such as `{}`, `{ browsers: '' }` and `{ esmodules: false }` still trigger lookup from the working directory. An empty array (`[]` or `{ browsers: [] }`) explicitly selects no browsers.
+
+If no known engines remain, `compat` and `@core-js/builder` treat all selected modules as required. This includes omitting `targets` when no configuration is found. In these cases, `compat` with `inverse: true` returns an empty list.
+
+#### ES modules
+
+- `esmodules: true` adds the earliest versions of all engines with ES module support. It ignores `browsers` and the project configuration. Individual engine targets still count.
+- `esmodules: 'intersect'` drops engines without ES module support and raises older versions to the first version with support. For example, `{ browsers: 'ie 11, chrome 56, firefox 68', esmodules: 'intersect' }` targets Chrome 61 and Firefox 68.
+- `esmodules: false` (the default) leaves the targets unchanged.
+
+With `{ esmodules: 'intersect' }` alone, `compat` filters the project's Browserslist targets. Only if no configuration is found does it filter the `defaults` query instead. If the configuration lists only IE 11, the intersection is empty and all selected modules are required.
+
+#### Plugin options
+
+`@core-js/babel-plugin` and `@core-js/unplugin` honor `configPath`, `browserslistEnv` and `ignoreBrowserslistConfig` when a `targets` object requests lookup. If the lookup yields no supported engines, including after intersection, every used feature is eligible for injection.
+
+Both plugins reject `targets: ''`, `targets: []` and explicit targets that resolve to no supported engines. With lookup disabled, supply a query or individual engines to use `'intersect'`.
 
 ### Additional API:
 

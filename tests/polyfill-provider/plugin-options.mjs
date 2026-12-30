@@ -824,6 +824,23 @@ throwsWith(
       check(`${ label }/local modern`, resolveTargets({ ...options, browserslistEnv: 'modern' }).get('chrome'), '135');
       check(`${ label }/ignore`, resolveTargets({ ...options, ignoreBrowserslistConfig: true }), null);
     }
+    const intersect = { esmodules: 'intersect' };
+    const local = { ...host, targets: intersect, configPath };
+    checkDeep(
+      'resolveTargets/intersect without config',
+      [...resolveTargets({ ...local, configPath: root })],
+      [...resolveTargets({ targets: { ...intersect, browsers: 'defaults' } })],
+    );
+    check('resolveTargets/intersect local env', resolveTargets({ ...local, browserslistEnv: 'modern' }).get('chrome'), '135');
+    check('resolveTargets/intersect filters out the entire config', resolveTargets({ ...local, browserslistEnv: 'legacy' }), null);
+    throwsWith('resolveTargets/intersect without lookup', () => resolveTargets({ ...local, ignoreBrowserslistConfig: true }), '`targets` resolved to no engine');
+    for (const browsers of [[], 'ie 11']) {
+      throwsWith(
+        `resolveTargets/explicit empty intersection with ${ JSON.stringify(browsers) }`,
+        () => resolveTargets({ ...local, browserslistEnv: 'modern', targets: { ...intersect, browsers } }),
+        '`targets` resolved to no engine',
+      );
+    }
     for (const node of [false, undefined]) {
       throwsWith(
         `resolveTargets/config cannot mask node: ${ node }`,
@@ -832,6 +849,8 @@ throwsWith(
       );
     }
     check('resolveTargets/node zero is explicit', resolveTargets({ ...host, targets: { node: 0 }, configPath }).get('node'), '0');
+    process.env.BROWSERSLIST = 'ie 11, chrome 56, firefox 68';
+    checkDeep('resolveTargets/intersect env', [...resolveTargets({ ...host, targets: { ESModules: 'intersect' } })], [['chrome', '61'], ['firefox', '68']]);
     process.env.BROWSERSLIST = 'ie 11';
     throwsWith(
       'resolveTargets/env cannot mask a misplaced lookup option',

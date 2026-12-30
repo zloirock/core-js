@@ -9,7 +9,7 @@
 **I highly recommend reading this: [So, what's next?](https://core-js.io/blog/2023-02-14-so-whats-next)**
 ---
 
-In some cases, it could be useful to exclude some [`core-js`](https://core-js.io) features or generate a polyfill for target engines. This API helps conditionally include or exclude certain parts of [`core-js`](https://core-js.io) and build for targets. `modules`, `exclude` and `targets` options are specified in [the `@core-js/compat` format](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat).
+Build a custom [`core-js`](https://core-js.io) bundle for the environments you support. The builder uses the [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) filters for `modules` and `exclude` and follows the same [`targets` rules](https://github.com/zloirock/core-js/blob/v4/packages/core-js-compat/README.md#targets-option).
 
 ```js
 import builder from '@core-js/builder';
@@ -19,8 +19,7 @@ const { script } = await builder({
   modules: ['actual', 'esnext.string.dedent', /^esnext\.async-iterator\./],
   // entries / modules to exclude, by default - empty list
   exclude: [/^es\.math\.a/, 'es.number.constructor'],
-  // optional browserslist or @core-js/compat format query
-  // when `targets` is omitted, use BROWSERSLIST, BROWSERSLIST_CONFIG, or the project Browserslist config
+  // omit targets to use the project Browserslist config
   targets: '> 0.5%, not dead, ie 11',
   // directory to search for browserslist config (for monorepos)
   // configPath: './packages/app',

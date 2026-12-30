@@ -17,12 +17,14 @@ export function resolveTargets({ targets, configPath, ignoreBrowserslistConfig, 
     const inherit = !targets && !configPath && !browserslistEnv && !ignoreBrowserslistConfig && typeof getBabelTargets === 'function';
     const input = inherit ? getBabelTargets() : targets;
     const query = typeof input === 'string' || Array.isArray(input) ? { browsers: input } : { ...input };
-    // Only empty selectors may fall back to a config. It must not hide an invalid engine.
-    const empty = entries(query).every(([key, value]) => !value && /^(?:browsers|esmodules)$/i.test(key));
-    const skipLookup = inherit || !empty || ignoreBrowserslistConfig;
+    // A lone `intersect` needs a query to narrow. Explicit engines must never fall back to a config.
+    const implicit = entries(query).every(([key, value]) => value
+      ? value === 'intersect' && /^esmodules$/i.test(key) && !ignoreBrowserslistConfig
+      : /^(?:browsers|esmodules)$/i.test(key));
+    const skipLookup = inherit || !implicit || ignoreBrowserslistConfig;
     const parsed = targetsParser({ ...query, configPath, browserslistEnv, ignoreBrowserslistConfig: skipLookup });
     if (parsed.size) return parsed;
-    if (empty) return null;
+    if (implicit) return null;
 
     const label = inherit ? 'the babel targets' : '`targets`';
     throw new TypeError(`${ label } resolved to no engine \`@core-js/compat\` knows (received ${ safeStringify(input) }); name supported engines, or drop the option to use the browserslist config`);

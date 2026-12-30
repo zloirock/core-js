@@ -219,6 +219,9 @@ try {
   process.env.BROWSERSLIST = 'chrome 80';
   strictEqual(await pending, bundle, 'a build keeps the targets in effect when it started');
   strictEqual(await build({ modules: bundleOptions.modules }), modernBundle, 'omitted targets come from the project config');
+  process.env.BROWSERSLIST = 'ie 11, chrome 80';
+  strictEqual(await build({ modules: bundleOptions.modules }), bundle, 'the project config includes IE');
+  strictEqual(await build({ modules: bundleOptions.modules, targets: { esmodules: 'intersect' } }), modernBundle, 'intersect narrows the project config');
   // SWC aborts the whole process on a config it cannot resolve
   process.env.BROWSERSLIST = '> 1% in my stats';
   strictEqual(await build(modernOptions), modernBundle, 'an unresolvable project config does not break a build with explicit targets');

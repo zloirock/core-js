@@ -133,6 +133,17 @@ try {
   process.env = { ...env, BROWSERSLIST_ROOT_PATH: configPath };
   deepEqual(compat(options).list, ['es.array.at'], 'no browserslist config');
 
+  process.chdir(configPath);
+  const intersect = { esmodules: 'intersect' };
+  for (const inverse of [false, true]) {
+    deepEqual(
+      compat({ targets: intersect, inverse }),
+      compat({ targets: { ...intersect, browsers: 'defaults' }, inverse }),
+      'intersect without a config uses Browserslist defaults',
+    );
+  }
+  process.chdir(workingDirectory);
+
   process.env.BROWSERSLIST = 'chrome 100';
   deepEqual(compat(options).list, [], 'BROWSERSLIST');
   deepEqual(compat({ ...options, ignoreBrowserslistConfig: true }).list, ['es.array.at'], 'ignore BROWSERSLIST');
@@ -151,6 +162,14 @@ try {
     await fs.outputFile(path.join(directory, '.browserslistrc'), 'extends browserslist-config-shared');
     await fs.outputFile(path.join(directory, 'config/.browserslistrc'), 'extends browserslist-config-shared\nfirefox 50');
   }
+  process.chdir(application);
+  deepEqual(compat({ targets: intersect }), compat({ ignoreBrowserslistConfig: true }), 'intersect removes the only configured engine');
+  process.chdir(path.join(application, 'config'));
+  deepEqual(
+    compat({ targets: intersect, configPath: project, ignoreBrowserslistConfig: true }),
+    compat({ targets: { firefox: 60 } }),
+    'intersect drops IE and raises Firefox in the working directory config despite top-level lookup options',
+  );
   for (const [directory, targets, query] of [
     [undefined],
     ['./config', { firefox: '50' }],
@@ -405,7 +424,7 @@ for (const targets of [
   { browsers: [] },
   { browsers: {} },
   { esmodules: false },
-  { esmodules: 'intersect' },
+  { esmodules: 'intersect', browsers: [] },
   { esmodules: 'intersect', browsers: 'ie 11' },
   'kaios 2.5',
   'and_uc 15.5',

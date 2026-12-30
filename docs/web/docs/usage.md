@@ -157,7 +157,7 @@ Configuration example:
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Version of the configured `package` (`core-js` for global methods, `@core-js/pure` for pure by default). Use an explicit minor such as `'4.1'`, `'node_modules'` for the installed version, or `'package.json'` for the range in the project manifest (first of `dependencies`, `devDependencies`, `peerDependencies`). |
-| `targets` | `string` \| `string[]` \| `object` | Babel targets | A query, a list of queries such as `['ie 11', 'chrome 135']`, or an object of minimum environment versions, same as [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat). Setting plugin `targets` (even `{}`), a nonempty `configPath` or `browserslistEnv`, or `ignoreBrowserslistConfig: true` replaces Babel's targets. If these local settings yield no targets, every used feature is eligible for injection. Without local settings, the plugin inherits Babel's targets, including Babel 8's `defaults` |
+| `targets` | `string` \| `string[]` \| `object` | Babel targets | [Browserslist queries or minimum engine versions](https://github.com/zloirock/core-js/blob/v4/packages/core-js-compat/README.md#targets-option). Plugin `targets` (even `{}`), a nonempty `configPath` or `browserslistEnv`, or `ignoreBrowserslistConfig: true` replace Babel's targets |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths (defaults depend on `method`) |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` (for `entry-global`) |
@@ -330,7 +330,7 @@ await Bun.build({
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Version of the configured `package` (`core-js` for global methods, `@core-js/pure` for pure by default). Use an explicit minor such as `'4.1'`, `'node_modules'` for the installed version, or `'package.json'` for the range in the project manifest (first of `dependencies`, `devDependencies`, `peerDependencies`). |
-| `targets` | `string` \| `string[]` \| `object` | from project browserslist config if present | Browserslist targets. Empty target objects use the project config. Without explicit targets or a config, every used feature is eligible for injection |
+| `targets` | `string` \| `string[]` \| `object` | Project Browserslist config | [Browserslist queries or minimum engine versions](https://github.com/zloirock/core-js/blob/v4/packages/core-js-compat/README.md#targets-option). With no targets or configuration, every used feature is eligible for injection |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` |

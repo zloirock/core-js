@@ -169,6 +169,8 @@ deepEqual(targetsParser({
   ['chrome', '61'],
 ]), 'targets.esmodules: intersect, ie removed, chrome raised to esmodules minimum');
 
+deepEqual(targetsParser({ esmodules: 'intersect', ignoreBrowserslistConfig: true }), new Map(), 'intersect without lookup skips defaults');
+
 deepEqual(targetsParser({
   esmodules: 'intersect',
   browsers: 'chrome 56, firefox 50, safari 10',
