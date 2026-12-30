@@ -407,8 +407,8 @@ export const $instanceString = p => ({
   types: instanceTypes(p),
 });
 
-// A DOM collection always gets the array method - an own value on a collection instance, `undefined`
-// or a function, is deliberately not consulted, unlike the dispatchers that check the prototype
+// DOMTokenList and NodeList always get the array method, even if an instance
+// has its own property set to `undefined` or a function.
 function instanceDOMIterableEntry(p, arrayMethodExpr) {
   return dedent`
     ${ importInternal('dom-iterables-set-to-string-tag', p.level) }
@@ -421,7 +421,6 @@ function instanceDOMIterableEntry(p, arrayMethodExpr) {
 
     var DOMIterables = {
       DOMTokenList: true,
-      HTMLCollection: true,
       NodeList: true,
     };
 
