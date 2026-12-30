@@ -29,11 +29,19 @@ export async function isExists(target) {
   }
 }
 
+// Even a full ref passed to checkout can resolve to a branch or tag of that name when the ref is missing.
+async function resolveVersion({ branch, tag }, execDir) {
+  const ref = branch ? `refs/remotes/origin/${ branch }` : `refs/tags/${ tag }`;
+  const { stdout } = await execFile('git', ['show-ref', '--verify', '--hash', ref], { cwd: execDir, timeout: 60_000 });
+  return stdout.trim();
+}
+
 export async function hasDocs(version, execDir) {
   const target = version.branch ? `origin/${ version.branch }` : version.tag;
   console.log(`Checking if docs exist in "${ target }"...`);
   try {
-    const { stdout } = await execFile('git', ['ls-tree', '-r', '--name-only', target, 'docs/web/docs/'], { cwd: execDir, timeout: 60_000 });
+    const hash = await resolveVersion(version, execDir);
+    const { stdout } = await execFile('git', ['ls-tree', '-r', '--name-only', hash, 'docs/web/docs/'], { cwd: execDir, timeout: 60_000 });
     if (stdout) return;
   } catch (error) {
     if (error.killed) throw error;
@@ -151,14 +159,13 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   async function isCached() {
     // `Build bundles` uploads only branches with such names, for others there is nothing to wait for
     if (!version.branch || !/^[\w\-./]+$/.test(version.branch)) return hasCachedBundles(targetBundlePath);
-    const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir, timeout: 60_000 });
-    const commit = stdout.trim();
+    const commit = await resolveVersion(version, srcDir);
     const hadCache = await hasCachedBundles(targetBundlePath);
     for (let waited = 0; waited < BUNDLES_TIMEOUT; waited += BUNDLES_POLL) {
       let cachedCommit = null;
       try {
         cachedCommit = (await readFile(join(targetBundlePath, 'commit'), 'utf8')).trim();
-      } catch { /* no commit */ }
+      } catch { /* a missing or unreadable marker must not fail the site build */ }
       if ((cachedCommit === commit || (cachedCommit === null && hadCache)) && await hasCachedBundles(targetBundlePath)) return true;
       if (!waited) console.log(`Waiting for core-js bundles of ${ commit }...`);
       await setTimeout(BUNDLES_POLL);
@@ -202,7 +209,8 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
 }
 
 export async function checkoutVersion(version, execDir) {
-  await execFile('git', ['checkout', version.branch ? `origin/${ version.branch }` : version.tag], { cwd: execDir, timeout: 10 * 60_000 });
+  const hash = await resolveVersion(version, execDir);
+  await execFile('git', ['checkout', '--detach', hash], { cwd: execDir, timeout: 10 * 60_000 });
 }
 
 export async function buildWeb(branch, execDir) {

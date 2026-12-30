@@ -78,7 +78,15 @@ async function switchToLatestBuild(link) {
   const next = `${ link }.lock`;
   await rm(next, { force: true });
   await symlink(resolve(`${ BUILD_DIR }${ BUILD_RESULT_DIR }`), next);
-  await rename(next, link);
+  try {
+    await rename(next, link);
+  } catch (error) {
+    // In branches/ the temporary link would keep this unpublished build from being removed.
+    try {
+      await unlink(next);
+    } catch { /* preserve the rename error */ }
+    throw error;
+  }
   console.timeEnd(`Switched "${ link }" to the latest build`);
 }
 
