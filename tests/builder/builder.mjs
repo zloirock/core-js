@@ -205,7 +205,9 @@ ok(!bundle.includes('=>'), 'bundle ie 11 has no arrow functions');
 try {
   process.env.BROWSERSLIST = 'ie 11';
   strictEqual(await build(modernOptions), modernBundle, 'a project config does not change a bundle with explicit targets');
+  const pending = build({ modules: bundleOptions.modules });
   process.env.BROWSERSLIST = 'chrome 80';
+  strictEqual(await pending, bundle, 'a build keeps the targets in effect when it started');
   strictEqual(await build({ modules: bundleOptions.modules }), modernBundle, 'omitted targets come from the project config');
   // SWC aborts the whole process on a config it cannot resolve
   process.env.BROWSERSLIST = '> 1% in my stats';

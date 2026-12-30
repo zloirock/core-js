@@ -64,6 +64,10 @@ export default async function ({
 
   if (list.length) {
     if (format === 'bundle') {
+      // Rolldown's wrappers and ASCII escapes can use ES2015 syntax.
+      // Read the targets before the first await so they match those used for module selection.
+      const syntax = compat({ targets, configPath, ignoreBrowserslistConfig, modules: ModernSyntax, __external: true }).list;
+
       const tempDir = await mkdtemp(resolve(tmpdir(), 'core-js-builder-'));
       const templateFile = join(tempDir, 'template.js');
       const bundleFile = join(tempDir, 'bundle.js');
@@ -82,9 +86,6 @@ export default async function ({
       } finally {
         await rm(tempDir, { force: true, recursive: true });
       }
-
-      // rolldown helpers / wrappers and its ASCII output contain es2015 syntax
-      const syntax = compat({ targets, configPath, ignoreBrowserslistConfig, modules: ModernSyntax, __external: true }).list;
 
       // without `targets`, SWC looks up the project's Browserslist config itself
       const SWCOptions = { env: { targets: 'defaults', include: syntax.map(it => `transform-${ it }`) } };
