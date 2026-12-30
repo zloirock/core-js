@@ -122,7 +122,8 @@ async function runProjects() {
           package: name,
         })).startsWith('[core-js] invalid `version` option:'), true);
       }
-      // Each range is read from its own project: the JSON module cache is intentionally stable.
+      // Re-read the same manifest as the project's dependencies change.
+      const nested = join(cwd, 'nested');
       for (const [label, fields, want] of [
         ['dependencies first', { dependencies: { 'project-polyfills': '^4.1.2' }, devDependencies: { 'project-polyfills': '^3.0.0' } }, '4.1.2'],
         ['dev dependency', { devDependencies: { 'project-polyfills': '~4.2.0' } }, '4.2.0'],
@@ -130,7 +131,6 @@ async function runProjects() {
         ['wildcard', { dependencies: { 'project-polyfills': '*' } }, '4.0.0'],
         ['npm alias', { dependencies: { 'project-polyfills': 'npm:core-js@^4.1.0' } }, '4.1.0'],
       ]) {
-        const nested = join(cwd, label);
         await json(join(nested, 'package.json'), fields);
         process.chdir(nested);
         check(`${ project }/${ label }`, normalizeCoreJSVersion('package.json', {

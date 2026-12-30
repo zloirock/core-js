@@ -126,7 +126,7 @@ deepEqual(compat({
 const configPath = await fs.promises.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-compat-')));
 const configFile = path.join(configPath, 'targets');
 const options = { modules: 'es.array.at', configPath };
-const { env } = process;
+const { cwd, env } = process;
 const workingDirectory = process.cwd();
 try {
   await fs.writeFile(configFile, 'ie 11');
@@ -186,18 +186,40 @@ try {
   // A different major distinguishes the project's dependency from the installed version even before the first v4 release.
   delete process.env.BROWSERSLIST;
   await fs.writeJson(path.join(project, 'package.json'), { dependencies: { 'core-js': '4.0.0' } });
-  await fs.writeJson(path.join(application, 'package.json'), { dependencies: { 'core-js': '3.0.0' } });
+  const installed = path.join(application, 'node_modules/core-js/package.json');
+  // Block resolution outside the fixture even if a parent directory provides core-js.
+  await fs.outputJson(path.join(configPath, 'node_modules/core-js/package.json'), { exports: {} });
+  await fs.outputJson(path.join(project, 'node_modules/core-js/package.json'), { version: '4.0.0' });
   for (const select of [
     getEntriesListForTargetVersion,
     getModulesListForTargetVersion,
     version => compat({ modules: 'es.array.at', targets: { ie: 11 }, version }),
   ]) {
-    process.chdir(project);
+    process.chdir(configPath);
+    throws(() => select('node_modules'), TypeError, 'unresolvable installed manifest');
+    process.cwd = () => project;
     deepEqual(select('package.json'), select('4.0.0'), 'supported version from package.json');
+    process.cwd = cwd;
+    process.chdir(project);
+    deepEqual(select('node_modules'), select('4.0.0'), 'installed version in the parent project');
     process.chdir(application);
+    await fs.writeJson('package.json', { dependencies: { 'core-js': '3.0.0' } });
     throws(() => select('package.json'), RangeError, 'unsupported version from package.json');
+    await fs.writeFile('package.json', '\uFEFF{"dependencies":{"core-js":">=4 <5.0"}}');
+    deepEqual(select('package.json'), select('4.0'), 'updated dependency range can omit the minor version');
+    await fs.outputJson(installed, { version: '3.0.0' });
+    throws(() => select('node_modules'), RangeError, 'the local install takes precedence over the parent');
+    await fs.writeJson('package.json', { dependencies: { 'core-js': '*' } });
+    throws(() => select('package.json'), RangeError, 'wildcard uses the local install');
+    await fs.writeFile(installed, '\uFEFF{"version":"4.0.0"}');
+    deepEqual(select('node_modules'), select('4.0'), 'updated installed version');
+    for (const version of ['>=3 <4.0', '>=4 <5.0']) {
+      throws(() => select(version), { name: 'TypeError', message: /minor component required/ }, version);
+    }
+    deepEqual(select('>=4.0 <5'), select('4.0'), 'explicit range with a minor version');
   }
 } finally {
+  process.cwd = cwd;
   process.env = env;
   try {
     process.chdir(workingDirectory);

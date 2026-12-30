@@ -1,20 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
 
 // not anchored: a range like `^3.40.0` gives its base version, a browserslist range like `16.6-16.7` its lower bound
 const SEMVER = /(?<major>\d+)(?:\.(?<minor>\d+))?(?:\.(?<patch>\d+))?/;
-const SEMVER_WITH_REQUIRED_MINOR_COMPONENT = /(?<!\d)(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?/;
 
 class SemVer {
   constructor(input, requiredMinorComponent) {
-    const match = (requiredMinorComponent ? SEMVER_WITH_REQUIRED_MINOR_COMPONENT : SEMVER).exec(input);
-    if (!match) {
-      let message = `Invalid version: ${ input }`;
-      if (requiredMinorComponent && SEMVER.test(input)) message += ', minor component required';
-      throw new TypeError(message);
-    }
+    const match = SEMVER.exec(input);
+    if (!match) throw new TypeError(`Invalid version: ${ input }`);
     const { major, minor, patch } = match.groups;
+    if (requiredMinorComponent && minor === undefined) throw new TypeError(`Invalid version: ${ input }, minor component required`);
     this.major = +major;
     this.minor = +minor || 0;
     this.patch = +patch || 0;
@@ -37,9 +32,14 @@ function compare($a, operator, $b) {
   } return operator === '==' || operator === '<=' || operator === '>=';
 }
 
-// Plugins may name an alias and resolve its manifest from the project. Other compat callers
-// retain the standard package and resolver; SemVer parsing and range handling stay shared.
-function normalizeCoreJSVersion(raw, { package: packageName = 'core-js', resolve: resolvePackage = require.resolve } = {}) {
+// A manifest can change between builds in the same process. Avoid the JSON module cache.
+function readManifest(file) {
+  // eslint-disable-next-line node/no-sync -- version lookup is synchronous
+  return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+}
+
+// Plugins can supply the package name and resolver used for emitted imports.
+function normalizeCoreJSVersion(raw, { package: packageName = 'core-js', resolve: resolvePackage } = {}) {
   if (raw instanceof SemVer) return raw;
 
   if (typeof raw != 'string') {
@@ -51,8 +51,7 @@ function normalizeCoreJSVersion(raw, { package: packageName = 'core-js', resolve
   if (raw === 'package.json') {
     let pkg;
     try {
-      // eslint-disable-next-line import/no-dynamic-require -- ok
-      pkg = require(`${ process.cwd() }/package.json`);
+      pkg = readManifest(`${ process.cwd() }/package.json`);
     } catch {
       throw new TypeError('`package.json` not found in the current working directory');
     }
@@ -68,8 +67,8 @@ function normalizeCoreJSVersion(raw, { package: packageName = 'core-js', resolve
   }
 
   if (raw === 'node_modules') try {
-    // eslint-disable-next-line import/no-dynamic-require -- the configured package's resolved manifest
-    raw = require(resolvePackage(`${ packageName }/package.json`)).version;
+    const lookup = resolvePackage === undefined ? createRequire(`${ process.cwd() }/package.json`).resolve : resolvePackage;
+    raw = readManifest(lookup(`${ packageName }/package.json`)).version;
   } catch (error) {
     throw new TypeError(`cannot read \`${ packageName }\` package.json - install it or specify the version explicitly`, { cause: error });
   }
