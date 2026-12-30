@@ -26,7 +26,7 @@ There are always some ["help wanted" issues](https://github.com/zloirock/core-js
 
 ## How to update `core-js-compat` data
 
-For updating `core-js-compat` data:
+For a new module, add an empty entry to [`packages/core-js-compat/src/data.mjs`](./packages/core-js-compat/src/data.mjs) and run `npm run prepare` before collecting compatibility data.
 
 - If you want to add new data for a browser, run `tests/compat/index.html` in this browser (tests and compatibility data from the `master` branch are available at [`http://zloirock.github.io/core-js/master/compat`](http://zloirock.github.io/core-js/master/compat)) and you will see what `core-js` modules are required for this browser.
 
