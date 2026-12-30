@@ -7,12 +7,13 @@ import {
   cycleGuardHas,
   cycleGuardCuts,
   refuseReentry,
+  writeNeverRuns,
   withCanonQuestion,
   withReentrantQuestion,
   withPresenceReadQuestion,
   presenceReadScope,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { createChecker } from './harness.mjs';
+import { adapters, createChecker } from './harness.mjs';
 
 const { check, finish, throwsWith } = createChecker('canon-guard-answers');
 const node = {};
@@ -35,6 +36,16 @@ withCanonQuestion(() => withPresenceReadQuestion((...args) => {
   }, reason);
   check('outer scope restored', canonAnswerTable(kind, [], scope), answers);
 }));
+
+withCanonQuestion(() => {
+  const answers = canonAnswerTable(kind, []);
+  throwsWith('nested presence failure', () => withReentrantQuestion(() => withPresenceReadQuestion(() => {
+    check('presence cannot reopen a lookup', presenceReadScope(), null);
+    throw new Error('interrupted lookup');
+  }), 'lookup'), 'interrupted lookup');
+  check('failure restores read depth', canonAnswerTable(kind, []), answers);
+  withPresenceReadQuestion(() => check('failure releases lookup guard', !!presenceReadScope(), true));
+});
 
 // A receiver walk has its own tables. Only an empty global answer can be reused with less
 // depth left, and only under the same tested guard. An ordinary question has no walk depth.
@@ -64,6 +75,57 @@ withCanonQuestion(() => {
     return null;
   }, scope, 3);
   check('a refused lookup is not a receiver proof', runs, 7);
+});
+
+// A known argument blocks a nested pairing only within the walk. Replaying the
+// answer reports the same cut, and never erases a different lookup's refusal.
+for (const foreign of [false, true]) withCanonQuestion(() => {
+  const scope = new Map();
+  const active = new Set();
+  const argument = {};
+  const before = cycleGuardCuts();
+  let runs = 0;
+  for (let turn = 0; turn < 2; turn++) guardedCanonAnswer(kind, [], node, new Set(), () => {
+    runs++;
+    if (foreign) refuseReentry();
+    active.add(argument);
+    withReentrantQuestion(() => refuseReentry(active, argument), 'lookup');
+    active.delete(argument);
+    return null;
+  }, scope, 0, true);
+  check(`local cut, foreign refusal ${ foreign }`, runs, foreign ? 2 : 1);
+  check(`both cuts visible, foreign refusal ${ foreign }`, cycleGuardCuts() - before, 2);
+});
+
+// An ordinary question must retry even when its own guard holds the argument.
+withCanonQuestion(() => {
+  const active = new Set([node]);
+  for (const result of [null, 42]) check(`ordinary answer ${ result }`, guardedCanonAnswer(kind, [], node, active, () => {
+    if (result === null) withReentrantQuestion(() => refuseReentry(active, node), 'lookup');
+    return result;
+  }), result);
+});
+
+// A guard settled inside a receiver walk must not outlive a lookup it depended on.
+for (const parser of adapters) withCanonQuestion(() => {
+  const program = parser.parseAndScope('let out; if (flag) out = Math; use(out.fround(1.25));');
+  const write = parser.pickPath(program, 'AssignmentExpression').node;
+  const usagePath = parser.pickPath(program, 'MemberExpression');
+  const active = new Set([write]);
+  const adapter = {
+    decidedSelection() { return active.size ? null : { skip: 'consequent' }; },
+    settledSelection() {
+      if (active.size) refuseReentry(active, write);
+      return adapter.decidedSelection();
+    },
+  };
+  for (const expected of [false, true]) {
+    const dead = guardedCanonAnswer(kind, [], write, new Set(), () => withReentrantQuestion(() => {
+      return writeNeverRuns({ write, usagePath, adapter });
+    }, 'lookup'), new Map(), 0, true);
+    check(`${ parser.name }/write after refusal, dead ${ expected }`, dead, expected);
+    active.clear();
+  }
 });
 
 // A receiver walk reporting its peak depth can reuse an uncut answer wherever enough

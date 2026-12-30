@@ -4475,11 +4475,8 @@ const selfReadSlots = createInstanceNodeCache();
 
 // the adapter an instance was created with, whichever view of it asks (`readKeepingAdapter`, a value proof's)
 function instanceAdapter(adapter) {
-  let instance = adapter;
-  for (let above = Object.getPrototypeOf(instance); above && above !== Object.prototype; above = Object.getPrototypeOf(above)) {
-    instance = above;
-  }
-  return instance;
+  for (let above; (above = Object.getPrototypeOf(adapter)) && above !== Object.prototype;) adapter = above;
+  return adapter;
 }
 
 // the marks of one build, an instance's own: a tree transformed again, edited in between, is judged anew, and so is
@@ -4495,25 +4492,28 @@ function buildMarks(marks, { adapter, path }) {
 
 // the slot a destructured parameter reads off its argument. a pairing that asks for itself finds nothing, and
 // neither does such a one reached from another: each arm of a selection between such calls would go round again.
-// a pairing that reads none of itself, a reader standing after the loop, still follows it
-function argumentSlotValue(pattern, { node, ctx, seen }, name) {
+// a pairing that reads none of itself, a reader standing after the loop, still follows it.
+// The first mark can change later pairings. Once both arguments are known self-reads,
+// a global walk can report the active name as a local cut (`refuseReentry`).
+function argumentSlotValue(pattern, { node, ctx, seen }, name, key = node) {
   const selfRead = buildMarks(selfReadArguments, ctx);
-  if (argumentsInFlight.has(node)) selfRead.add(node);
-  if (selfRead.has(node) && [...argumentsInFlight].some(arg => selfRead.has(arg))) {
-    refuseReentry();
+  const blocker = selfRead.has(key) && [...argumentsInFlight].find(arg => selfRead.has(arg));
+  if (blocker || argumentsInFlight.has(key)) {
+    if (!blocker) selfRead.add(key);
+    refuseReentry(ctx.adapter.method === 'usage-global' && blocker?.type === 'Identifier' && argumentsInFlight, blocker);
     return null;
   }
-  argumentsInFlight.add(node);
+  argumentsInFlight.add(key);
   try {
     const value = withReentrantQuestion(() => certainPairedSlotValue({ pattern, init: node, name, ctx, seen }), 'lookup');
     // a slot the source spells out is a node of its own, which the walk knows already. a minted read borrows the
     // span of its receiver, or has none where the receiver has none
-    if (value && selfRead.has(node) && (nodePositionKey(value.node) === null || borrowsReceiverSpan(value.node))) {
+    if (value && selfRead.has(key) && (nodePositionKey(value.node) === null || borrowsReceiverSpan(value.node))) {
       buildMarks(selfReadSlots, ctx).add(value.node);
     }
     return value;
   } finally {
-    argumentsInFlight.delete(node);
+    argumentsInFlight.delete(key);
   }
 }
 
@@ -4581,7 +4581,7 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
     // carrying the ADVANCED set read a second hop through the same callee NAME as a cycle and
     // answered nothing at all (`pick(pick(Array)).from` lost its polyfill on both methods); what
     // ends this descent is the finite tree, since every step moves strictly inward
-    let source;
+    let source, key;
     if (param.type === 'AssignmentPattern' && !argumentOverridesSlot(
       resolved.args,
       argIndex,
@@ -4601,6 +4601,8 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
       const globalName = value?.type === 'Identifier' && isStaticPlacement(value.name)
         && !hop.ctx.adapter.getBinding({ scope: hop.ctx.scope, name: value.name, path: hop.ctx.path, read: value });
       if (param.type === 'AssignmentPattern' && !ALWAYS_TRUTHY_OBJECT_NODES.has(value?.type) && !globalName) return null;
+      // Share a name across adapter views and transparent wrappers. Pair the source as written.
+      if (value?.type === 'Identifier') key = value;
       source = { ...hop, node: argument, seen: new Set(hop.seen) };
     }
     // ... and a CONTAINER argument is read by its SLOTS, so the literal standing at the call site has
@@ -4614,7 +4616,7 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
         && !paramReturnsTheValue(callee, dropLeadingThisParam(callee.params).indexOf(param)) ? null : source;
     }
     // ... while a destructured parameter's leaf holds the slot its pattern names, read at the call
-    const value = argumentSlotValue(target, source, tail.name);
+    const value = argumentSlotValue(target, source, tail.name, key);
     return value ? { ...source, node: value.node, ctx: { ...source.ctx, scope: value.scope } } : null;
   }
   // a body that never READS a param yields the same value for every argument (`(x) => globalThis`,

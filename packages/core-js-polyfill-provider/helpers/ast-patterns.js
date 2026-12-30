@@ -2719,18 +2719,21 @@ let reentrantQuestions = 0;
 const narrowingQuestions = { census: 0, lookup: 0, root: 0 };
 export function withReentrantQuestion(question, kind) {
   reentrantQuestions++;
-  narrowingQuestions[kind]++;
+  if (kind) narrowingQuestions[kind]++;
   try {
     return question();
   } finally {
     reentrantQuestions--;
-    narrowingQuestions[kind]--;
+    if (kind) narrowingQuestions[kind]--;
   }
 }
 
-// ... and the re-entries the lookups in flight refused so far (`withBindingLookupGuard`)
+// A binding lookup can refuse a re-entry from outside the walk. A known self-read
+// inside a receiver answer is local: its table cannot open under an active lookup.
+// Count that cut in the proof, unless a guard is settling and needs a fresh verdict.
 let refusedReentries = 0;
-export function refuseReentry() {
+export function refuseReentry(inFlight, node) {
+  if (inFlight && !settlingTargets.size && Number.isInteger(canonAnswers?.guardProof?.walkDepth) && cycleGuardHas(inFlight, node)) return;
   invalidateSettlingHypothesis();
   refusedReentries++;
 }
@@ -2744,12 +2747,7 @@ export function presenceReadScope(ownKey = false, present = null, outer = null) 
 
 // ... the presence test's own read, re-entrant for the per-node answers alone
 export function withPresenceReadQuestion(question) {
-  reentrantQuestions++;
-  try {
-    return question();
-  } finally {
-    reentrantQuestions--;
-  }
+  return withReentrantQuestion(question);
 }
 
 // a recursive walk cut at its depth budget: it answers unknown, and unlike a cycle guard's cut the answers
@@ -2842,7 +2840,7 @@ function includeGuardProof(parent, proof, peak) {
 }
 
 // The question reads inherited guard members through cycleGuardHas. Its answer needs
-// the same membership only for values it tested. A refused reentry always rules out reuse.
+// the same membership only for values it tested. A non-local refusal rules out reuse.
 // Only within one receiver walk (walkDepth supplied) do outside guards stay fixed across
 // arms, so a local cut can be replayed there. An enclosing question still sees every cut.
 // A receiver answer that stayed within the walk budget holds at any depth with enough room
@@ -2873,7 +2871,7 @@ export function guardedCanonAnswer(kind, context, node, seen, question, readScop
       includeGuardProof(parent, cached, depth + (cached.peak - cached.depth));
       return cached.answer;
     }
-    const proof = { reads: new Set(), cuts: new Set(), depth, peak: -Infinity, cut: false };
+    const proof = { reads: new Set(), cuts: new Set(), depth, walkDepth, peak: -Infinity, cut: false };
     const prevWalkPeak = hasWalk ? readScope.peak : -Infinity;
     if (hasWalk) readScope.peak = -Infinity;
     canonAnswers.guardProof = proof;
@@ -2894,7 +2892,7 @@ export function guardedCanonAnswer(kind, context, node, seen, question, readScop
       const inside = new Set();
       if (seen?.size) for (const value of seen) if (proof.reads.has(value)) inside.add(value);
       const walkDelta = walkPeak === -Infinity || walkPeak > MAX_KEY_DEPTH ? Infinity : walkPeak - walkDepth;
-      entries.push({ ...proof, walkDepth, walkDelta, answer, inside });
+      entries.push({ ...proof, walkDelta, answer, inside });
       answers.set(node, entries);
     }
     return answer;
@@ -6781,7 +6779,7 @@ export function patternSlotWritten({ pattern, init, name, ctx }) {
 }
 
 // the value a LITERAL holds at `keys` - object keys and array indices, through const aliases of the
-// literals on the way - as `{ node }`, or null where a level is no literal or spells no such slot. a
+// literals on the way - as `{ node, ctx }`, or null where a level is no literal or spells no such slot. a
 // level that is a member read of ANOTHER container (`o.k = NS.inner`) holds what that container does
 // at the read's own path: `{ container, keys }` hands the walk over to it. `ownData` requires
 // stored identity at the final use: even a pure getter can return a fresh object on every read,
@@ -6806,7 +6804,75 @@ export function literalValueAt(node, keys, ctx, ownData = false) {
     cur = property?.read ?? arrayLiteralSlotValue(level, keys[at]);
     if (!cur) return null;
   }
-  return { node: cur };
+  return { node: cur, ctx };
+}
+
+// Whether a recorded write at `keys` on `owner` can reach the read site in `at`.
+function slotWriteReaches({ ownerName, ownerNode }, keys, { adapter, path }) {
+  return !path || Boolean(adapter.isWrittenContainerSlot?.(ownerName, keys, ownerNode, path, path.node));
+}
+
+// Resolve container slot values one key at a time so cyclic member reads settle on finite states.
+function settledSlotValues(container, keys, ctx) {
+  const reads = new Map();
+  const queue = [];
+  function hold(cell, item, identity, context) {
+    const known = contextAnswerTable(cell.known, identity, context);
+    if (known.size) return;
+    known.set(cell, true);
+    cell.items.push(item);
+    for (const next of cell.readers) queue.push([item, next]);
+  }
+  function holdValue(cell, node, at) {
+    const member = isMemberAccessNode(node) && pathOfNode(at.path, runtimeChainRoot(node));
+    hold(cell, { node, at }, node, member ? [] : [at.scope, at.path?.node ?? null]);
+  }
+  function holdSlot(cell, slot, reached) {
+    const { owner, path, base, at } = slot;
+    const tail = base && path.length > base.length ? slot.values : base ?? path;
+    const context = [at.scope, at.path?.node ?? null, reached, base ? path.length > base.length : null, ...tail];
+    hold(cell, slot, owner.ownerNode ?? owner.ownerName, context);
+  }
+  function read(cell, next) {
+    if (cell.readers.has(next)) return;
+    cell.readers.add(next);
+    for (const item of cell.items) queue.push([item, next]);
+  }
+  function openRead(owner, path, at, root = null) {
+    const source = { items: [], readers: new Set(), known: new Map() };
+    if (root) holdValue(source, root, at);
+    if (at.adapter.writtenSlotPrefix?.(owner.ownerName, [], owner.ownerNode) ?? true) {
+      holdSlot(source, { owner, path: [], base: null, at }, false);
+    }
+    return path.reduce((cell, key) => {
+      const next = { key, items: [], readers: new Set(), known: new Map() };
+      read(cell, next);
+      return next;
+    }, source);
+  }
+  const result = openRead(container, keys, ctx);
+  for (const [item, next] of queue) {
+    const { node, owner, at } = item;
+    if (node) {
+      const found = literalValueAt(node, [next.key], at);
+      if (found?.node) holdValue(next, found.node, found.ctx);
+      if (!found?.container) continue;
+      const site = pathOfNode(at.path, found.container);
+      const via = site ? { ...at, scope: site.scope, path: site } : at;
+      const path = found.keys.slice(0, -1);
+      const cells = contextAnswerTable(reads, found.container, [via.scope, via.path?.node ?? null, ...path]);
+      if (!cells.size) cells.set(reads, openRead(namedContainerOwner(found.container, via), path, via, found.container));
+      read(cells.get(reads), next);
+    } else {
+      const path = [...item.path, next.key];
+      const values = at.adapter.writtenContainerSlotValues(owner.ownerName, path, owner.ownerNode);
+      const reached = slotWriteReaches(owner, path, at);
+      if (reached) for (const value of values) holdValue(next, value, at);
+      const deeper = !item.base && Boolean(at.adapter.writtenSlotPrefix?.(owner.ownerName, path, owner.ownerNode));
+      if (deeper || values.length) holdSlot(next, { owner, at, path, base: deeper ? null : item.base ?? path, values }, reached);
+    }
+  }
+  return result.items.flatMap(item => item.node ?? []);
 }
 
 // the values the file WROTE into the slot at each of `keyPaths` of the container `init` NAMES (null:
@@ -6815,16 +6881,21 @@ export function literalValueAt(node, keys, ctx, ownData = false) {
 // mutation census records a patch through the slot on each. a write at a PREFIX of the path replaced
 // the container the rest reads through: its value, where a literal spells it, holds that slot - and
 // where it reads another container, what that one's literal and writes hold there, asked once per
-// container and path (a cycle of such reads ends)
+// container and path (a cycle of such reads ends). once a query exhausts its traversed-key budget
+// (`room`), it recomputes through `settledSlotValues` so cyclic and deep graphs finish on finite
+// states; beyond that threshold equivalent candidates may arrive in breadth-first order
 export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
   if (!ctx?.adapter?.writtenContainerSlotValues) return [];
   const asked = new Map();
+  // Per-query budget of traversed key segments before switching to `settledSlotValues` and recomputing.
+  let room = MAX_KEY_DEPTH * 16;
   function writtenAt(owner, keys, at) {
+    if (room < 0) return [];
     // ... a write no execution runs ahead of the read never lands under it: the read captured the slot
     // before (`isWrittenContainerSlot` asked at the read)
     function slot(path) {
-      if (at.path && !at.adapter.isWrittenContainerSlot?.(owner.ownerName, path, owner.ownerNode, at.path, at.path.node)) return [];
-      return at.adapter.writtenContainerSlotValues(owner.ownerName, path, owner.ownerNode);
+      return slotWriteReaches(owner, path, at)
+        ? at.adapter.writtenContainerSlotValues(owner.ownerName, path, owner.ownerNode) : [];
     }
     return [
       ...slot(keys),
@@ -6835,6 +6906,7 @@ export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
   function spelledAt(value, keys, at) {
     const found = literalValueAt(value, keys, at);
     if (!found?.container) return found ? [found.node] : [];
+    if (room < 0) return [];
     // the container is named where the read of it is spelled
     const site = pathOfNode(at.path, found.container);
     const via = site ? { ...at, scope: site.scope, path: site } : at;
@@ -6844,11 +6916,14 @@ export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
     if (!owner || asked.get(ownerKey)?.has(path)) return [];
     if (!asked.has(ownerKey)) asked.set(ownerKey, new Set());
     asked.get(ownerKey).add(path);
+    room -= found.keys.length;
     return [...spelledAt(found.container, found.keys, via), ...writtenAt(owner, found.keys, via)];
   }
   const owner = namedContainerOwner(init, ctx);
   if (!owner) return [];
-  return (keyPaths ?? [[null]]).flatMap(keys => writtenAt(owner, keys, ctx));
+  const paths = keyPaths ?? [[null]];
+  const values = paths.flatMap(keys => writtenAt(owner, keys, ctx));
+  return room < 0 ? [...new Set([...values, ...paths.flatMap(keys => settledSlotValues(owner, keys, ctx))])] : values;
 }
 
 // ... at the slot a pattern binds `name` to

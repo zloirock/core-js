@@ -177,6 +177,31 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
   }
 }
 
+// A write through a slot walks the receiver during the mutation census itself.
+// With no positions, each arm can lead back to the same call on the next step.
+for (const parser of adapters) for (const [reader, call] of [
+  ['function read({ next } = row) { return next; }', 'read()'],
+  ['function read({ next }) { return next; } function step() { return read(row); }', 'step()'],
+]) {
+  const source = `function walk(root, moves) {
+  ${ reader }
+  for (const mode of moves) {
+    var { value: row } = row ? (${ selection(3, () => call) }) : root;
+    row.info.from = mode;
+    use(row.items.at(0));
+  }
+}`;
+  const result = detect({
+    parser,
+    method: 'usage-pure',
+    source,
+    bare: true,
+    budget: 50000,
+    match: meta => meta.key === 'at',
+  });
+  checkTruthy(`${ parser.name }/census with ${ call } and no positions`, result.lookups !== null && result.claims > 0);
+}
+
 // The member visitor alone misses the work spent on the parameter and on planning
 // the loop head. Supply the caller list even when the parser lost all positions.
 // An empty list of candidates must not restart the search. A later caller can
@@ -233,6 +258,21 @@ for (var { value: rows } of [read(rows), { value: seed }, (seed = Math, 0), read
     },
   });
   checkTruthy(`${ label }/flat head needs no relocation`, plan.answer === null && plan.lookups > 0, `${ plan.lookups ?? 'past 1000' } lookups`);
+  // A nested sibling asks about the native read order even when the head stays in place.
+  for (const count of [1, 2]) {
+    const nested = detect({
+      parser,
+      method: 'usage-pure',
+      source: `function read({ value }) { return value; }
+for (var { a = effect(), value: rows, extra: { z } } of [${ Array(count).fill('read(rows)').join(', ') }]) rows.at(0);`,
+      bare,
+      budget: 40000,
+      inspect(program, adapter) {
+        return planLoopHeadExtraction(parser.pickPath(program, 'ForOfStatement'), { adapter, resolvePure: () => null });
+      },
+    });
+    checkTruthy(`${ label }/${ count } nested head calls`, nested.answer === null && nested.lookups > 0, `${ nested.lookups ?? 'past 40000' } lookups`);
+  }
 }
 
 // Each loop reads its first element both as a possible value and as its main source.
@@ -277,6 +317,33 @@ use(x.fround(1.25));`;
     match: meta => meta.placement === 'static' && meta.object === 'Math' && meta.key === 'fround',
   });
   checkTruthy(`${ parser.name }/usage-global/${ name } reads both slots`, result.lookups !== null && result.claims > 0);
+}
+
+// A direct argument can meet itself or a different active argument while a
+// default and a closure read the same cursor. The second step still reaches Math.
+for (const parser of adapters) for (const calls of [
+  ['read()', 'pick(x)', 'step()'],
+  ['step()', 'pick((x))', 'read()'],
+  ['read()', 'pick(x!)', 'step()', 'pick(x)'],
+]) for (const bare of [false, true]) {
+  const source = `const source = { slot: { value: { value: { value: { value: Math } } } } };
+function read({ value } = x) { return value; }
+function pick({ value }) { return value; }
+function step() { return pick(x); }
+for (let i = 0; i < 3; i++) {
+  const mode = i - 1;
+  var { value: x } = i ? ${ selection(calls.length, index => calls[index]) } : { value: source.slot };
+}
+use(x.fround(1.25));`;
+  const result = detect({
+    parser,
+    method: 'usage-global',
+    source,
+    bare,
+    budget: calls.length === 3 ? 15000 : 40000,
+    match: meta => meta.placement === 'static' && meta.object === 'Math' && meta.key === 'fround',
+  });
+  checkTruthy(`${ parser.name }/mixed ${ calls.join(', ') }/bare ${ bare }`, result.lookups !== null && result.claims > 0);
 }
 
 // A table beside the value a call yields, the value a search has narrowed turn by turn. Whether a read stands inside

@@ -161,6 +161,17 @@ for (const [label, read, filename] of [
 // used to exceed the lookup budget after just three branches.
 for (const depth of [3, 6]) {
   const steps = Array.from({ length: depth }, (_, i) => `if (path[${ i }]) c0[0] = c0[0].left; else c0[0] = c0[0].right;`);
+  const cursor = `
+    export function walk(root, path) {
+      const c0 = { cur: root };
+      ${ steps.join('\n').replaceAll('c0[0]', 'c0.cur') }
+      return c0.cur.v.at(0);
+    }
+  `;
+  for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(cursor, 'chain.mjs', emitter);
+    check(`${ emitter }: object cursor at ${ depth } branches (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+  }
   const choices = steps.map((_, i) => `path[${ i }] ? c0[0].left : c0[0].right`);
   const threeArms = steps.map((_, i) => `
     if (path[${ i }] === 0) c0[0] = c0[0].left;
@@ -1427,7 +1438,7 @@ for (const [label, setup, save, filename] of [
   }
 }
 
-// Mutual slot writes, repeated swaps through one temporary, and indirect branches feeding
+// Mutual slot writes, swaps through one or two temporaries, and indirect branches feeding
 // a cycle stay within the lookup budget on both emitters while preserving static imports.
 {
   const mutualLines = [
@@ -1443,6 +1454,20 @@ for (const [label, setup, save, filename] of [
   const mutualShort = mutualLines.filter((_, index) => index !== 0 && index !== 2).join('\n');
   const mutualFull = mutualLines.join('\n');
   const swapStep = 'x = c0[0]; c0[0] = c0[1]; c0[1] = x;';
+  const pairStep = 'x = c0[0]; y = c0[1]; c0[0] = y; c0[1] = x;';
+  const fill = Array.from({ length: 5 }, (_, i) => `c0[${ i }] = xs[${ i }];`).join(' ');
+  // A sorting network reads several different pairs before selecting the minimum.
+  const comparisons = [
+    [0, 1],
+    [3, 4],
+    [2, 4],
+    [2, 3],
+    [1, 4],
+    [0, 3],
+    [0, 2],
+    [1, 3],
+    [1, 2],
+  ].map(([i, j]) => `if (c0[${ i }].v[0] > c0[${ j }].v[0]) { x = c0[${ i }]; y = c0[${ j }]; c0[${ i }] = y; c0[${ j }] = x; }`).join('\n');
   const swapObjStep = 'x = c0.a; c0.a = c0.b; c0.b = x;';
   const indArms = Array.from({ length: 10 }, (_, i) => `const u${ i + 1 } = flags[${ i }] ? z${ i }.p : z${ i }.q; const z${ i + 1 } = { p: u${ i + 1 }, q: u${ i + 1 } };`).join('\n');
   for (const [label, source, ceiling] of [
@@ -1450,12 +1475,54 @@ for (const [label, setup, save, filename] of [
     ['mutual slot writes (full)', `${ mutualFull }\nuse(c2.y.from(xs));`, 45_000],
     ['swap6 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(6) } return c0[0].v.at(0); }`, 5000],
     ['swap20 array', `export function swap(a, b) { const c0 = [a, b]; let x; ${ swapStep.repeat(20) } return c0[0].v.at(0); }`, 20_000],
+    ['two temporaries', `export function swap(a, b) { const c0 = [a, b]; let x, y; ${ pairStep.repeat(6) } return c0[0].v.at(0); }`, 8000],
+    [
+      'two temporaries through a wrapper field',
+      `export function swap(a, b) { const c0 = [a, b]; const c1 = { inner: c0 }; let x, y; ${ pairStep.repeat(6) } return c1.inner[0].v.at(0); }`,
+      8000,
+    ],
+    [
+      'two temporaries after object writes',
+      `export function swap(a, b) { const c0 = []; let x, y; c0[0] = { v: a }; c0[1] = { v: b }; ${ pairStep.repeat(6) } return c0[0].v.at(0); }`,
+      8000,
+    ],
+    [
+      'five inputs',
+      `export function sort(a, b, c, d, e) { const c0 = [a, b, c, d, e]; let x, y;\n${ comparisons }\nreturn c0[0].v.at(0); }`,
+      100_000,
+    ],
+    [
+      'five inputs copied from an argument',
+      `export function sort(xs) { const c0 = []; ${ fill } let x, y;\n${ comparisons }\nreturn c0[0].v.at(0); }`,
+      100_000,
+    ],
     ['swap6 object', `export function swap(a, b) { const c0 = { a, b }; let x; ${ swapObjStep.repeat(6) } return c0.a.v.at(0); }`, 5000],
     ['indirect branches above mutual cycle', `${ mutualShort }\nconst z0 = { p: c2, q: c2 };\n${ indArms }\nu10.y.from(xs);`, 50_000],
   ]) {
     for (const emitter of ['babel', 'unplugin']) {
       const lookups = slotLookups(source, 'chain.mjs', emitter);
       check(`${ emitter }: ${ label } stays bounded (${ lookups })`, lookups > 0 && lookups < ceiling, true);
+    }
+  }
+  // The other arm can hold a constructor, even after the queue runs out of space or attempts.
+  for (const [label, setup, read = 'c1.k'] of [
+    [
+      'repeated swaps',
+      `const c0 = [a, b]; let x, y; ${ pairStep.repeat(5) } const c1 = { k: Map }; if (flag) c1.k = x;`,
+    ],
+    [
+      'the queue limit',
+      `const c1 = { k: a }; ${ 'if (flag) c1.k = a;'.repeat(4097) } if (flag) c1.k = Map;`,
+    ],
+    [
+      'the queue attempt limit',
+      `const s = { v: a }; const lastSource = { v: Map }; const c1 = { k: s }; ${ 'if (flag) s.v = a;'.repeat(181) } ${ 'if (flag) c1.k = s;'.repeat(181) } if (flag) c1.k = lastSource;`,
+      'c1.k.v',
+    ],
+  ]) {
+    const selected = await transformBoth(`export function select(a, b, flag) { ${ setup } return ${ read }.groupBy(xs, fn); }`, 'usage-global');
+    for (const [emitter, code] of Object.entries(selected)) {
+      check(`${ emitter }: a late constructor survives ${ label }`, code.includes('core-js/modules/es.map.group-by'), true);
     }
   }
   const mutualOutputs = await transformBoth(`${ mutualFull }\nexport const out = c2.y.from(xs);`, 'usage-global');
@@ -1467,6 +1534,30 @@ for (const [label, setup, save, filename] of [
 // Reusing a cut branch must not drop reachable constructors in either write order, nor collapse
 // private static fields with same-named string keys or blur the 64-step receiver walk ceiling.
 for (const [label, source, expected, forbidden = []] of [
+  [
+    'a cursor can enter a sibling with its own child write',
+    `export function walk(path) {
+       const p = { cur: null, start: {} };
+       p.start.left = { v: Array };
+       if (path[0]) p.cur = p.start;
+       if (path[1]) p.cur = p.cur.left;
+       if (path[2]) p.cur = p.cur.right;
+       return p.cur.v.from([1]);
+     }`,
+    ['es.array.from'],
+  ],
+  [
+    'a cursor can reach a write below its initial child',
+    `export function walk(path) {
+       const p = { cur: { left: {}, right: {} } };
+       p.cur.left.right = { v: Array };
+       if (path[0]) p.cur = p.cur.left;
+       if (path[1]) p.cur = p.cur.right;
+       if (path[2]) p.cur = p.cur.left;
+       return p.cur.v.from([1]);
+     }`,
+    ['es.array.from'],
+  ],
   [
     'cut branch before direct branch',
     `const a = { x: { y: null, w: Map } }; const b = { z: null, m: null };

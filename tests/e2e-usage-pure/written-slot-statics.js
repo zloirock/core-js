@@ -75,3 +75,20 @@ QUnit.test('array destructuring captures the key at the time of the read', asser
   assert.deepEqual(Array[before]('12'), ['1', '2']);
   assert.deepEqual(Array[after]('12'), ['12']);
 });
+
+QUnit.test('cyclic self-reading container writes preserve reachable statics and sibling reads', assert => {
+  function collect(steps) {
+    const holder = { head: { value: { from: () => ['own'] }, next: { value: Array } } };
+    while (steps-- > 0) holder.head = holder.head.next;
+    const { head: { value: ctor } } = holder;
+    return ctor.from('12');
+  }
+  assert.deepEqual(collect(0), ['own']);
+  assert.deepEqual(collect(1), ['1', '2']);
+
+  const list = { head: null, tail: { value: { id: 7 }, get v() { return this.value; } } };
+  const seen = [];
+  while (list.head) list.head = list.head.next;
+  for (const { id } of [list.tail.value]) seen.push(id);
+  assert.deepEqual(seen, [7]);
+});

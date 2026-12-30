@@ -18830,7 +18830,7 @@ function undatedSlot(index, record) {
 function recordedSlotDepths(index, writtenContainerSlots) {
   if (index.slotDepths) return index.slotDepths;
   const depthsByRoot = new Map();
-  for (const record of writtenContainerSlots.keys()) {
+  for (const [record, values] of writtenContainerSlots) {
     const first = record.indexOf('.');
     if (first === -1) continue;
     const root = record.slice(0, first);
@@ -18838,6 +18838,14 @@ function recordedSlotDepths(index, writtenContainerSlots) {
     if (!depths) depthsByRoot.set(root, depths = { levels: new Set(), ordered: null });
     const parts = record.split('.');
     depths.levels.add(parts.length - 1);
+    if (parts.length > 2 && (values.length || index.sharedValues?.has(record))) {
+      const prefixes = depths.prefixes ??= new Set();
+      for (let end = record.lastIndexOf('.'); end > first; end = record.lastIndexOf('.', end - 1)) {
+        const prefix = record.slice(0, end);
+        if (prefixes.has(prefix)) break;
+        prefixes.add(prefix);
+      }
+    }
     if ((index.writes.has(record) || undatedSlot(index, record))
       && parts.some(part => part === '*' || canonicalArrayIndex(part) !== null)) {
       const records = depths.records ??= [];
@@ -20344,6 +20352,19 @@ export function createDetectionAdapter({
         if (next > depth) return Math.min(limit, next - depth - 1);
       }
       return limit;
+    },
+    // Whether any matching owner records a value-bearing write deeper than `keyPath`; without a
+    // container slot index only the root level opens so prefix walks still terminate safely.
+    writtenSlotPrefix(object, keyPath, ownerNode = null) {
+      const slots = getWrittenContainerSlots?.();
+      if (!slots?.size) return false;
+      const index = getContainerSlotIndex?.();
+      if (!index) return !keyPath.length;
+      const keys = containerKeys(object, ownerNode);
+      const depths = recordedSlotDepths(index, slots);
+      return keys.some(root => keyPath.length
+        ? Boolean(depths.get(root)?.prefixes?.has(containerSlotKey(root, keyPath)))
+        : Boolean(depths.get(root)));
     },
     // the KNOWN written value nodes reaching a slot (`recordedSlotWriteValues`)
     writtenContainerSlotValues(object, keyPath, ownerNode = null) {

@@ -194,6 +194,7 @@ import {
   canonAnswerTable,
   contextAnswerTable,
   guardedCanonAnswer,
+  presenceReadScope,
   MAX_KEY_DEPTH,
   cycleGuardCuts,
   cycleGuardHas,
@@ -5609,7 +5610,15 @@ function walkStaticReceiverAlternative(hop, walk, monotonic = false) {
     return null;
   }
   const isolated = !!(walk.stateTokens && hop.ctx.adapter.method === 'usage-global' && walk.unionSink && !walk.rescueSink);
+  if (isolated && walk.stateTokens.remaining !== undefined) {
+    if (!monotonic) walk.stateTokens.remaining = undefined;
+    else if (--walk.stateTokens.remaining < 0) throw walk.stateTokens;
+  }
   const [context, guard] = receiverWalkContext(hop, walk, isolated);
+  if (walk.stateTokens?.queue) {
+    if (!isolated || !monotonic) throw walk.stateTokens.queue.stop;
+    return enqueueReceiverAlternative(hop, walk, context);
+  }
   const sinks = [walk.unionSink, walk.selectionSink, walk.rescueSink, walk.conditionalSink];
   const answer = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, guard, () => {
     const local = isolated ? [[], walk.selectionSink && [], null, walk.conditionalSink && []] : sinks;
@@ -5620,10 +5629,46 @@ function walkStaticReceiverAlternative(hop, walk, monotonic = false) {
     for (const [index, sink] of local.entries()) if (sink?.length > before[index]) added.push([index, sink.splice(before[index])]);
     return result === null && !added.length && hop.ctx.adapter.method === 'usage-global' ? null : { result, added };
   }, walk.stateTokens, walk.stateTokens ? walk.depth : null, monotonic && isolated);
+  // A name or an effect already rules out an empty union.
+  if (isolated && answer && walk.stateTokens.remaining !== undefined) walk.stateTokens.remaining = undefined;
   if (answer) for (const [index, values] of answer.added) for (const value of values) {
     if (!isolated || !sinks[index].includes(value)) sinks[index].push(value);
   }
   return answer && answer.result;
+}
+
+// Only an import-only alternative may wait. Preserve its binding guard, read site and
+// remaining depth. A shorter route can expose a receiver a longer route could not reach.
+function enqueueReceiverAlternative(hop, walk, context) {
+  const { queue } = walk.stateTokens;
+  if (walk.depth > STATIC_WALK_DEPTH) return null;
+  if (++queue.attempts > STATIC_WALK_DEPTH ** 2 * 8 || walk.walkPath.length > queue.limit || walk.yieldedArgs || walk.getterReceiver
+    || walk.privateKey || walk.walkPath.includes(null)) throw queue.stop;
+  const known = contextAnswerTable(queue.known, hop.node, [hop.seen?.size ?? 0, ...hop.seen ?? [], ...context]);
+  if (known.get('depth') <= walk.depth) return null;
+  known.set('depth', walk.depth);
+  if (++queue.size > STATIC_WALK_DEPTH ** 2) throw queue.stop;
+  const bucket = queue.pending[walk.depth] ??= [];
+  bucket.push([{ ...hop, seen: new Set(hop.seen) }, { ...walk, foldedNavs: null }, known]);
+  return null;
+}
+
+// Starting each alternative without inherited navigation cuts can only expose
+// more candidates. Accept just an empty answer. Any name or other effect needs
+// the ordinary walk, which also preserves the order of discoveries.
+function queuedReceiverNames(hop, walk, stop) {
+  const queue = { pending: [], known: new Map(), attempts: 0, size: 0, limit: Math.min(walk.walkPath.length, 2), stop };
+  const stateTokens = Object.assign(new Map(), presenceReadScope(), { queue });
+  const unionSink = [];
+  const selectionSink = walk.selectionSink && [];
+  const conditionalSink = walk.conditionalSink && [];
+  const result = walkStaticReceiverStep(hop, { ...walk, stateTokens, unionSink, selectionSink, conditionalSink });
+  if (result || unionSink.length || selectionSink?.length || conditionalSink?.length) throw stop;
+  for (const bucket of queue.pending) if (bucket) for (const [source, next, known] of bucket) {
+    if (known.get('depth') < next.depth) continue;
+    if (walkStaticReceiverStep(source, next) || unionSink.length || selectionSink?.length || conditionalSink?.length) throw stop;
+  }
+  return null;
 }
 
 // Resolve `walkPath` through a receiver's aliases, containers, returned values and proxy hops.
@@ -5659,7 +5704,8 @@ export function walkStaticReceiverChain({
   // fresh replacement (false) from an unresolved receiver (null) for closed caller proofs.
   // A literal wrapper can expose a written slot while its untouched initializer stays native.
   const written = writtenOnly ? { name: null } : null;
-  const receiver = walkStaticReceiverStep({ node: receiverNode, readNode: usageNode, ctx: { scope, adapter, path } }, {
+  const hop = { node: receiverNode, readNode: usageNode, ctx: { scope, adapter, path } };
+  const walk = {
     walkPath,
     ignoreWrittenSlots,
     written,
@@ -5674,7 +5720,28 @@ export function walkStaticReceiverChain({
     preservesSelection,
     reportNonStatic,
     resolveLeaf,
-  });
+  };
+  if (adapter.method === 'usage-global' && unionSink && !resolveLeaf && !written && !rescueSink
+    && !privateKey && !ignoreWrittenSlots && !reportNonStatic && !walkPath.includes(null)) {
+    const names = unionSink.length;
+    const selections = selectionSink?.length;
+    const conditions = conditionalSink?.length;
+    const stateTokens = Object.assign(new Map(), presenceReadScope(), { remaining: STATIC_WALK_DEPTH * 16 });
+    try {
+      return walkStaticReceiverStep(hop, { ...walk, stateTokens });
+    } catch (error) {
+      if (error !== stateTokens) throw error;
+      unionSink.length = names;
+      if (selectionSink) selectionSink.length = selections;
+      if (conditionalSink) conditionalSink.length = conditions;
+    }
+    try {
+      return queuedReceiverNames(hop, walk, stateTokens);
+    } catch (error) {
+      if (error !== stateTokens) throw error;
+    }
+  }
+  const receiver = walkStaticReceiverStep(hop, walk);
   return !written || receiver === written.name ? receiver : null;
 }
 
@@ -6307,9 +6374,9 @@ function walkStaticReceiverStep(hop, {
   if (stateTokens && depth > (stateTokens.peak ?? -Infinity)) stateTokens.peak = depth;
   if (depth > STATIC_WALK_DEPTH) return null;
   const { adapter, path = null } = hop.ctx;
-  // The token map also owns the answer tables for this walk. Its missing read-scope depth
-  // means zero: a reentrant question cannot use them. Provenance callbacks need fresh hops.
-  if (!resolveLeaf && (adapter.method === 'usage-global' ? unionSink : selectionSink)) stateTokens ??= new Map();
+  // Keep answers within this walk and its own read depth. An unfinished binding or root
+  // lookup cannot borrow them. Provenance callbacks need fresh hops.
+  if (!resolveLeaf && (unionSink || selectionSink)) stateTokens ??= Object.assign(new Map(), presenceReadScope());
   let current = unwrapTransparentSeq(hop.node);
   const proof = stateTokens?.proof;
   if (proof) {
@@ -6922,20 +6989,27 @@ function walkStaticContainerSlot({ hop, walk }) {
   const values = slotPath ? adapter.writtenContainerSlotValues?.(containerName, slotPath, containerNode) ?? [] : null;
   const moved = slotPath && current?.type === 'ArrayExpression'
     && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode);
+  // A stored member that led back to a written slot can already share answers.
+  // This only disables the retry. It is not a cycle cut for the current walk.
+  if (stateTokens?.remaining !== undefined && values?.length && walk.foldedNavs?.has(path?.node)) stateTokens.remaining = undefined;
+  if (stateTokens?.queue && (moved || values?.wildcardOnly || walk.privateKey || walk.getterReceiver
+    || walk.yieldedArgs || walkPath.includes(null))) throw stateTokens.queue.stop;
   // Each assignment can send the same cell down a different branch. On the third nested read,
   // unwind to the first and check each right-hand side once with a fresh cycle guard. A longer
   // path adds nothing only if every branch stops at an empty value or a parameter.
-  if (stateTokens && !moved && values?.length >= 3 && !values.wildcardOnly && !walk.written && !walk.rescueSink
-    && !walk.getterReceiver && !walk.yieldedArgs && !walk.privateKey && !ignoreWrittenSlots
-    && current?.type === 'ArrayExpression' && unwrapRuntimeExpr(containerNode?.init) === current) {
+  // An object qualifies only when this cell is its sole property. An empty object in a
+  // sibling field can still have writes below it.
+  if (stateTokens && !stateTokens.queue && !moved && values?.length >= 3 && !values.wildcardOnly && !walk.written && !walk.rescueSink
+    && !walk.getterReceiver && !walk.yieldedArgs && !walk.privateKey && !ignoreWrittenSlots && (current?.type === 'ArrayExpression'
+      || current?.type === 'ObjectExpression' && current.properties.length === 1 && walkPath[0] !== null
+        && propertyKeyName(current.properties[0]) === walkPath[0]) && unwrapRuntimeExpr(containerNode?.init) === current) {
     const cell = contextAnswerTable(stateTokens, slotSources, [containerNode, ...slotPath]);
     const entry = cell.get('entry');
     if (stateTokens.proof) {
       // A branch can read this child when another assignment brings its key back to the cell.
-      if (entry !== stateTokens.proof || entry.returned || walkPath.length < entry.tail
-        || (walkPath.length > entry.tail
-          && adapter.writtenContainerSlotValues(containerName, [...slotPath, walkPath[1]], containerNode).length)) throw stateTokens.proof;
+      if (entry !== stateTokens.proof || entry.returned || walkPath.length < entry.tail) throw stateTokens.proof;
       entry.returned = walkPath.length > entry.tail;
+      if (entry.returned && adapter.writtenContainerSlotValues(containerName, [...slotPath, walkPath[1]], entry.owner).length) throw entry;
       return slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, []);
     }
     if (entry) {
@@ -7049,6 +7123,7 @@ function slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, alterna
         || walkBranchArms(arraySlot, { hop, walk }) ? arraySlot : null);
   const proof = walk.stateTokens?.proof;
   if (proof && (getters.length || prototype || candidates.length > 1)) throw proof;
+  if (walk.stateTokens?.queue && (getters.length || prototype)) throw walk.stateTokens.queue.stop;
   const subclass = walk.getterReceiver?.walk;
   // An unconditional store on the subclass shadows an inherited data field. An inherited
   // setter can ignore the same store, so its paired getter remains a candidate.
