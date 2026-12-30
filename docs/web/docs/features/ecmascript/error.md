@@ -39,6 +39,8 @@ class SuppressedError extends Error {
 }
 ```
 
+For `WebAssembly` errors, `core-js` adds `cause` support only if the corresponding constructor already exists.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/es|stable|actual|full/error

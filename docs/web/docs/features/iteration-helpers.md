@@ -10,6 +10,8 @@ function getIteratorMethod(value: any): Function | void;
 
 All three helpers throw a `TypeError` if `value` is `null` or `undefined`.
 
+The return types assume a valid iteration protocol. `getIteratorMethod` can return a non-callable property value, and `getIterator` returns the method's result without checking that it is an object.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/is-iterable

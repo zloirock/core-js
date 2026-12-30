@@ -15,6 +15,8 @@ class Promise {
 
 These methods use the constructor they are called on to create the returned promise.
 
+If the resulting dictionary has a callable `then` property, the promise returned by `Promise.allKeyed` adopts the outcome of that thenable.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/await-dictionary

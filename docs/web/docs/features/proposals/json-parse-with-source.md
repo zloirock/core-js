@@ -11,7 +11,7 @@ namespace JSON {
   isRawJSON(O: any): boolean;
   // patched for source support
   parse(text: string, reviver?: (this: any, key: string, value: any, context: { source?: string }) => any): any;
-  rawJSON(text: any): RawJSON;
+  rawJSON(text: string): RawJSON;
   // patched for `JSON.rawJSON` support
   stringify(value: any, replacer?: Array<string | number> | (this: any, key: string, value: any) => any, space?: string | number): string | void;
 }

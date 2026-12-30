@@ -9,7 +9,7 @@ Since the `JSON` object is missing only in very old engines like IE7-, `core-js`
 namespace JSON {
   isRawJSON(O: any): boolean;
   parse(text: string, reviver?: (this: any, key: string, value: any, context: { source?: string }) => any): any;
-  rawJSON(text: any): RawJSON;
+  rawJSON(text: string): RawJSON;
   stringify(value: any, replacer?: Array<string | number> | (this: any, key: string, value: any) => any, space?: string | number): string | void;
   @@toStringTag: 'JSON';
 }

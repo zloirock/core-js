@@ -23,6 +23,10 @@ namespace Reflect {
 }
 ```
 
+When `newTarget` differs from `target` and the engine lacks native support for this, `Reflect.construct` falls back to calling `target` as a function. This throws for native classes and some built-ins. Other built-ins can ignore `newTarget` (like `Array`) or leave the result without the expected internal slots (like `Date`).
+
+Without native support for preventing extensions, `Reflect.preventExtensions` can return `true` while the object remains extensible.
+
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js(-pure)/es|stable|actual|full/reflect

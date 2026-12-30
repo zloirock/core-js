@@ -8,8 +8,8 @@
 ## Built-ins signatures
 ```ts
 class DataView {
-  getUint8Clamped(offset: any): uint8;
-  setUint8Clamped(offset: any, value: any): void;
+  getUint8Clamped(offset: number): uint8;
+  setUint8Clamped(offset: number, value: number): void;
 }
 ```
 

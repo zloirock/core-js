@@ -19,6 +19,8 @@ core-js(-pure)/es|stable|actual|full/object/get-own-property-descriptors
 ```
 
 ## Examples
+The cloning and mixin examples preserve property attributes such as `writable` only if the engine supports property descriptors on plain objects.
+
 ```js
 const object = { a: '1' };
 Object.defineProperty(object, 'notWritable', { value: true, writable: false, enumerable: true });

@@ -14,7 +14,7 @@ namespace Math {
   cosh(number: number): number;
   expm1(number: number): number;
   fround(number: number): number;
-  f16round(number: any): number;
+  f16round(number: number): number;
   hypot(...args: Array<number>): number;
   imul(number1: number, number2: number): number;
   log1p(number: number): number;

@@ -55,7 +55,7 @@ class String {
   bold(): string;
   fixed(): string;
   fontcolor(color: string): string;
-  fontsize(size: any): string;
+  fontsize(size: string): string;
   italics(): string;
   link(url: string): string;
   small(): string;

@@ -8,12 +8,12 @@
 ## Built-ins signatures
 ```ts
 class DataView {
-  getFloat16(offset: any, littleEndian?: boolean = false): float16;
-  setFloat16(offset: any, value: any, littleEndian?: boolean = false): void;
+  getFloat16(offset: number, littleEndian?: boolean = false): float16;
+  setFloat16(offset: number, value: number, littleEndian?: boolean = false): void;
 }
 
 namespace Math {
-  f16round(number: any): number;
+  f16round(number: number): number;
 }
 ```
 

@@ -46,6 +46,8 @@ class WeakMap {
 }
 ```
 
+When called on another constructor, `Map.keyBy` uses it to create the result, which need not be a `Map`.
+
 > [!WARNING]
 > Using a native symbol as a `WeakSet` value requires engine support for symbol keys in weak collections.
 

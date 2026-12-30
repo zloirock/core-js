@@ -13,7 +13,7 @@ class Object {
   __lookupGetter__(property: PropertyKey): Function | void;
   __lookupSetter__(property: PropertyKey): Function | void;
   __proto__: Object | null; // requires a way to set the prototype - does not work in IE10-, it's for modern engines like Deno
-  static assign(target: Object, ...sources: Array<Object>): Object;
+  static assign(target: Object, ...sources: Array<Object | null | undefined>): Object;
   static create(prototype: Object | null, properties?: { [property: PropertyKey]: PropertyDescriptor }): Object;
   static defineProperties(object: Object, properties: { [property: PropertyKey]: PropertyDescriptor }): Object;
   static defineProperty(object: Object, property: PropertyKey, attributes: PropertyDescriptor): Object;
@@ -37,6 +37,8 @@ class Object {
   static values(object: any): Array<mixed>;
 }
 ```
+
+Without native support, `Object.freeze`, `Object.seal` and `Object.preventExtensions` return the object without restricting changes to it.
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
@@ -72,6 +74,8 @@ core-js(-pure)/es|stable|actual|full/object/lookup-setter
 ```
 
 ## Examples
+The cloning and mixin examples preserve property attributes such as `writable` only if the engine supports property descriptors on plain objects.
+
 <!-- eslint-disable math/prefer-number-is-nan -- demonstrate Object.is with NaN -->
 ```js
 let foo = { q: 1, w: 2 };
