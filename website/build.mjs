@@ -321,7 +321,8 @@ function buildMenus(html) {
             pagePath }#${ id }" class="h${
             level } with-docs-version scroll-to" data-hash="#${ id }" data-default-version="${ LINKS_DEFAULT_VERSION }">${
             // the rendered heading without its tags: `raw` is the source of the slug, without entities
-            stripTags(text) }</a></div>`).join('\n') }
+            // leave words with character references to CSS so a <wbr> can't split a reference
+            stripTags(text).replaceAll(/\S{15,}/g, name => name.includes('&') ? name : name.replaceAll(NAME_BREAKS, '<wbr>')) }</a></div>`).join('\n') }
         </div></div></div>`;
   }
   return `${ result }</div>`;

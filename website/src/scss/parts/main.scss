@@ -428,6 +428,7 @@ main {
 
         .toc-link {
           padding: 0 0 0.5rem 1rem;
+          word-wrap: break-word;
 
           @include media('max', 'xl') {
             display: none;
