@@ -106,9 +106,12 @@ try {
   await checkContainerRollback();
   await checkUnorderedCopies();
   await checkReadDelays();
+  await checkPersistentLocks();
+  await checkIndependentLocks();
   await checkLinkedGeneration();
   await checkCompressedBundles();
   await checkRetainedEncodings();
+  await checkDelayedRetainedEncoding();
   await checkCorruptRepresentations();
   await checkConcurrentWrites();
   await checkConcurrentRecovery();
@@ -120,7 +123,7 @@ try {
   await checkUnpublishedGenerations();
   await checkDamagedMetadata();
   await checkIncompleteMetadata();
-  await checkRecreatedRollback();
+  for (const method of [undefined, 'lstat', 'readdir']) await checkRecreatedRollback(method);
   await checkRecoveredAccess();
   await checkPartialDeployment();
   await checkFailedRollback();
@@ -133,6 +136,7 @@ try {
   await checkUnnecessaryReads();
   await checkRetainedGzip();
   await checkIncompleteListing();
+  for (const denied of [false, true]) await checkPublicationRetries(denied);
   await checkActivationReads();
   await checkInaccessibleGeneration();
   for (const group of ['fresh', 'interrupted', 'both']) await checkBlockedRemoval(group);
@@ -405,7 +409,9 @@ async function checkInterruptedFiles() {
   await withReadFailure({ method: 'lstat', file: join(folder, temporary), persistent: true }, async () => {
     const messages = [];
     await createService({ ...options, warn: message => messages.push(message) }).start().warmed;
-    ok(messages.some(message => message.includes('read failed')), 'bundles-4: report a skipped temporary file');
+    strictEqual(messages.length, 1, 'bundles-4: warn once about the skipped temporary file');
+    ok(messages[0].includes('read failed'), 'bundles-4: report why the temporary file was skipped');
+    ok(messages[0].includes('cleanup'), 'bundles-4: identify the cleanup failure even without previous generations');
     ok((await readdir(folder)).includes(temporary), 'bundles-4: keep files of unknown type');
   });
   const next = createService({ ...options, scope: ['es.promise.try'] });
@@ -470,6 +476,150 @@ async function checkReadDelays() {
       timer.mock.restore();
       syncBuiltinESMExports();
     }
+  }
+}
+
+async function checkPersistentLocks() {
+  const cache = join(directory, 'persistent-locks');
+  const root = join(cache, 'core-js-service');
+  const folder = join(root, FIRST_NAME);
+  const ids = Array.from({ length: 24 }, (_, index) => String(index));
+  const options = { directory: cache, plannedModules: new Map(ids.map(id => [id, []])), compression: { identity: {} } };
+  const seed = store(options);
+  for (const id of ids) await seed.put(id, sample);
+  ok(await seed.complete(), 'bundles-4: start with a confirmed publication');
+
+  async function checkWaits(reason, run) {
+    let waits = 0;
+    const timer = mock.method(timers, 'setTimeout', async () => { waits++; });
+    syncBuiltinESMExports();
+    try {
+      await run();
+      ok(waits > 0, `bundles-2: allow a short lock to clear (${ reason })`);
+      ok(waits < ids.length, `bundles-2: bound waits across bundles (${ reason })`);
+    } finally {
+      timer.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+  const reads = mock.method(fs.promises, 'readFile', async (name, ...args) => {
+    if (name.endsWith('.json')) throw denied;
+    return readFile(name, ...args);
+  });
+  try {
+    await checkWaits('inaccessible metadata', async () => {
+      const unreadable = store(options);
+      for (const id of ids) strictEqual(await unreadable.has(id), false, 'bundles-4: skip unreadable metadata');
+    });
+  } finally {
+    reads.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  const { lstat } = fs.promises;
+  const metadata = mock.method(fs.promises, 'lstat', async name => {
+    if (path.dirname(name) === folder) throw denied;
+    return lstat(name);
+  });
+  let current;
+  try {
+    await withReadFailure({ method: 'readdir', file: folder, persistent: true, code: 'EACCES' }, async () => {
+      await checkWaits('inaccessible directory', async () => {
+        current = store(options);
+        for (const id of ids) await current.put(id, sample);
+      });
+    });
+  } finally {
+    metadata.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  let listings = 0;
+  const scan = mock.method(fs.promises, 'readdir', async name => {
+    if (name === folder) listings++;
+    return readdir(name);
+  });
+  let locked = true;
+  let now = 0;
+  const clock = mock.method(performance, 'now', () => now);
+  const blocked = mock.method(fs.promises, 'rename', async (source, target) => {
+    if (locked && target === join(root, 'order')) throw denied;
+    if (locked && target === join(folder, 'later.js')) {
+      locked = false;
+      throw denied;
+    }
+    return rename(source, target);
+  });
+  try {
+    await checkWaits('locked order file', async () => {
+      await Promise.all(ids.map(id => current.put(id, sample)));
+      await current.activate();
+    });
+    ok(await current.has('0'), 'bundles-2: keep serving from memory');
+    locked = false;
+    await current.put('recovered', sample);
+    strictEqual(listings, 1, 'bundles-4: share the recovered listing across failed and successful order writes');
+    now += 2000;
+    locked = true;
+    await checkWaits('new lock after recovery', () => current.put('later', sample));
+  } finally {
+    clock.mock.restore();
+    scan.mock.restore();
+    blocked.mock.restore();
+    syncBuiltinESMExports();
+  }
+  const restarted = store(options);
+  ok(await restarted.has('recovered'), 'bundles-2: resume writing when the lock clears');
+  ok(await restarted.has('later'), 'bundles-2: recover from a later short lock');
+  deepStrictEqual((await readOrder(root)).confirmed, [GENERATION], 'bundles-4: keep the previous confirmation');
+}
+
+async function checkIndependentLocks() {
+  const cache = join(directory, 'independent-locks');
+  const options = { directory: cache, compression: { gzip: {} } };
+  const ids = Array.from({ length: 9 }, (_, index) => String(index));
+  const seed = store(options);
+  const busy = Object.assign(new Error('locked'), { code: 'EBUSY' });
+  let activations = 0;
+  const publish = mock.method(fs.promises, 'rename', async (from, to) => {
+    await rename(from, to);
+    if (path.basename(to) === 'order') activations++;
+  });
+  syncBuiltinESMExports();
+  try {
+    await Promise.all(ids.map(id => seed.put(id, sample)));
+    strictEqual(activations, 1, 'bundles-4: concurrent writes publish one activation');
+  } finally {
+    publish.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  // Keep the first files locked, then allow the last one to recover during a wait.
+  const blocked = new Set();
+  let recovering;
+  let released = false;
+  const timer = mock.method(timers, 'setTimeout', async () => { if (recovering) released = true; });
+  const read = mock.method(fs.promises, 'readFile', async name => {
+    if (name.endsWith('.js.gz')) {
+      if (blocked.size < ids.length - 1) blocked.add(name);
+      if (blocked.has(name)) throw busy;
+      recovering = path.basename(name, '.js.gz');
+      if (!released) throw busy;
+    }
+    return readFile(name);
+  });
+  syncBuiltinESMExports();
+  try {
+    const next = store({ ...options, generation: NEXT, retain: 1 });
+    await next.has('0');
+    ok(recovering, 'bundles-2: reach the last locked file');
+    deepStrictEqual(await next.get(recovering, 'gzip'), await seed.get(recovering, 'gzip'), 'bundles-4: recover a briefly locked script after persistent failures');
+  } finally {
+    timer.mock.restore();
+    read.mock.restore();
+    syncBuiltinESMExports();
   }
 }
 
@@ -568,6 +718,26 @@ async function checkRetainedEncodings() {
   deepStrictEqual(await afterOrderLoss.prune(), [], 'bundles-4 #40');
   deepStrictEqual(overLimit.reported.map(([condition]) => condition), ['bundles:no-order'], 'bundles-4 #45');
   deepStrictEqual((await cacheEntries(root)).toSorted(), [FIRST_NAME, NEXT_NAME, THIRD_NAME].toSorted(), 'bundles-4 #41');
+}
+
+async function checkDelayedRetainedEncoding() {
+  const cache = join(directory, 'delayed-encoding');
+  await store({ directory: cache }).put('oldest', sample);
+  const previous = store({ directory: cache, generation: NEXT });
+  await previous.put('abc', sample);
+  await previous.put('other', sample);
+  const options = { directory: cache, generation: THIRD, compression: { gzip: {} }, plannedModules: new Map([['abc', []]]) };
+  await store(options).put('abc', sample);
+
+  const folder = join(cache, 'core-js-service', NEXT_NAME);
+  await withReadFailure({ method: 'readFile', file: join(folder, 'abc.json'), code: 'EBUSY' }, async () => {
+    await withBothListingOrders(folder, async () => {
+      const reopened = store(options);
+      strictEqual(await reopened.has('abc'), true, 'bundles-4: load the complete gzip-only bundle');
+      strictEqual(await reopened.get('abc', 'identity'), null, 'bundles-4: a delayed read cannot add an unconfigured encoding');
+      strictEqual(decoder.decode(await reopened.get('other', 'identity')), SCRIPT, 'bundles-4: keep the previous bundle available');
+    });
+  });
 }
 
 async function checkCorruptRepresentations() {
@@ -872,8 +1042,8 @@ async function checkIncompleteMetadata() {
   });
 }
 
-async function checkRecreatedRollback() {
-  const options = { directory: join(directory, 'recreated'), targets: { ie: '11', chrome: '80' }, retain: 1 };
+async function checkRecreatedRollback(method) {
+  const options = { directory: join(directory, `recreated-${ method }`), targets: { ie: '11', chrome: '80' }, retain: 1 };
   const root = join(options.directory, 'core-js-service');
   const previous = createService({ ...options, scope: ['es.object.has-own'] });
   await previous.start().warmed;
@@ -881,9 +1051,19 @@ async function checkRecreatedRollback() {
   const id = createService({ ...rollback, directory: null }).plan.generation;
   // The old confirmation survived pruning. A restart then stopped just after mkdir.
   await setOrder(root, [id, previous.plan.generation], [id, previous.plan.generation]);
-  await mkdir(generationFolder(root, id));
+  const folder = generationFolder(root, id);
+  await mkdir(folder);
+  let restarted;
+  if (method) {
+    const messages = [];
+    await withReadFailure({ method, file: folder, persistent: true }, async () => {
+      restarted = createService({ ...rollback, warn: message => messages.push(message) });
+      await restarted.bundles.has(restarted.plan.baseline.bundleId);
+    });
+    strictEqual(messages.length, 1, 'bundles-2: report the failed scan');
+  } else restarted = createService(rollback);
   const controller = new AbortController();
-  await createService(rollback).start({ beforeBuckets: () => controller.abort(), signal: controller.signal }).warmed;
+  await restarted.start({ beforeBuckets: () => controller.abort(), signal: controller.signal }).warmed;
   const next = { ...options, scope: ['es.promise.try'] };
   await createService(next).start().warmed;
   await checkRetainedResponse(previous, createService(next), 'identity');
@@ -1323,7 +1503,7 @@ async function checkIncompleteListing() {
   await setOrder(root, [GENERATION], [GENERATION]);
   await rm(file);
   await withReadFailure({ method: 'readdir', file: folder, persistent: true }, async () => {
-    const current = store({ directory: cache, warn, plannedModules: new Map([['one', sample.modules]]) });
+    const current = store({ directory: cache, warn, plannedModules: new Map([['missing', []], ['one', sample.modules]]) });
     strictEqual(await current.has('one'), false, 'bundles-2: a failed listing is a cache miss');
     deepStrictEqual(reported.map(([code]) => code), ['bundles:no-read'], 'bundles-2: warn before rebuilding');
     await current.put('one', sample);
@@ -1337,6 +1517,40 @@ async function checkIncompleteListing() {
     strictEqual(await next.get('one', 'identity'), null, 'bundles-2: missing previous listing');
     deepStrictEqual(reported.map(([code]) => code), ['bundles:no-read'], 'bundles-2: warn even without cleanup');
   });
+}
+
+async function checkPublicationRetries(denied) {
+  const cache = join(directory, denied ? 'denied' : 'unlisted');
+  const root = join(cache, 'core-js-service');
+  const folder = join(root, FIRST_NAME);
+  await mkdir(folder, { recursive: true });
+  await setOrder(root, [GENERATION], [GENERATION]);
+  const plannedModules = new Map(['a', 'b', 'c', 'd', 'e'].map(id => [id, []]));
+  const { lstat } = fs.promises;
+  let probes = 0;
+  const metadata = mock.method(fs.promises, 'lstat', async (name, ...args) => {
+    if (path.dirname(name) === folder) {
+      probes++;
+      if (denied) throw Object.assign(new Error('cannot access metadata'), { code: 'EIO' });
+    }
+    return lstat(name, ...args);
+  });
+  let current;
+  try {
+    await withReadFailure({ method: 'readdir', file: folder, persistent: true }, async () => {
+      current = store({ directory: cache, plannedModules });
+      for (const id of plannedModules.keys()) await current.put(id, sample);
+      ok(await current.has('a'), 'bundles-2: serve from memory when the previous publication is uncertain');
+      ok(probes <= 2 * plannedModules.size, 'bundles-2: bound metadata reads across failed writes');
+      deepStrictEqual(await readdir(folder), [], 'bundles-4: keep an uncertain publication in memory');
+    });
+  } finally {
+    metadata.mock.restore();
+    syncBuiltinESMExports();
+  }
+  await current.put('a', sample);
+  deepStrictEqual((await readOrder(root)).confirmed, [], 'bundles-4: discard the old confirmation of an empty folder');
+  strictEqual(await readFile(join(folder, 'a.js'), 'utf8'), SCRIPT, 'bundles-2: retry publication when access returns');
 }
 
 async function checkUnnecessaryReads() {
@@ -1492,6 +1706,16 @@ async function checkActivationReads() {
   await rollback.activate();
   deepStrictEqual((await readOrder(root)).recovering, [GENERATION], 'bundles-4: retry access without losing the rollback');
   ok(await rollback.complete(), 'bundles-4: a recovered directory permits confirmation');
+
+  await rm(order);
+  const empty = generationFolder(root, THIRD);
+  await mkdir(empty);
+  await withReadFailure({ method: 'readdir', file: empty, persistent: true }, async () => {
+    rollback = store({ directory: cache, generation: THIRD });
+    await rollback.has('one');
+  });
+  await rollback.put('new', sample);
+  strictEqual((await readOrder(root)).recovering, undefined, 'bundles-4: an empty folder has no previous publication to recover');
 
   for (const generation of [GENERATION, NEXT]) {
     const original = await readOrder(root);

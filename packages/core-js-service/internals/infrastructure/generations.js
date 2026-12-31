@@ -3,7 +3,9 @@ import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 
-const REMOVE = { recursive: true, force: true, maxRetries: 4, retryDelay: 20 };
+const RETRY_DELAY = 20;
+const RETRY_COOLDOWN = 1000;
+const REMOVE = { recursive: true, force: true };
 const ABSENT = new Set(['ENOENT', 'ENOTDIR', 'EISDIR']);
 const BUSY = new Set(['EACCES', 'EBUSY', 'EPERM']);
 const GENERATION = /^(?<id>[0-9a-f]{16})\.v5$/;
@@ -15,24 +17,43 @@ export function cachePath(parent, name) {
   return `${ parent }${ sep }${ name }`;
 }
 
+// A persistent failure should not cost every subsequent write a full retry interval.
+export function createRetryDelays() {
+  return { reads: { resumeAt: 0 }, renames: { resumeAt: 0 } };
+}
+
+async function waitForRetry(delays) {
+  if (delays.wait) return delays.wait;
+  delays.wait = setTimeout(RETRY_DELAY);
+  try {
+    await delays.wait;
+  } finally {
+    delays.wait = undefined;
+  }
+}
+
 // Windows can briefly deny a rename while another process reads the path.
-async function renameWithRetry(source, target) {
+async function renameWithRetry(source, target, { renames }) {
   for (let attempt = 1; ; attempt++) {
     try {
       await rename(source, target);
       return;
     } catch (error) {
-      if (attempt === 5 || !BUSY.has(error.code)) throw error;
-      await setTimeout(20);
+      if (!BUSY.has(error.code) || performance.now() < renames.resumeAt) throw error;
+      if (attempt === 5) {
+        renames.resumeAt = performance.now() + RETRY_COOLDOWN;
+        throw error;
+      }
+      await waitForRetry(renames);
     }
   }
 }
 
-export async function writeFileAtomically(target, bytes) {
+export async function writeFileAtomically(target, bytes, retries) {
   const temporary = `${ target }.${ randomUUID() }.tmp`;
   try {
     await writeFile(temporary, bytes);
-    await renameWithRetry(temporary, target);
+    await renameWithRetry(temporary, target, retries);
   } catch (error) {
     try {
       await rm(temporary, { force: true });
@@ -41,15 +62,40 @@ export async function writeFileAtomically(target, bytes) {
   }
 }
 
-export async function readWithRetry(read, path) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return { value: await read(path) };
-    } catch (error) {
-      if (ABSENT.has(error.code)) return {};
-      if (attempt === 2) return { error };
-      if (BUSY.has(error.code) || error.code === 'EMFILE' || error.code === 'ENFILE') await setTimeout(20);
-    }
+async function readOnce(read, path) {
+  try {
+    return { value: await read(path) };
+  } catch (error) {
+    return ABSENT.has(error.code) ? {} : { error };
+  }
+}
+
+function needsDelay(error) {
+  return BUSY.has(error.code) || error.code === 'EMFILE' || error.code === 'ENFILE';
+}
+
+export async function readWithRetry(read, path, { reads }) {
+  const result = await readOnce(read, path);
+  if (!result.error) return result;
+  if (!needsDelay(result.error) || performance.now() < reads.resumeAt) return readOnce(read, path);
+  await waitForRetry(reads);
+  const retry = await readOnce(read, path);
+  if (retry.error && needsDelay(retry.error)) reads.resumeAt = performance.now() + RETRY_COOLDOWN;
+  return retry;
+}
+
+// Finish independent reads before waiting once for all the locked files.
+export async function * readBatch(read, items, pathFor) {
+  const pending = [];
+  for (const item of items) {
+    const path = pathFor(item);
+    const result = await readOnce(read, path);
+    if (result.error && needsDelay(result.error)) pending.push([item, path]);
+    else yield [item, result.error ? await readOnce(read, path) : result];
+  }
+  if (pending.length) {
+    await setTimeout(RETRY_DELAY);
+    for (const [item, path] of pending) yield [item, await readOnce(read, path)];
   }
 }
 
@@ -57,11 +103,11 @@ function moveFirst(id, ids) {
   return [id, ...ids.filter(other => other !== id)];
 }
 
-export async function recordActivation({ orderPath, id, active, confirmed, recovering }, complete = false) {
+export async function recordActivation({ orderPath, id, active, confirmed, recovering }, retries, complete = false) {
   const order = { active, confirmed: complete ? moveFirst(id, confirmed) : confirmed };
   const remaining = complete ? recovering.filter(other => other !== id) : recovering;
   if (remaining.length) order.recovering = remaining;
-  await writeFileAtomically(orderPath, JSON.stringify(order));
+  await writeFileAtomically(orderPath, JSON.stringify(order), retries);
 }
 
 function parseOrder(bytes) {
@@ -82,10 +128,10 @@ function parseOrder(bytes) {
     && order.confirmed.every(id => known.has(id))) return order;
 }
 
-async function readOrder(path) {
-  const file = await readWithRetry(lstat, path);
+async function readOrder(path, retries) {
+  const file = await readWithRetry(lstat, path, retries);
   if (!file.value?.isFile()) return { error: file.error ?? new Error('Invalid generation order file') };
-  const { value, error } = await readWithRetry(readFile, path);
+  const { value, error } = await readWithRetry(readFile, path, retries);
   return { order: parseOrder(value), error };
 }
 
@@ -118,12 +164,13 @@ async function listRoot(root) {
 }
 
 async function scanGenerations(root, generation, retain) {
+  const retries = createRetryDelays();
   const name = `${ generation }.v5`;
-  const listing = await readWithRetry(listRoot, root);
+  const listing = await readWithRetry(listRoot, root, retries);
   root = listing.value?.root ?? root;
   const names = listing.value?.entries;
   const orderPath = cachePath(root, 'order');
-  const { order, error } = names?.includes('order') ? await readOrder(orderPath) : {};
+  const { order, error } = names?.includes('order') ? await readOrder(orderPath, retries) : {};
   const current = { folder: cachePath(root, name), id: generation, orderPath, activationError: listing.error ?? error };
   const previous = new Map();
   const interrupted = [];
@@ -132,14 +179,17 @@ async function scanGenerations(root, generation, retain) {
   let readError;
   let reactivating = false;
 
+  const candidates = [];
   for (const entry of names ?? [name]) {
     const folder = cachePath(root, entry);
     const id = GENERATION.exec(entry)?.groups.id;
-    if (!id) {
-      if (REMOVING.test(entry) || TEMPORARY.exec(entry)?.groups.name === 'order') interrupted.push(folder);
-      continue;
-    }
-    const directory = await readWithRetry(lstat, folder);
+    if (id) candidates.push({ id, folder });
+    else if (REMOVING.test(entry) || TEMPORARY.exec(entry)?.groups.name === 'order') interrupted.push(folder);
+  }
+
+  const directories = [];
+  for await (const [candidate, directory] of readBatch(lstat, candidates, row => row.folder)) {
+    const { id } = candidate;
     if (directory.error) {
       // Keep the position of a generation that may become readable again.
       present.add(id);
@@ -151,10 +201,11 @@ async function scanGenerations(root, generation, retain) {
     if (!directory.value?.isDirectory()) continue;
     if (id !== generation && retain === 0) {
       present.add(id);
-      previous.set(id, { id, folder });
-      continue;
-    }
-    const entries = await readWithRetry(readdir, folder);
+      previous.set(id, candidate);
+    } else directories.push(candidate);
+  }
+
+  for await (const [{ id, folder }, entries] of readBatch(readdir, directories, row => row.folder)) {
     readError ??= entries.error;
     if (retain !== null && entries.value) {
       for (const file of entries.value) {
@@ -191,17 +242,11 @@ export async function discover(root, generation, retain, readMetadata) {
   async function published(entry) {
     if (!entry?.files.length) return false;
     if (previous.size <= limit || entry.firstMetadata) return true;
-    let failure;
-    for (const [index, file] of entry.files.entries()) {
-      const { metadata, error } = await readMetadata(cachePath(entry.folder, file));
-      failure ??= error;
-      if (metadata) {
-        if (index) entry.files = entry.files.slice(index);
-        entry.firstMetadata = metadata;
-        return true;
-      }
-    }
-    scan.failure ??= failure;
+    // Resume the same scan when loading the rest of the selected generation.
+    entry.remainingMetadata = readMetadata(entry);
+    entry.firstMetadata = (await entry.remainingMetadata.next()).value;
+    if (entry.firstMetadata) return true;
+    scan.failure ??= entry.readError;
     entry.files = [];
     return false;
   }
@@ -246,13 +291,13 @@ export async function discover(root, generation, retain, readMetadata) {
   return { current, retained, readError: scan.readError, cleanup: { root: folder, obsolete, interrupted, failure, unordered } };
 }
 
-export async function prune({ root, obsolete, interrupted, failure }) {
+export async function prune({ root, obsolete, interrupted, failure }, retries) {
   const removed = [];
   for (const { id, folder } of obsolete) {
     // Never rediscover a partially deleted generation after a crash.
     const target = cachePath(root, `${ randomUUID() }.removing`);
     try {
-      await renameWithRetry(folder, target);
+      await renameWithRetry(folder, target, retries);
       await rm(target, REMOVE);
       removed.push(id);
     } catch (error) {
@@ -263,7 +308,7 @@ export async function prune({ root, obsolete, interrupted, failure }) {
     try {
       if (entry.endsWith('.removing')) await rm(entry, REMOVE);
       else {
-        const { value, error } = await readWithRetry(lstat, entry);
+        const { value, error } = await readWithRetry(lstat, entry, retries);
         failure ??= error;
         if (value?.isFile()) await rm(entry, { force: true });
       }

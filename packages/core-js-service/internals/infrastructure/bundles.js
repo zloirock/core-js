@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
-import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip } from 'node:zlib';
 import {
   cachePath,
+  createRetryDelays,
   discover as discoverGenerations,
   prune as pruneGenerations,
+  readBatch,
   readWithRetry,
   recordActivation,
   writeFileAtomically,
@@ -48,6 +49,9 @@ export default function createBundles({
   const encodings = Object.freeze(Object.keys(compression));
   const root = directory === null ? null : cachePath(directory, 'core-js-service');
 
+  const writeRetries = createRetryDelays();
+  let previousPublication;
+  let activating;
   let current;
   let cleanup;
   let activated = false;
@@ -114,7 +118,7 @@ export default function createBundles({
       try {
         await verifyPlan();
         if (signal?.aborted) return false;
-        await recordActivation(current, true);
+        await recordActivation(current, writeRetries, true);
         return true;
       } catch (error) {
         warnIncomplete(error);
@@ -127,10 +131,9 @@ export default function createBundles({
 
       await loaded;
       if (current.activationError || (!activated && !current.files?.length)) return [];
-      const { removed, failure } = await pruneGenerations(cleanup);
+      const { removed, failure } = await pruneGenerations(cleanup, writeRetries);
       if (failure) {
-        warn('bundles:no-prune', `the bundles of the previous generations could not be removed from ${
-          directory } (${ failure.message }), they are taking up space until something else clears them`);
+        warn('bundles:no-prune', `cache cleanup could not finish in ${ directory } (${ failure.message })`);
       }
 
       return removed;
@@ -142,7 +145,7 @@ export default function createBundles({
   }
 
   async function verifyPlan() {
-    const listing = await readWithRetry(readdir, current.folder);
+    const listing = await readWithRetry(readdir, current.folder, writeRetries);
     if (!listing.value) throw listing.error ?? new Error('Missing generation directory');
     const files = new Set(listing.value);
     for (const id of plannedModules.keys()) {
@@ -180,63 +183,76 @@ export default function createBundles({
     }
   }
 
-  async function loadGeneration(entry) {
-    const { folder, files } = entry;
-    for (const file of files) {
-      const id = basename(file, '.json');
-      const loadedBundle = memory.get(id);
-      if (loadedBundle?.representations.size === ENCODINGS.length
-        || (plannedModules.has(id) && loadedBundle?.hasAllCurrentEncodings)) continue;
-      const metadata = file === files[0] && entry.firstMetadata
-        ? entry.firstMetadata
-        : (await readMetadata(cachePath(folder, file))).metadata;
+  function needsBundle(id) {
+    const bundle = memory.get(id);
+    if (plannedModules.has(id) && bundle?.hasAllCurrentEncodings) return false;
+    return bundle?.representations.size !== ENCODINGS.length;
+  }
+
+  async function * readMetadata(entry) {
+    const ids = entry.files.values().map(file => file.slice(0, -'.json'.length)).filter(needsBundle);
+    function pathFor(id) {
+      return cachePath(entry.folder, `${ id }.json`);
+    }
+    for await (const [id, { value, error }] of readBatch(readFile, ids, pathFor)) {
+      // A newer generation may have supplied this bundle while the scan was paused.
+      if (!needsBundle(id)) continue;
+      if (error) {
+        entry.readError ??= error;
+        warnRead(pathFor(id), error);
+      }
+      const metadata = value && parseMetadata(value);
       if (!metadata) continue;
-      const bundle = await readStoredBundle(folder, id, entry === current, metadata);
-      if (bundle) mergeStoredBundle(id, bundle);
+      const requireAll = entry === current && plannedModules.has(id);
+      if (requireAll && encodings.some(encoding => !isDigest(metadata.digests[encoding]))) continue;
+      yield { id, ...metadata, requireAll, representations: new Map() };
     }
   }
 
-  async function readCachedFile(path) {
-    const { value, error } = await readWithRetry(readFile, path);
-    if (error) warn('bundles:no-read', `a cached bundle could not be read from ${ path } (${ error.message })`);
-    return { value, error };
+  async function loadGeneration(entry) {
+    const isCurrent = entry === current;
+    const bundles = [];
+    if (entry.firstMetadata && needsBundle(entry.firstMetadata.id)) bundles.push(entry.firstMetadata);
+    for await (const metadata of entry.remainingMetadata ?? readMetadata(entry)) bundles.push(metadata);
+
+    for (const encoding of isCurrent ? encodings : ENCODINGS) {
+      const needed = bundles.values().filter(({ id, digests, broken }) => {
+        return !broken && isDigest(digests[encoding]) && !memory.get(id)?.representations.has(encoding);
+      });
+      function pathFor({ id }) {
+        return cachePath(entry.folder, id + REPRESENTATIONS[encoding].extension);
+      }
+      for await (const [bundle, { value, error }] of readBatch(readFile, needed, pathFor)) {
+        if (error) warnRead(pathFor(bundle), error);
+        const stored = value && representation(value);
+        if (stored?.digest === bundle.digests[encoding]) bundle.representations.set(encoding, stored);
+        else if (bundle.requireAll) bundle.broken = true;
+      }
+    }
+
+    for (const { id, modules, representations, broken } of bundles) {
+      if (broken || !representations.size) continue;
+      const names = plannedModules.get(id)?.slice() ?? modules;
+      const hasAllCurrentEncodings = isCurrent && representations.size === encodings.length;
+      mergeStoredBundle(id, { modules: Object.freeze(names), representations, hasAllCurrentEncodings });
+    }
   }
 
-  async function readMetadata(path) {
-    const { value, error } = await readCachedFile(path);
-    if (!value) return { error };
+  function warnRead(path, error) {
+    warn('bundles:no-read', `a cached bundle could not be read from ${ path } (${ error.message })`);
+  }
+
+  function parseMetadata(value) {
     let metadata;
     try {
       metadata = JSON.parse(value);
     } catch {
-      return {};
+      return;
     }
     const { modules, digests } = metadata ?? {};
     if (!Array.isArray(modules) || modules.some(name => typeof name != 'string')
-      || ENCODINGS.every(encoding => !isDigest(digests?.[encoding]))) return {};
-    return { metadata };
-  }
-
-  async function readStoredBundle(folder, bundleId, isCurrent, { modules, digests }) {
-    const requireAllEncodings = isCurrent && plannedModules.has(bundleId);
-    if (requireAllEncodings && encodings.some(encoding => !isDigest(digests[encoding]))) return null;
-    const newerRepresentations = memory.get(bundleId)?.representations;
-    const representations = new Map();
-    for (const encoding of isCurrent ? encodings : ENCODINGS) {
-      if (newerRepresentations?.has(encoding)) continue;
-      const digest = digests[encoding];
-      if (isDigest(digest)) {
-        const { value: data } = await readCachedFile(cachePath(folder, bundleId + REPRESENTATIONS[encoding].extension));
-        const stored = data && representation(data);
-        if (stored?.digest === digest) representations.set(encoding, stored);
-      }
-      if (requireAllEncodings && !representations.has(encoding)) return null;
-    }
-
-    if (!representations.size) return null;
-    const hasAllCurrentEncodings = isCurrent && representations.size === encodings.length;
-    const names = plannedModules.get(bundleId)?.slice() ?? modules;
-    return { modules: Object.freeze(names), representations, hasAllCurrentEncodings };
+      || ENCODINGS.every(encoding => !isDigest(digests?.[encoding]))) return;
+    return { modules, digests };
   }
 
   function mergeStoredBundle(bundleId, bundle) {
@@ -252,13 +268,56 @@ export default function createBundles({
     }
   }
 
+  async function checkPublication() {
+    const listing = await readWithRetry(readdir, current.folder, writeRetries);
+    if (listing.value) return listing.value.some(file => file.endsWith('.json'));
+
+    // A directory without read permission can still allow repairs by file name.
+    // Until activation nothing writes here, so later attempts can skip known misses.
+    current.uncheckedIds ??= new Set(plannedModules.keys());
+    for (const id of current.uncheckedIds) {
+      const metadata = await readWithRetry(lstat, cachePath(current.folder, `${ id }.json`), writeRetries);
+      if (metadata.error) throw metadata.error;
+      if (metadata.value?.isFile()) return true;
+      current.uncheckedIds.delete(id);
+    }
+    throw listing.error ?? new Error('Missing generation directory');
+  }
+
   async function ensureActivated() {
-    if (activated) return;
     if (current.activationError) throw current.activationError;
+    if (activated) return;
+    if (activating) {
+      try {
+        return await activating;
+      } catch {
+        // The initiating writer reports the failure. Let another writer try again.
+        return ensureActivated();
+      }
+    }
+    activating = activateGeneration();
+    try {
+      await activating;
+    } finally {
+      activating = undefined;
+    }
+  }
+
+  async function activateGeneration() {
     if (!current.files) await mkdir(current.folder, { recursive: true });
-    const { value, error } = await readWithRetry(lstat, current.folder);
+    const { value, error } = await readWithRetry(lstat, current.folder, writeRetries);
     if (!value?.isDirectory()) throw error ?? new Error('Invalid generation directory');
-    await recordActivation(current);
+
+    // A failed scan can leave a reused ID in the history even if its directory is empty.
+    const hasHistory = current.confirmed.includes(generation) || current.recovering.includes(generation);
+    if (hasHistory && !current.files?.length) {
+      previousPublication ??= await checkPublication();
+      if (!previousPublication) {
+        current.confirmed = current.confirmed.filter(id => id !== generation);
+        current.recovering = current.recovering.filter(id => id !== generation);
+      }
+    }
+    await recordActivation(current, writeRetries);
     activated = true;
   }
 
@@ -269,10 +328,10 @@ export default function createBundles({
       const { folder } = current;
       const digests = {};
       for (const [encoding, { bytes, digest }] of representations) {
-        await writeFileAtomically(cachePath(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes);
+        await writeFileAtomically(cachePath(folder, bundleId + REPRESENTATIONS[encoding].extension), bytes, writeRetries);
         digests[encoding] = digest;
       }
-      await writeFileAtomically(cachePath(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }));
+      await writeFileAtomically(cachePath(folder, `${ bundleId }.json`), JSON.stringify({ modules, digests }), writeRetries);
     } catch (error) {
       diskWriteFailed = true;
       warn('bundles:no-disk', `a bundle could not be written to ${ directory } (${ error.message }), it is available in memory only`);
