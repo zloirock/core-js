@@ -62,6 +62,7 @@ export function resolveBrowserRange(declaredTargets, warn) {
   // Intersection can drop explicit servers. Check the original targets without loading project defaults.
   if (esmodules === 'intersect') {
     explicitTargets.browsers = browsers;
+    explicitTargets.configPath = declaredTargets.configPath;
     explicitTargets.browserslistEnv = declaredTargets.browserslistEnv;
   }
   const explicit = esmodules ? targetsParser(explicitTargets) : floors;

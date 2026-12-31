@@ -88,7 +88,7 @@ function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowsersli
   if (ignoreBrowserslistConfig) return null;
   const projectTargets = targetsParser(browserslistOptions);
   if (projectTargets.size) return Object.fromEntries(projectTargets);
-  const query = browserslist.loadConfig({ path: configPath || '.', env: browserslistEnv });
+  const query = browserslist.loadConfig({ path: configPath || '.', env: browserslistEnv || undefined });
   return query === undefined ? null : { browsers: {} };
 }
 

@@ -334,6 +334,7 @@ try {
     for (const options of [
       { targets: '> 1% in my stats', configPath: stats },
       { targets: { browsers: ['> 1% in my stats'], configPath: stats } },
+      { targets: { browsers: '> 1% in my stats', esmodules: 'intersect' }, configPath: stats },
     ]) {
       const plannedService = await createServiceWithPlanner({ scope: [], ...options }, planWithDifferentEnvironment);
       deepStrictEqual(plannedService.plan.baseline.targets, { chrome: '120' }, `configure-2: use project statistics for ${ JSON.stringify(options.targets) }`);

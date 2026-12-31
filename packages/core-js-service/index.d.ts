@@ -16,9 +16,9 @@ export interface Options {
   /** Supported browsers. Defaults to the project Browserslist config or the full core-js range. */
   targets?: Targets | null;
   /**
-   * Directory for project Browserslist config and its local usage data. A null option inherits targets.configPath.
-   * Project extends resolve from the working directory first, then this directory.
-   * Explicit queries and statistics packages resolve from the working directory only.
+   * Directory for Browserslist config and local usage data (`in my stats`) in both explicit and project queries.
+   * A null option inherits targets.configPath. Browserslist resolves `extends` from the working directory first,
+   * then this directory. Statistics packages resolve from the working directory only.
    */
   configPath?: string | null;
   /** Browserslist environment. A null option inherits targets.browserslistEnv. */
