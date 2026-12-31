@@ -67,23 +67,34 @@ function assembleService(config, plan, report) {
 
   function start(options = {}) {
     if (started) return started;
-    const { beforeBuckets, signal } = options;
-    const ready = startBaseline();
-    const warmed = warmAndPrune(ready, beforeBuckets, signal);
+    // An option getter can call start() again. Publish the promises before reading it.
+    const settings = Promise.withResolvers();
+    const ready = startBaseline(settings.promise);
+    const warmed = warmAndPrune(ready, settings.promise);
     markHandled(ready);
     markHandled(warmed);
     started = { ready, warmed };
+    try {
+      const { beforeBuckets, signal } = options;
+      settings.resolve({ beforeBuckets, signal });
+    } catch (error) {
+      started = undefined;
+      settings.reject(error);
+      throw error;
+    }
     return started;
   }
 
-  async function startBaseline() {
+  async function startBaseline(settings) {
+    await settings;
     const built = await warm.baseline();
     await bundles.activate();
     return built;
   }
 
-  async function warmAndPrune(ready, beforeBuckets, signal) {
+  async function warmAndPrune(ready, settings) {
     await ready;
+    const { beforeBuckets, signal } = await settings;
     if (beforeBuckets) await beforeBuckets();
     const result = await warm.buckets(signal);
     if (!signal?.aborted && result.failed.length === 0) {

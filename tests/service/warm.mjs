@@ -10,9 +10,10 @@ const plan = {
   baseline: { bundleId: 'baseline', modules: ['es.a', 'es.b'], targets: null },
   byEngine: new Map(),
   buckets: [
-    { bundleId: 'rare', modules: ['es.a'], targets: { ie: '11' }, share: 0.5 },
+    { bundleId: 'baseline', modules: ['es.a', 'es.b'], targets: null, share: 0 },
+    { bundleId: 'rare', modules: ['es.a'], targets: { ie: '11' }, share: 0.3 },
     { bundleId: 'busy', modules: [], targets: { chrome: '143' }, share: 80 },
-    { bundleId: 'middling', modules: ['es.b'], targets: { safari: '15' }, share: 12 },
+    { bundleId: 'middling', modules: ['es.b'], targets: { safari: '15' }, share: 0.5 },
   ],
 };
 
@@ -98,7 +99,9 @@ strictEqual(concurrencyFor(2), 1, 'warm-3 #2');
 strictEqual(concurrencyFor(3), 1, 'warm-3 #8');
 strictEqual(concurrencyFor(8), 4, 'warm-3 #3');
 strictEqual(concurrencyFor(64), 32, 'warm-3 #4');
-const automatic = concurrencyFor(availableParallelism());
+strictEqual(concurrencyFor(4), 2, 'warm-3: two workers on four CPUs');
+strictEqual(concurrencyFor(5), 2, 'warm-3: round down on five CPUs');
+const automatic = Math.max(1, Math.floor(availableParallelism() / 2));
 
 const byDefault = fake({ concurrency: null });
 
@@ -107,7 +110,7 @@ await byDefault.warm.baseline();
 const drained = await byDefault.warm.buckets();
 
 deepStrictEqual(drained.built.toSorted(), ['busy', 'middling', 'rare'], 'warm-3 #6');
-strictEqual(byDefault.peak(), Math.min(automatic, plan.buckets.length), 'warm-3 #7');
+strictEqual(byDefault.peak(), Math.min(automatic, drained.built.length), 'warm-3 #7');
 
 for (const [concurrency, maxParallelBuilds, expected] of [[1, 2, 1], [3, 1, 1], [3, 2, 2], [3, 3, 3], [3, Number.MAX_SAFE_INTEGER, 3]]) {
   const limited = fake({ concurrency, maxParallelBuilds });
@@ -154,6 +157,25 @@ throws(() => invalid.service.start({ get signal() { throw new Error('invalid sig
 strictEqual(attempts, 0, 'warm-1: no background work after an option error');
 await invalid.service.start().warmed;
 strictEqual(attempts, 1, 'warm-1: a valid start still works');
+
+const reentrant = createRuntime({ scope: [] }).service;
+let nested;
+let hooks = 0;
+throws(() => reentrant.start({
+  get signal() {
+    nested = reentrant.start();
+    throw new Error('invalid signal');
+  },
+}), /invalid signal/, 'warm-1: report an invalid signal immediately');
+await rejects(nested.ready, /invalid signal/, 'warm-1: reject reentrant readiness');
+await rejects(nested.warmed, /invalid signal/, 'warm-1: reject reentrant completion');
+const firstStart = reentrant.start({
+  get signal() { nested = reentrant.start(); },
+  beforeBuckets() { hooks++; },
+});
+strictEqual(firstStart, nested, 'warm-1: a nested start shares the first warm-up');
+await firstStart.warmed;
+strictEqual(hooks, 1, 'warm-1: run the original hook once');
 
 const stopping = fake();
 const controller = new AbortController();

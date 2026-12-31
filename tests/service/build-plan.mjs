@@ -75,12 +75,12 @@ const wrongVersion = { ...currentChrome.config.versions, coreJS: '3.0.0' };
 throws(() => createBuildPlan({ ...currentChrome.config, versions: wrongVersion }, noop), RangeError, 'configure-2: compat requires core-js 4');
 
 const readable = createService({ scope: ['es.array.at'], targets: { ie: '11' }, minify: false });
-deepStrictEqual(readable.plan.baseline.modules, legacy.plan.baseline.modules);
+deepStrictEqual(readable.plan.baseline.modules, legacy.plan.baseline.modules, 'build-plan-1: minifying does not change the module set');
 notStrictEqual(readable.plan.baseline.bundleId, legacy.plan.baseline.bundleId, 'buckets-3: minification changes the URL');
 notStrictEqual(readable.plan.generation, legacy.plan.generation, 'buckets-4: minification changes the generation');
 
 const excluded = createService({ scope: ['es.array.at'], targets: { chrome: '140' }, exclude: ['es.array.at'] });
-deepStrictEqual(excluded.plan.baseline.modules, currentChrome.plan.baseline.modules);
+deepStrictEqual(excluded.plan.baseline.modules, currentChrome.plan.baseline.modules, 'build-plan-1: excluded features are absent from the baseline');
 notStrictEqual(excluded.plan.generation, currentChrome.plan.generation, 'buckets-4: exclusions count even for an empty bundle');
 
 const gate = Promise.withResolvers();
@@ -292,84 +292,108 @@ ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'serv
 ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'serve-5 #16');
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
-const kept = join(directory, 'core-js-service');
-const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory, warn: noop };
-const previous = '0123456789abcdef';
-const older = 'fedcba9876543210';
-
-for (const generation of [older, previous]) {
-  const cache = createBundles({ directory, generation, compression: { identity: {} }, warn: noop });
-  await cache.put('old', { modules: [], script: '' });
-}
-
-const buildWarnings = [];
-const { service: interrupted, bundles } = createRuntime({ ...diskOptions, warn: message => buildWarnings.push(message) });
-const { has } = bundles;
-bundles.has = async id => {
-  if (id !== interrupted.plan.baseline.bundleId) throw new Error('fixture bucket lookup failed');
-  return has(id);
-};
-const partial = interrupted.start();
-await partial.ready;
-ok((await partial.warmed).failed.length > 0, 'bundles-4 #1: a later bucket failed');
-ok(buildWarnings.some(message => message.includes('fixture bucket lookup failed')), 'warm-1: report the cause to the application');
-deepStrictEqual(
-  (await cacheEntries(kept)).toSorted(),
-  [interrupted.plan.generation, previous, older].map(generationName).toSorted(),
-  'bundles-4 #2: failed warm-up preserves older generations',
-);
-deepStrictEqual((await readOrder(kept)).confirmed, [], 'bundles-4 #125');
-
-const cancellationWarnings = [];
-const cancelled = createService({ ...diskOptions, warn: message => cancellationWarnings.push(message) });
-ok(cancelled.plan.buckets.some(bucket => bucket.bundleId !== cancelled.plan.baseline.bundleId), 'warm-1: a bucket is still pending');
-const controller = new AbortController();
-const { warmed: cancelledWarmup } = cancelled.start({
-  signal: controller.signal,
-  beforeBuckets: () => controller.abort(),
-});
-deepStrictEqual(await cancelledWarmup, { built: [], failed: [] }, 'warm-1 #18: skip unclaimed buckets');
-deepStrictEqual(cancellationWarnings, [], 'warm-1: cancellation before the first bucket is not a disk failure');
-deepStrictEqual(
-  (await cacheEntries(kept)).toSorted(),
-  [cancelled.plan.generation, previous, older].map(generationName).toSorted(),
-  'bundles-4 #58: cancelled warm-up preserves older generations',
-);
-deepStrictEqual((await readOrder(kept)).confirmed, [], 'bundles-4 #126');
-
-const diskService = createService(diskOptions);
-const { ready, warmed } = diskService.start();
-
-await ready;
-ok(await diskService.bundles.get(diskService.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'bundles-1 #7');
-
-const { failed } = await warmed;
-
-deepStrictEqual(failed, [], 'warm-1 #9');
-
-for (const bucket of diskService.plan.buckets) {
-  ok(await diskService.bundles.has(bucket.bundleId), `build-plan-1 #13: ${ JSON.stringify(bucket.targets) }`);
-}
-
-const forChrome = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': CHROME }), 'identity');
-const forIE = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': IE }), 'identity');
-
-for (const [script, expected] of [[forIE, 'function'], [forChrome, 'undefined']]) {
-  const context = createContext();
-  runInContext('delete Array.prototype.at; delete Object.groupBy;', context);
-  runInContext(new TextDecoder().decode(script), context);
-  strictEqual(runInContext('typeof Array.prototype.at', context), expected, 'build-plan-1: serve Array.at only to IE');
-  strictEqual(runInContext('typeof Object.groupBy', context), expected, 'build-plan-1: serve Object.groupBy only to IE');
-  if (expected === 'function') {
-    strictEqual(runInContext('Object.groupBy([1, 2, 3], n => n % 2)[1].at(-1)', context), 3, 'build-plan-1: both polyfills work together');
+try {
+  await checkDiskWarmup();
+} finally {
+  try {
+    await rm(directory, { force: true, recursive: true });
+  } catch (error) {
+    console.warn(`could not remove ${ directory }: ${ error.message }`);
   }
 }
-strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 
-deepStrictEqual((await cacheEntries(kept)).toSorted(), [diskService.plan.generation, previous].map(generationName).toSorted(), 'bundles-4 #50');
+async function checkDiskWarmup() {
+  const kept = join(directory, 'core-js-service');
+  const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory, warn: noop };
+  const previous = '0123456789abcdef';
+  const older = 'fedcba9876543210';
 
-try {
-  await rm(directory, { force: true, recursive: true });
-} catch (error) {
-  console.warn(`could not remove ${ directory }: ${ error.message }`);
+  for (const generation of [older, previous]) {
+    const cache = createBundles({ directory, generation, compression: { identity: {} }, warn: noop });
+    await cache.put('old', { modules: [], script: '' });
+  }
+
+  const blocked = createService({ ...diskOptions, retain: 0 });
+  const blockedStart = blocked.start({ beforeBuckets: () => Promise.reject(hookError) });
+  await blockedStart.ready;
+  await rejects(blockedStart.warmed, error => error === hookError, 'warm-1: propagate the hook failure');
+  for (const bucket of blocked.plan.buckets) {
+    if (bucket.bundleId !== blocked.plan.baseline.bundleId) {
+      strictEqual(await blocked.bundles.has(bucket.bundleId), false, 'warm-1: a rejected hook prevents bucket builds');
+    }
+  }
+  deepStrictEqual((await readOrder(kept)).confirmed, [], 'warm-1: a rejected hook prevents confirmation');
+  deepStrictEqual(
+    (await cacheEntries(kept)).toSorted(),
+    [blocked.plan.generation, previous, older].map(generationName).toSorted(),
+    'warm-1: a rejected hook prevents cleanup even at zero retention',
+  );
+
+  const buildWarnings = [];
+  const { service: interrupted, bundles } = createRuntime({ ...diskOptions, warn: message => buildWarnings.push(message) });
+  const { has } = bundles;
+  bundles.has = async id => {
+    if (id !== interrupted.plan.baseline.bundleId) throw new Error('fixture bucket lookup failed');
+    return has(id);
+  };
+  const partial = interrupted.start();
+  await partial.ready;
+  const failedIds = interrupted.plan.buckets.map(bucket => bucket.bundleId).filter(id => id !== interrupted.plan.baseline.bundleId);
+  ok(failedIds.length, 'warm-1: the plan includes buckets beyond the baseline');
+  deepStrictEqual((await partial.warmed).failed.toSorted(), failedIds.toSorted(), 'warm-1: report every failed bucket');
+  ok(buildWarnings.some(message => message.includes('fixture bucket lookup failed')), 'warm-1: report the cause to the application');
+  deepStrictEqual(
+    (await cacheEntries(kept)).toSorted(),
+    [interrupted.plan.generation, previous, older].map(generationName).toSorted(),
+    'bundles-4 #2: failed warm-up preserves older generations',
+  );
+  deepStrictEqual((await readOrder(kept)).confirmed, [], 'bundles-4 #125');
+
+  const cancellationWarnings = [];
+  const cancelled = createService({ ...diskOptions, warn: message => cancellationWarnings.push(message) });
+  ok(cancelled.plan.buckets.some(bucket => bucket.bundleId !== cancelled.plan.baseline.bundleId), 'warm-1: a bucket is still pending');
+  const controller = new AbortController();
+  const { warmed: cancelledWarmup } = cancelled.start({
+    signal: controller.signal,
+    beforeBuckets: () => controller.abort(),
+  });
+  deepStrictEqual(await cancelledWarmup, { built: [], failed: [] }, 'warm-1 #18: skip unclaimed buckets');
+  deepStrictEqual(cancellationWarnings, [], 'warm-1: cancellation before the first bucket is not a disk failure');
+  deepStrictEqual(
+    (await cacheEntries(kept)).toSorted(),
+    [cancelled.plan.generation, previous, older].map(generationName).toSorted(),
+    'bundles-4 #58: cancelled warm-up preserves older generations',
+  );
+  deepStrictEqual((await readOrder(kept)).confirmed, [], 'bundles-4 #126');
+
+  const diskService = createService(diskOptions);
+  const { ready, warmed } = diskService.start({ beforeBuckets: () => legacy.start().ready });
+
+  await ready;
+  ok(await diskService.bundles.get(diskService.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'bundles-1 #7');
+
+  const { failed } = await warmed;
+
+  deepStrictEqual(failed, [], 'warm-1 #9');
+
+  for (const bucket of diskService.plan.buckets) {
+    ok(await diskService.bundles.has(bucket.bundleId), `build-plan-1 #13: ${ JSON.stringify(bucket.targets) }`);
+  }
+
+  const forChrome = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': CHROME }), 'identity');
+  const forIE = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': IE }), 'identity');
+
+  for (const [script, expected] of [[forIE, 'function'], [forChrome, 'undefined']]) {
+    const context = createContext();
+    runInContext('delete Array.prototype.at; delete Object.groupBy;', context);
+    runInContext(new TextDecoder().decode(script), context);
+    strictEqual(runInContext('typeof Array.prototype.at', context), expected, 'build-plan-1: serve Array.at only to IE');
+    strictEqual(runInContext('typeof Object.groupBy', context), expected, 'build-plan-1: serve Object.groupBy only to IE');
+    if (expected === 'function') {
+      strictEqual(runInContext('Object.groupBy([1, 2, 3], n => n % 2)[1].at(-1)', context), 3, 'build-plan-1: both polyfills work together');
+    }
+  }
+  strictEqual(diskService.start().ready, ready, 'warm-1 #10');
+
+  deepStrictEqual((await cacheEntries(kept)).toSorted(), [diskService.plan.generation, previous].map(generationName).toSorted(), 'bundles-4 #50');
 }
