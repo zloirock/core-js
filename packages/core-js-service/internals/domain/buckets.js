@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isAnyArrayBuffer } from 'node:util/types';
-import { RESOLVABLE_ENGINES } from './resolver.js';
+import { RESOLVABLE_ENGINES, ZSTD_IOS_SINCE } from './resolver.js';
 import { compareVersions } from './target.js';
 
 // Bundle IDs are immutable cache keys for generated scripts.
@@ -85,6 +85,26 @@ function groupTargets(targets, listModules) {
   return { bucketsByModules, byEngine };
 }
 
+// A desktop Safari request can come from an iPad. The combined set can be
+// missing when the declared Safari range starts above the iOS floor.
+function addSafariFallbacks(entries, baseline, bucketsByModules, listModules) {
+  const versions = [ZSTD_IOS_SINCE];
+  for (const { version } of entries) {
+    if (compareVersions(version, ZSTD_IOS_SINCE) > 0) versions.push(version);
+  }
+  const available = new Set(baseline.modules);
+  for (const safari of versions) {
+    const targets = { safari, ios: ZSTD_IOS_SINCE };
+    const modules = listModules(targets);
+    if (modules.length >= available.size || modules.some(name => !available.has(name))) continue;
+    const key = serializeSortedModules(modules);
+    const existing = bucketsByModules.get(key);
+    if (!existing || Object.keys(existing.targets).every(engine => !RESOLVABLE_ENGINES.has(engine))) {
+      bucketsByModules.set(key, { modules, targets, share: 0 });
+    }
+  }
+}
+
 function finalizeEngineIndex(byEngine) {
   for (const [engine, entries] of byEngine) {
     entries.sort((a, b) => compareVersions(a.version, b.version));
@@ -98,6 +118,10 @@ export default function buildBuckets({ targets, listModules, versions, minify, s
   const baselineTargets = targets.range && Object.keys(targets.range).length ? targets.range : null;
   const baseline = { modules: listModules(baselineTargets), targets: baselineTargets };
   baseline.bundleId = toBundleId(baseline, versions, minify);
+
+  if (targets.range?.safari || targets.range?.ios) {
+    addSafariFallbacks(byEngine.get('safari') ?? [], baseline, bucketsByModules, listModules);
+  }
 
   const baselineModulesKey = serializeSortedModules(baseline.modules);
   const buckets = [];

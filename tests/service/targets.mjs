@@ -16,6 +16,11 @@ function collect(options) {
   return { ...result, warned };
 }
 
+for (const versions of [['10', '10.0'], ['10.0', '10']]) {
+  const thresholds = collect({ data: { 'es.a': { safari: versions[0] }, 'es.b': { safari: versions[1] } } });
+  deepStrictEqual(thresholds.list.map(it => it.version), ['10.0'], 'targets-1: index equivalent Safari thresholds once in either order');
+}
+
 const all = collect({});
 
 deepStrictEqual(all.list.map(it => `${ it.engine } ${ it.version }`), [

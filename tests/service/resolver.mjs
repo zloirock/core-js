@@ -22,6 +22,12 @@ function resolveUA(userAgent) {
   return target && `${ target.engine } ${ target.version }`;
 }
 
+for (const [platform, suffix] of [['Windows NT 10.0', ''], ['Android 14', '-android']]) {
+  const prefix = `Mozilla/5.0 (${ platform })`;
+  strictEqual(resolveUA(`${ prefix } AppleWebKit/537.36 Chrome/140 Safari/537.36`), `chrome${ suffix } 140`, 'resolver-3: Chrome major only');
+  strictEqual(resolveUA(`${ prefix } Gecko/20100101 Firefox/140`), `firefox${ suffix } 140`, 'resolver-3: Firefox major only');
+}
+
 // https://unpkg.com/user-agents@2.1.177/dist/user-agents.json
 // License: https://unpkg.com/user-agents@2.1.177/LICENSE
 const IOS_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 '
@@ -32,9 +38,7 @@ const IOS_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
 const IOS_IN_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_3_1 like Mac OS X) AppleWebKit/605.1.15 '
   + '(KHTML, like Gecko) Mobile/15E148 musical_ly_15.9.1 JsSdk/2.0 WKWebView/1';
 
-// on iOS every browser is WKWebView, whatever it calls itself. the parsers answer `Chrome 140`
-// here, and handing that to compat as real Chrome builds a bundle far thinner than WebKit needs - a
-// broken page, not extra weight
+// CriOS reports the browser version while the polyfills depend on the iOS WebKit version.
 strictEqual(resolveUA(IOS_CHROME), 'ios 18.7', 'resolver-5 #1');
 strictEqual(resolveUA(IOS_SAFARI), 'ios 15.0', 'resolver-5 #2');
 // asked for the desktop site, Chrome on iOS sends a Mac string and keeps only its own token, which no
@@ -82,6 +86,8 @@ strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 4.1.5; iPhone5 Build/IMM76D) 
 
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 13; iPhone 15 Pro Max; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome 143.0.0.0', 'resolver-5 #8');
+strictEqual(resolveUA(IOS_CHROME_DESKTOP.toLowerCase()), 'ios 11.1', 'resolver-5: lowercase desktop CriOS');
+
 // Firefox Focus appends its own tokens to the desktop string. Its Version/ is a constant of the app.
 const IOS_FOCUS_DESKTOP = IOS_CHROME_DESKTOP.replace('CriOS/154 Version/11.1.1 Safari/605.1.15', 'FxiOS/145 Mobile/15E148 Version/18.6');
 
@@ -131,6 +137,7 @@ const IOS_FIREFOX = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Appl
   + '(KHTML, like Gecko) FxiOS/147.0 Mobile/15E148 Safari/604.1';
 
 strictEqual(resolveUA(IOS_FIREFOX), 'ios 15.0', 'resolver-4 #3');
+strictEqual(resolveUA(IOS_FIREFOX.toLowerCase()), 'ios 15.0', 'resolver-4: lowercase Firefox token');
 strictEqual(resolveUA(IOS_FIREFOX.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS')), 'ios 15.0', 'resolver-4 #4');
 // Firefox 146 reports the device OS.
 strictEqual(resolveUA(IOS_FIREFOX.replace('18_7', '16_7_10').replace('147.0', '146.1')), 'ios 16.7.10', 'resolver-4 #5');
@@ -159,7 +166,8 @@ for (const version of ['18.7', '26.6', '27.2']) {
 
 strictEqual(resolveWith(IOS_FIREFOX, 'gzip, deflate, br, zstd'), 'ios 26.2', 'resolver-4 #6');
 strictEqual(resolveWith(IOS_FIREFOX, ['gzip, br', 'zstd']), 'ios 26.2', 'resolver-4 #16');
-strictEqual(resolveWith(IOS_FIREFOX, ['zstd', 'x'.repeat(1024)]), 'ios 15.0', 'resolver-4 #17');
+strictEqual(resolveWith(IOS_FIREFOX, ['x'.repeat(1024 - ', zstd'.length), 'zstd']), 'ios 26.2', 'resolver-4: zstd at the field limit');
+strictEqual(resolveWith(IOS_FIREFOX, ['zstd', 'x'.repeat(1025 - 'zstd, '.length)]), 'ios 15.0', 'resolver-4 #17');
 // parsed, not searched: `zstd;q=0` refuses it, `*` names nothing, and a header past the bound is
 // not read at all
 strictEqual(resolveWith(IOS_FIREFOX, 'gzip, deflate, br, zstd;q=0'), 'ios 15.0', 'resolver-4 #7');
@@ -174,9 +182,6 @@ strictEqual(resolveWith(IOS_FIREFOX.replace('18_7', '16_7_10').replace('147.0', 
 strictEqual(resolveWith(IOS_IN_APP, 'gzip, deflate, br, zstd'), 'ios 13.3.1', 'resolver-4 #14');
 strictEqual(resolveWith(IOS_SAFARI.replace('Version/26.1', 'Version/26.0'), 'gzip, deflate, br, zstd'), 'ios 26.0', 'resolver-4 #15');
 
-// an app that assembles its own string may report the OS it read from the system beside the frozen
-// token - and that is the OS itself, so the lower bound is not the answer there. Both strings are
-// built on the Safari one: the real ones found are published under no license
 const IOS_IN_APP_FROZEN = IOS_SAFARI.replace('Version/26.1 ', '');
 const IOS_INSTAGRAM = IOS_IN_APP_FROZEN.replace('Safari/604.1', 'Instagram 400.0.0.0.0 (iPhone14,2; iOS 26_6_1; en_US; en-US; scale=3.00) Safari/604.1');
 const IOS_FACEBOOK = IOS_IN_APP_FROZEN.replace('Safari/604.1', 'Safari/604.1 [FBAN/FBIOS;FBAV/500.0.0.0.0;FBSV/18.7.3]');
@@ -187,8 +192,6 @@ strictEqual(resolveUA(IOS_FACEBOOK), 'ios 18.7.3', 'resolver-6 #4');
 const IPAD_INSTAGRAM = IOS_INSTAGRAM.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS').replace('iPhone14,2', 'iPad13,4');
 strictEqual(resolveUA(IPAD_INSTAGRAM), 'ios 26.6.1', 'resolver-6 #5');
 strictEqual(resolveUA(IPAD_INSTAGRAM.replace('; iOS ', '; iPadOS ')), 'ios 26.6.1', 'resolver-6: Instagram reports iPadOS');
-// and a report is an upper bound as much as an answer: where the string says two things about the
-// OS, the lower one is the answer, because only the lower one cannot be above the truth
 strictEqual(resolveUA(IOS_SAFARI.replace('Safari/604.1', 'Safari/604.1 [FBAN/FBIOS;FBSV/18.7.3]')), 'ios 18.7.3', 'resolver-6 #6');
 strictEqual(resolveUA(IOS_FACEBOOK.replace('18_7', '17_5')), 'ios 17.5', 'resolver-6 #7');
 strictEqual(resolveUA(IOS_FACEBOOK.replace('18_7', '26_1').replace('18.7.3', '26.0.1')), 'ios 26.0.1', 'resolver-6 #8');
@@ -201,6 +204,10 @@ for (const product of ['Reader-iOS/25.1', 'Reader iOS/25.1']) {
 // an in-app WKWebView carries no `Version/` at all. the OS token is all there is, and building a
 // version up from it would hand a thin bundle to what may be an old engine
 strictEqual(resolveUA(IOS_IN_APP), 'ios 13.3.1', 'resolver-4 #1');
+
+for (const device of ['iOS/14.8; iPhone', 'iPhone;iOS/14.8']) {
+  strictEqual(resolveUA(`Mozilla/5.0 (${ device }) AppleWebKit/605.1.15`), 'ios 14.8', `resolver-6: ${ device }`);
+}
 
 const webView = 'Mozilla/5.0 (Linux; Android 12; Mobile; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Version/4.0 Chrome/37.0 Mobile Safari/537.36';
@@ -220,6 +227,10 @@ strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen')), null, 'resolver-6
 strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen 2')), null, 'resolver-6 #51');
 const samsungOnChrome = { engine: 'samsung', version: '9.0', alternate: { engine: 'chrome', version: '130.0' } };
 deepStrictEqual(resolve({ 'user-agent': tizenTV }), samsungOnChrome, 'resolver-6 #48');
+deepStrictEqual(resolve({ 'user-agent': tizenTV.replace('Tizen 10.0', 'Tizen/3.0') }), samsungOnChrome, 'resolver-6: Tizen/3');
+strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen/2.4')), null, 'resolver-6: Tizen/2');
+strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'tizen 2.4')), null, 'resolver-6: lowercase Tizen');
+strictEqual(resolveUA(tizenTV.replace('Tizen 10.0', 'Tizen/2.4').replace('SamsungBrowser/9.0 ', '')), 'chrome 130.0', 'resolver-6: Chrome on Tizen');
 const samsungDesktop = tizenTV.replace('SMART-TV; Linux; Tizen 10.0', 'X11; Linux x86_64').replace(' TV ', ' ');
 deepStrictEqual(resolve({ 'user-agent': `${ samsungDesktop } Citizen/2.0` }), samsungOnChrome, 'resolver-6 #52');
 strictEqual(resolveUA(`Citizen/10.0 ${ tizenTV.replace('Tizen 10.0', 'Tizen 2') }`), null, 'resolver-6 #53');
@@ -238,8 +249,10 @@ strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
   + 'Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'edge 143.0.0.0', 'identify desktop Edge');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S928B) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) SamsungBrowser/28.0 Chrome/136.0.0.0 Mobile Safari/537.36'), 'samsung 28.0', 'identify Samsung Internet');
-strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/70.0.3538.102 Safari/537.36 Edge/18.19042 Focus/1.0'), null, 'resolver-7: EdgeHTML cannot fall back to Chromium');
+const edgeHTML = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Chrome/70.0.3538.102 Safari/537.36 Edge/18.19042 Focus/1.0';
+strictEqual(resolveUA(edgeHTML), null, 'resolver-7: EdgeHTML cannot fall back to Chromium');
+strictEqual(resolveUA(edgeHTML.toLowerCase()), null, 'resolver-7: lowercase EdgeHTML');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Trident A75) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'resolver-7: Trident in a device name');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Razer Edge 5G) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -261,6 +274,10 @@ strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SM-A155F Build/UP1A) Appl
   + '(KHTML, like Gecko) Version/4.0 Chrome/139.0.7258.158 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/500.0.0.42.76;]'), 'chrome-android 139.0.7258.158', 'resolver-6 #28');
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/128.0.0.0 YaBrowser/24.10.0 Safari/537.36'), 'chrome 128.0.0.0', 'resolver-6 #29');
+for (const token of ['Chromium', 'HeadlessChrome']) {
+  strictEqual(resolveUA(`Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 ${ token }/130.0 Safari/537.36`), 'chrome 130.0', `resolver-6: ${ token }`);
+}
+deepStrictEqual(resolve({ 'user-agent': tizenTV.replace('Chrome/', 'chrome/') }), samsungOnChrome, 'resolver-6: lowercase Chrome');
 // LG spells the token `Chr0me/` on its televisions, and it is the Chromium the set runs all the same
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/TV.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
@@ -336,13 +353,18 @@ strictEqual(resolveUA(GOANNA.replace('Goanna/4.5', 'Goanna/dev').replace(' Mypal
 const MAC_WEBVIEW = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
 
 deepStrictEqual(resolve({ 'user-agent': MAC_WEBVIEW }), { engine: 'safari', version: '11.1', alternate: { engine: 'ios', version: '11.1' } }, 'resolver-8 #1');
+const macFallback = `${ MAC_WEBVIEW } Version/26.2 Safari/605.1.15 Ddg/26.2`;
+strictEqual(resolveUA(macFallback), 'safari 26.2', 'resolver-8: read a complete Safari version token');
+strictEqual(resolveUA(macFallback.replace('Version/', 'AppVersion/')), 'safari 11.1', 'resolver-8: ignore an app version in the Safari fallback');
+strictEqual(resolveUA(macFallback.replace('AppleWebKit/', 'ExtraAppleWebKit/')), null, 'resolver-8: reject a prefixed WebKit token');
+strictEqual(resolveUA(macFallback.replace('605.1.15', '605.1.150')), null, 'resolver-8: reject a longer WebKit build');
 const macSafari = `${ MAC_WEBVIEW } Version/26.4 Safari/605.1.15`;
 deepStrictEqual(
   resolve({ 'user-agent': macSafari, 'accept-encoding': 'gzip, zstd' }),
   { engine: 'safari', version: '26.4', alternate: { engine: 'ios', version: '26.2' } },
   'matcher-3 #3',
 );
-strictEqual(resolveUA(macSafari.replaceAll('605.1.15', '604.4.7').replace('Version/26.4', 'Version/11.0.2')), null, 'matcher-3 #4');
+strictEqual(resolveUA(macSafari.replaceAll('605.1.15', '604.4.7').replace('Version/26.4', 'Version/11.0.2')), null, 'resolver-8: macOS Safari needs the frozen WebKit build');
 strictEqual(resolveUA(`${ MAC_WEBVIEW } MailMaster/4.17.24.1344`), 'safari 11.1', 'resolver-8 #2');
 // a `Version/` Safari wrote is still the answer, and one an app wrote below the floor is not
 strictEqual(resolveUA(`${ MAC_WEBVIEW } Version/26.2 Safari/605.1.15`), 'safari 26.2', 'resolver-8 #3');
@@ -355,12 +377,13 @@ for (const [system, version, ios] of [['10_13_5', '11.1.1', '10.0'], ['10_14', '
   const userAgent = `${ MAC_WEBVIEW.replace('10_15_7', system) } Version/${ version } Safari/605.1.15`;
   deepStrictEqual(resolve({ 'user-agent': userAgent }), { engine: 'safari', version, alternate: { engine: 'ios', version: ios } }, `matcher-3 #6: Safari ${ version } on macOS ${ system }`);
 }
-// WebKitGTK writes a `Version/` above any Safari. A console on the same WebKit reports its own version.
-for (const platform of ['Windows NT 6.1; Win64; x64', 'Windows; Win64; x64', 'X11; Linux x86_64']) {
+for (const platform of ['Unknown; FreeBSD', 'Windows NT 6.1; Win64; x64', 'Windows; Win64; x64', 'X11; Linux x86_64']) {
   const qt = `Mozilla/5.0 (${ platform }) AppleWebKit/602.1 (KHTML, like Gecko) Qt/5.15.8 Version/10.0 Safari/602.1`;
   strictEqual(resolveUA(qt), null, `resolver-8: QtWebKit on ${ platform }`);
+  strictEqual(resolveUA(qt.replaceAll('602.1', '605.1.15')), 'safari 11.1', `resolver-8: known QtWebKit on ${ platform }`);
 }
 
+// WebKitGTK writes a `Version/` above any Safari. A console on the same WebKit reports its own version.
 const LINUX_WEBKIT = `${ MAC_WEBVIEW.replace('Macintosh; Intel Mac OS X 10_15_7', 'X11; Linux x86_64') } Version/60.5 Safari/605.1.15`;
 
 deepStrictEqual(resolve({ 'user-agent': LINUX_WEBKIT }), { engine: 'safari', version: '11.1' }, 'resolver-8 #6');
@@ -409,10 +432,19 @@ deepStrictEqual(
 
 strictEqual(resolve(undefined), null, 'resolver-1 #5');
 
-// the same rule on the size of what the visitor wrote. the string goes into a parser with three
-// dozen patterns and this runs once per HTML response, so past the bound it is not read - the same
-// answer as any other failure to identify, and it leads to the same baseline
-strictEqual(resolveUA(CHROME + 'x'.repeat(2000)), null, 'resolver-1 #7');
+let parsed = 0;
+const bounded = createResolver({
+  parseUserAgent(value) {
+    parsed++;
+    return parseUserAgent(value);
+  },
+});
+const atLimit = CHROME.padEnd(1024);
+deepStrictEqual(bounded({ 'user-agent': atLimit }), { engine: 'chrome', version: '143.0.0.0' }, 'resolver-1: accept 1024 characters');
+strictEqual(parsed, 1, 'resolver-1: parse a valid user agent at the limit');
+strictEqual(bounded({ 'user-agent': `${ atLimit }x` }), null, 'resolver-1 #7: reject 1025 characters');
+strictEqual(bounded({ 'user-agent': [CHROME] }), null, 'resolver-1: reject an array');
+strictEqual(parsed, 1, 'resolver-1: reject invalid headers before parsing');
 // and a user agent of an ordinary length is still read - real ones are far below the bound
 strictEqual(resolveUA(`${ CHROME } ${ 'x'.repeat(700) }`), 'chrome 143.0.0.0', 'resolver-1 #8');
 
@@ -423,4 +455,4 @@ const nameless = createResolver({
 });
 
 strictEqual(blind({ 'user-agent': IOS_SAFARI }), null, 'resolver-1 #6');
-strictEqual(nameless({ 'user-agent': 'whatever' }), null, 'resolver-4 #2');
+strictEqual(nameless({ 'user-agent': 'whatever' }), null, 'resolver-7: a named browser needs a version');

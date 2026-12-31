@@ -12,7 +12,7 @@
 - **targets-1** - Index each declared browser floor and its higher compat thresholds. Warn about unknown engines in effective direct or nested browser maps, declared server engines and declarations with no browser entries. Skip warnings for server engines added implicitly by `esmodules`.
 - **build-plan-1** - Finish planning before handling requests. Without explicit targets or a project config, cover the full range. An explicit declaration resolving to no browsers uses the full-range baseline with an empty index. Neither case may pick up a different config in a worker.
 - Keep all declared browser floors in the baseline. Index only engines that [browser selection](browser-selection.md) can identify. Warm only reachable buckets, preserving all compilation targets in a shared bucket.
-- **buckets-1** - Group by module set regardless of order. Keep each engine's lowest version and sum traffic shares. Obtain module lists through the injected compat adapter.
+- **buckets-1** - Group by module set regardless of order. Keep each engine's lowest version and sum traffic shares. Obtain module lists through the injected compat adapter. For ambiguous Safari requests with zstd, add a distinct fallback only if the combined Safari and iOS requirements form a strict subset of the baseline. Preserve existing compilation targets and IDs.
 - **buckets-2** - Derive the matcher index and warm-up queue from the same buckets. Reuse the baseline ID for its module set. Even an empty set has a valid bundle.
 - **builder-1** - Pass each engine's floor in the bucket to the builder for both module selection and syntax transforms.
 - **builder-2** - Verify that the complete output, including bundler wrappers and helpers, parses on every target in the bucket.

@@ -3,13 +3,18 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request as httpRequest } from 'node:http';
 import { promisify } from 'node:util';
+import { runInNewContext } from 'node:vm';
 import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
+import { createServiceWithPlanner } from '@core-js/service/container';
+import createBuildPlan from '@core-js/service/container/build-plan';
 import createRuntime from '../../packages/core-js-service/service.js';
 import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
 import createServe, { createServeScript, negotiate } from '../../packages/core-js-service/internals/ui/serve.js';
 import { cacheEntries, generationFolder, generationName } from './cache-fixtures.mjs';
+import { IE } from './user-agent-fixtures.mjs';
+import corpus from './user-agents.json' with { type: 'json' };
 
 const { cp, mkdir, mkdtemp, readdir, rm, utimes, writeFile } = fs.promises;
 const { join } = path;
@@ -87,6 +92,75 @@ function answer(headers = {}, initialResponseHeaders = {}) {
   };
 
   return { request: { headers }, response };
+}
+
+async function checkBrowserScripts(userAgent, targets, scope, setup, check) {
+  const service = createService({ targets, scope });
+  await service.start().warmed;
+  const headers = { 'user-agent': userAgent, 'accept-encoding': 'identity' };
+  const id = service.chooseBundle(headers);
+  for (const serve of [service.serveScript, service.serve]) {
+    const { request, response } = answer(headers);
+    await serve(request, response, id);
+    strictEqual(response.statusCode, 200, 'serve-1: return a script to the recognized browser');
+    strictEqual(runInNewContext(`${ setup }\n${ new TextDecoder().decode(response.body) }\n${ check }`), true, `serve-1: run the selected polyfills for ${ userAgent }`);
+  }
+}
+
+await checkBrowserScripts(
+  'Mozilla/5.0 (Unknown; FreeBSD) AppleWebKit/602.1 (KHTML, like Gecko) Qt/5.15.8 Version/10.0 Safari/602.1',
+  { safari: '9.1' },
+  ['es.typed-array.includes', 'web.dom-collections.for-each'],
+  'delete Object.getPrototypeOf(Uint8Array.prototype).includes; function NodeList() {}',
+  'new Uint8Array([1]).includes(1) && typeof NodeList.prototype.forEach == "function"',
+);
+
+await checkBrowserScripts(
+  corpus.find(row => row.browser === 'Iridium on Linux').userAgent,
+  { chrome: '70' },
+  ['es.array.at', 'es.object.group-by', 'es.promise.with-resolvers'],
+  'delete Array.prototype.at; delete Object.groupBy; delete Promise.withResolvers;',
+  'Object.groupBy([1, 3], n => n % 2)[1].at(-1) === 3 && Promise.withResolvers().promise instanceof Promise',
+);
+
+for (const [token, ios, moduleName, method] of [
+  ['FxiOS/155.0', '15', 'es.promise.with-resolvers', 'Promise.withResolvers'],
+  ['FxiOS/20.0', '11.4', 'es.object.from-entries', 'Object.fromEntries'],
+]) {
+  const { userAgent } = corpus.find(row => row.userAgent.includes(token));
+  await checkBrowserScripts(userAgent.toLowerCase(), { ios }, [moduleName], `delete ${ method };`, `typeof ${ method } == "function"`);
+}
+
+for (const wrap of [targets => targets, browsers => ({ browsers })]) {
+  let reads = 0;
+  const scope = ['es.array.at'];
+  const compression = new class {
+    gzip = true;
+    get identity() { reads++; return true; }
+  }();
+  const left = createService({ scope, targets: wrap({ ie: 11, ie_mob: '11.0', chrome: 100 }), compression });
+  const right = await createServiceWithPlanner({
+    scope,
+    targets: wrap({ chrome: 100, ie_mob: '11.0', ie: 11 }),
+    compression: { gzip: true, identity: true },
+  }, createBuildPlan);
+  strictEqual(reads, 1, 'configure-4: snapshot the inherited encoding once');
+  deepStrictEqual(left.plan, right.plan, 'buckets-4: alias order has no effect on the plan');
+  await Promise.all([left.start().warmed, right.start().warmed]);
+  const headers = { 'user-agent': IE, 'accept-encoding': 'identity' };
+  const responses = [];
+  for (const [source, replica] of [[left, right], [right, left]]) {
+    const { request, response } = answer(headers);
+    await replica.serve(request, response, source.chooseBundle(headers));
+    strictEqual(response.statusCode, 200, 'serve-1: a URL from the other replica');
+    ok(response.headers.etag);
+    ok(response.body.length);
+    responses.push([response.headers.etag, response.body]);
+    const refused = answer({ 'accept-encoding': 'br, identity;q=0' });
+    await replica.serveScript(refused.request, refused.response);
+    strictEqual(refused.response.statusCode, 406);
+  }
+  deepStrictEqual(responses[0], responses[1]);
 }
 
 function varyFields(response) {

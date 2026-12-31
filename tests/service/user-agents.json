@@ -145,13 +145,70 @@
     "version": "15.0"
   },
   {
+    "browser": "Desktop Safari 11.1.1 also used on iOS 10",
+    "source": "https://unpkg.com/user-agents@1.0.427/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.427/LICENSE",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/11.1.1 Safari/605.1.15",
+    "engine": "safari",
+    "version": "11.1.1",
+    "alternate": { "engine": "ios", "version": "10.0" }
+  },
+  {
+    "browser": "Desktop Safari 12.0 also used on iOS 10",
+    "source": "https://unpkg.com/user-agents@1.0.455/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.455/LICENSE",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.0 Safari/605.1.15",
+    "engine": "safari",
+    "version": "12.0",
+    "alternate": { "engine": "ios", "version": "10.0" }
+  },
+  {
+    "browser": "iPhone Safari with a version pair also used by Brave",
+    "source": "https://unpkg.com/user-agents@1.1.222/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.1.222/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+    "engine": "ios",
+    "version": "17.0"
+  },
+  {
+    "browser": "Instagram on iPhone",
+    "source": "https://unpkg.com/user-agents@1.1.313/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.1.313/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21F90 Instagram 346.0.7.32.89 (iPhone16,2; iOS 17_5_1; en_US; en-US; scale=3.00; 1290x2796; 635436977; IABMV/1)",
+    "engine": "ios",
+    "version": "17.5.1"
+  },
+  {
+    "browser": "Facebook reporting iOS alongside a frozen OS token",
+    "source": "https://unpkg.com/user-agents@2.1.17/dist/user-agents.json",
+    "license": "https://unpkg.com/user-agents@2.1.17/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/554.0.0.40.109;FBBV/917678550;FBDV/iPhone16,2;FBMD/iPhone;FBSN/iOS;FBSV/26.3.1;FBSS/3;FBCR/;FBID/phone;FBLC/en_US;FBOP/80]",
+    "engine": "ios",
+    "version": "26.3.1",
+    "frozenOS": true
+  },
+  {
+    "browser": "Pale Moon claiming Firefox without a Goanna token",
+    "source": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_ua.yaml",
+    "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
+    "userAgent": "Mozilla/5.0 (Windows NT 5.1; rv:2.0) Gecko/20110407 Firefox/4.0.3 PaleMoon/4.0.3",
+    "engine": null
+  },
+  {
+    "browser": "Midori 0.x claiming Chrome",
+    "source": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_ua.yaml",
+    "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
+    "userAgent": "Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.6 (KHTML, like Gecko) Chrome/18.0.1025.133 Safari/537.6 Midori/0.5",
+    "engine": null
+  },
+  {
     "browser": "Firefox 20 on iOS",
-    "source": "https://github.com/mozilla-mobile/firefox-ios/blob/cf113ab794abcd0be84b9aaf66fe8849991a45a0/Shared/UserAgent.swift#L48-L50",
-    "license": "https://github.com/mozilla-mobile/firefox-ios/blob/cf113ab794abcd0be84b9aaf66fe8849991a45a0/LICENSE",
+    "source": "https://unpkg.com/user-agents@1.0.427/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.427/LICENSE",
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 13_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/20.0 Mobile/15E148 Safari/605.1.15",
     "engine": "ios",
     "version": "11.4",
-    "note": "Firefox 20 always reports iOS 13.0. Its minimum supported iOS version is 11.4."
+    "note": "Firefox 20 reports iOS 13.0 in mobile mode. On iPad in desktop mode it reports macOS instead. Its minimum supported iOS version is 11.4."
   },
   {
     "browser": "iPhone Firefox (FxiOS)",
@@ -194,7 +251,7 @@
     "userAgent": "Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 6.1; WOW64; Trident/7.0; SLCC2)",
     "engine": "ie",
     "version": "11",
-    "note": "IE 11 pretending to be IE 7; the answer lands near the floor, which is the safe direction"
+    "note": "Trident/7.0 identifies IE 11 despite the MSIE 7.0 compatibility token."
   },
   {
     "browser": "Edge Legacy (EdgeHTML), which claims a Chrome it never was",
@@ -350,7 +407,7 @@
     "userAgent": "Mozilla/5.0 (iPhone; U; CPU iPhone OS 12.4.1; en_US; ) AppleWebKit/0.0 (KHTML, like Gecko) Version/0.0; GmmClient:google_ios/com.google.Maps/5.27.8/Mobile/ios:iPhone10,5/iOS-AppStore",
     "engine": "ios",
     "version": "12.4.1",
-    "note": "the parser knows only the underscored form and loses this one entirely"
+    "note": "the resolver reads the dotted OS version directly from the user agent"
   },
   {
     "browser": "DuckDuckGo on iPhone",
@@ -359,6 +416,7 @@
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1 Ddg/27.2",
     "engine": "ios",
     "version": "27.2",
+    "frozenOS": true,
     "note": "the matching Ddg/ suffix distinguishes mobile DuckDuckGo from Firefox with a frozen Safari version"
   },
   {
@@ -369,16 +427,16 @@
     "engine": "safari",
     "version": "26.6.2",
     "alternate": { "engine": "ios", "version": "11.1" },
-    "note": "a name nothing knows, on a Mac: every browser Apple allows there is Safari's WebKit, and `Version/` beside `Safari/` is that engine's version - without the fallback this falls to the baseline"
+    "note": "the Safari tokens give a WebKit version for DuckDuckGo, but the desktop string can also come from an iPad"
   },
   {
-    "browser": "Chrome 52.0.6756.1378 on iOS",
+    "browser": "iPhone string with a Chrome 52.0.6756.1378 token",
     "source": "https://unpkg.com/user-agents@2.1.177/dist/user-agents.json",
     "license": "https://unpkg.com/user-agents@2.1.177/LICENSE",
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/52.0.6756.1378 Mobile Safari/537.36",
     "engine": "ios",
     "version": "11.0",
-    "note": "one string for the path <ios ios-token chromium-token>, which stands for 326 in the corpora"
+    "note": "the iPhone OS version takes precedence over the conflicting Chrome token"
   },
   {
     "browser": "Mozilla 5.0 on no system it knows",
@@ -552,5 +610,104 @@
     "engine": "safari",
     "version": "11.1",
     "note": "`Version/` of WebKitGTK is no Safari version, so the frozen WebKit build is the floor"
+  },
+  {
+    "browser": "Iridium on Linux",
+    "source": "https://unpkg.com/user-agents@1.0.427/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.427/LICENSE",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ubuntu Chromium/2019.04 Iridium/2019.04 Safari/537.36 Chrome/73.0.0.0",
+    "engine": "chrome",
+    "version": "73.0.0.0"
+  },
+  {
+    "browser": "Android WebView on Moto G 5G",
+    "source": "https://unpkg.com/user-agents@1.1.222/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.1.222/LICENSE",
+    "userAgent": "Mozilla/5.0 (Linux; Android 13; moto g 5G (2022) Build/T1SAS33.73-40-7-3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/117.0.0.0 Mobile Safari/537.36",
+    "engine": "android",
+    "version": "117.0.0.0"
+  },
+  {
+    "browser": "Android WebView on Moto G7",
+    "source": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_ua.yaml",
+    "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; moto g(7) Build/QP6_S30.52-23-13-4; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/108.0.5359.128 Mobile Safari/537.36 musical_ly_2022704050 JsSdk/1.0 NetType/WIFI Channel/googleplay AppName/musical_ly app_version/27.4.5 ByteLocale/en ByteFullLocale/en Region/US Spark/1.2.4-alpha.5 AppVersion/27.4.5 PIA/1.5.10 BytedanceWebview/d8a21c6",
+    "engine": "android",
+    "version": "108.0.5359.128"
+  },
+  {
+    "browser": "Samsung Internet in WebView mode",
+    "source": "https://unpkg.com/user-agents@1.0.427/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.427/LICENSE",
+    "userAgent": "Mozilla/5.0 (Linux; Android 8.1.0; SM-A260F Build/OPR6; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 SamsungBrowser/7.2 Chrome/77.0.3865.116 Mobile Safari/537.36",
+    "engine": "samsung",
+    "version": "7.2",
+    "alternate": {
+      "engine": "chrome-android",
+      "version": "77.0.3865.116"
+    }
+  },
+  {
+    "browser": "DuckDuckGo on iOS 15",
+    "source": "https://unpkg.com/user-agents@1.1.222/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.1.222/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Mobile/15E148 Safari/604.1 Ddg/15.5",
+    "engine": "ios",
+    "version": "15.5"
+  },
+  {
+    "browser": "DuckDuckGo on iOS 17",
+    "source": "https://unpkg.com/user-agents@1.1.222/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.1.222/LICENSE",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 Ddg/17.4",
+    "engine": "ios",
+    "version": "17.4"
+  },
+  {
+    "browser": "macOS Safari with WebKit 604",
+    "source": "https://unpkg.com/user-agents@1.0.427/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.427/LICENSE",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_3) AppleWebKit/604.5.6 (KHTML, like Gecko) Version/11.0.3 Safari/604.5.6",
+    "engine": null
+  },
+  {
+    "browser": "Vivo Browser in WebView mode",
+    "source": "https://unpkg.com/user-agents@1.0.427/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.427/LICENSE",
+    "userAgent": "Mozilla/5.0 (Linux; Android 9; vivo 1804 Build/PKQ1.180819.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/62.0.3202.84 Mobile Safari/537.36 VivoBrowser/5.10.0.5",
+    "engine": "android",
+    "version": "62.0.3202.84"
+  },
+  {
+    "browser": "Firefox 20 on iPad in desktop mode",
+    "source": "https://unpkg.com/user-agents@1.0.488/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.488/LICENSE",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/20.0 Safari/605.1.15",
+    "engine": "ios",
+    "version": "11.4"
+  },
+  {
+    "browser": "macOS WebKit without a Safari version",
+    "source": "https://unpkg.com/user-agents@1.0.92/src/user-agents.json.gz",
+    "license": "https://unpkg.com/user-agents@1.0.92/LICENSE",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_6) AppleWebKit/601.7.8 (KHTML, like Gecko)",
+    "engine": null
+  },
+  {
+    "browser": "Meta Quest with SamsungBrowser",
+    "source": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_ua.yaml",
+    "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; Quest 2) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/26.2.0.0.10 SamsungBrowser/4.0 Chrome/110.0.5481.192 VR Safari/537.36",
+    "engine": "quest",
+    "version": "26.2.0.0.10",
+    "alternate": { "engine": "chrome", "version": "110.0.5481.192" }
+  },
+  {
+    "browser": "Headless Chrome",
+    "source": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/tests/test_ua.yaml",
+    "license": "https://github.com/ua-parser/uap-core/blob/73e7340c3ed8055051607b296bf46ead7aa5f19e/LICENSE",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_1) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/62.0.3202.89 Safari/537.36",
+    "engine": "chrome",
+    "version": "62.0.3202.89"
   }
 ]

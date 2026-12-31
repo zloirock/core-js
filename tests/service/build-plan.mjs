@@ -1,5 +1,7 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
+import { parse } from 'acorn';
+import { createServiceWithPlanner } from '@core-js/service/container';
 import createService from '@core-js/service';
 import createRuntime from '../../packages/core-js-service/service.js';
 import createBuildPlan from '@core-js/service/container/build-plan';
@@ -162,9 +164,14 @@ strictEqual(service.chooseBundle({ 'user-agent': 'x' }), service.plan.baseline.b
 
 const mixedCaseHeaders = Object.freeze({ host: 'example.org', 'UsEr-AgEnT': CHROME });
 const chromeBundle = match(resolve({ 'user-agent': CHROME }));
-deepStrictEqual(service.identify(mixedCaseHeaders), { engine: 'chrome', version: '143.0.0.0' }, 'serve-2 #1');
-strictEqual(service.chooseBundle(mixedCaseHeaders), chromeBundle, 'serve-2 #2');
-strictEqual(service.srcFor(mixedCaseHeaders), service.urlOf(chromeBundle), 'serve-2 #3');
+deepStrictEqual(service.identify(mixedCaseHeaders), { engine: 'chrome', version: '143.0.0.0' }, 'identify reads a mixed-case User-Agent header');
+strictEqual(service.chooseBundle(mixedCaseHeaders), chromeBundle, 'chooseBundle selects Chrome for a mixed-case User-Agent header');
+strictEqual(service.srcFor(mixedCaseHeaders), service.urlOf(chromeBundle), 'srcFor returns the Chrome URL for a mixed-case User-Agent header');
+for (const headers of [{ 'user-agent': [CHROME] }, { 'user-agent': CHROME, 'UsEr-AgEnT': [CHROME] }]) {
+  strictEqual(service.identify(headers), null, 'resolver-1: reject a User-Agent array');
+  strictEqual(service.chooseBundle(headers), service.plan.baseline.bundleId, 'resolver-1: fall back for a User-Agent array');
+  strictEqual(service.srcFor(headers), service.urlOf(service.plan.baseline.bundleId), 'resolver-1: return the baseline URL');
+}
 ok(built.has(match(resolve({ 'user-agent': IE }))), 'build-plan-1 #12');
 ok(match(resolve({ 'user-agent': CHROME })) !== match(resolve({ 'user-agent': IE })), 'Chrome and IE select different bundles');
 strictEqual(match(resolve({ 'user-agent': 'x' })), service.plan.baseline.bundleId, 'resolver-1 #11');
@@ -234,16 +241,37 @@ const legacyBrowser = webViewUA.replace('Version/4.0 Chrome/100.0.0.0', 'Version
 strictEqual(legacyAndroid.chooseBundle({ 'user-agent': legacyBrowser }), legacyAndroid.plan.baseline.bundleId, 'matcher-1 #13');
 notStrictEqual(legacyAndroid.chooseBundle({ 'user-agent': webViewUA.replace('Chrome/100', 'Chrome/37') }), legacyAndroid.plan.baseline.bundleId, 'matcher-1 #14');
 
+const safariOptions = {
+  scope: ['es.set.intersection', 'es.iterator.concat', 'es.set.union'],
+  targets: { safari: '26.6', ios: '18.5' },
+};
+const safari = createService(safariOptions);
+const desktop = { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15' };
+const desktopZstd = { ...desktop, 'accept-encoding': 'gzip, zstd' };
+const ipad = createService({ ...safariOptions, targets: { ios: '17.4' } });
+const ipadBundle = ipad.plan.buckets.find(bucket => bucket.bundleId === ipad.chooseBundle(desktopZstd));
+deepStrictEqual(ipadBundle?.modules.toSorted(), ['es.iterator.concat', 'es.set.intersection'], 'matcher-3: cover desktop Safari on an iPad with only iOS declared');
+strictEqual(ipad.chooseBundle(desktop), ipad.plan.baseline.bundleId, 'matcher-3: keep the older iPad baseline without zstd');
+const pairedId = safari.chooseBundle(desktopZstd);
+const paired = safari.plan.buckets.find(bucket => bucket.bundleId === pairedId);
+deepStrictEqual(paired?.targets, { safari: '26.2', ios: '26.2' }, 'builder-1: compile for both possible engines');
+deepStrictEqual(paired.modules.toSorted(), ['es.iterator.concat', 'es.set.intersection'], 'matcher-3: include each engine requirement');
+strictEqual(safari.chooseBundle(desktop), safari.plan.baseline.bundleId, 'matcher-3: retain the older iPad floor without zstd');
+deepStrictEqual((await createServiceWithPlanner(safariOptions, createBuildPlan)).plan, safari.plan, 'buckets-1: both planners include the pair');
+await safari.start().warmed;
+strictEqual(safari.chooseBundle(desktopZstd), pairedId, 'matcher-3: stable selection after warm-up');
+parse(new TextDecoder().decode(await safari.bundles.get(pairedId, 'identity')), { ecmaVersion: 2015 });
+
 const webkit = createService({ targets: { ios: '16', safari: '16' }, scope: ['es.promise.with-resolvers'] });
 deepStrictEqual(webkit.plan.baseline.modules, ['es.promise.with-resolvers'], 'matcher-3 #1');
-for (const [platform, suffix] of [
-  ['Macintosh; Intel Mac OS X 10_15_7', 'Safari/605.1.15'],
-  ['iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Mobile/15E148 Safari/604.1'],
+for (const [platform, suffix, rule] of [
+  ['Macintosh; Intel Mac OS X 10_15_7', 'Safari/605.1.15', 'matcher-3'],
+  ['iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Mobile/15E148 Safari/604.1', 'resolver-4'],
 ]) {
   const userAgent = `Mozilla/5.0 (${ platform }) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 ${ suffix }`;
   const headers = { 'user-agent': userAgent };
-  strictEqual(webkit.chooseBundle(headers), webkit.plan.baseline.bundleId, `matcher-3 #2: ${ platform }`);
-  notStrictEqual(webkit.chooseBundle({ ...headers, 'accept-encoding': 'br, zstd' }), webkit.plan.baseline.bundleId, `matcher-3 #5: ${ platform }`);
+  strictEqual(webkit.chooseBundle(headers), webkit.plan.baseline.bundleId, `${ rule }: baseline without zstd for ${ platform }`);
+  notStrictEqual(webkit.chooseBundle({ ...headers, 'accept-encoding': 'br, zstd' }), webkit.plan.baseline.bundleId, `${ rule }: smaller bundle with zstd for ${ platform }`);
 }
 
 for (const [route, expected] of [

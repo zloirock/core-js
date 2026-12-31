@@ -6,7 +6,7 @@ import corpus from './user-agents.json' with { type: 'json' };
 import service from '../../packages/core-js-service/package.json' with { type: 'json' };
 
 const resolve = createResolver({ parseUserAgent });
-const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
+const CHROMIUM_TOKEN = /\bchr[0o]me\/(?<version>\d+(?:\.\d+)*)/i;
 
 ok(corpus.length, 'user-agents-1 #1: empty UA corpus');
 deepStrictEqual(corpus.filter(({ source, license }) => !/^https:\/\//.test(source) || !/^https:\/\//.test(license))
@@ -35,19 +35,31 @@ for (const [index, row] of corpus.entries()) {
     ok(target === null || target.engine === 'ios', `user-agents-2 #1: ${ row.browser } answered ${ target?.engine }`);
   }
 
+  if (row.frozenOS) strictEqual(target?.engine, 'ios', `user-agents-2 #7: ${ row.browser } needs an iOS target`);
   if (target?.engine === 'ios') {
     // An app can report a newer version than the frozen OS token.
     const reported = /(?:\bFBSV\/|\bDdg\/|; (?:iOS|iPadOS) )(?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version;
     const system = /\bOS (?<version>\d+(?:[._]\d+)*)/.exec(userAgent)?.groups.version;
-    const bound = (reported ?? system)?.replaceAll('_', '.');
-    if (bound !== undefined) {
+    if (row.frozenOS) {
+      strictEqual(system, '18_7', `user-agents-2 #7: ${ row.browser } needs a frozen OS token`);
+      ok(reported && compare(reported.replaceAll('_', '.'), '>', system.replaceAll('_', '.')), `user-agents-2 #7: ${ row.browser } needs a newer app version`);
+    }
+    for (const version of row.frozenOS ? [reported] : [system, reported]) {
+      if (version === undefined) continue;
+      const bound = version.replaceAll('_', '.');
       ok(compare(target.version, '<=', bound), `user-agents-2 #7: ${ row.browser } answered ${ target.version } over ${ bound }`);
     }
   }
 
+  if (row.engine === 'android' && userAgent.includes('; wv)')) {
+    const browser = resolve({ 'user-agent': userAgent.replace('; wv)', ')') });
+    strictEqual(browser?.engine, 'chrome-android', `resolver-6: ${ row.browser } without the WebView marker`);
+  }
+
   const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
-  if (chromium !== undefined && (target?.engine.startsWith('chrome') || target?.engine === 'android')) {
-    ok(compare(target.version, '<=', chromium), `user-agents-2 #2: ${ row.browser } answered ${ target.version } over ${ chromium }`);
+  const primaryChromium = chromium ?? /\bheadlesschrome\/(?<version>\d+(?:\.\d+)*)/i.exec(userAgent)?.groups.version;
+  if (primaryChromium !== undefined && (target?.engine.startsWith('chrome') || target?.engine === 'android')) {
+    ok(compare(target.version, '<=', primaryChromium), `user-agents-2 #2: ${ row.browser } answered ${ target.version } over ${ primaryChromium }`);
   }
 
   if (/\bMSIE 7\.0;.*\bTrident\/7\.0\b/.test(userAgent)) {

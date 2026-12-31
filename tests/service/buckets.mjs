@@ -35,6 +35,36 @@ function listModules(spec) {
 
 const plan = buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE });
 
+const safari = buildBuckets({
+  targets: { range: { safari: '26.2' }, list: ['26.10', '26.2'].map(version => ({ engine: 'safari', version, share: 0 })) },
+  listModules: () => SCOPE,
+  scope: SCOPE,
+  versions,
+  minify: true,
+});
+strictEqual(safari.buckets[0].targets.safari, '26.2', 'buckets-1: compile for the oldest version in a shared bundle');
+deepStrictEqual(safari.byEngine.get('safari').map(it => it.version), ['26.2', '26.10'], 'buckets-1: index versions in numeric order');
+
+const indexed = buildBuckets({
+  targets: {
+    range: { safari: '26', 'yandex-android': '20' },
+    list: [
+      { engine: 'safari', version: '26.4', share: 1 },
+      { engine: 'yandex-android', version: '20', share: 0 },
+    ],
+  },
+  listModules({ safari: version, ios }) {
+    if (version === '26') return SCOPE;
+    if (ios && version === '26.2') return ['es.set.intersection'];
+    return ['es.array.at'];
+  },
+  scope: SCOPE,
+  versions,
+  minify: true,
+});
+deepStrictEqual(indexed.buckets.map(bucket => bucket.targets), [{ safari: '26.4', 'yandex-android': '20' }], 'buckets-1: skip unrelated fallbacks and keep shared targets');
+strictEqual(indexed.byEngine.get('safari')[0].bundleId, indexed.buckets[0].bundleId, 'buckets-2: keep the indexed URL');
+
 // Pin the public script URL and cache directory for a fixed plan.
 const fixedScope = ['es.array.at'];
 const fixedPlan = buildBuckets({

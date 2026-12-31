@@ -18,7 +18,11 @@ function collectThresholds(data) {
     }
   }
 
-  for (const [engine, versions] of thresholds) thresholds.set(engine, [...versions].sort(compareVersions));
+  for (const [engine, versions] of thresholds) {
+    // Prefer 10.0 over 10 regardless of the order of modules in compat data.
+    const sorted = [...versions].sort((a, b) => compareVersions(a, b) || b.length - a.length);
+    thresholds.set(engine, sorted.filter((version, index) => !index || compareVersions(sorted[index - 1], version)));
+  }
   return thresholds;
 }
 

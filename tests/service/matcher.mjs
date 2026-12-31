@@ -72,13 +72,14 @@ function checkVersionParsing() {
     ...plan,
     byEngine: new Map([['chrome', [{ version: version('130'), bundleId: 'empty' }]]]),
   }, {
-    listModules: () => ['a'],
-    data: { a: { chrome: version('100'), opera: '80' } },
+    listModules: () => ['a', 'b'],
+    data: { a: { chrome: version('100'), opera: '80' }, b: { chrome: version('95'), opera: '70' } },
     external: { first: { chrome: version('60'), opera: '50' }, second: { chrome: version('61'), opera: '51' } },
   });
   const visitor = { engine: 'chrome', version: version('120'), alternate: { engine: 'opera', version: version('90') } };
   strictEqual(lookup(visitor), 'empty', 'target-2: both engines qualify through fallback');
-  deepStrictEqual(reads, { 60: 1, 61: 1, 90: 1, 100: 1, 120: 1, 130: 1 }, 'target-2: parse thresholds and visitor versions once');
+  strictEqual(lookup(visitor), 'empty', 'target-2: repeat a lookup with prepared thresholds');
+  deepStrictEqual(reads, { 60: 1, 61: 1, 90: 2, 95: 1, 100: 1, 120: 2, 130: 1 }, 'target-2: parse thresholds once across requests');
 
   strictEqual(match('android', version('151.0.7922.199')), 'chrome-80', 'matcher-1: WebView uses the Chrome Android row');
   strictEqual(reads['151.0.7922.199'], 1, 'target-2: parse the WebView version once');
@@ -93,6 +94,14 @@ const opera = { engine: 'opera', version: '50' };
 const chrome = { engine: 'chrome', version: '110' };
 strictEqual(matcher({ ...opera, alternate: chrome }), 'baseline', 'matcher-2: the larger primary set lacks a');
 strictEqual(matcher({ ...chrome, alternate: opera }), 'baseline', 'matcher-2: the larger alternate set lacks a');
+const joint = createMatcher(plan, {
+  listModules: () => plan.baseline.modules,
+  data: { a: { opera: '50' }, b: { opera: '50', chrome: '110' }, c: { chrome: '110' }, d: { opera: '50', chrome: '110' } },
+  external: { syntax: { chrome: '60', opera: '50' } },
+});
+const opera70 = { engine: 'opera', version: '70' };
+strictEqual(joint({ ...opera70, alternate: chrome }), 'chrome-80', 'matcher-2: a third bucket covers both mandatory modules');
+strictEqual(joint({ ...chrome, alternate: opera70 }), 'chrome-80', 'matcher-2: cover the same pair in either order');
 // Opera 70 needs c and Chrome 110 needs a. Neither candidate covers both.
 strictEqual(matcher({ engine: 'opera', version: '70', alternate: { engine: 'chrome', version: '110' } }), 'baseline', 'matcher-2 #3');
 strictEqual(matcher({ engine: 'opera', version: '70' }), 'opera-70', 'matcher-2 #4');
@@ -201,3 +210,6 @@ for (const older of [{ engine: 'safari', version: '9.1' }, { engine: 'chrome', v
 }
 strictEqual(createMatcher(fallbackPlan, { ...inputs, external: {} })(modern), 'full', 'matcher-1: missing syntax data');
 strictEqual(createMatcher(fallbackPlan, { ...inputs, data: {} })(modern), 'full', 'matcher-1: no support data for an omitted module');
+strictEqual(select({ ...modern, alternate: { engine: 'unknown', version: '150' } }), 'full', 'matcher-2: missing alternate syntax');
+const required = createMatcher(fallbackPlan, { ...inputs, data: { 'es.object.assign': data['es.object.assign'] } });
+strictEqual(required(modern), 'partial', 'matcher-1: use a candidate containing the mandatory module');

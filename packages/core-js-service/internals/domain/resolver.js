@@ -34,10 +34,10 @@ const REPORTED_IOS_TOKEN = /\bFBSV\/(?<facebook>\d+(?:\.\d+)*)|\((?:iPad|iPhone)
 // Read Safari's version after the platform group to exclude app versions.
 const IOS_SAFARI_VERSION_TOKEN = /\)\s*version\/(?<version>\d+(?:\.\d+)*)/i;
 const APPLE_DEVICE = /\blike mac os x\b/i;
-const IOS_BROWSER_TOKEN = /\b(?:CriOS|EdgiOS|FxiOS|OPiOS)\/\d/;
+const IOS_BROWSER_TOKEN = /\b(?:crios|edgios|fxios|opios)\/\d/i;
 // Firefox 147+ reports a fixed OS token. Use its supported iOS floor.
 // Focus reports the device OS and writes only its major app version.
-const FIREFOX_IOS_TOKEN = /\bFxiOS\/(?<version>\d+)\./;
+const FIREFOX_IOS_TOKEN = /\bfxios\/(?<version>\d+)\./i;
 const FIREFOX_IOS_LITERAL_SINCE = 147;
 const FIREFOX_IOS_FLOOR = '15.0';
 // Brave before 1.78 sends one fixed pair of iOS and Safari versions for each iOS major version.
@@ -54,25 +54,26 @@ const BRAVE_IOS_VERSIONS = new Map([
   ['17.6.1', '17.6.1'],
 ]);
 // Use explicit `zstd` support as a conservative iOS version signal.
-const ZSTD_IOS_SINCE = '26.2';
+export const ZSTD_IOS_SINCE = '26.2';
 
 const SAFARI_VERSION_TOKEN = /\bVersion\/(?<version>\d+(?:\.\d+)*)\s+Safari\/\d/;
 // The frozen AppleWebKit build establishes a minimum Safari version.
-const FROZEN_WEBKIT = /\bAppleWebKit\/605\.1\.15\b/;
+const FROZEN_WEBKIT = /\bapplewebkit\/605\.1\.15\b/i;
 const FROZEN_WEBKIT_SINCE = '11.1';
 
 // Chrome 69-71 and DuckDuckGo 7.12-7.24 send these pairs of macOS and Safari versions from iOS 10 in desktop mode.
 const IOS_10_DESKTOP_VERSIONS = new Map([['10.13.5', '11.1.1'], ['10.14', '12.0']]);
 // QtWebKit, WebKitGTK and WPE can claim a newer Safari version than their engine supports.
-const NON_APPLE_PLATFORM_TOKEN = /\b(?:linux|windows|x11)\b/i;
+const NON_APPLE_PLATFORM_TOKEN = /\b(?:linux\b|windows\b|x11\b|qt\/\d)/i;
 
 // Some LG televisions spell the Chromium token `Chr0me/`.
-const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
-const WEBVIEW_PLATFORM = /^[^(]*\([^()]*;\s*wv\)/;
+const CHROMIUM_TOKEN = /\bchr[0o]me\/(?<version>\d+(?:\.\d+)*)/i;
+const WEBVIEW_PLATFORM = /^[^(]*\([^()]*(?:\([^()]*\)[^()]*)*;\s*wv\)/;
+const SAMSUNG_BROWSER_TOKEN = /\bsamsungbrowser\/(?<version>\d+(?:\.\d+)*)/i;
 // Bowser also matches the end of product names such as Citizen/2.0.
 const TIZEN_TOKEN = /\btizen\b(?:[\s/](?<major>\d+))?/i;
 // EdgeHTML advertises a Chrome version for compatibility.
-const EDGE_HTML_TOKEN = /\bEdge\/\d/;
+const EDGE_HTML_TOKEN = /\bedge\/\d/i;
 // Accept `rv:` only with a Gecko version or build date.
 const GECKO_TOKEN = /\brv:(?<version>\d+(?:\.\d+)*)(?:[a-z]\w*)?\) Gecko\/(?<build>\d+(?:\.\d+)*)/;
 const GECKO_BUILD_DATE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\d{2})?$/;
@@ -129,12 +130,19 @@ export default function createResolver({ parseUserAgent }) {
     // A legacy Android Browser Version/ token cannot establish a Chromium version.
     if (identified.engine === 'android' && isChromiumWebViewVersion(identified.version)) return null;
 
-    if (identified.engine === 'chrome-android' && WEBVIEW_PLATFORM.test(userAgent)) {
+    if (identified.engine === 'chrome' || identified.engine === 'chrome-android') {
       const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
       if (chromium !== undefined) {
         const version = lowerVersion(identified.version, chromium);
-        return toTarget(isChromiumWebViewVersion(version) ? 'android' : 'chrome-android', version);
+        const webView = identified.engine === 'chrome-android' && WEBVIEW_PLATFORM.test(userAgent);
+        return toTarget(webView && isChromiumWebViewVersion(version) ? 'android' : identified.engine, version);
       }
+    }
+
+    if (system === 'android' && identified.engine === 'samsung' && WEBVIEW_PLATFORM.test(userAgent)) {
+      // Bowser can mistake the WebView's Version/4.0 for the Samsung Internet version.
+      const samsung = SAMSUNG_BROWSER_TOKEN.exec(userAgent);
+      if (samsung) identified.version = samsung.groups.version;
     }
 
     const chromium = chromiumUnder(identified, userAgent, chromiumEngine);
@@ -158,18 +166,17 @@ function iosVersion(userAgent, zstd) {
   const system = (version ?? like)?.replaceAll(/[ _]/g, '.');
   const stated = /^\d/.test(system) && !FROZEN_IOS_VERSIONS.has(system) ? system : undefined;
   const { facebook, model } = REPORTED_IOS_TOKEN.exec(userAgent)?.groups ?? {};
-  const reported = facebook ?? model?.replaceAll('_', '.');
+  const safari = appleDevice ? IOS_SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version : undefined;
+  const duckDuckGo = safari && userAgent.includes(' Mobile/') && userAgent.endsWith(` Ddg/${ safari }`);
+  const reported = facebook ?? model?.replaceAll('_', '.') ?? (duckDuckGo ? safari : undefined);
 
   if (stated !== undefined && reported !== undefined) return lowerVersion(stated, reported);
 
-  const safari = appleDevice ? IOS_SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version : undefined;
   if (safari !== undefined && BRAVE_IOS_VERSIONS.get(system) === safari) return `${ Number.parseInt(system, 10) }.0`;
 
   if (stated !== undefined || reported !== undefined) return stated ?? reported;
 
   if (!FROZEN_IOS_VERSIONS.has(system)) return safari;
-
-  if (safari !== undefined && userAgent.includes(' Mobile/') && userAgent.endsWith(` Ddg/${ safari }`)) return safari;
 
   // Firefox can send the mobile Safari string with both the OS and Version/ fixed.
   if (safari !== undefined) return lowerVersion(safari, zstd ? ZSTD_IOS_SINCE : FIREFOX_IOS_FLOOR);
@@ -184,7 +191,7 @@ function asksForZstd(headers, acceptedEncodings = parseAcceptEncoding(headers['a
 function onIOS(userAgent, zstd) {
   const firefoxMajor = Number(FIREFOX_IOS_TOKEN.exec(userAgent)?.groups.version);
 
-  // Firefox 20 hardcodes iOS 13.0 on devices down to iOS 11.4.
+  // The mobile user agent of Firefox 20 hardcodes iOS 13.0 on devices down to iOS 11.4.
   if (firefoxMajor === 20) return toTarget('ios', '11.4');
   if (firefoxMajor >= FIREFOX_IOS_LITERAL_SINCE) {
     return toTarget('ios', zstd ? ZSTD_IOS_SINCE : FIREFOX_IOS_FLOOR);
@@ -228,7 +235,7 @@ function fallbackTarget(userAgent, system, chromiumEngine) {
 }
 
 function chromiumUnder(target, userAgent, chromiumEngine) {
-  if (target === null || target.engine.startsWith('chrome') || EDGE_HTML_TOKEN.test(userAgent)) return null;
+  if (target.engine.startsWith('chrome') || EDGE_HTML_TOKEN.test(userAgent)) return null;
 
   const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
 
@@ -236,5 +243,5 @@ function chromiumUnder(target, userAgent, chromiumEngine) {
 }
 
 function alsoOn(target, other) {
-  return target === null || other === null ? target : { ...target, alternate: other };
+  return other === null ? target : { ...target, alternate: other };
 }

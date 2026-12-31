@@ -1,5 +1,9 @@
 // exclude / minor / patch
 export default {
+  '@core-js/service': {
+    // Recheck the UA corpus before changing Bowser (user-agents-3).
+    bowser: 'exclude',
+  },
   'tests/babel-plugin-v7': {
     '@babel/*': 'minor',
   },
