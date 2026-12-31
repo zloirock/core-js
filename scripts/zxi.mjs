@@ -54,13 +54,19 @@ function reportUnfinishedScript() {
   process.exitCode ||= 13;
 }
 
-process.once('beforeExit', reportUnfinishedScript);
+// The script can resume after beforeExit. Wait for exit to report a pending import.
+function onBeforeExit() {
+  process.prependOnceListener('exit', reportUnfinishedScript);
+}
+
+process.once('beforeExit', onBeforeExit);
 const start = Date.now();
 
 try {
   await import(`../${ FILE }`);
 } finally {
-  process.off('beforeExit', reportUnfinishedScript);
+  process.off('beforeExit', onBeforeExit);
+  process.off('exit', reportUnfinishedScript);
   releaseIdleStdin();
 }
 
