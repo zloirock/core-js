@@ -3813,7 +3813,9 @@ checkSnapshotPrePassTwiceWarn();
 // here rather than surviving as a warning that lies about what is supported
 async function checkBundlerSupportSurface() {
   const exported = await import('../../packages/core-js-unplugin/index.js');
-  const subEntries = new Set(Object.keys(unpluginPackage.exports).filter(key => key !== '.').map(key => key.slice(2)));
+  const subEntries = new Set(Object.keys(unpluginPackage.exports)
+    .filter(key => key !== '.' && key !== './package.json')
+    .map(key => key.slice(2)));
   const packageDir = path.resolve('../../packages/core-js-unplugin');
   for (const name of KNOWN_BUNDLERS) {
     check(`bundler support/'${ name }' has a named export`, typeof exported[name], 'function');

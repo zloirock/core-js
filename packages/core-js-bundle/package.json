@@ -43,7 +43,6 @@
     "WeakSet",
     "TypedArray",
     "Promise",
-    "Observable",
     "Symbol",
     "Iterator",
     "AsyncIterator",

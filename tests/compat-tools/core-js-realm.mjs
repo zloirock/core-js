@@ -37,7 +37,7 @@ function entryFile(definition) {
 
 // Force just the static under test. Other entries can depend on its native implementation.
 export function staticRealm(owner, method, mode) {
-  const context = createContext();
+  const context = createContext(mode === 'native' && owner === 'URL' ? { URL } : undefined);
   if (mode === 'native') return runInContext(`typeof globalThis.${ owner }?.${ method }`, context) === 'function' ? context : null;
   const definition = statics[owner]?.[method];
   if (!definition?.global) return null;

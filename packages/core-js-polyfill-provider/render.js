@@ -2028,7 +2028,8 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   if (plan.missingKey) {
     const { entry, hintName } = plan.selectedWriter?.constructorPure ?? plan.staticPure;
     const receiver = spellRecv();
-    if (plan.realm || plan.selectedWriter?.receiverInitial && hostSlotNode(receiver).type === 'Identifier') {
+    if (plan.realm || !plan.borrowedStatic && (plan.selectedWriter?.receiverInitial || plan.selectedWriter?.receiverWriter)
+      && hostSlotNode(receiver).type === 'Identifier') {
       let test = plan.selectedWriter
         && missingStaticTest(plan.missingKey, cloneNode(receiver), plan.selectedWriter, injectImport, plan.servesMissingOwner);
       if (plan.realm) {

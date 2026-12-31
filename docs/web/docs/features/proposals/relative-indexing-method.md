@@ -25,7 +25,7 @@ class %TypedArray% {
 core-js/proposals/relative-indexing-method
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/at
 { core-js, @core-js/pure }/es|stable|actual|full/string(/prototype)/at
-core-js/es|stable|actual|full/typed-array/at
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/at
 ```
 
 ## Examples

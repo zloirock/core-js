@@ -1860,7 +1860,12 @@ export function capturedRealmConstructor(node, { scope, path, adapter, resolveSt
       } else name = known;
     }
   }
-  return name && (realm || isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)) ? { name, path: at, conditional, realm } : null;
+  if (!name || !realm && !isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)) return null;
+  // The answer belongs to the source tree: an emitter may move or replace the node before the alias is read.
+  // `true` marks a capture ahead of every store: it holds the original constructor for good.
+  const writer = !realm && (adapter.repeatedGlobalWriter?.(name, at) ?? !isMutatedGlobalSlot(adapter, name, { node: at.node, path: at }));
+  // A visitor can also replace a class base, while the class itself stays in the tree.
+  return { name, path: bare && !source.readNode ? path : at, conditional, realm, writer };
 }
 
 // does a hinted alias still name the pristine realm `hint`? the alias CAPTURES the realm where its declaration
@@ -2954,7 +2959,7 @@ export function decidedLiveOperand(node, ctx) {
 // the name and symbol walks can still meet the same choice along many paths.
 function guardedKeyAnswer(kind, context, node, seen, question) {
   const outer = keyScope;
-  keyScope = presenceScope ?? outer ?? presenceReadScope();
+  keyScope = presenceReadScope(true, presenceScope, outer);
   try {
     return guardedCanonAnswer(kind, context, node, seen, question, keyScope);
   } finally {
@@ -4470,11 +4475,8 @@ const selfReadSlots = createInstanceNodeCache();
 
 // the adapter an instance was created with, whichever view of it asks (`readKeepingAdapter`, a value proof's)
 function instanceAdapter(adapter) {
-  let instance = adapter;
-  for (let above = Object.getPrototypeOf(instance); above && above !== Object.prototype; above = Object.getPrototypeOf(above)) {
-    instance = above;
-  }
-  return instance;
+  for (let above; (above = Object.getPrototypeOf(adapter)) && above !== Object.prototype;) adapter = above;
+  return adapter;
 }
 
 // the marks of one build, an instance's own: a tree transformed again, edited in between, is judged anew, and so is
@@ -4490,25 +4492,28 @@ function buildMarks(marks, { adapter, path }) {
 
 // the slot a destructured parameter reads off its argument. a pairing that asks for itself finds nothing, and
 // neither does such a one reached from another: each arm of a selection between such calls would go round again.
-// a pairing that reads none of itself, a reader standing after the loop, still follows it
-function argumentSlotValue(pattern, { node, ctx, seen }, name) {
+// a pairing that reads none of itself, a reader standing after the loop, still follows it.
+// The first mark can change later pairings. Once both arguments are known self-reads,
+// a global walk can report the active name as a local cut (`refuseReentry`).
+function argumentSlotValue(pattern, { node, ctx, seen }, name, key = node) {
   const selfRead = buildMarks(selfReadArguments, ctx);
-  if (argumentsInFlight.has(node)) selfRead.add(node);
-  if (selfRead.has(node) && [...argumentsInFlight].some(arg => selfRead.has(arg))) {
-    refuseReentry();
+  const blocker = selfRead.has(key) && [...argumentsInFlight].find(arg => selfRead.has(arg));
+  if (blocker || argumentsInFlight.has(key)) {
+    if (!blocker) selfRead.add(key);
+    refuseReentry(ctx.adapter.method === 'usage-global' && blocker?.type === 'Identifier' && argumentsInFlight, blocker);
     return null;
   }
-  argumentsInFlight.add(node);
+  argumentsInFlight.add(key);
   try {
     const value = withReentrantQuestion(() => certainPairedSlotValue({ pattern, init: node, name, ctx, seen }), 'lookup');
     // a slot the source spells out is a node of its own, which the walk knows already. a minted read borrows the
     // span of its receiver, or has none where the receiver has none
-    if (value && selfRead.has(node) && (nodePositionKey(value.node) === null || borrowsReceiverSpan(value.node))) {
+    if (value && selfRead.has(key) && (nodePositionKey(value.node) === null || borrowsReceiverSpan(value.node))) {
       buildMarks(selfReadSlots, ctx).add(value.node);
     }
     return value;
   } finally {
-    argumentsInFlight.delete(node);
+    argumentsInFlight.delete(key);
   }
 }
 
@@ -4576,7 +4581,7 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
     // carrying the ADVANCED set read a second hop through the same callee NAME as a cycle and
     // answered nothing at all (`pick(pick(Array)).from` lost its polyfill on both methods); what
     // ends this descent is the finite tree, since every step moves strictly inward
-    let source;
+    let source, key;
     if (param.type === 'AssignmentPattern' && !argumentOverridesSlot(
       resolved.args,
       argIndex,
@@ -4596,6 +4601,8 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
       const globalName = value?.type === 'Identifier' && isStaticPlacement(value.name)
         && !hop.ctx.adapter.getBinding({ scope: hop.ctx.scope, name: value.name, path: hop.ctx.path, read: value });
       if (param.type === 'AssignmentPattern' && !ALWAYS_TRUTHY_OBJECT_NODES.has(value?.type) && !globalName) return null;
+      // Share a name across adapter views and transparent wrappers. Pair the source as written.
+      if (value?.type === 'Identifier') key = value;
       source = { ...hop, node: argument, seen: new Set(hop.seen) };
     }
     // ... and a CONTAINER argument is read by its SLOTS, so the literal standing at the call site has
@@ -4609,7 +4616,7 @@ function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
         && !paramReturnsTheValue(callee, dropLeadingThisParam(callee.params).indexOf(param)) ? null : source;
     }
     // ... while a destructured parameter's leaf holds the slot its pattern names, read at the call
-    const value = argumentSlotValue(target, source, tail.name);
+    const value = argumentSlotValue(target, source, tail.name, key);
     return value ? { ...source, node: value.node, ctx: { ...source.ctx, scope: value.scope } } : null;
   }
   // a body that never READS a param yields the same value for every argument (`(x) => globalThis`,
@@ -5900,6 +5907,8 @@ export function resolveKey({
   requireInitialized = false,
   plusOperand = false,
 }) {
+  // Only 'whole' keeps calls inside a template or addition. A receiver rewrite can replay just a top-level call.
+  const keepsParts = keepsKeyNode === 'whole' && keepsKeyNode;
   while (true) {
     // an over-deep chain and an ABSENT key answer alike: a mutator called with fewer arguments than it
     // takes (`Object.defineProperty(target)`) leaves the key slot empty - legal source that throws at
@@ -5937,41 +5946,6 @@ export function resolveKey({
     if (adapter.isStringLiteral(node) || isNumericLiteralKeyNode(node)) {
       return adapter.isStringLiteral(node) ? adapter.getStringValue(node) : plusOperand ? node.value : String(node.value);
     }
-    // `at` -> 'at'; `${'iter'}${'ator'}` -> 'iterator' when every interpolation resolves to a literal
-    if (node.type === 'TemplateLiteral') {
-      const single = singleQuasiString(node);
-      if (single !== null) return single;
-      let out = '';
-      for (let i = 0; i < node.quasis.length; i++) {
-        // tagged template with invalid escape (`\\xZ`, `\\u{...}`) leaves `cooked === null`
-        // post-ES2018. bailing here is right - the cooked form is what runtime concat would
-        // see, so we can't form a valid lookup key without it
-        const { cooked } = node.quasis[i].value;
-        if (cooked === null || cooked === undefined) return null;
-        out += cooked;
-        if (i < node.expressions.length) {
-          // fork `seen` per interpolation - same-binding reuse (`${k}${k}`) must not
-          // trip the cycle guard after the first interpolation mutates a shared Set.
-          // mirrors the fork pattern in the BinaryExpression `+` branch below
-          const part = resolveKey({
-            scope,
-            adapter,
-            path,
-            resolveStaticKey,
-            usageNode,
-            bailOnSideEffectKey,
-            requireInitialized,
-            node: node.expressions[i],
-            computed: true,
-            seen: new Set(seen),
-            depth: depth + 1,
-          });
-          if (part === null) return null;
-          out += part;
-        }
-      }
-      return out;
-    }
     if (node.type === 'Identifier' && computed) {
       const hop = followKeyIdentifier({ node, seen, scope, adapter, path, usageNode, requireInitialized });
       if (hop?.symbolKey) return plusOperand ? null : hop.symbolKey;
@@ -5983,39 +5957,54 @@ export function resolveKey({
         continue;
       }
     }
-    // string concatenation: 'a' + 'b'
-    if (node.type === 'BinaryExpression' && node.operator === '+') {
-      // fork `seen` per branch so `a + a` (same binding both sides) doesn't mis-trigger the
-      // cycle guard on the right branch after the left added `a` to the shared Set
-      const left = resolveKey({
+    // Two calls or aliases can reach the same return expression at every level.
+    // Share its fold within the current question, with each operand's own cycle guard.
+    if (node.type === 'TemplateLiteral' || node.type === 'BinaryExpression' && node.operator === '+') {
+      if (node.type === 'TemplateLiteral' && !node.expressions.length) return singleQuasiString(node);
+      const inputs = {
         scope,
         adapter,
         path,
         resolveStaticKey,
         usageNode,
         bailOnSideEffectKey,
+        keepsKeyNode: keepsParts,
         requireInitialized,
-        plusOperand: true,
-        node: node.left,
         computed: true,
-        seen: new Set(seen),
         depth: depth + 1,
+      };
+      const answer = guardedKeyAnswer(resolveKey, [...Object.values(inputs), plusOperand], node, seen, () => {
+        if (node.type === 'BinaryExpression') {
+          const [left, right] = [node.left, node.right].map(operand => resolveKey({
+            ...inputs,
+            node: operand,
+            plusOperand: true,
+            seen: new Set(seen),
+          }));
+          if (left === null || right === null) return null;
+          try {
+            return plusOperand ? left + right : String(left + right);
+          } catch (error) {
+            if (error instanceof RangeError) return null;
+            throw error;
+          }
+        }
+        let out = '';
+        for (let i = 0; i < node.quasis.length; i++) {
+          const { cooked } = node.quasis[i].value;
+          if (cooked === null || cooked === undefined) return null;
+          const value = i < node.expressions.length ? resolveKey({ ...inputs, node: node.expressions[i], seen: new Set(seen) }) : '';
+          if (value === null) return null;
+          try {
+            out += cooked + value;
+          } catch (error) {
+            if (error instanceof RangeError) return null;
+            throw error;
+          }
+        }
+        return out;
       });
-      const right = resolveKey({
-        scope,
-        adapter,
-        path,
-        resolveStaticKey,
-        usageNode,
-        bailOnSideEffectKey,
-        requireInitialized,
-        plusOperand: true,
-        node: node.right,
-        computed: true,
-        seen: new Set(seen),
-        depth: depth + 1,
-      });
-      if (left !== null && right !== null) return plusOperand ? left + right : String(left + right);
+      if (answer !== null || node.type === 'TemplateLiteral') return answer;
     }
     // Symbol.X computed access - Symbol.iterator, Symbol['iterator'], Symbol[key] where key = 'iterator'
     // fork `seen` per side so shared-binding probe (e.g. `obj[s[s]]` re-entering `s`) doesn't

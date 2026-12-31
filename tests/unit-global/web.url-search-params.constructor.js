@@ -63,12 +63,12 @@ const bunVersion = GLOBAL.process?.versions?.bun?.split('.') || [];
 const BUN_VERSION = bunVersion.length ? bunVersion[0] * 1e6 + bunVersion[1] * 1e3 + +bunVersion[2] : 0;
 // Bun 0.4.0-1.0.3 uses the polyfill because of the origin of blob URLs.
 const BUN_NATIVE = BUN_VERSION >= 1000004;
-// Native Node 10-27 alpha, Bun 1.0.4-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.
+// Native Node 10-27 alpha, Bun 0.1.1-1.4.4 and Safari 14.1-26.6.2 close iterators on conversion errors.
 // Current Web IDL does not close them; changing this is discussed in:
 // https://github.com/whatwg/webidl/issues/895
 // https://github.com/whatwg/webidl/pull/1662
 const SEQUENCE_ITERATOR_CLOSE = NODE_SEQUENCE_EARLY || BUN_NATIVE || SAFARI_NATIVE;
-// Native Safari 15.4-27.0.1 and Bun 1.0.4-1.4.4 keep exhausted iterators done.
+// Native Safari 15.4-27.0.1 and Bun 0.1.1-1.4.4 keep exhausted iterators done.
 // Bun: https://github.com/oven-sh/bun/issues/48347
 // Related WebKit behavior: https://bugs.webkit.org/show_bug.cgi?id=157453
 // Native Deno 1.2-1.11.1 did the same; fixed in 1.11.2: https://github.com/denoland/deno/pull/11005
@@ -1934,7 +1934,7 @@ const RESPONSE_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_EARLY || DENO_FETCH_L
 // https://chromium-review.googlesource.com/c/chromium/src/+/1116418
 const REQUEST_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 69;
 // Node 18-27 alpha and Deno 1.2-2.9.7 call overridden URLSearchParams#toString.
-// The wrapper handles this in Bun before 0.5.7.
+// Native Bun 0.1.1-0.5.6 has the same bug. The wrapper handles it. Fixed in Bun 0.5.7.
 // Node: https://github.com/nodejs/undici/issues/6195
 // Deno: https://github.com/denoland/deno/issues/37157
 // https://fetch.spec.whatwg.org/#concept-bodyinit-extract
@@ -1961,7 +1961,7 @@ const UNDICI_REQUEST_INPUT = GLOBAL.process?.versions?.undici === '5.26.3';
 // and passes the other options through an object that inherits from the dictionary.
 // The native Request of Deno 1.2-1.9.0 does not set the form type, so the wrapper is used there too.
 // Chrome 42-48 has no native URLSearchParams, the native Response of Chrome 49-53 does not set the form type.
-// In Bun 0.4.0-0.5.6 the wrapper supplies the implicit form type, but Request.signal is still missing.
+// Native Bun before 0.5.7 omits the implicit form type and Request.signal. The wrapper only adds the type.
 // https://github.com/oven-sh/bun/pull/2051
 // https://github.com/oven-sh/bun/pull/2097
 const REQUEST_INIT_WRAPPED = DENO_VERSION > 0 && DENO_VERSION < 102 || DENO_FETCH_LEGACY

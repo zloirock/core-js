@@ -1,13 +1,16 @@
 import { deepEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import compat from '@core-js/compat/compat.js';
+import getEntriesListForTargetVersion from '@core-js/compat/get-entries-list-for-target-version.js';
+import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version.js';
 import { formatReceived, patternToRegExp, safeStringify, toStatelessRegExp, validatePatternList } from '@core-js/compat/helpers';
 
-// The default-target cases run without Browserslist environment overrides.
+// Keep environment overrides and parent Browserslist configs out of the default-target cases.
 delete process.env.BROWSERSLIST;
 delete process.env.BROWSERSLIST_CONFIG;
 delete process.env.BROWSERSLIST_DISABLE_CACHE;
 delete process.env.BROWSERSLIST_STATS;
+process.env.BROWSERSLIST_ROOT_PATH = process.cwd();
 
 deepEqual(compat({
   modules: [
@@ -123,12 +126,23 @@ deepEqual(compat({
 const configPath = await fs.promises.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-compat-')));
 const configFile = path.join(configPath, 'targets');
 const options = { modules: 'es.array.at', configPath };
-const { env } = process;
+const { cwd, env } = process;
 const workingDirectory = process.cwd();
 try {
   await fs.writeFile(configFile, 'ie 11');
   process.env = { ...env, BROWSERSLIST_ROOT_PATH: configPath };
   deepEqual(compat(options).list, ['es.array.at'], 'no browserslist config');
+
+  process.chdir(configPath);
+  const intersect = { esmodules: 'intersect' };
+  for (const inverse of [false, true]) {
+    deepEqual(
+      compat({ targets: intersect, inverse }),
+      compat({ targets: { ...intersect, browsers: 'defaults' }, inverse }),
+      'intersect without a config uses Browserslist defaults',
+    );
+  }
+  process.chdir(workingDirectory);
 
   process.env.BROWSERSLIST = 'chrome 100';
   deepEqual(compat(options).list, [], 'BROWSERSLIST');
@@ -139,8 +153,16 @@ try {
   deepEqual(compat(options).targets, { 'es.array.at': { ie: '11' } }, 'BROWSERSLIST_CONFIG');
   deepEqual(compat({ ...options, targets: { node: 0 } }).targets, { 'es.array.at': { node: '0' } }, 'numeric zero is an explicit target');
 
-  // applications built in one process with their own versions of the package from `extends`
   delete process.env.BROWSERSLIST_CONFIG;
+  const named = path.join(configPath, 'named');
+  await fs.outputJson(path.join(named, 'package.json'), { browserslist: { production: ['ie 11'] } });
+  process.env.BROWSERSLIST_ENV = 'test';
+  deepEqual(compat({ configPath: named }), compat({ ignoreBrowserslistConfig: true }), 'no query for this environment');
+  process.env.BROWSERSLIST_ENV = 'production';
+  deepEqual(compat({ configPath: named }), compat({ targets: 'ie 11' }), 'matching environment');
+  delete process.env.BROWSERSLIST_ENV;
+
+  // applications built in one process with their own versions of the package from `extends`
   const project = path.join(configPath, 'project');
   const application = path.join(project, 'application');
   for (const [directory, query] of [[project, 'chrome 100'], [application, 'ie 11']]) {
@@ -148,6 +170,14 @@ try {
     await fs.outputFile(path.join(directory, '.browserslistrc'), 'extends browserslist-config-shared');
     await fs.outputFile(path.join(directory, 'config/.browserslistrc'), 'extends browserslist-config-shared\nfirefox 50');
   }
+  process.chdir(application);
+  deepEqual(compat({ targets: intersect }), compat({ ignoreBrowserslistConfig: true }), 'intersect removes the only configured engine');
+  process.chdir(path.join(application, 'config'));
+  deepEqual(
+    compat({ targets: intersect, configPath: project, ignoreBrowserslistConfig: true }),
+    compat({ targets: { firefox: 60 } }),
+    'intersect drops IE and raises Firefox in the working directory config despite top-level lookup options',
+  );
   for (const [directory, targets, query] of [
     [undefined],
     ['./config', { firefox: '50' }],
@@ -160,10 +190,52 @@ try {
     process.chdir(application);
     deepEqual(compat({ ...options, configPath: directory }).targets['es.array.at'], { ...targets, ie: '11' }, message);
   }
+
+  // A different major distinguishes the project's dependency from the installed version even before the first v4 release.
+  delete process.env.BROWSERSLIST;
+  await fs.writeJson(path.join(project, 'package.json'), { dependencies: { 'core-js': '4.0.0' } });
+  const installed = path.join(application, 'node_modules/core-js/package.json');
+  // Block resolution outside the fixture even if a parent directory provides core-js.
+  await fs.outputJson(path.join(configPath, 'node_modules/core-js/package.json'), { exports: {} });
+  await fs.outputJson(path.join(project, 'node_modules/core-js/package.json'), { version: '4.0.0' });
+  for (const select of [
+    getEntriesListForTargetVersion,
+    getModulesListForTargetVersion,
+    version => compat({ modules: 'es.array.at', targets: { ie: 11 }, version }),
+  ]) {
+    process.chdir(configPath);
+    throws(() => select('node_modules'), TypeError, 'unresolvable installed manifest');
+    process.cwd = () => project;
+    deepEqual(select('package.json'), select('4.0.0'), 'supported version from package.json');
+    process.cwd = cwd;
+    process.chdir(project);
+    deepEqual(select('node_modules'), select('4.0.0'), 'installed version in the parent project');
+    process.chdir(application);
+    await fs.writeJson('package.json', { dependencies: { 'core-js': '3.0.0' } });
+    throws(() => select('package.json'), RangeError, 'unsupported version from package.json');
+    await fs.writeFile('package.json', '\uFEFF{"dependencies":{"core-js":">=4 <5.0"}}');
+    deepEqual(select('package.json'), select('4.0'), 'updated dependency range can omit the minor version');
+    await fs.outputJson(installed, { version: '3.0.0' });
+    throws(() => select('node_modules'), RangeError, 'the local install takes precedence over the parent');
+    await fs.writeJson('package.json', { dependencies: { 'core-js': '*' } });
+    throws(() => select('package.json'), RangeError, 'wildcard uses the local install');
+    await fs.writeFile(installed, '\uFEFF{"version":"4.0.0"}');
+    deepEqual(select('node_modules'), select('4.0'), 'updated installed version');
+    for (const version of ['>=3 <4.0', '>=4 <5.0']) {
+      throws(() => select(version), { name: 'TypeError', message: /minor component required/ }, version);
+    }
+    deepEqual(select('>=4.0 <5'), select('4.0'), 'explicit range with a minor version');
+  }
 } finally {
-  process.chdir(workingDirectory);
+  process.cwd = cwd;
   process.env = env;
-  await fs.remove(configPath);
+  try {
+    process.chdir(workingDirectory);
+    await fs.remove(configPath);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }
 
 // --- toStatelessRegExp ---
@@ -317,6 +389,19 @@ deepEqual(compat({ modules: ['es.math.sign', 'es.array.at'], exclude: 'es\\.math
 deepEqual(compat({ modules: 'es.math.sign', exclude: 'es.math.sign' }).list, [], 'exclude subtracts even the same filter');
 deepEqual(compat({ modules: [] }).list, [], 'an empty list selects nothing');
 
+const excludeEntry = {
+  modules: ['es.array.flat', 'es.array.includes', 'es.array.species', 'es.array.unscopables.flat'],
+  exclude: 'stable/array/flat',
+};
+deepEqual(compat({ ...excludeEntry, targets: { ie: 11 } }), {
+  list: ['es.array.includes'],
+  targets: { 'es.array.includes': { ie: '11' } },
+}, 'exclude all modules of an entry point');
+deepEqual(compat({ ...excludeEntry, targets: { chrome: 100 }, inverse: true }), {
+  list: ['es.array.includes'],
+  targets: { 'es.array.includes': {} },
+}, 'inverse respects an excluded entry point');
+
 for (const flags of ['g', 'y', 'gy']) {
   const filter = new RegExp('es\\.math\\.', flags);
   filter.lastIndex = 3;
@@ -336,6 +421,12 @@ for (const flags of ['y', 'gy']) {
     message: `Specified invalid module name or pattern: /math\\./${ flags }`,
   }, `a filter with the ${ flags } flag matches from the start of a module name`);
 }
+
+deepEqual(
+  compat({ modules: /./, version: '4.0', targets: { ie: 11 } }),
+  compat({ modules: getModulesListForTargetVersion('4.0'), targets: { ie: 11 } }),
+  'an explicit version limits the selection to modules available in that release',
+);
 
 for (const version of [null, undefined]) {
   deepEqual(compat({ version }), compat(), `version: ${ version } means the latest version`);
@@ -363,7 +454,7 @@ for (const targets of [
   { browsers: [] },
   { browsers: {} },
   { esmodules: false },
-  { esmodules: 'intersect' },
+  { esmodules: 'intersect', browsers: [] },
   { esmodules: 'intersect', browsers: 'ie 11' },
   'kaios 2.5',
   'and_uc 15.5',
@@ -449,10 +540,12 @@ for (const targets of ['safari TP', { safari: 'tp' }, { browsers: { safari: 'lat
   }, 'latest Safari needs polyfills only for unsupported features');
 }
 
+const { list: forward } = compat({ targets: { esmodules: true } });
 const { list: inverted1 } = compat({ targets: { esmodules: true }, inverse: true });
 
 ok(inverted1.includes('es.symbol.iterator'), 'inverse #1');
-ok(!inverted1.includes('esnext.iterator.range'), 'inverse #2');
+ok(forward.includes('esnext.promise.all-keyed'), 'the default selection includes Promise.allKeyed');
+ok(!inverted1.includes('esnext.promise.all-keyed'), 'inverse #2');
 ok(!inverted1.includes('es.array.at'), 'inverse #3');
 
 const { list: inverted2 } = compat({ modules: 'es/math', targets: { esmodules: true }, inverse: true });

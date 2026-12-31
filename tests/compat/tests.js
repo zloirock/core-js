@@ -2409,7 +2409,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }],
   'es.typed-array.species': function () {
     // Constructor wrappers inherit this getter from %TypedArray%.
-    return Int8Array[Symbol.species] === Int8Array;
+    var TypedArray = Object.getPrototypeOf(Int8Array);
+    return TypedArray[Symbol.species] === TypedArray && Int8Array[Symbol.species] === Int8Array;
   },
   'es.typed-array.subarray': function () {
     return Int8Array.prototype.subarray.call(new Float32Array([1, 2, 3]), 0, 1) instanceof Float32Array;
@@ -2425,7 +2426,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Int8Array.prototype.toString === Array.prototype.toString;
   },
   'es.typed-array.to-string-tag': function () {
-    return new Int8Array(1)[Symbol.toStringTag] === 'Int8Array';
+    var TypedArrayPrototype = Object.getPrototypeOf(Int8Array.prototype);
+    var getter = Object.getOwnPropertyDescriptor(TypedArrayPrototype, Symbol.toStringTag).get;
+    return new Int8Array(1)[Symbol.toStringTag] === 'Int8Array' && getter.call(new Uint8Array(1)) === 'Uint8Array';
   },
   'es.typed-array.to-reversed': typedArrayMethodAcceptsOtherClasses('toReversed'),
   'es.typed-array.to-sorted': [typedArrayMethodAcceptsOtherClasses('toSorted'), function () {

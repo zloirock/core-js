@@ -1,6 +1,6 @@
 # Service tests
 
-Node `^22.18.0 || >=24.11.0` through `npm run zxi`. The zx globals are ambient.
+Use the [development baseline](../../AGENTS.md#target-environment) through `npm run zxi`. The zx globals are ambient.
 
 - Run `npm run test-service` for the library and standalone container. Set `RUN_SERVICE_DOCKER_TEST=1` to include the image build and smoke tests.
 - When testing an invariant, include its identifier in the assertion message. For other checks, describe the expected behavior.

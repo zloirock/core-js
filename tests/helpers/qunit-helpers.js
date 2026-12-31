@@ -1,5 +1,7 @@
 import { GLOBAL } from './constants.js';
-import Symbol from '@core-js/pure/es/symbol';
+// The full Symbol entry would install Function.prototype[@@hasInstance] before its global test.
+import Symbol from '@core-js/pure/es/symbol/constructor';
+import ITERATOR from '@core-js/pure/es/symbol/iterator';
 import globalThis from '@core-js/pure/es/global-this';
 import assign from '@core-js/pure/es/object/assign';
 import isIterable from '@core-js/pure/es/is-iterable';
@@ -16,7 +18,7 @@ function toPropertyKey(it) {
 }
 
 // for Babel / Regenerator runtime
-if (!globalThis.Symbol || toPropertyKey(globalThis.Symbol.iterator) !== toPropertyKey(Symbol.iterator)) {
+if (!globalThis.Symbol || toPropertyKey(globalThis.Symbol.iterator) !== toPropertyKey(ITERATOR)) {
   globalThis.Symbol = Symbol;
 }
 
@@ -71,7 +73,7 @@ assign(assert, {
   },
   isIterable(actual, message = 'The value is iterable') {
     this.pushResult({
-      result: GLOBAL.PURE ? isIterable(actual) : typeof (actual?.[Symbol.iterator] ?? actual?.['@@iterator']) == 'function',
+      result: GLOBAL.PURE ? isIterable(actual) : typeof (actual?.[ITERATOR] ?? actual?.['@@iterator']) == 'function',
       actual,
       expected: 'The value should be iterable',
       message,

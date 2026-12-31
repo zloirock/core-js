@@ -4,7 +4,7 @@ Complexity-class gates for both emitters. The corpus is real packages, pinned in
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0`, with its own `package.json`. Run with `npm run test-transpiler-perf`.
+The runner follows the [development baseline](../../AGENTS.md#target-environment). This directory has its own `package.json`. Run with `npm run test-transpiler-perf`.
 
 `--samples=N` sets the positive integer number of measured passes per lane. One complete warmup pass runs first by default and is not included in that count; `--no-warmup` disables it.
 

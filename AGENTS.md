@@ -13,12 +13,13 @@ Before planning, editing, reviewing or debugging anything in a directory - code,
 
 ## Target environment
 
-Two floors, and they are far apart - check which one you are in before writing a line of code:
+Check which environment your code runs in:
 
 - **Polyfill runtime** (`packages/core-js`, `packages/core-js-pure`, `packages/core-js-bundle`): the baseline is engines **about IE11** - **ES5 with some additions**, spelled out in `packages/core-js/AGENTS.md`. IE11, Chrome 38, Safari 7.1, Firefox 15 and Node 0.11.15 are examples of supported engines, not the definition of the baseline. The minimum supported Bun version is 0.4.0. A polyfill missing or broken there is a product failure, never an acceptable edge case.
-- **Tooling, scripts, Node-only tests**: modern syntax, Node `^22.18.0 || >=24.11.0`. Repository scripts and test runners normally use [the zx bootstrap](scripts/AGENTS.md#target-environment); code that runs or is imported outside `zx` stays zx-free, and the `globalsZX` binding in `tests/eslint/eslint.config.js` follows how each file runs.
+- **Published tooling packages**: Node `^22.18.0 || >=24.11.0`.
+- **Repository scripts and Node-only tests**: Node `^22.22.2 || >=24.15.0`. Repository scripts and test runners normally use [the zx bootstrap](scripts/AGENTS.md#target-environment); code that runs or is imported outside `zx` stays zx-free, and the `globalsZX` binding in `tests/eslint/eslint.config.js` follows how each file runs.
 
-That range is what the tooling packages support, not what you should develop on: for development prefer a recent Node (26+) and npm (11+), from `nvm` where possible.
+For development prefer a recent Node (26+) and npm (11+), from `nvm` where possible.
 
 Check the nearest guide for tighter requirements. Root composite commands have [their own Node range](scripts/AGENTS.md#target-environment).
 
@@ -60,7 +61,7 @@ npm workspaces; the packages:
 
 Use the [test map](tests/AGENTS.md) to choose the runners that execute the change. Reserve `npm run lint`, `npm test` and `npm run test-transpiling` for a final check covering their full scope. Run a composite once, never on the same invocation line as one of its members.
 
-Lint changed files with the ESLint 10 binary installed by the lint runner. Pass the config explicitly. The first command checks code including fenced examples. For Markdown also run the second command on the Markdown files to check the text.
+Lint changed files with the ESLint 10 binary installed by the lint runner. If the binary or a plugin is missing, install the locked dependencies with `npm ci --prefix tests/eslint`. Pass the config explicitly. The first command checks code including fenced examples. For Markdown also run the second command on the Markdown files to check the text.
 
 ```sh
 ./tests/eslint/node_modules/.bin/eslint --config ./tests/eslint/eslint.config.js path/to/file.js path/to/file.md

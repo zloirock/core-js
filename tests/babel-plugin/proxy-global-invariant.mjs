@@ -81,6 +81,7 @@ const ALLOWED = new Map([
   ['audit-nested-proxy-destructure-binding-narrows-via-alias', ['self']],
   ['audit-nested-proxy-destructure-binding-narrows-via-param', ['self']],
   ['declined-realm-mutated-hop', ['globalThis', 'globalThis']],
+  ['logical-assignment-through-saved-realm', ['globalThis']], // A cyclic import can call replace before the realm is saved.
   ['realm-name-install-leaves-bare-globals-served', ['globalThis', 'globalThis', 'globalThis']],
   ['realm-root-replaced-keeps-the-generic-dispatch', ['self']],
   ['written-realm-deep-declaration', ['self']],

@@ -16,6 +16,7 @@ class Error {
 ```plaintext
 core-js/proposals/is-error
 { core-js, @core-js/pure }/es|stable|actual|full/error/is-error
+{ core-js, @core-js/pure }/es|stable|actual|full/{ eval-error, range-error, reference-error, syntax-error, type-error, uri-error, aggregate-error, suppressed-error }/is-error
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

@@ -2,7 +2,6 @@ import { createConversionChecker, withForeignRealm } from '../helpers/helpers.js
 import { TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
 
 QUnit.test('%TypedArrayPrototype%.with', assert => {
-  // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray, $ } of TYPED_ARRAYS_WITH_BIG_INT) {
     const { with: withAt } = TypedArray.prototype;
 

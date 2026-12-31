@@ -1,6 +1,5 @@
 'use strict';
-const { existsSync } = process.getBuiltinModule('node:fs');
-const { delimiter, join } = process.getBuiltinModule('node:path');
+const { sync: which } = require('which');
 const findInternetExplorer = require('./internet-explorer');
 const playwrightLauncher = require('./playwright-launcher');
 const createEchoMiddleware = require('./echo');
@@ -22,13 +21,13 @@ const browsers = [
 // on CI IE is not optional: if the image ever drops it, the run has to fail on a missing binary
 // instead of quietly skipping the only engine that covers the bottom of the supported baseline
 const { ci, binary: ie } = findInternetExplorer(process.env);
+// karma-ie-launcher does not search PATH itself.
+if (ie) process.env.IE_BIN = ie;
 if (ci || ie) browsers.push('IE_NFM');
 
-const LADYBIRD_BIN = process.env.LADYBIRD_BIN || [
-  ...(process.env.PATH ?? '').split(delimiter).filter(Boolean).map(directory => join(directory, 'ladybird')),
-  '/Applications/Ladybird.app/Contents/MacOS/Ladybird',
-  // eslint-disable-next-line node/no-sync -- karma resolves its configuration synchronously
-].find(binary => existsSync(binary));
+const LADYBIRD_BIN = process.env.LADYBIRD_BIN
+  || (process.env.PATH && which('ladybird', { path: process.env.PATH, nothrow: true }))
+  || (process.platform === 'darwin' && which('Ladybird', { path: '/Applications/Ladybird.app/Contents/MacOS', nothrow: true }));
 
 if (LADYBIRD_BIN) browsers.push('Ladybird');
 

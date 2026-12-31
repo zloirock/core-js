@@ -1,3 +1,4 @@
+import { RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 import Promise from '@core-js/pure/es/promise';
@@ -13,8 +14,8 @@ QUnit.test('Iterator#toAsync', assert => {
   assert.arity(toAsync, 0);
   assert.name(toAsync, 'toAsync');
 
-  assert.throws(() => toAsync.call(undefined), TypeError);
-  assert.throws(() => toAsync.call(null), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => toAsync.call(undefined), TypeError);
+  if (STRICT_CALL) assert.throws(() => toAsync.call(null), TypeError);
 
   const closableIterator = {
     closed: false,

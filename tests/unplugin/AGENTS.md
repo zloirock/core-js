@@ -1,6 +1,6 @@
 # unplugin
 
-Node `^22.18.0 || >=24.11.0`, with its own `package.json`. The commands are in the map of `tests/AGENTS.md`, the rules of the fixtures in `tests/transpiler-fixtures/AGENTS.md`.
+The runner follows the [development baseline](../../AGENTS.md#target-environment). This directory has its own `package.json`. The commands are in the map of `tests/AGENTS.md`, the rules of the fixtures in `tests/transpiler-fixtures/AGENTS.md`.
 
 ## The `pre -> post` check
 

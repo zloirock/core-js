@@ -1,3 +1,4 @@
+import { RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 import AsyncIterator from '@core-js/pure/full/async-iterator';
@@ -11,8 +12,8 @@ QUnit.test('AsyncIterator#take', assert => {
   assert.name(take, 'take');
   assert.nonEnumerable(AsyncIterator.prototype, 'take');
 
-  assert.throws(() => take.call(undefined, 1), TypeError);
-  assert.throws(() => take.call(null, 1), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => take.call(undefined, 1), TypeError);
+  if (STRICT_CALL) assert.throws(() => take.call(null, 1), TypeError);
 
   assert.throws(() => take.call(createIterator([1, 2, 3]), -1), RangeError, 'negative');
   assert.throws(() => take.call(createIterator([1, 2, 3]), NaN), RangeError, 'NaN');

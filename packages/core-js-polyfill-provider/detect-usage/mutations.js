@@ -303,6 +303,7 @@ import {
   argIndexForParam,
   canonicalArrayIndex,
   dropLeadingThisParam,
+  getOrInitMap,
   hasLeadingThisParam,
   literalNodeValue,
   nodeRangeContains,
@@ -3954,9 +3955,8 @@ export function prepareRepeatedRealmReads(program, mutated, adapter, escaped, in
       const parent = read.parentPath?.node;
       const member = isMemberAccessNode(parent) && parent.object === read.node && parent;
       const owner = member && staticMemberKeyName(member);
-      if (member && (member.computed || hasStaticDefinitionKey(owner)) && !isTSTypeOnlyIdentifierPath(path)) {
-        remember(path, path.node, owner);
-      }
+      const keyCtx = { member, scope: path.scope, adapter, path: read.parentPath, resolveStaticKey: adapter.resolveStaticKey };
+      if (hasStaticDefinitionKey(owner ?? resolveKey(keyCtx)) && !isTSTypeOnlyIdentifierPath(path)) remember(path, path.node, owner);
       if (!realms.includes(name) || adapter.isOptedOut?.(path.node) || isTSTypeOnlyIdentifierPath(path)) return;
       const enclosing = parent?.type === 'LogicalExpression' && (parent.operator !== '&&' || parent.right === read.node)
         && climbTransparentWrapperPath(read.parentPath).parentPath?.node;
@@ -4084,7 +4084,7 @@ export function escapedCtorReferencesReducer({
   // the value POSITIONS that hand a reference out, collected during the walk and stamped from
   // `result` - only there is the alias graph complete
   const escaped = new Set();
-  const jsxEscaped = [];
+  const jsxEscaped = new Map();
   // the NAMES an assignment writes, and those of them no declaration reaches: the realm's slot of the name
   const nameWriteTargets = [];
   // Numeric updates consume the claim budget without adding constructor or key values.
@@ -4113,11 +4113,7 @@ export function escapedCtorReferencesReducer({
   // contribute scopes to member-callee resolution; an export alone leaves its bucket empty.
   const bareReadRefs = new Map();
   const receiverBorrows = new WeakMap();
-  function bareRefsForName(name) {
-    let refs = bareReadRefs.get(name);
-    if (!refs) bareReadRefs.set(name, refs = []);
-    return refs;
-  }
+  function markBareRead(name) { bareReadRefs.set(name, bareReadRefs.get(name) ?? []); }
   // Computed reads often belong to receivers never queried as method owners. Keep the
   // walk linear and only group these references if a queried name actually occurs.
   const unreadableOwnerNames = new Set();
@@ -4140,8 +4136,7 @@ export function escapedCtorReferencesReducer({
   // ... and the names read THROUGH a key, which is what makes a written slot observable at all: the
   // receiver a write replaces is no read of one, so a container written and never looked at again
   // hands its value to nobody, on either flavor
-  const readsThrough = new Set();
-  const readsThroughRefs = [];
+  const readsThrough = new Map();
   const memberObjects = new WeakSet();
   // A conditional or replaced alias can yield a constructor through an identity guard. The
   // outer member then reads the yielded value directly, so that constructor carries its family.
@@ -4550,26 +4545,29 @@ export function escapedCtorReferencesReducer({
   // predicate directly
   const outerEvaluatedOwners = new WeakMap();
   const definitionTimeOwners = new WeakMap();
-  function markOuterOwnerSubtree(roots, owner, defTime) {
+  function markOuterOwnerSubtree(roots, owner, defTime, parent) {
     while (roots.length) {
       const current = roots.pop();
       if (typeof current?.type !== 'string') continue;
       // every owner, not the outermost alone: a computed key written inside a parameter default
       // stands outside two scopes at once, and trimming one of them leaves the other shadowing
-      if (current.type === 'Identifier') {
+      if (current.type === 'Identifier' || current.type === 'JSXIdentifier') {
         let owners = outerEvaluatedOwners.get(current);
         if (!owners) outerEvaluatedOwners.set(current, owners = new Set());
-        owners.add(owner);
+        // The heritage is inside the inner class binding. A closure created there can read it later.
+        if (owner.type !== 'ClassExpression' || current.name !== owner.id?.name) owners.add(owner);
         if (defTime) {
           let def = definitionTimeOwners.get(current);
           if (!def) definitionTimeOwners.set(current, def = new Set());
           def.add(owner);
+          // Match the defining class only. Keys in a class nested in a method run later.
+          if (parent?.type === 'ClassBody') def.add(parent);
         }
       }
       walkAstChildren(current, child => roots.push(child));
     }
   }
-  function recordOuterEvaluatedRegion(node) {
+  function recordOuterEvaluatedRegion(node, parent) {
     const hasParams = FUNCTION_LIKE_NODE_TYPES.has(node.type);
     const hasDefinitionSlots = node.decorators?.length || node.superClass || node.computed === true && node.key;
     if (!hasParams && !hasDefinitionSlots) return;
@@ -4597,7 +4595,7 @@ export function escapedCtorReferencesReducer({
       });
     }
     if (paramRoots.length) markOuterOwnerSubtree(paramRoots, node, false);
-    if (defRoots.length) markOuterOwnerSubtree(defRoots, node, true);
+    if (defRoots.length) markOuterOwnerSubtree(defRoots, node, true, parent);
   }
   // the pure ENTRY a callee - or any value position - is bound to, through the alias hops this census
   // recorded: a program-root default import or require of a pure entry, in its own scope chain so a local
@@ -4643,8 +4641,9 @@ export function escapedCtorReferencesReducer({
     }
     return entry;
   }
-  function readsAreLocal(name, declaration) {
-    return !bareReadRefs.has('eval') && !readsThrough.has(name) && !exportedCallableNames.has(name)
+  function exposes(body, ref) { return !nodeRangeContains(body, ref) || definitionTimeOwners.get(ref)?.has(body); }
+  function readsAreLocal(name, declaration, allowMembers = false) {
+    return !bareReadRefs.has('eval') && (allowMembers || !readsThrough.has(name)) && !exportedCallableNames.has(name)
       && !programExposesDeclaration(programNode, declaration);
   }
   function assignedReads(owner, scopes) {
@@ -6255,20 +6254,14 @@ export function escapedCtorReferencesReducer({
     // the level above the slot it replaces, and stays a read of the container
     if (keys.length === 1 && installedKey === undefined) writeTargetRefs.add(root);
     slotWrites.push({ root, keys: pathKeys, value, scopes, dynamicReceiver, installed: installedKey !== undefined });
-    let paths = written.get(root.name);
-    if (!paths) written.set(root.name, paths = new Map());
-    let values = paths.get(path);
-    if (!values) paths.set(path, values = []);
-    return values.push(value);
+    pushMultimap(getOrInitMap(written, root.name), path, value);
   }
   // `at` is the scope the name BINDS in, kept beside the value so a reference resolves the name the
   // way the language does: an inner shadow's value belongs to the inner scope alone, and answering
   // by spelling handed the outer binding's value to a leaf that never reaches it. A write carries
   // its target instead: the completed declaration index resolves its owner on the first query.
   function recordAliasInit(name, value, at, target = null, keyAlias = false, paired = walked) {
-    let values = aliasInit.get(name);
-    if (!values) aliasInit.set(name, values = []);
-    values.push({ at, value, target, aliases: target ? aliasInit : null, paired, keyAlias });
+    pushMultimap(aliasInit, name, { at, value, target, aliases: target ? aliasInit : null, paired, keyAlias });
   }
   // A retained pattern reads a static off the value a literal slot supplies, including a getter's
   // return. Pure substitutes its own constructor into that value, so the named static must be ON it:
@@ -6380,9 +6373,10 @@ export function escapedCtorReferencesReducer({
     if (declared) {
       const { own, named } = declarationScopesOf(node, frame);
       for (const id of declared) {
+        // A parameter declares its own name. Unlike a read in its default, it cannot expose a namesake.
+        if (id !== node.id && FUNCTION_LIKE_NODE_TYPES.has(type)) outerEvaluatedOwners.get(id)?.add(id);
         const owner = id === node.id ? named : own;
-        let counts = bindingCounts.get(id.name);
-        if (!counts) bindingCounts.set(id.name, counts = new Map());
+        const counts = getOrInitMap(bindingCounts, id.name);
         counts.set(owner, (counts.get(owner) ?? 0) + 1);
       }
     }
@@ -6414,14 +6408,12 @@ export function escapedCtorReferencesReducer({
         if (!node.operator || node.operator === '=' || node.operator === 'delete') writeTargetRefs.add(target);
         const root = runtimeChainRoot(target);
         if (root?.type === 'Identifier') {
-          let writes = callablePropertyWrites.get(root.name);
-          if (!writes) callablePropertyWrites.set(root.name, writes = []);
           // A write under a different own slot leaves the namespace's mutator callable.
           if (root.name === 'Object' || root.name === 'Reflect') {
             const key = memberChainKeys(target).keys[0] ?? MUTATED_MEMBERS_UNKNOWN;
             (writtenMutatorSlots ??= new Set()).add(mutatedStaticKey(root.name, key));
           }
-          writes.push({
+          pushMultimap(callablePropertyWrites, root.name, {
             target,
             site: node,
             value: type === 'AssignmentExpression' && VALUE_FLOW_ASSIGN_OPS.has(node.operator) ? node.right : null,
@@ -6585,12 +6577,10 @@ export function escapedCtorReferencesReducer({
     // arms follow the hop rather than stopping at the first name that holds no function
     const carried = isLocalCallableValue(value) || value?.type === 'Identifier' || value?.type === 'ObjectExpression'
       || isMemberAccessNode(value) ? value : null;
-    let entries = localCallables.get(bound.name);
-    if (!entries) localCallables.set(bound.name, entries = []);
     const scope = type === 'AssignmentExpression' ? undefined
       : type === 'VariableDeclarator' ? declarationScopesOf(node, frame).own : declarationScopesOf(node, frame).named;
     // ... with what the entry holds, which a call through the name may not reach (`localCallableOf`)
-    entries.push({ value: carried, held: value, scope, scopes: frame?.scopes ?? [] });
+    pushMultimap(localCallables, bound.name, { value: carried, held: value, scope, scopes: frame?.scopes ?? [] });
     if (type === 'VariableDeclarator' && value?.type === 'Identifier') ownerAliasReads.set(value, { name: bound.name, owner: scope });
   }
   // ... and what a REFERENCE settles: a write TARGET spells its name without reading it, and the
@@ -6613,10 +6603,7 @@ export function escapedCtorReferencesReducer({
       || isBindingPosition(frame?.parentNode, node)) return;
     const discarded = frame?.parentNode?.type === 'UnaryExpression' && frame.parentNode.operator === 'void';
     if (!writeTargetRefs.has(node) && !discarded) {
-      if (memberObjects.has(node)) {
-        readsThrough.add(node.name);
-        readsThroughRefs.push(node);
-      } else bareRefsForName(node.name).push(node);
+      pushMultimap(memberObjects.has(node) ? readsThrough : bareReadRefs, node.name, node);
       const parent = frame?.parentNode;
       if (CLASS_NODE_TYPES.has(parent?.type) && parent.superClass === node) heritageRefs.set(node, parent);
     }
@@ -6933,6 +6920,19 @@ export function escapedCtorReferencesReducer({
       },
       localCallee: value => calleeFunctionOf(value, localCallables, sharedCallableScope()),
       parameterCalls: (fn, closed) => !closed || closedParameterHosts.has(fn) ? callableScopeFacts?.parameterCallSites.get(fn) : undefined,
+      // A reference in a method or an instance field cannot by itself expose the class.
+      // Keep JSX tags separate from bare reads, which also determine closed call sites.
+      unreferencedClass(path) {
+        const { receiverWrites } = ALIAS_SCOPE_FACTS.get(aliasInit);
+        if (!receiverWrites || receiverWrites.has(ANY_CENSUS_CONTAINER) || receiverWrites.get(path?.node)?.has(null)) return false;
+        const owner = path?.node?.type === 'ClassDeclaration' ? path : path?.parentPath;
+        const id = owner === path || owner?.node?.type === 'VariableDeclarator' && owner.node.init === path.node ? owner?.node?.id : null;
+        const names = new Set([id?.name, path?.node?.id?.name]);
+        const refs = [...names].flatMap(name => [bareReadRefs.get(name), jsxEscaped.get(name), readsThrough.get(name)]);
+        return id?.type === 'Identifier' && readsAreLocal(id.name, owner, true) && !escaped.has(path.node)
+          && !staticInitializers.has(path.node) && !writesPastCeiling({ length: refs.reduce((n, list) => n + (list?.length ?? 0), 0) })
+          && refs.every(list => !list?.some(ref => !outerEvaluatedOwners.get(ref)?.has(ref) && exposes(path.node.body, ref)));
+      },
       unreferencedFunction: fn => fn.type === 'FunctionDeclaration' && fn.id && !bareReadRefs.has(fn.id.name)
         && readsAreLocal(fn.id.name, sharedCallableScope().sourcePath(fn)),
     });
@@ -6980,7 +6980,7 @@ export function escapedCtorReferencesReducer({
     const { specifiers } = node;
     if (specifiers) for (const specifier of specifiers) {
       if (specifier.local?.type !== 'Identifier' || specifier.exportKind === 'type') continue;
-      bareRefsForName(specifier.local.name);
+      markBareRead(specifier.local.name);
       nonCalleeNameUses.add(specifier.local.name);
       exportedCallableNames.add(specifier.local.name);
       // ... and the VALUE goes with the binding: an importer reads whatever this name holds, so a
@@ -6997,7 +6997,7 @@ export function escapedCtorReferencesReducer({
     if (exportedDeclarations) for (const declarator of exportedDeclarations) {
       const namedPattern = isDestructurePattern(declarator.id) && patternNamesEverySlot(declarator.id);
       walkPatternIdentifiers(declarator.id, id => {
-        bareRefsForName(id.name);
+        markBareRead(id.name);
         exportedDeclBindings.push({ id, scopes: frame?.scopes ?? [] });
         if (declarator.init && namedPattern) {
           referenceScopes.set(id, frame?.scopes ?? []);
@@ -7074,7 +7074,7 @@ export function escapedCtorReferencesReducer({
       declarations.record(node, frame, null, declared);
       unaccountableDeclarations.record(node, frame, isUnaccountableNonParameter, declared);
     }
-    recordOuterEvaluatedRegion(node);
+    recordOuterEvaluatedRegion(node, frame?.parentNode);
     recordNodeShapeFacts(node, frame, declared);
     switch (node.type) {
       case 'ImportDeclaration':
@@ -7130,11 +7130,7 @@ export function escapedCtorReferencesReducer({
       case 'ClassExpression':
         for (const member of node.body.body) {
           const value = member.type === 'StaticBlock' ? member : member.static && CLASS_FIELD_TYPES.has(member.type) && member.value;
-          if (value) {
-            const values = staticInitializers.get(node);
-            if (values) values.push(value);
-            else staticInitializers.set(node, [value]);
-          }
+          if (value && !isQuietLiteralOperand(value)) pushMultimap(staticInitializers, node, value);
         }
         if (node.id?.type === 'Identifier') recordAliasInit(node.id.name, node, declarationScopesOf(node, frame).named);
         noteTopLevelNames(node, frame);
@@ -7205,12 +7201,12 @@ export function escapedCtorReferencesReducer({
         // pure leaves the JSX spelling untouched, so this reference never hands out its minted
         // constructor. global still patches the binding the renderer receives. the same walk
         // follows a local component's defaults and returns for both flavors below
+        if (tag) referenceScopes.set(tag, frame?.scopes ?? []);
         if (tag === node.name && jsxIdentifierReferencesBinding(tag, node)) {
-          referenceScopes.set(tag, frame?.scopes ?? []);
           // The renderer can call this binding, just as an importer can call a named export.
-          bareRefsForName(tag.name);
-          jsxEscaped.push(tag);
-        }
+          markBareRead(tag.name);
+          pushMultimap(jsxEscaped, tag.name, tag);
+        } else if (tag && tag !== node.name) pushMultimap(readsThrough, tag.name, tag);
         break;
       }
       // an expression in a JSX prop or child is passed to the renderer as a VALUE. unlike the
@@ -9185,17 +9181,11 @@ export function escapedCtorReferencesReducer({
       case 'UnaryExpression': return value.operator === 'void' ? retainedKeyOperand(undefined, proof) : null;
       case 'ConditionalExpression': return joinKeyValues([value.consequent, value.alternate], seen, depth, proof, null);
       case 'LogicalExpression': return joinKeyValues([value.left, value.right], seen, depth, proof, null);
-      case 'BinaryExpression': {
-        const operands = { ...proof, addition: true };
-        const sums = value.operator === '+' ? joinKeyValues([value.left, value.right], seen, depth, operands, (a, b) => a + b) : null;
-        proof.served = operands.served;
-        proof.retainedAddition ||= operands.retainedAddition;
-        return sums;
-      }
+      case 'BinaryExpression': return value.operator === '+' ? joinKeyValues([value.left, value.right], seen, depth, proof, '+') : null;
       case 'TemplateLiteral': {
         if (value.quasis.some(quasi => typeof quasi.value.cooked != 'string')) return null;
         const parts = value.quasis.flatMap((quasi, at) => at ? [value.expressions[at - 1], quasi] : [quasi]);
-        return joinKeyValues(parts, seen, depth, proof, (a, b) => `${ a }${ b }`, part => part.type === 'TemplateElement' ? [part.value.cooked] : null);
+        return joinKeyValues(parts, seen, depth, proof, 'template');
       }
       case 'Identifier': {
         if (value.name === 'undefined' && classifyRealmReference(value) === 'proven') return retainedKeyOperand(undefined, proof);
@@ -9206,6 +9196,7 @@ export function escapedCtorReferencesReducer({
           // through the same binding shapes as claims. Equal writes are still several writes.
           const [entry] = entries;
           const key = aliasBindingKey(aliasInit, value.name, scopes);
+          proof.tested?.add(key);
           if (seen.has(key)) return null;
           // Indexed stores share the possible values of their counter. Only a fresh alias chain
           // has a context-independent answer, and the remaining depth budget is part of it.
@@ -9221,8 +9212,7 @@ export function escapedCtorReferencesReducer({
           const held = entries.length === 1 && entry.value.type ? [entry.value]
             : withinAliasWalkBudget(() => storedValues(aliasInit, value.name, new Set(seen).add(key), null, scopes));
           if (!held) return null;
-          seen.add(key);
-          const values = joinKeyValues(held, seen, depth, proof, null);
+          const values = joinKeyValues(held, new Set(seen).add(key), depth, proof, null, entries);
           if (cached) cached[depth] = values;
           return values;
         }
@@ -9343,15 +9333,40 @@ export function escapedCtorReferencesReducer({
   }
   // the values of several key spellings: their union, or - where a `combine` joins them in order (a
   // concat, a template) - every combination, as long as their count stays one the folds can list
-  function joinKeyValues(nodes, seen, depth, proof, combine, leaf = null) {
+  function joinKeyValues(nodes, seen, depth, proof, combine, entries) {
+    // Share a binding only within one question and with the same answers to its cycle checks.
+    const { addition, tested } = proof;
+    if (entries && depth) {
+      const table = (proof.memo ??= [])[2 * depth + (addition ? 1 : 0)] ??= new Map();
+      let answer = table.get(entries);
+      if (!answer || answer.tested.values().some(name => answer.seen.has(name) !== seen.has(name))) {
+        proof.tested = new Set();
+        answer = { values: joinKeyValues(nodes, seen, depth, proof, null), seen, tested: proof.tested };
+        table.set(entries, answer);
+        proof.tested = tested;
+      }
+      if (tested) for (const name of answer.tested) tested.add(name);
+      return answer.values;
+    }
     let out = null;
     for (const node of nodes) {
-      const values = leaf?.(node) ?? censusKeyValues(node, new Set(seen), depth + 1, proof);
+      proof.addition = addition || combine === '+';
+      const values = node?.type === 'TemplateElement' ? [node.value.cooked] : censusKeyValues(node, seen, depth + 1, proof);
+      proof.addition = addition;
       // A store may target a known arm even when another key is opaque. A concatenation needs every part.
       if (!values && proof.knownArms && !combine) continue;
-      if (!values) return null;
-      out = !out ? values : combine ? out.flatMap(done => values.map(value => combine(done, value))) : [...out, ...values];
-      if (out.length > MAX_KEY_VALUES) return null;
+      if (!values || out && (combine ? out.length * values.length : out.length + values.length) > MAX_KEY_VALUES) return null;
+      if (!out || !combine) out = out ? [...out, ...values] : values;
+      else {
+        const sums = [];
+        try {
+          for (const left of out) for (const right of values) sums[sums.length] = left + right;
+        } catch (error) {
+          if (error instanceof RangeError) return null;
+          throw error;
+        }
+        out = sums;
+      }
     }
     return out ?? [];
   }
@@ -9959,25 +9974,16 @@ export function escapedCtorReferencesReducer({
   // parameter and its local aliases see the same installed values after the call returns.
   function indexReceiverWrites() {
     const receiverWrites = new Map();
-    function fileUnder(target, path, value) {
-      let paths = receiverWrites.get(target);
-      if (!paths) receiverWrites.set(target, paths = new Map());
-      let values = paths.get(path);
-      if (!values) paths.set(path, values = []);
-      values.push(value);
-    }
     // the names and the containers a write lands on through one binding are those of its every write
     const landings = new Map();
     for (const { root, keys, value } of slotWrites) {
       if (!root) continue;
-      const owner = aliasBindingKey(aliasInit, root.name, aliasReferenceScopes(aliasInit, root));
+      const owner = keyReferenceBinding(root, root.name);
       let landing = landings.get(owner);
       if (!landing) {
         const sources = aliasedValues(aliasInit, root, new Set());
         const names = [owner];
-        for (const source of sources) if (source.type === 'Identifier') {
-          names.push(aliasBindingKey(aliasInit, source.name, aliasReferenceScopes(aliasInit, source)));
-        }
+        for (const source of sources) if (source.type === 'Identifier') names.push(keyReferenceBinding(source, source.name));
         landings.set(owner, landing = { names, containers: censusContainersOf(sources) });
       }
       let { containers } = landing;
@@ -9987,10 +9993,50 @@ export function escapedCtorReferencesReducer({
           .flatMap(slot => aliasedValues(aliasInit, slot, new Set()))).filter(node => CENSUS_CONTAINER_TYPES.has(node.type));
       }
       const path = JSON.stringify(keys);
-      for (const name of landing.names) fileUnder(name, path, value);
-      const slotPath = JSON.stringify([keys.at(-1)]);
-      if (containers.length > MAX_LAID_OUT_CONTAINERS) fileUnder(ANY_CENSUS_CONTAINER, slotPath, value);
-      else for (const container of containers) fileUnder(container, slotPath, value);
+      for (const name of landing.names) pushMultimap(getOrInitMap(receiverWrites, name), path, value);
+      const slotPath = keys.length === 1 ? path : JSON.stringify([keys.at(-1)]);
+      // A store can invoke a static accessor without a separate read of the class.
+      // Slot paths are always JSON strings. A null key marks an accessor invocation
+      // on this receiver without making the class or its parent escape.
+      // Classes, members and competing references share one budget across receivers for this write.
+      let remaining = 128;
+      if (containers.length > MAX_LAID_OUT_CONTAINERS) pushMultimap(getOrInitMap(receiverWrites, ANY_CENSUS_CONTAINER), slotPath, value);
+      else for (const container of containers) {
+        pushMultimap(getOrInitMap(receiverWrites, container), slotPath, value);
+        if (keys.length === 1 && CLASS_NODE_TYPES.has(container.type) && exposes(container.body, root)
+          && !receiverWrites.get(container).has(null) && invokesAccessor(container, keys[0])) receiverWrites.get(container).set(null, true);
+      }
+      function invokesAccessor(cls, key) {
+        for (let held, stores; ; cls = held.owner) {
+          if (!CLASS_NODE_TYPES.has(cls?.type) || staticInitializers.has(cls) || escaped.has(cls)
+            || (remaining -= 1 + cls.body.body.length) < 0) return true;
+          for (const member of cls.body.body) if (member.static && privateNameSpelling(member.key) === null) {
+            const name = foldedPropertyKeyName(member) ?? censusResolveKey({ node: member.key });
+            if ((member.kind === 'get' || member.kind === 'set')
+              && (key === '*' || name === key || name === null || stores?.has(JSON.stringify([name])))) return true;
+          }
+          let base = peelCalleeValue(cls.superClass);
+          if (!base) return false;
+          if (base.type === 'ConditionalExpression' && guardLiteralValue(base.test) === true) base = base.consequent;
+          const fn = callCallees.get(base)?.body;
+          if (fn?.body?.length === 1 && bareReadRefs.get(base.callee?.name)?.length === 1) base = singleReturnBodyExpression(fn) ?? base;
+          const { links, unbound } = held = heldOwner(base, sharedCallableScope());
+          // A single reference already accounts for the heritage. A second subclass alone
+          // need not expose the base. Other reads must resolve to the same binding.
+          for (const [name, scope] of links) {
+            if (links.length > 1 && --remaining < 0 || exportedCallableNames.has(name) || stores && written.has(name)) return true;
+            // A lone store to a namesake parameter cannot run a setter on the base.
+            const sites = callablePropertyWrites.get(name);
+            stores ??= sites?.length === 1 && resolveBindingOutsideBody(name, runtimeChainRoot(sites[0].target), sites[0].scopes) !== scope
+              ? null : written.get(name);
+            if (stores?.has('["__proto__"]') || stores?.has('["*"]')) return true;
+            for (const refs of [bareReadRefs.get(name), readsThrough.get(name), jsxEscaped.get(name)]) if (refs?.length
+              && (refs.length > 1 || readsThrough.has(name) || jsxEscaped.has(name)) && ((remaining -= refs.length) < 0
+                || refs.some(ref => ref !== base && !heritageRefs.has(ref) && resolveBindingOutsideBody(name, ref) === scope))) return true;
+          }
+          if (isKnownGlobalName(unbound?.name)) return written.has(unbound.name) || bareReadRefs.get(unbound.name)?.length > 1;
+        }
+      }
     }
     return receiverWrites;
   }
@@ -10048,8 +10094,12 @@ export function escapedCtorReferencesReducer({
     // a literal the pairing folds keeps its narrow entry, which is what makes it worth folding
     const { scopeIds } = ALIAS_SCOPE_FACTS.get(aliasInit);
     const readsThroughKeys = new Set();
-    for (const ref of readsThroughRefs) {
-      readsThroughKeys.add(aliasBindingKey(aliasInit, ref.name, aliasReferenceScopes(aliasInit, ref) ?? referenceScopes.get(ref)));
+    // Consecutive references in a name bucket often share the same scope chain and therefore the same binding key.
+    for (const refs of readsThrough.values()) for (let i = 0, last; i < refs.length; i++) {
+      const ref = refs[i];
+      if (ref.type === 'JSXIdentifier') continue;
+      const scopes = aliasReferenceScopes(aliasInit, ref) ?? referenceScopes.get(ref);
+      if (!scopes || scopes !== last) readsThroughKeys.add(aliasBindingKey(aliasInit, ref.name, last = scopes));
     }
     let bareReadKeys;
     let externalBareReadKeys;
@@ -10212,7 +10262,7 @@ export function escapedCtorReferencesReducer({
     }
     // a tag can name a component declared later in the file: the finished binding table decides
     // whether it reads a native global or a local value that pure may already have rewritten
-    for (const node of jsxEscaped) {
+    for (const tags of jsxEscaped.values()) for (const node of tags) {
       if (classifyRealmReference(node) !== 'proven') escaped.add(node);
     }
     // Builtin arguments still expose containers to mutation analysis (including enum keys).
@@ -10226,7 +10276,7 @@ export function escapedCtorReferencesReducer({
     for (const node of unnamedReadSources) stampEscapesFrom(programNode, node, unnamedRead);
     for (const node of escaped) stampEscapesFrom(programNode, node);
     const jsxState = { names: new Set(), roots: new Map(), slots: new Map() };
-    for (const node of jsxEscaped) {
+    for (const tags of jsxEscaped.values()) for (const node of tags) {
       if (classifyRealmReference(node) === 'proven') stampEscapesFrom(programNode, node, { names: globalOnly, state: jsxState });
     }
     // the escapes proper go on naming what usage-GLOBAL owes a family for: that flavor patches the
@@ -16903,17 +16953,17 @@ function bareSlotWriteEntries(target, ctx, rhs = null) {
 function memberMutationEntry(slot, ctx, operator = null) {
   const member = unwrapRuntimeExpr(slot);
   if (member?.type !== 'MemberExpression' && member?.type !== 'OptionalMemberExpression') return [];
-  // A key cannot contribute when its receiver names no global. Reuse the handler's
-  // target resolution; logical installs keep the early unknown-key gate below.
-  if (!isLogicalInstallOp(operator)) {
+  const install = isLogicalInstallOp(operator);
+  if (!install) {
     const { names, receiverDeopts } = ctx.resolveTarget(member.object, ctx.path);
     if (!names.length && !receiverDeopts.length) return [];
   }
-  const key = mutationKeyName(member.property, member.computed, ctx);
+  // An imported constructor can lack the static. The install evaluates its key in place.
+  const entry = install && member.computed && ALIAS_SCOPE_FACTS.get(CTOR_ALIAS_INITS.get(ctx.programNode))?.pureEntryOf(member.object);
+  const key = resolveKey({ member, ...ctx, keepsKeyNode: entry && hasConstructorEntry(entryToGlobalHint(entry)) ? 'whole' : false });
   const keys = key !== null ? [key] : ctx.typeGuard && member.computed
     ? CENSUS_KEY_NAMES.get(ctx.programNode)?.(member.property) ?? null : null;
-  if (!keys && isLogicalInstallOp(operator)) return [];
-  return [{ targetNode: member.object, keys }];
+  return !keys && install ? [] : [{ targetNode: member.object, keys }];
 }
 
 // logical-INSTALL writes (`globalThis[k] ||= {}` - the namespace-init idiom) can never replace
@@ -17947,23 +17997,19 @@ function firstIterationInstall(site, target, object, adapter) {
   }) ? loop.get(head.type === 'ForOfStatement' ? 'right' : 'init') : null;
 }
 
+// The value a presence test probes, and what the test answers while that value is missing.
+function presenceProbe(test) {
+  const node = unwrapRuntimeExpr(test);
+  if (node?.operator === '!') return { probe: unwrapRuntimeExpr(node.argument), whenAbsent: true };
+  const sides = EQUALITY_OPERATORS.has(node?.operator) ? [unwrapRuntimeExpr(node.left), unwrapRuntimeExpr(node.right)] : [];
+  const literal = sides.find(side => typeof side.value === 'string');
+  const probe = literal && unwrapRuntimeExpr(sides.find(side => side.operator === 'typeof')?.argument);
+  return { probe: probe ?? node, whenAbsent: !!probe && node.operator.startsWith(literal.value === 'undefined' ? '=' : '!') };
+}
+
 // What an installer's if test answers when this slot is absent, or null for an independent condition.
 function staticTestWhenAbsent(branch, site, object, key, adapter, target) {
-  let test = unwrapRuntimeExpr(branch.node.test);
-  let whenAbsent = false;
-  if (test.operator === '!') {
-    test = unwrapRuntimeExpr(test.argument);
-    whenAbsent = true;
-  } else if (EQUALITY_OPERATORS.has(test.operator)) {
-    const left = unwrapRuntimeExpr(test.left);
-    const right = unwrapRuntimeExpr(test.right);
-    const [probe, literal] = left.operator === 'typeof' ? [left, right] : [right, left];
-    if (probe.operator === 'typeof' && typeof literal.value === 'string') {
-      const equal = literal.value === 'undefined';
-      whenAbsent = test.operator.startsWith('=') ? equal : !equal;
-      test = probe.argument;
-    }
-  }
+  const { probe: test, whenAbsent } = presenceProbe(branch.node.test);
   if (writeTargetsReadSlot(test, { objectName: object, keyName: key, scope: branch.scope, adapter, path: branch })) return whenAbsent;
   const receiver = unwrapRuntimeExpr(test.object);
   if (target?.type === 'Identifier' && target.name === receiver?.name && staticMemberKeyName(test) === key) {
@@ -18131,7 +18177,7 @@ function selectedStaticWriter(write, object, key, path, adapter) {
 
 function observedStaticStores(record, object, key, path, adapter, getInjector, resolvePure, nativeOnly = false) {
   const program = rootProgramOf(path);
-  if (!getInjector || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
+  if (!getInjector || !record.live.length || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
   const sites = [];
   const writes = new Set(record.live);
   for (const write of writes) {
@@ -18192,14 +18238,16 @@ function observedStaticStores(record, object, key, path, adapter, getInjector, r
     const expression = (removal && receiver !== true || directGlobal && (write.operator !== '=' || !statement)) && write;
     if (!site || !expression && !statement) return null;
     let frame = site;
-    while (frame.parentPath && !isVarScopeBoundary(frame.node.type) && frame.node.type !== 'DoExpression') frame = frame.parentPath;
-    const completion = frame.node.type === 'DoExpression' || frame.node === program && program.sourceType === 'script';
+    while (frame.parentPath && !isVarScopeBoundary(frame.node?.type) && frame.node?.type !== 'DoExpression') frame = frame.parentPath;
+    const completion = frame.node?.type === 'DoExpression' || frame.node === program && program.sourceType === 'script';
     sites.push({ statement, expression, receiver, shadow, mutator, completion, keyBinding: computedKey?.name });
   }
   const ctor = sites.some(site => site.receiver) && (object === 'globalThis'
     ? { entry: 'global-this', hintName: object } : resolvePure?.({ kind: 'global', name: object }, path)) || sites.some(at => at.shadow);
   if (nativeOnly && ctor && mayCallBeforeModuleBody(program)) return null;
-  return { flag: injectImport => getInjector().staticWriteFlag(object, key, sites, injectImport, ctor, nativeOnly && ctor && program) };
+  // A replaced global no longer names the constructor its alias holds.
+  const replaced = nativeOnly && (ctor || isMutatedStaticPair('globalThis', object, adapter.mutatedStatics));
+  return { flag: injectImport => getInjector().staticWriteFlag(object, key, sites, injectImport, ctor, replaced && program) };
 }
 
 function liveStaticWrites(owners, key, mutated, adapter) {
@@ -18208,8 +18256,7 @@ function liveStaticWrites(owners, key, mutated, adapter) {
     for (const slot of [key, MUTATED_MEMBERS_UNKNOWN]) {
       const pair = mutatedStaticKey(owner, slot);
       if (!mutated.has(pair)) continue;
-      const settled = settleCensusWrites({ mutatedSet: mutated, adapter });
-      const record = recordedWriteSites(MUTATION_WRITE_SITES.get(mutated)?.get(pair), settled);
+      const record = recordedWriteSites(MUTATION_WRITE_SITES.get(mutated)?.get(pair), settleCensusWrites({ mutatedSet: mutated, adapter }));
       if (!record?.live) return null;
       live.push(...record.live);
     }
@@ -18234,24 +18281,30 @@ function repeatedStaticWriter({ object, key, path, mutated, adapter, getInjector
   if (!realm && !hasOwnStaticDefinition(object, key) && !inherited) return null;
   if (!getInjector || !capturedAlias?.realm && !isMutatedStaticPair('globalThis', realm ? key : object, mutated)) return null;
   // A restored native constructor can still need its missing static. A bare read observes every successful store.
-  let writer;
+  let writer, stores;
   if (capturedAlias && !realm) {
-    const capturedWriter = !capturedAlias.realm && adapter.repeatedGlobalWriter(object, capturedAlias.path);
-    if (!capturedAlias.realm && !capturedWriter) return null;
-    const stores = liveStaticWrites(['globalThis'], object, mutated, adapter);
-    if (!stores || !stores.length && !capturedAlias.realm) return null;
-    if (!writesPastCeiling(stores) && stores.every(write => writesFreshGlobal(write, object, adapter))
-      && staticInstallDominates(stores, capturedAlias.path, adapter)) return null;
+    stores = liveStaticWrites(['globalThis'], object, mutated, adapter);
+    if (!stores || !capturedAlias.realm && (!capturedAlias.writer || !stores.length)) return null;
+    if (capturedAlias.realm && !writesPastCeiling(stores) && stores.every(write => writesFreshGlobal(write, object, adapter))
+      && staticInstallDominates(stores, pathOfNode(path, capturedAlias.path.node) ?? capturedAlias.path, adapter)) return null;
     writer = originalSlotWriter('globalThis', object, path, stores, getInjector);
-    if (!capturedAlias.conditional && !capturedAlias.realm) {
-      writer.flag = capturedWriter.flag;
-    }
+    if (!capturedAlias.conditional && !capturedAlias.realm) writer.flag = capturedAlias.writer.flag;
   } else writer = adapter.repeatedGlobalWriter(realm ? key : object, path, path.node, !realm);
   if (!writer || realm) return writer;
   const receiverWriter = writer.initial ? { receiverInitial: writer.initial, flag: writer.flag } : writer;
   const live = liveStaticWrites(inherited ? [object, inherited] : [object], key, mutated, adapter);
-  if (!live) return null;
-  if (!live.length) {
+  // Serve a constructor saved ahead of every store only where its method is called. Passed to a function it keeps
+  // the actual slot, so a test or an optional call that the polyfill answers would not match the read behind it.
+  const saved = capturedAlias?.writer === true;
+  if (saved && !usedAsStaticCall(path) && !staticReadOnlyCalled(path, adapter)) return null;
+  // The source wrote its method on the constructor served at that point. Read it from that constructor.
+  // A read that decides an install needs the actual slot too.
+  if (!live || (live.length || saved) && resolvePure?.({ kind: 'global', name: object }, path)
+    || capturedAlias && selectedInstallProbe({ live }, path, adapter, true)) return null;
+  // A saved constructor can receive its method through any holder, so its read also compares the method.
+  const unseen = capturedAlias?.path && !capturedAlias.realm && !(inherited && live.length);
+  if (saved && !unseen) return null;
+  if (!live.length && !unseen) {
     // The bare global read already imports its constructor on targets missing both it and its static.
     const receiver = unwrapRuntimeExpr(path.node.object);
     if (receiver?.type === 'Identifier' && receiver.name === object && !adapter.hasBinding({ name: object, scope: path.scope, path })) {
@@ -18260,11 +18313,12 @@ function repeatedStaticWriter({ object, key, path, mutated, adapter, getInjector
     }
     return receiverWriter;
   }
-  // The source wrote its method on the constructor served at that point. Read it from that constructor.
-  if (resolvePure?.({ kind: 'global', name: object }, path)) return null;
-  const method = observedStaticStores({ live }, object, key, path, adapter, getInjector, resolvePure)
-    ?? originalSlotWriter(object, key, path, live, getInjector);
-  return { receiverWriter, method };
+  // The comparison sees a store to the derived constructor. Without it every store needs its own mark.
+  const method = observedStaticStores({ live }, object, key, path, adapter, getInjector, resolvePure, unseen && capturedAlias);
+  const pair = method ? { receiverWriter, method } : receiverWriter;
+  // An early store to the constructor hides its original method as well, so capture both ahead of that store.
+  const early = unseen ? [...live, ...stores] : live;
+  return method && !unseen ? pair : { receiverWriter: pair, method: originalSlotWriter(object, key, path, early, getInjector) };
 }
 
 // An ESM dependency may invoke one of these writers before the module captures the original slot.
@@ -18286,8 +18340,8 @@ function originalSlotWriter(owner, key, path, live, getInjector, dynamic = null)
         const site = MUTATION_WRITE_PATHS.get(write) ?? (dynamic?.writers?.has(write) && pathOfNode(path, write));
         for (let at = site; at?.parentPath; at = at.parentPath) {
           const host = at.parentPath.node;
-          if (host.type === 'AssignmentPattern' && host.right === at.node
-            || FUNCTION_LIKE_NODE_TYPES.has(host.type) && host.body === at.node) {
+          if (host?.type === 'AssignmentPattern' && host.right === at.node
+            || FUNCTION_LIKE_NODE_TYPES.has(host?.type) && host.body === at.node) {
             writers.add(host);
             break;
           }
@@ -18299,11 +18353,21 @@ function originalSlotWriter(owner, key, path, live, getInjector, dynamic = null)
 }
 
 // A selection's native slot can itself decide whether the selected installer runs.
-function selectedInstallProbe(record, path, adapter) {
-  if (usedAsStaticCall(path)) return false;
-  const guarded = writesPastCeiling(record.live) || record.live.some(write => !provablyPrecedes(write, path.node)
-    && readDecidesWrite({ readNode: path.node, write, usagePath: MUTATION_WRITE_PATHS.get(write), adapter }));
-  return guarded && !staticReadOnlyCalled(path, adapter);
+// Beside a captured constructor only a store that a present method skips is such an install: a wrapper needs the method.
+function selectedInstallProbe({ live }, path, adapter, captured = false) {
+  if (usedAsStaticCall(path) || staticReadOnlyCalled(path, adapter)) return false;
+  const frame = findNearestVarScopeOwner(path)?.node;
+  const read = path.node.init ?? path.node.right ?? path.node;
+  const held = new Set([read, ...closedCallableReferences(path, adapter)?.map(ref => ref.node) ?? []]);
+  function whenPresent(test) {
+    const { probe, whenAbsent } = presenceProbe(test);
+    return held.has(probe) ? !whenAbsent || null : undefined;
+  }
+  return writesPastCeiling(live) ? !captured : live.some(write => {
+    const site = !provablyPrecedes(write, read) && (pathOfNode(path, write) ?? path);
+    return site && (captured ? literalGuardSkips(site, whenPresent, frame)
+      : readDecidesWrite({ readNode: read, write, usagePath: site, adapter }));
+  });
 }
 
 // A loop can repeat the read, but every later tracked change is also an installation.
@@ -18496,7 +18560,7 @@ function slotReadPrecedesItsWrites({ object, key, read = null, mutatedSet, adapt
           return call && before(call, call.node);
         })) return false;
       }
-      if (selected && selectedInstallProbe(record, read.path, adapter)) return false;
+      if (selected && selectedInstallProbe(record, pathOfNode(read.path, read.node) ?? read.path, adapter)) return false;
     } else splits.push(record.live);
   }
   if (!splits.length) return true;
@@ -18766,7 +18830,7 @@ function undatedSlot(index, record) {
 function recordedSlotDepths(index, writtenContainerSlots) {
   if (index.slotDepths) return index.slotDepths;
   const depthsByRoot = new Map();
-  for (const record of writtenContainerSlots.keys()) {
+  for (const [record, values] of writtenContainerSlots) {
     const first = record.indexOf('.');
     if (first === -1) continue;
     const root = record.slice(0, first);
@@ -18774,6 +18838,22 @@ function recordedSlotDepths(index, writtenContainerSlots) {
     if (!depths) depthsByRoot.set(root, depths = { levels: new Set(), ordered: null });
     const parts = record.split('.');
     depths.levels.add(parts.length - 1);
+    // A trial can ignore inert wildcard values below its cell only if every deeper
+    // record repeats those same writes. Keep all prefixes for ordinary reads.
+    if (parts.length === 2 && parts[1] === '*' && depths.rootWildcard !== false) {
+      depths.rootWildcard = values.length > 0 && values.length <= 2 && !index.sharedValues?.has(record) && values;
+    }
+    if (parts.length > 2 && (values.length || index.sharedValues?.has(record))) {
+      const rootValues = writtenContainerSlots.get(`${ root }.*`);
+      if (parts.at(-1) !== '*' || index.sharedValues?.has(record) || rootValues?.length !== values.length
+        || values[0] !== rootValues[0] || values[1] !== rootValues[1]) depths.rootWildcard = false;
+      const prefixes = depths.prefixes ??= new Set();
+      for (let end = record.lastIndexOf('.'); end > first; end = record.lastIndexOf('.', end - 1)) {
+        const prefix = record.slice(0, end);
+        if (prefixes.has(prefix)) break;
+        prefixes.add(prefix);
+      }
+    }
     if ((index.writes.has(record) || undatedSlot(index, record))
       && parts.some(part => part === '*' || canonicalArrayIndex(part) !== null)) {
       const records = depths.records ??= [];
@@ -18804,6 +18884,10 @@ function recordedSlotWriteValues(slots, keys, keyPath, depths, shared) {
     // ... plus the unknown-slot writes at every prefix, which may land anywhere below it
     for (const prefix of prefixes) {
       if (!complete || prefix !== exact || exact.endsWith('.*')) appendSlotCandidates(`${ prefix }.*`);
+    }
+    // Only the root wildcard supplied values. A later array shuffle can add more candidates.
+    if (values.length && keys.length === 1 && max === 1 && !(complete && slots.has(exact))) {
+      Object.defineProperty(values, 'wildcardOnly', { value: true });
     }
   }
   return values;
@@ -18988,8 +19072,8 @@ export function createDetectionAdapter({
       if (!ref.node) return false;
       if (ref.node === receiver || isTSTypeOnlyIdentifierPath(ref)) continue;
       let member = ref;
-      for (; member.parentPath?.node && member.parentPath.node !== classNode.body; member = member.parentPath) { /* class member */ }
-      if (member.parentPath?.node === classNode.body && member.node.type !== 'StaticBlock'
+      for (; member.parentPath && member.parentPath.node !== classNode.body; member = member.parentPath) { /* class member */ }
+      if (member.node && member.parentPath?.node === classNode.body && member.node.type !== 'StaticBlock'
         && !(member.node.static && CLASS_FIELD_TYPES.has(member.node.type))) {
         let slot = ref;
         for (; slot.parentPath && slot.parentPath !== member; slot = slot.parentPath) { /* member slot */ }
@@ -19298,6 +19382,7 @@ export function createDetectionAdapter({
     }
   }
   const adapter = {
+    unreferencedClass: path => inheritedReceiverCensus(getContainerSlotIndex()?.programNode)?.unreferencedClass(path),
     get latePureNamespaces() { return getInjector?.()?.latePureNamespaces; },
     // A hoisted accessor can read an unshadowed program binding even during cyclic module initialization.
     programObjectAccessor(path) {
@@ -19577,7 +19662,8 @@ export function createDetectionAdapter({
       if (!record?.live?.length) return false;
       if (direct) {
         if (possible && (record.allPossible ??= record.live.every(write => possible.has(write)))) {
-          if ((guardedReceiver || isMemberAccessNode(receiver)) && selectedInstallProbe(record, path, adapter)) return false;
+          if ((guardedReceiver || capturedAlias?.writer || isMemberAccessNode(receiver))
+            && selectedInstallProbe(record, path, adapter)) return false;
           if (fallback && record.live.length === 1 && receiver?.type === 'Identifier' && receiver.name === object) {
             const writer = selectedStaticWriter(record.live[0], object, key, path, adapter);
             if (writer === true) return false;
@@ -19926,6 +20012,7 @@ export function createDetectionAdapter({
           const liveWrites = bySlot?.get(prefix);
           const classNode = CLASS_NODE_TYPES.has(declaration.type) ? declaration : unwrapRuntimeExpr(declaration.init);
           const constructor = CLASS_NODE_TYPES.has(classNode?.type) && classConstructorFunction(classNode);
+          // A read that decides an install must see the actual slot, or that install would never run.
           return !!liveWrites?.every(Boolean) && noReassignmentReachesUsage({
             reassignmentNodes: liveWrites,
             usagePath,
@@ -19934,7 +20021,7 @@ export function createDetectionAdapter({
             bindingAnchor: bindingLoopAnchor(binding),
             deferredWriteFollows: constructor ? node => nodeRangeContains(constructor, node)
               && classExposureFollowsRead(declaration, usagePath, usageNode, binding) : null,
-          });
+          }) && !(options?.writer && selectedInstallProbe({ live: liveWrites }, usagePath, adapter, true));
         },
       });
     },
@@ -20274,13 +20361,33 @@ export function createDetectionAdapter({
       }
       return limit;
     },
-    // the KNOWN written value nodes reaching a slot (`recordedSlotWriteValues`)
-    writtenContainerSlotValues(object, keyPath, ownerNode = null) {
+    // Whether any matching owner records a value-bearing write deeper than `keyPath`; without a
+    // container slot index only the root level opens so prefix walks still terminate safely.
+    // With a trial value, only a repeated root wildcard write rules out a deeper source.
+    writtenSlotPrefix(object, keyPath, ownerNode = null, value = null) {
+      const slots = getWrittenContainerSlots?.();
+      if (!slots?.size) return !!value;
+      const index = getContainerSlotIndex?.();
+      if (!index) return !!value || !keyPath.length;
+      const keys = containerKeys(object, ownerNode);
+      const depths = recordedSlotDepths(index, slots);
+      const wild = value && keys.length === 1 && depths.get(keys[0])?.rootWildcard;
+      if (value) return !wild || wild[0] !== value && wild[1] !== value;
+      return keys.some(root => keyPath.length
+        ? Boolean(depths.get(root)?.prefixes?.has(containerSlotKey(root, keyPath)))
+        : Boolean(depths.get(root)));
+    },
+    // The known written values reaching a slot. A trial can skip repeated inert wildcard
+    // writes below the root when no other child writes are recorded.
+    writtenContainerSlotValues(object, keyPath, ownerNode = null, inert = null) {
       const slots = getWrittenContainerSlots?.();
       if (!slots?.size) return [];
       const index = getContainerSlotIndex?.();
       const depths = index && recordedSlotDepths(index, slots);
-      return recordedSlotWriteValues(slots, containerKeys(object, ownerNode), keyPath, depths, index?.sharedValues);
+      const keys = containerKeys(object, ownerNode);
+      const wild = inert && keyPath.length > 1 && keys.length === 1 && depths?.get(keys[0])?.rootWildcard;
+      if (wild && wild.length <= 2 && inert(wild[0]) && (wild.length === 1 || inert(wild[1]))) return [];
+      return recordedSlotWriteValues(slots, keys, keyPath, depths, index?.sharedValues);
     },
     // Typing must distrust patched return types in every mode, independently of pure injection policy.
     isMutatedStaticSlot(object, key, read = null) {

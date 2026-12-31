@@ -1190,9 +1190,9 @@ QUnit.test('URL#origin', assert => {
     // ['blob:ws://example.org/', 'null'], // fails in Chrome 155, Firefox 127, Safari 16, Node 20.0.0, Deno 2.9.8, Bun 1.4.4
     // ['blob:wss://example.org/', 'null'], // fails in Chrome 155, Firefox 127, Safari 16, Node 20.0.0, Deno 2.9.8, Bun 1.4.4
     // ['blob:blob:https://example.org/', 'null'], // fails in Chrome 67 (Windows), Firefox 127, Safari 16, Node 17.0.1, Deno 2.9.8
-    // ['blob://h/http:example.com', 'null'], // fails in native Bun 0.5.8-; failed in native Safari 15, Node 17.0.1
-    // ['blob:/https://example.org/', 'null'], // fails in native Bun 0.5.8-; failed in native Safari 15
-    // ['blob:', 'null'], // fails in native Bun 0.5.8-; failed in native Safari 15
+    ['blob://h/http:example.com', 'null'], // fails in native Bun 0.5.8-; failed in native Safari 15, Node 17.0.1
+    ['blob:/https://example.org/', 'null'], // fails in native Bun 0.5.8-; failed in native Safari 15
+    ['blob:', 'null'], // fails in native Bun 0.5.8-; failed in native Safari 15
     ['blob:null/uuid', 'null'],
     // ['blob:file:///x', new URL('file:///x').origin], // fails in Node 20.0.0, Bun 1.4.4
     ['blob:https://example.org/uuid', 'https://example.org'],

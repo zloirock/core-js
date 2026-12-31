@@ -231,6 +231,7 @@ export const $static = p => ({
 // its wrapper forwards whatever else a call carries - dropping that tail would change the call, and checking
 // for it would cost every other wrapper on every call
 export const $staticWithContext = p => {
+  const named = isAllowedFunctionName(p.name);
   const arity = globalThis?.[p.namespace]?.[p.name]?.length ?? p.arity;
   const args = Array(arity).fill().map((_, i) => `arg${ i }`).join(', ');
   return {
@@ -244,10 +245,10 @@ export const $staticWithContext = p => {
     
       var method = getBuiltInStaticMethod('${ p.namespace }', '${ p.name }');
     
-      module.exports = function ${ isAllowedFunctionName(p.name) ? p.name : '' }(${ args }) {
+      module.exports = ${ named ? `function ${ p.name }` : `{ ${ p.name }: function ` }(${ args }) {
         var context = isCallable(this) ? this : getBuiltIn('${ p.namespace }');
         return ${ p.rest ? `arguments.length > ${ arity } ? apply(method, context, arguments) : call(method, context` : 'call(method, context' }${ arity ? `, ${ args }` : '' });
-      };
+      }${ named ? '' : ` }.${ p.name }` };
     `,
     types: dedent`
       declare module '${ buildModulePath(p) }' {
@@ -406,10 +407,11 @@ export const $instanceString = p => ({
   types: instanceTypes(p),
 });
 
-// A DOM collection always gets the array method - an own value on a collection instance, `undefined`
-// or a function, is deliberately not consulted, unlike the dispatchers that check the prototype
+// DOMTokenList and NodeList always get the array method, even if an instance
+// has its own property set to `undefined` or a function.
 function instanceDOMIterableEntry(p, arrayMethodExpr) {
   return dedent`
+    ${ importInternal('dom-iterables-set-to-string-tag', p.level) }
     ${ importModules(p) }
 
     var classof = ${ importInternal('classof', p.level) }
@@ -419,7 +421,6 @@ function instanceDOMIterableEntry(p, arrayMethodExpr) {
 
     var DOMIterables = {
       DOMTokenList: true,
-      HTMLCollection: true,
       NodeList: true,
     };
 
@@ -471,6 +472,7 @@ export const $instanceArrayString = p => ({
 // passes it and throws on the `in` check - left unguarded on purpose
 export const $instanceArrayDOMIterable = p => ({
   entry: dedent`
+    ${ importInternal('dom-iterables-set-to-string-tag', p.level) }
     ${ importModules(p) }
 
     var classof = ${ importInternal('classof', p.level) }

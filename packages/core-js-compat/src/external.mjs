@@ -14,20 +14,18 @@ export default {
     chrome: '45',
     edge: '12',
     firefox: '22',
-    hermes: '0.7',
+    hermes: '0.1',
     ladybird: '2026.47.7',
-    'react-native': '0.70',
     rhino: '1.7.13',
     safari: '10',
   },
   'shorthand-properties': {
-    // V8 < 4.7 parses shorthand `get` and `set` as accessors
+    // V8 < 4.7 and Hermes < 0.5 parse shorthand `get` and `set` as accessors
     chrome: '47', // '43',
     edge: '12',
     firefox: '33',
-    hermes: '0.7',
+    hermes: '0.5', // '0.1',
     ladybird: '2026.47.7',
-    'react-native': '0.70',
     rhino: '1.7.14',
     safari: '9',
   },

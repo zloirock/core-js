@@ -1,4 +1,4 @@
-import { deepStrictEqual, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
 import compatData from '@core-js/compat/data' with { type: 'json' };
 import { RESOLVABLE_ENGINES } from '../../packages/core-js-service/internals/domain/resolver.js';
 import { canonicalEngine } from '../../packages/core-js-service/internals/domain/target.js';
@@ -103,13 +103,17 @@ try {
   }
   deepStrictEqual(collect({ declaredTargets: {} }).range, { chrome: '90' }, 'targets-1: an empty object uses project targets');
 
-  for (const query of ['node 18, chrome 90', 'invalid browser query']) {
-    process.env.BROWSERSLIST = query;
-    for (const declaredTargets of [{ esmodules: 'intersect' }, { ESModules: 'intersect', browsers: '' }]) {
-      const empty = collect({ declaredTargets });
-      deepStrictEqual(empty.range, {}, 'targets-1: an empty intersection ignores project targets');
-      deepStrictEqual(empty.warned.map(([key]) => key), ['targets:empty'], 'targets-1: ignore undeclared servers in project targets');
-    }
+  for (const declaredTargets of [{ esmodules: 'intersect' }, { ESModules: 'intersect', browsers: '' }]) {
+    process.env.BROWSERSLIST = 'node 18, chrome 90';
+    const project = collect({ declaredTargets });
+    deepStrictEqual(project.range, { chrome: '90' }, 'targets-1: intersect the project targets with module support');
+    deepStrictEqual(project.warned, [], 'targets-1: ignore undeclared servers in project targets');
+
+    process.env.BROWSERSLIST = 'invalid browser query';
+    throws(() => collect({ declaredTargets }), { name: 'BrowserslistError' }, 'targets-1: reject an invalid project query');
+    const empty = collect({ declaredTargets: { ...declaredTargets, ignoreBrowserslistConfig: true } });
+    deepStrictEqual(empty.range, {}, 'targets-1: respect the opt-out for an empty intersection');
+    deepStrictEqual(empty.warned.map(([key]) => key), ['targets:empty'], 'targets-1: warn about the empty range');
   }
 } finally {
   for (const [key, value] of environment) {

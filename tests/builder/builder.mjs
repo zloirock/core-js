@@ -8,9 +8,10 @@ import { banner, getRolldownOptions } from '@core-js/builder/config.js';
 const { tmpdir } = os;
 const { join } = path;
 
-// The default-target cases run without Browserslist environment overrides.
+// Keep environment overrides and parent Browserslist configs out of the default-target cases.
 delete process.env.BROWSERSLIST;
 delete process.env.BROWSERSLIST_CONFIG;
+process.env.BROWSERSLIST_ROOT_PATH = process.cwd();
 
 const { script } = await builder({
   modules: 'actual',
@@ -134,43 +135,77 @@ let delegated = null;
 options.onLog('warn', { code: 'CIRCULAR_DEPENDENCY' }, (level, log) => delegated = log.code);
 strictEqual(delegated, 'CIRCULAR_DEPENDENCY', 'other diagnostics reach the default handler');
 
-// point the OS temporary directory at one the test owns, so both the location of the scratch files and their
-// removal are observable - an unreachable one has to break the build, a writable one has to come back empty
-const sandbox = await fs.mkdtemp(join(tmpdir(), 'core-js-builder-test-'));
-const restore = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
 const bundleOptions = { modules: ['es.object.group-by', 'es.array.at'], targets: { ie: 11 }, format: 'bundle' };
+
+strictEqual(
+  await build({ ...bundleOptions, format: 'cjs' }),
+  `${ banner }\nrequire('core-js/modules/es.object.group-by');\nrequire('core-js/modules/es.array.at');\n`,
+  'the cjs format emits require calls for the selected modules',
+);
+
+// Bash on Windows needs forward slashes
+const nodePath = process.execPath.replaceAll(path.sep, '/');
+const withoutAddons = `
+  import build from '@core-js/builder';
+  await build({ modules: 'es.array.at', format: 'esm' });
+  await build({ modules: 'es.array.at', format: 'cjs' });
+  await build({ modules: [] });
+`;
+await $({ quiet: true })`${ nodePath } --no-addons --input-type=module -e ${ withoutAddons }`;
 
 function redirectTempDirectory(directory) {
   Object.assign(process.env, { TMPDIR: directory, TEMP: directory, TMP: directory });
 }
 
-redirectTempDirectory(join(sandbox, 'missing'));
-
-await rejects(builder(bundleOptions), { code: 'ENOENT' }, 'bundle ie 11 #1');
-
-redirectTempDirectory(sandbox);
-
-strictEqual(tmpdir(), sandbox, 'bundle ie 11 #2');
-
-const { script: bundle } = await builder(bundleOptions);
-const leftovers = await fs.readdir(sandbox);
-
-// a readable bundle labels modules with their paths, the OS temporary directory can be a relative path
-const readableOptions = { ...bundleOptions, targets: { chrome: 80 }, minify: false };
-const readableBundle = await build(readableOptions);
+// point the OS temporary directory at one the test owns, so both the location of the scratch files and their
+// removal are observable - an unreachable one has to break the build, a writable one has to come back empty
 const workingDirectory = process.cwd();
-ok(readableBundle.includes('// modules/es.array.at.js\n'), 'a readable bundle labels modules with paths inside `core-js`');
-process.chdir(sandbox);
-redirectTempDirectory('.');
-strictEqual(await build(readableOptions), readableBundle, 'a readable bundle does not depend on the working directory');
-process.chdir(workingDirectory);
+const restore = {
+  TMPDIR: process.env.TMPDIR,
+  TEMP: process.env.TEMP,
+  TMP: process.env.TMP,
+  BROWSERSLIST_ROOT_PATH: process.env.BROWSERSLIST_ROOT_PATH,
+};
+const sandbox = await fs.mkdtemp(join(tmpdir(), 'core-js-builder-test-'));
+let bundle;
+try {
+  redirectTempDirectory(join(sandbox, 'missing'));
+  await rejects(builder(bundleOptions), { code: 'ENOENT' }, 'bundle ie 11 #1');
 
-for (const [key, value] of Object.entries(restore)) {
-  if (value === undefined) delete process.env[key];
-  else process.env[key] = value;
+  redirectTempDirectory(sandbox);
+  strictEqual(tmpdir(), sandbox, 'bundle ie 11 #2');
+  bundle = await build(bundleOptions);
+  deepStrictEqual(await fs.readdir(sandbox), [], 'the builder removes its scratch files');
+
+  const readableOptions = { ...bundleOptions, targets: { chrome: 80 }, minify: false };
+  const readableBundle = await build(readableOptions);
+  ok(readableBundle.includes('// modules/es.array.at.js\n'), 'a readable bundle labels modules with paths inside `core-js`');
+
+  await fs.writeFile(join(sandbox, '.browserslistrc'), 'chrome 80');
+  process.env.BROWSERSLIST_ROOT_PATH = sandbox;
+  strictEqual(
+    await build({ modules: [...bundleOptions.modules, 'es.array.includes'], configPath: sandbox, minify: false }),
+    readableBundle,
+    'configPath selects both modules and syntax',
+  );
+
+  // The OS temporary directory can be a relative path.
+  process.chdir(sandbox);
+  redirectTempDirectory('.');
+  strictEqual(await build(readableOptions), readableBundle, 'a readable bundle does not depend on the working directory');
+} finally {
+  for (const [key, value] of Object.entries(restore)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    process.chdir(workingDirectory);
+    await fs.remove(sandbox);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }
-
-await fs.remove(sandbox);
 
 // SWC has its own Browserslist lookup, but only compat may read the project config
 const modernOptions = { ...bundleOptions, targets: { chrome: 80 } };
@@ -180,8 +215,13 @@ ok(!bundle.includes('=>'), 'bundle ie 11 has no arrow functions');
 try {
   process.env.BROWSERSLIST = 'ie 11';
   strictEqual(await build(modernOptions), modernBundle, 'a project config does not change a bundle with explicit targets');
+  const pending = build({ modules: bundleOptions.modules });
   process.env.BROWSERSLIST = 'chrome 80';
+  strictEqual(await pending, bundle, 'a build keeps the targets in effect when it started');
   strictEqual(await build({ modules: bundleOptions.modules }), modernBundle, 'omitted targets come from the project config');
+  process.env.BROWSERSLIST = 'ie 11, chrome 80';
+  strictEqual(await build({ modules: bundleOptions.modules }), bundle, 'the project config includes IE');
+  strictEqual(await build({ modules: bundleOptions.modules, targets: { esmodules: 'intersect' } }), modernBundle, 'intersect narrows the project config');
   // SWC aborts the whole process on a config it cannot resolve
   process.env.BROWSERSLIST = '> 1% in my stats';
   strictEqual(await build(modernOptions), modernBundle, 'an unresolvable project config does not break a build with explicit targets');
@@ -205,7 +245,10 @@ for (const minify of [true, false]) for (const [targets, expected] of [
   [{ rhino: '1.7.15' }, !minify],
 ]) {
   const code = await build({ modules: 'es.regexp.escape', targets, minify });
-  strictEqual(code.includes('\\u{'), expected, `code point escapes for ${ JSON.stringify(targets) }, minify: ${ minify }`);
+  const body = code.slice(banner.length);
+  const label = `for ${ JSON.stringify(targets) }, minify: ${ minify }`;
+  strictEqual(code.includes('\\u{'), expected, `code point escapes ${ label }`);
+  strictEqual(Buffer.byteLength(body), body.length, `ASCII body ${ label }`);
 }
 
 const context = createContext({});
@@ -218,7 +261,6 @@ strictEqual(runInContext('typeof Array.prototype.at', context), 'function', 'bun
 strictEqual(runInContext('JSON.stringify(Object.groupBy([1, 2, 3], it => it % 2))', context), '{"0":[2],"1":[1,3]}', 'bundle ie 11 #5');
 strictEqual(runInContext('[1, 2, 3].at(-1)', context), 3, 'bundle ie 11 #6');
 strictEqual(runInContext('typeof structuredClone', context), 'undefined', 'bundle ie 11 #7');
-strictEqual(leftovers.length, 0, 'bundle ie 11 #8');
 
 // npm links node_modules/core-js to the workspace regardless of the workspace directory name.
 // Rolldown expands Windows short names like `RUNNER~1` in link targets, `realpath` in the builder keeps them
@@ -240,14 +282,17 @@ try {
   runInContext(workspaceBundle, workspaceGlobal);
   strictEqual(workspaceGlobal.loadedFrom, 'local-polyfills', 'bundle loads core-js from the linked workspace');
 
-  // Bash on Windows needs forward slashes
-  const nodePath = process.execPath.replaceAll(path.sep, '/');
   // with this flag Node keeps the link in the resolved path, but Rolldown follows it
   const code = "import build from '@core-js/builder'; console.log((await build({ modules: 'es.array.at', targets: { chrome: 80 }, minify: false })).script);";
   const { stdout } = await $({ cwd: join(workspace, 'app'), quiet: true })`${ nodePath } --preserve-symlinks --input-type=module -e ${ code }`;
   strictEqual(/\/\/ .*name\.js/.exec(stdout)?.[0], '// internals/name.js', 'labels stay inside `core-js` with `--preserve-symlinks`');
 } finally {
-  await fs.remove(workspace);
+  try {
+    await fs.remove(workspace);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }
 
 echo(chalk.green('builder tested'));

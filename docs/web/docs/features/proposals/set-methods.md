@@ -21,13 +21,13 @@ class Set {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/set-methods
-{ core-js, @core-js/pure }/es|stable|actual|full/set/difference
-{ core-js, @core-js/pure }/es|stable|actual|full/set/intersection
-{ core-js, @core-js/pure }/es|stable|actual|full/set/is-disjoint-from
-{ core-js, @core-js/pure }/es|stable|actual|full/set/is-subset-of
-{ core-js, @core-js/pure }/es|stable|actual|full/set/is-superset-of
-{ core-js, @core-js/pure }/es|stable|actual|full/set/symmetric-difference
-{ core-js, @core-js/pure }/es|stable|actual|full/set/union
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/difference
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/intersection
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/is-disjoint-from
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/is-subset-of
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/is-superset-of
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/symmetric-difference
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/union
 ```
 
 ## Examples

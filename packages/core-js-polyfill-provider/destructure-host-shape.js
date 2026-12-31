@@ -2490,7 +2490,7 @@ function planRetainedObjectCaptureShape({
   // the route below RE-READS the receiver, which is free only where the init IS that name and
   // nothing else: an effect spelled ahead of it runs again on every re-read, so what the tail
   // names answers the memo's question, never this one
-  const initReReadsFree = !peelNestedSequenceExpressions(init).prefix.length
+  const initReReadsFree = kind !== 'static' && adapter && !peelNestedSequenceExpressions(init).prefix.length
     && isStaticPlacement(initCtorName() ?? '')
     // ... and where the init SPELLS it for free: a user getter typed to that name (`KE.A`) fires again
     && (isReReferenceableReceiver(init) || isReReadableSurfaceNav(
@@ -2570,7 +2570,7 @@ function planRetainedObjectCaptureShape({
     && pattern.properties.filter(item => !isConsumedProp || !(isConsumedProp(item)
       || !computedKeyHasSideEffects(item, ctx) && patternFullyConsumed(item.value, isConsumedProp, ctx))).length > 1
     && !pattern.properties.includes(prop)
-    && !(kind !== 'static' && adapter && initReReadsFree);
+    && !initReReadsFree;
   // a pattern-valued prop keyed by the real `Symbol.iterator`, asked of the key's scoped fold with its
   // provenance at this captured level, which may sit below the host's root pattern. An alias of the
   // symbol counts like its dotted spelling. A relocated root may lack source offsets but keeps its path.

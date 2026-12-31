@@ -14,7 +14,9 @@ import {
   isDeferredContextStep,
   peelTransparentExpr,
   peelTransparentExprAncestorPath,
+  peelTransparentWrapperPath,
   readRunsDeferredWithin,
+  readStepIsDeferred,
   runsAtImmediateInvocation,
   isAlwaysEvaluatedSlot,
   anyWriteOutrunsUse,
@@ -178,14 +180,18 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
     // a canonically-recovered extra carries no parent chain - it can never serve as a narrow
     // SOURCE (only as dirt); the positional gap-scan still sees it through `.node`
     if (v.canonicalRecovered) return null;
-    let p = v;
-    for (let i = 0; i < MAX_DEPTH && p; i++) {
+    for (let p = v, i = 0; p && i < MAX_DEPTH; p = p.parentPath, i++) {
       const type = babelNodeType(p.node);
-      if (type === 'AssignmentExpression' || type === 'UpdateExpression' || type === 'VariableDeclarator') return p;
+      if (type === 'AssignmentExpression' || type === 'UpdateExpression' || type === 'VariableDeclarator') {
+        // After a split the binding still points to the live declarator of a moved initializer.
+        const decl = peelTransparentExprAncestorPath(p).parentPath;
+        const live = decl?.node?.type === 'VariableDeclarator' && !decl.parentPath?.node && decl.node.id.type === 'Identifier'
+          && peelTransparentExpr(decl.node.init) === p.node ? decl.scope?.getBinding(decl.node.id.name)?.path : null;
+        return live && live.node === decl.node && live.parentPath?.node ? peelTransparentWrapperPath(live.get('init')) : p;
+      }
       // A loop head writes on each iteration. An enclosing declarator can own the
       // closure that runs the loop, but it never supplies the value of the head.
       if (isForXStatement(p.node) || type === 'ExpressionStatement' || type === 'BlockStatement' || type === 'Program') return null;
-      p = p.parentPath;
     }
     return null;
   }
@@ -205,28 +211,22 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
     return null;
   }
 
-  // scope is inside bindingScope's var-scope - same object, or nested through plain blocks
-  // without crossing a function / StaticBlock boundary. so `var` writes in inner blocks
-  // count as writes to the hoisted function-scope binding
-  // walks the PATH, not the scope chain: estree-toolkit paths carry no `.scope`, so a
-  // scope-object walk silently answered `false` for every estree query - the IIFE lift then
-  // never terminated and every IIFE-hosted write looked deferred. the AST walk answers both
-  // dialects: stop at the binding's var-scope node (true) or at the first function /
-  // static-block boundary crossed on the way (false)
+  // Plain blocks share the enclosing var-scope, so a hoisted var write there counts.
+  // Compare AST owners along the path: scope object identity is not portable across
+  // both dialects and a missed match would keep lifting immediate invocations.
+  // A function or static block starts a new var-scope. An instance initializer
+  // runs at construction, even when it shares the binding's enclosing function.
   function isInBindingVarScope(path, bindingScope) {
     const targetNode = scopeNode(bindingScope);
-    for (let p = path; p?.node; p = p.parentPath) {
+    for (let p = path, child; p?.node; child = p, p = p.parentPath) {
       if (p.node === targetNode) return true;
       if (p === path) continue;
       // a static block is its own var-scope, but the two dialects disagree on which node
       // OWNS a `let` declared inside one: babel names the block, estree-toolkit the class.
       // treat the block as reached-target when the class it belongs to IS the target, so the
       // same source classifies identically either way
-      if (t.isStaticBlock?.(p.node)) {
-        const owner = p.parentPath?.parentPath;
-        return owner?.node === targetNode;
-      }
-      if (t.isFunction(p.node)) return false;
+      if (t.isStaticBlock?.(p.node)) return p.parentPath?.parentPath?.node === targetNode;
+      if (t.isFunction(p.node) || isDeferredContextStep(p.node, child)) return false;
     }
     return false;
   }
@@ -290,16 +290,13 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
     const out = [];
     for (const v of constantViolations) {
       const ap = violationToAssignment(v);
-      if (!ap) continue;
-      const isVarDecl = ap.node.type === 'VariableDeclarator';
       // `var x;` without init is a runtime no-op - binding keeps its previous value
-      if (isVarDecl && !ap.node.init) continue;
+      if (!ap || ap.node.type === 'VariableDeclarator' && !ap.node.init) continue;
       if (!ASSIGN_LEFT_TYPES.has(assignLeft(ap.node)?.type)) continue;
 
       const hostTypes = writeHostTypes(ap);
       const effectiveAp = liftThroughIIFEs(ap, hostTypes, bindingScope);
-      if (!effectiveAp) continue;
-      const { end } = effectiveAp.node;
+      const end = effectiveAp?.node.end;
       if (end === undefined || end === null) continue;
 
       // lifted effectiveAp is the IIFE call - an expression, standing where an assignment does
@@ -309,40 +306,32 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
     }
     // ranked by COMPLETION: a write takes effect when its assignment completes, so one enclosing another
     // of the same binding (`var x = (x = 'a', [1])`, `x = (x = 'a', [1]), 0`) ranks after the inner one
-    out.sort(byCompletion);
-    return out;
+    return out.sort(byCompletion);
   }
 
-  // a reassignment whose home is a DEFERRED context (a function called at an unknown time, or an
-  // INSTANCE class-field initializer run at construction) can fire before the use even when textually
-  // after it - so any positional narrow is unsound. an IIFE-body reassignment lifts to a straight-line
-  // position (it lands in sortedAssigns and is bounded positionally instead), so `liftThroughIIFEs`
-  // succeeding means it is NOT deferred. distinguishing the two is why the blanket
-  // `violationInCapturedFunction` gate (which findPrecedingBlockAssignment can use only because it
-  // never narrows to a function value) is wrong here - it would also drop the legitimate
-  // IIFE-reassigned narrows. the deferral predicate is shared with closure / class-field analysis
-  function violationRunsDeferred(v, bindingScope) {
+  // A captured write can run before a use even when the write appears later.
+  // Cache one upper bound per write and binding scope so repeated reads do
+  // not revisit the enclosing calls or the references to a field's class.
+  // Conditional writes use the call end. Direct and lifted writes use
+  // ordinary ranking (0), captured writes have no finite upper bound. Only a
+  // standalone nested call can keep its own bound across a write-free argument list.
+  function violationRunsDeferred(v, bindingScope, from = Infinity) {
     const stop = scopeNode(bindingScope);
-    // the answer is a fact of the pair (write, binding scope), and both are fixed per binding - but
-    // the callers ask it once per WRITE per READ, so the climb ran writes x reads times. one entry
-    // per write, validated against the scope it was computed for
     const memo = deferredViolationAnswers.get(v);
-    if (memo && memo.stop === stop) return memo.answer;
-    const answer = computeViolationRunsDeferred(v, bindingScope, stop);
-    deferredViolationAnswers.set(v, { stop, answer });
-    return answer;
-  }
-
-  function computeViolationRunsDeferred(v, bindingScope, stop) {
-    // Without a parent chain, source order cannot rule out a call before the read.
-    if (v.canonicalRecovered) return true;
-    let deferred = false;
-    for (let p = v.parentPath, child = v; p?.node && p.node !== stop && !deferred; child = p, p = p.parentPath) {
-      if (isDeferredContextStep(p.node, child)) deferred = true;
+    if (memo && memo.stop === stop) return memo.end >= from;
+    let end = v.canonicalRecovered ? Infinity : 0;
+    for (let p = v.parentPath, child = v, inner; p && p.node !== stop && end !== Infinity; child = p, p = p.parentPath) {
+      if (!isDeferredContextStep(p.node, child)) continue;
+      if (t.isFunction(p.node)) {
+        const call = runsAtImmediateInvocation(p);
+        if (inner?.parentPath?.node !== p.node.body || readStepIsDeferred(p, child)) end = call?.node.end ?? Infinity;
+        inner = call?.parentPath?.node?.type === 'ExpressionStatement' && call.parentPath;
+      } else if (!getDecisionAdapter()?.unreferencedClass?.(p.parentPath?.parentPath)) end = Infinity;
     }
-    if (!deferred) return false;
-    const ap = violationToAssignment(v);
-    return !ap || !liftThroughIIFEs(ap, writeHostTypes(ap), bindingScope);
+    const ap = end && end !== Infinity && violationToAssignment(v);
+    if (ap && liftThroughIIFEs(ap, writeHostTypes(ap), bindingScope)) end = 0;
+    deferredViolationAnswers.set(v, { stop, end });
+    return end >= from;
   }
 
   // the READ-side mirror: a use captured in a closure BELOW the binding's scope re-runs on every
@@ -414,7 +403,8 @@ export function createStraightLineFlow({ t, babelNodeType, decidedLiveNode = () 
     const adapter = getDecisionAdapter();
     for (const v of violations) {
       const vStart = v.node?.start;
-      if (((vStart !== undefined && vStart >= chosen.end && vStart < beforePos) || writeRunsPastRanked(v, chosen.node, usagePath))
+      if (((vStart < beforePos && (vStart >= chosen.end || violationRunsDeferred(v, binding.scope, chosen.ap.node.end)))
+        || writeRunsPastRanked(v, chosen.node, usagePath))
         && !writeIsInOppositeBranch(v.node, usagePath) && !writeNeverRuns({ write: v, usagePath, adapter })) return null;
     }
     return chosen.ap;

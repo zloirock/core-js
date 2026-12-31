@@ -48,9 +48,11 @@ class URLSearchParams {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/stable|actual|full/url
+{ core-js, @core-js/pure }/stable|actual|full/url/constructor
 { core-js, @core-js/pure }/stable|actual|full/url/can-parse
 { core-js, @core-js/pure }/stable|actual|full/url/parse
 { core-js, @core-js/pure }/stable|actual|full/url-search-params
+{ core-js, @core-js/pure }/stable|actual|full/url-search-params/constructor
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

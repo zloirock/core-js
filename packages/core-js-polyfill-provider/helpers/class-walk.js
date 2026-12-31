@@ -1821,7 +1821,7 @@ export function createClassHelpers({
 
   // A user class between the read and a built-in can shadow the inherited key. Ask
   // the class-slot canon at the read position, including static initialization order.
-  function classStaticIsShadowed(classNode, key, path, callProof = false, guardedAlias = false) {
+  function classStaticIsShadowed(classNode, key, path, callProof = false, guardedAlias = false, writer = null) {
     const needsValue = callProof || adapter.method !== 'usage-global';
     if (classNode.decorators?.length && needsValue) return true;
     const anchor = pathOfNode(path, classNode);
@@ -1833,14 +1833,8 @@ export function createClassHelpers({
     if (guardedAlias) return !!own && !deletion;
     if (deletion === 'certain' || (deletion && !needsValue)) return false;
     return (needsValue ? own !== null : !!own)
-      || !!(needsValue && owner.id && adapter.isWrittenContainerSlot?.(
-        owner.id.name,
-        [key],
-        owner,
-        path,
-        path.node,
-        inheritedCallPreserves,
-      ));
+      || !!(needsValue && owner.id
+        && adapter.isWrittenContainerSlot?.(owner.id.name, [key], owner, path, path.node, inheritedCallPreserves, false, { writer }));
   }
 
   function classOwnStatic(classNode, key, path, scope, anchor) {
@@ -2131,11 +2125,11 @@ export function createClassHelpers({
         }
       }
     }
-    if (namedClass && !fallbackOwner && classStaticIsShadowed(namedClass, key, path, callProof)) return null;
     const declaredBase = unwrapRuntimeExpr(info.classNode.superClass);
     const captured = namedClass && classAnchor && declaredBase && !callProof
       && adapter.method === 'usage-pure' && adapter.mutatedStatics?.size && (adapter.originalRealmCapture?.(info.classNode)
         ?? capturedRealmConstructor(declaredBase, { scope: classScope, adapter, path: classAnchor }, true));
+    if (namedClass && !fallbackOwner && classStaticIsShadowed(namedClass, key, path, callProof, false, captured?.writer)) return null;
     const repeatedBase = captured && hasOwnStaticDefinition(captured.name, key) ? captured.name : null;
     let carried = false;
     let open = false;
@@ -2174,8 +2168,7 @@ export function createClassHelpers({
       const fallbackStatic = !callProof && adapter.method === 'usage-pure' && (inherited || hasOwnStaticDefinition(meta.object, key));
       const nativeBase = fallbackStatic && (inherited || NATIVE_STATIC_OWNERS.has(meta.object) || meta.object === repeatedBase);
       const classMayShadow = !!fallbackOwner;
-      const missing = nativeBase && (namedClass || info.alias || isThisReceiver(receiver) || receiver?.type === 'Super')
-        && receiverReadSite
+      const missing = nativeBase && (namedClass || info.alias || isThisReceiver(receiver) || receiver?.type === 'Super') && receiverReadSite
         && adapter.staticInstallMayBeMissing?.(meta.object, key, path, null, false, meta, meta.object === repeatedBase && captured);
       const rebindable = info.method?.kind || unwrapRuntimeExpr(info.method?.value)?.type === 'FunctionExpression';
       const openMethod = fallbackStatic && thisOrAlias && classAnchor && rebindable
@@ -2186,11 +2179,8 @@ export function createClassHelpers({
         fallbackOwner = receiver;
       }
       if (missing) {
-        if (meta.object === repeatedBase) {
-          const writer = meta.selectedWriter.receiverWriter ?? meta.selectedWriter;
-          // A class keeps the base it captured, even when the realm is replaced before the call.
-          writer.classHeritage = true;
-        }
+        // A class keeps the base it captured, even when the realm is replaced before the call.
+        for (let at = meta.object === repeatedBase && meta.selectedWriter; at; at = at.receiverWriter) at.classHeritage = true;
         if (receiver.type === 'Super') {
           fallbackOwner = superFallbackBase(heritage, parent, meta.object, path, owner, classAnchor, key);
           if (fallbackOwner && superReadProvenPresent(path, fallbackOwner, key, meta.object)) return null;

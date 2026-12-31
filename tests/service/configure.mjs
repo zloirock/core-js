@@ -269,6 +269,7 @@ try {
     [{}, { chrome: '100' }],
     [{ targets: {} }, { chrome: '100' }],
     [{ targets: '' }, { chrome: '100' }],
+    [{ targets: { esmodules: 'intersect' } }, { chrome: '100' }],
     [{ targets: [] }, null],
     [{ targets: {}, ignoreBrowserslistConfig: true }, null],
     [{ targets: {}, configPath: directory }, null],
@@ -328,14 +329,14 @@ try {
     // The builder asks for a temporary directory after the launcher changes cwd.
     process.env[tempKey] = directory;
     process.chdir(project);
-    // Explicit queries use statistics from the working directory.
-    await writeFile(join(directory, 'browserslist-stats.json'), JSON.stringify({ chrome: { 120: 90 } }));
+    const stats = await mkdtemp(join(directory, 'stats-'));
+    await writeFile(join(stats, 'browserslist-stats.json'), JSON.stringify({ chrome: { 120: 90 } }));
     for (const options of [
-      { targets: '> 1% in my stats', configPath: directory },
-      { targets: { browsers: ['> 1% in my stats'], configPath: directory } },
+      { targets: '> 1% in my stats', configPath: stats },
+      { targets: { browsers: ['> 1% in my stats'], configPath: stats } },
     ]) {
       const plannedService = await createServiceWithPlanner({ scope: [], ...options }, planWithDifferentEnvironment);
-      deepStrictEqual(plannedService.plan.baseline.targets, { chrome: '110' }, 'configure-2: explicit usage query');
+      deepStrictEqual(plannedService.plan.baseline.targets, { chrome: '120' }, `configure-2: use project statistics for ${ JSON.stringify(options.targets) }`);
     }
 
     const pending = createServiceWithPlanner(child, createBuildPlan);

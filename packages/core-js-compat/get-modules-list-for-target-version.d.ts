@@ -1,4 +1,4 @@
-import type { ModuleName, TargetVersion } from "./shared.js";
+import type { ModuleName, TargetVersion } from './shared.js';
 
 declare function getModulesListForTargetVersion(version: TargetVersion): readonly ModuleName[];
 

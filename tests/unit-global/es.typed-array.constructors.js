@@ -1,7 +1,28 @@
-import { TYPED_ARRAYS } from '../helpers/constants.js';
+import { TYPED_ARRAYS, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable } from '../helpers/helpers.js';
 
 const { getOwnPropertyDescriptor, getPrototypeOf } = Object;
+
+QUnit.test('%TypedArray% inheritance', assert => {
+  const Intrinsic = getPrototypeOf(Int8Array);
+  const prototype = getPrototypeOf(Int8Array.prototype);
+  assert.notSame(Intrinsic, Function.prototype);
+  assert.notSame(prototype, Object.prototype);
+  assert.same(Intrinsic.prototype, prototype);
+  assert.same(prototype.constructor, Intrinsic);
+  // Firefox 37-39 throws Error instead of TypeError.
+  assert.throws(() => new Intrinsic(), 'abstract constructor');
+
+  // Test each class separately because old WebKit can retain own prototype methods and old V8 can retain own static methods.
+  for (const { name, TypedArray } of TYPED_ARRAYS_WITH_BIG_INT) {
+    assert.same(getPrototypeOf(TypedArray), Intrinsic, `${ name } constructor parent`);
+    assert.same(getPrototypeOf(TypedArray.prototype), prototype, `${ name } prototype parent`);
+    assert.false(Object.hasOwn(TypedArray.prototype, 'at'), `${ name }#at is inherited`);
+    for (const key of ['at', 'map', 'set', 'slice', 'subarray', 'values']) {
+      assert.same(TypedArray.prototype[key], prototype[key], `${ name }#${ key } is shared`);
+    }
+  }
+});
 
 for (const { name, TypedArray, bytes } of TYPED_ARRAYS) {
   QUnit.test(`${ name } constructor`, assert => {
@@ -143,10 +164,10 @@ for (const { name, TypedArray, bytes } of TYPED_ARRAYS) {
     assert.same(array.byteLength, 0, '#byteLength, passed buffer and byteOffset with buffer length');
     assert.arrayEqual(array, [], 'correct values, passed buffer and byteOffset with buffer length');
     // FF bug - TypeError instead of RangeError
-    assert.throws(() => new TypedArray(new ArrayBuffer(8), -1), 'If offset < 0, throw a RangeError exception');
+    assert.throws(() => new TypedArray(new ArrayBuffer(8), -1), RangeError, 'If offset < 0, throw a RangeError exception');
     if (bytes !== 1) {
       // FF bug - TypeError instead of RangeError
-      assert.throws(() => new TypedArray(new ArrayBuffer(8), 3), 'If offset modulo elementSize ≠ 0, throw a RangeError exception');
+      assert.throws(() => new TypedArray(new ArrayBuffer(8), 3), RangeError, 'If offset modulo elementSize ≠ 0, throw a RangeError exception');
     }
     if (bytes !== 1) {
       // FF bug - TypeError instead of RangeError

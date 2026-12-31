@@ -43,23 +43,24 @@ class Iterator {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/iterator
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/chunks
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/chunks
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/concat
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/drop
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/every
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/filter
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/find
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/flat-map
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/for-each
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/drop
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/every
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/filter
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/find
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/flat-map
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/for-each
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/from
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/includes
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/join
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/map
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/reduce
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/some
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/take
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/to-array
-{ core-js, @core-js/pure }/es|stable|actual|full/iterator/windows
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/includes
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/join
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/map
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/reduce
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/some
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/take
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/to-array
+{ core-js, @core-js/pure }/es|stable|actual|full/iterator(/prototype)/windows
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/zip
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/zip-keyed
 ```

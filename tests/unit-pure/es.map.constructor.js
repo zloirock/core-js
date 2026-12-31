@@ -436,7 +436,6 @@ QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
   assert.same(map.size, 1, 'setting the same key does not add an entry');
 });
 
-// the native `freeze` leaves no metadata on a key, so polyfilled collections keep such keys apart
 QUnit.test('Map with keys frozen by the native Object.freeze', assert => {
   const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
   const map = new Map([[frozen[1], 1], [frozen[0], 0], [1, 'one'], [frozen[2], 2]]);
@@ -444,8 +443,8 @@ QUnit.test('Map with keys frozen by the native Object.freeze', assert => {
   assert.false(map.has(frozen[0]), 'the deleted key is absent');
   assert.same(map.get(frozen[1]), 1, 'the first key stays');
   assert.same(map.get(frozen[2]), 2, 'the last key stays');
-  assert.true(map.delete(frozen[2]), 'delete the key moved in place of the deleted one');
-  assert.false(map.has(frozen[2]), 'the moved key is absent after its deletion');
+  assert.true(map.delete(frozen[2]), 'delete the last key');
+  assert.false(map.has(frozen[2]), 'the last key is absent after its deletion');
   assert.same(map.get(frozen[1]), 1, 'the remaining key stays');
   assert.true(map.delete(frozen[1]), 'delete the only remaining frozen key');
   assert.false(map.has(frozen[1]), 'no frozen keys left');

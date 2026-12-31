@@ -33,6 +33,7 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
+    "./package.json": "./package.json",
     "./vite": {
       "types": "./vite.d.ts",
       "default": "./vite.js"

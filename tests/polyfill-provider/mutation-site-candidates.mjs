@@ -215,6 +215,41 @@ for (const parser of adapters) for (const [label, source, sourceType, plugins] o
   checkDeep(`${ parser.name }/${ label }`, indexed.keys, original.keys);
 }
 
+// The write still evaluates its key. A call with effects can name a single slot.
+for (const parser of adapters) for (const operator of ['??=', '||=']) {
+  for (const [prefix, owner, key, expected] of [
+    ['', 'globalThis', 'Map', []],
+    ['import G from "@core-js/pure/actual/global-this"; ', 'G', 'Map', []],
+    ['import M from "@core-js/pure/actual/map/constructor"; ', 'M', 'groupBy', ['Map.groupBy', 'Map.+']],
+    ['import M from "@core-js/pure/actual/map/constructor"; ', 'M', null, []],
+  ]) {
+    const source = `${ prefix }function key() { log(); return ${ JSON.stringify(key) }; }`
+      + ` export function install(value) { ${ owner }[${ key ? 'key()' : 'unknown()' }] ${ operator } value; }`;
+    const result = collect(parser, source, true, 'module', [], program => collectFileCensus(program.node, [escapedCtorReferencesReducer()]));
+    checkDeep(`${ parser.name }/install ${ owner }.${ key } ${ operator }`, result.keys, expected);
+  }
+  // eslint-disable-next-line no-template-curly-in-string -- The parser under test must see the interpolation.
+  const template = '`${key()}`';
+  for (const expression of [
+    template,
+    '"group" + suffix()',
+    'prefix() + suffix()',
+    'dyn("group" + suffix())',
+    `flag ? ${ template } : "group" + suffix()`,
+  ]) {
+    const source = `
+      import M from "@core-js/pure/actual/map/constructor";
+      function key() { log(); return "groupBy"; }
+      function prefix() { log(); return "group"; }
+      function suffix() { log(); return "By"; }
+      function dyn(value) { log(); return value; }
+      export function install(value) { M[${ expression }] ${ operator } value; }
+    `;
+    const result = collect(parser, source, true, 'module', [], program => collectFileCensus(program.node, [escapedCtorReferencesReducer()]));
+    checkDeep(`${ parser.name }/install ${ expression } ${ operator }`, result.keys, ['Map.groupBy', 'Map.+']);
+  }
+}
+
 // No unrelated mutation opens the file gate. Every iterated constructor must still be reached.
 for (const parser of adapters) for (const kind of ['const', 'let', 'var']) {
   for (const source of ['[Array, Map]', '[(Array), (Map)]', '[Array]']) for (const indexed of [false, true]) {

@@ -1,5 +1,5 @@
 /* eslint-disable prefer-rest-params -- required for testing */
-import { GLOBAL } from '../helpers/constants.js';
+import { GLOBAL, RHINO_BOXES_PRIMITIVE_RECEIVER } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -162,7 +162,7 @@ QUnit.test('Array.from', assert => {
   } finally {
     delete Number.prototype[Symbol.iterator];
   }
-  assert.same(receiver, 'number', 'Does not wrap primitives for @@iterator');
+  assert.same(receiver, RHINO_BOXES_PRIMITIVE_RECEIVER ? 'object' : 'number', '@@iterator receiver for a primitive number');
   // mapfn callable check should happen before ToObject(items)
   assert.throws(() => from(null, 42), TypeError, 'non-callable mapfn with null items throws for mapfn');
 });

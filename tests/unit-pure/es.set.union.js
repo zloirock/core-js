@@ -20,6 +20,7 @@ QUnit.test('Set#union', assert => {
   assert.deepEqual(from(new Set([1, 2, 3]).union(createSetLike([3, 4]))), [1, 2, 3, 4]);
 
   assert.throws(() => new Set([1, 2, 3]).union(), TypeError);
+  assert.throws(() => new Set().union([1, 2, 3]), TypeError);
 
   assert.throws(() => new Set().union({
     size: -Infinity,
@@ -31,9 +32,10 @@ QUnit.test('Set#union', assert => {
     },
   }), RangeError);
 
-  assert.throws(() => union.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => union.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => union.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => union.call({}, new Set()), TypeError);
+  assert.throws(() => union.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => union.call(undefined, new Set()), TypeError);
+  assert.throws(() => union.call(null, new Set()), TypeError);
 
   {
     // Should get iterator record of a set-like object before cloning this

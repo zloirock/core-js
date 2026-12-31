@@ -1,4 +1,4 @@
-import type compat from "@core-js/compat/compat";
+import type compat from '@core-js/compat/compat';
 
 type CompatOptions = Exclude<Parameters<typeof compat>[0], undefined>;
 
@@ -9,7 +9,7 @@ type Mode = 'es' | 'stable' | 'actual' | 'full';
 // rich Targets re-exported from `@core-js/compat/compat`. preserves per-engine literal keys
 // (chrome / firefox / node / ...), `esmodules: true | 'intersect'`, and `browsers:
 // BrowserslistQuery` form. parity with unplugin's `Targets` export
-type Targets = CompatOptions["targets"];
+type Targets = CompatOptions['targets'];
 
 type Options = {
   /** polyfilling method: 'entry-global', 'usage-global' or 'usage-pure' */
@@ -20,7 +20,7 @@ type Options = {
   version?: string | null,
   /** entry point layer: 'es', 'stable', 'actual', or 'full', by default 'actual' */
   mode?: Mode | null,
-  /** the package to use for imports, by default 'core-js' for global, '@core-js/pure' for pure */
+  /** the package to use for imports, by default `'core-js'` for global, `'@core-js/pure'` for pure */
   package?: string | null,
   /** additional packages to recognize as core-js entry points */
   additionalPackages?: readonly string[] | null,
@@ -28,9 +28,9 @@ type Options = {
    *  String patterns are raw regex syntax (not glob) anchored to start/end; use `es\\..*`
    *  to match all `es.` modules. `*` is a regex quantifier. Entry paths (`'array/at'`) are allowed
    *  only for `method: 'usage-pure'` and select the import path itself. */
-  include?: CompatOptions["exclude"],
+  include?: CompatOptions['exclude'],
   /** exclude polyfill modules - same pattern semantics as `include` */
-  exclude?: CompatOptions["exclude"],
+  exclude?: CompatOptions['exclude'],
   /** enable debug output */
   debug?: boolean | null,
   /** The decision for a given module name and default must be stable across files using this configuration.

@@ -407,10 +407,9 @@ export function violationInCapturedFunction(violations, stopPath) {
   return violations.some(v => {
     // a canonically-recovered extra has no parent chain to prove it is NOT captured - assume it is
     if (v.canonicalRecovered) return true;
-    // guard `p?.node` (not just `p`): the parent chain can overshoot `stopPath` and reach a
-    // detached / tree-root path with a null node, so terminate there - matches the canonical
-    // `hasDeferredContextAncestor` / `violationRunsDeferred` walkers that share this predicate
-    for (let p = v.parentPath, child = v; p?.node && p !== stopPath; child = p, p = p.parentPath) {
+    // A split declaration can leave an empty step below the enclosing function.
+    // If the chain misses stopPath altogether, it ends at the root.
+    for (let p = v.parentPath, child = v; p && p !== stopPath; child = p, p = p.parentPath) {
       if (isDeferredContextStep(p.node, child)) return true;
     }
     return false;

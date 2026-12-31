@@ -841,9 +841,9 @@ const base = {
   'unicorn/no-unsafe-buffer-conversion': ERROR,
   // disallow serializing values that JSON drops or changes
   'unicorn/no-unsafe-json-serialization': ERROR,
-  // disallow unsafe values as property keys
-  'unicorn/no-unsafe-promise-all-settled-values': ERROR,
   // disallow reading `.value` from `Promise.allSettled()` results without a fulfilled status guard
+  'unicorn/no-unsafe-promise-all-settled-values': ERROR,
+  // disallow unsafe values as property keys
   'unicorn/no-unsafe-property-key': ERROR,
   // disallow ignoring the return value of selected built-in methods
   'unicorn/no-unused-builtin-method-return': ERROR,
@@ -963,8 +963,6 @@ const base = {
   'unicorn/prefer-iterator-to-array': ERROR,
   // prefer moving `.toArray()` to the end of iterator helper chains
   'unicorn/prefer-iterator-to-array-at-end': ERROR,
-  // prefer JSON imports over reading and parsing JSON files
-  'unicorn/prefer-json-import': ERROR,
   // prefer using a logical operator over a ternary
   // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3766
   'unicorn/prefer-logical-operator-over-ternary': OFF,
@@ -1452,8 +1450,12 @@ const useES5Syntax = {
   'unicorn/prefer-class-fields': OFF,
   // prefer default parameters over reassignment
   'unicorn/prefer-default-parameters': OFF,
+  // ES5 scripts cannot import JSON modules
+  'unicorn/prefer-json-import': OFF,
   // prefer using a logical operator over a ternary
   'unicorn/prefer-logical-operator-over-ternary': OFF,
+  // the autofix can introduce computed keys such as `['__proto__']`, which require ES2015
+  'unicorn/prefer-object-define-properties': OFF,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': OFF,
 };
@@ -1664,6 +1666,8 @@ const baseRules = {
   ...base,
   ...forbidNonStandardBuiltIns,
   ...forbidESAnnexBBuiltIns,
+  // Keep this out of base so Markdown examples inherit their directory's JSON import restrictions.
+  'unicorn/prefer-json-import': ERROR,
 };
 
 function reset(rules, defaults = baseRules) {
@@ -1692,6 +1696,7 @@ const forbidES2015BuiltIns = {
   'es/no-array-prototype-findindex': ERROR,
   'es/no-array-prototype-keys': ERROR,
   'es/no-array-prototype-values': ERROR,
+  'es/no-map': ERROR,
   'es/no-math-acosh': ERROR,
   'es/no-math-asinh': ERROR,
   'es/no-math-atanh': ERROR,
@@ -1726,6 +1731,7 @@ const forbidES2015BuiltIns = {
   'es/no-proxy': ERROR,
   'es/no-reflect': ERROR,
   'es/no-regexp-prototype-flags': ERROR,
+  'es/no-set': ERROR,
   'es/no-string-fromcodepoint': ERROR,
   'es/no-string-prototype-codepointat': ERROR,
   'es/no-string-prototype-endswith': ERROR,
@@ -1735,6 +1741,7 @@ const forbidES2015BuiltIns = {
   'es/no-string-prototype-startswith': ERROR,
   'es/no-string-raw': ERROR,
   'es/no-symbol': ERROR,
+  'es/no-weak-map': ERROR,
   'es/no-weak-set': ERROR,
   // enforce the use of `Math.cbrt()` instead of other cube root calculations
   'math/prefer-math-cbrt': OFF,
@@ -1832,6 +1839,8 @@ const forbidES2021BuiltIns = {
   'es/no-regexp-unicode-property-escapes-2021': ERROR,
   'es/no-string-prototype-replaceall': ERROR,
   'es/no-weakrefs': ERROR,
+  // enforce combining multiple single-character replacements into a single `String#replaceAll()` with a regular expression
+  'unicorn/prefer-single-replace': OFF,
   // prefer `String#replaceAll()` over regex searches with the global flag
   'unicorn/prefer-string-replace-all': OFF,
 };
@@ -1907,8 +1916,6 @@ const forbidES2025BuiltIns = {
   'unicorn/prefer-iterator-helpers': OFF,
   // prefer `Iterator#toArray()` over temporary arrays from iterator spreads
   'unicorn/prefer-iterator-to-array': OFF,
-  // prefer JSON imports over reading and parsing JSON files
-  'unicorn/prefer-json-import': OFF,
   // prefer `Promise.try()` over promise-wrapping boilerplate
   'unicorn/prefer-promise-try': OFF,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
@@ -2021,6 +2028,8 @@ const forbidSomeES2025Syntax = {
   'es/no-dynamic-import-options': ERROR,
   'es/no-trailing-dynamic-import-commas': ERROR,
   'es/no-json-modules': ERROR,
+  // prefer JSON imports over reading and parsing JSON files
+  'unicorn/prefer-json-import': OFF,
 };
 
 const forbidModernBuiltIns = {
@@ -2048,10 +2057,31 @@ const forbidModernBuiltIns = {
   ...forbidES2023IntlBuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
+  // older engines have the constructors but lack TypedArray statics and DataView BigInt methods
+  'no-restricted-properties': [
+    ERROR,
+    ...[
+      'Int8Array',
+      'Uint8Array',
+      'Uint8ClampedArray',
+      'Int16Array',
+      'Uint16Array',
+      'Int32Array',
+      'Uint32Array',
+      'Float32Array',
+      'Float64Array',
+    ].flatMap(object => [{ object, property: 'from' }, { object, property: 'of' }]),
+    { property: 'getBigInt64' },
+    { property: 'getBigUint64' },
+    { property: 'setBigInt64' },
+    { property: 'setBigUint64' },
+  ],
   // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
   'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
+  // prefer `URLSearchParams` over manually splitting query strings
+  'unicorn/prefer-url-search-parameters': OFF,
 };
 
 const restrictedWebGlobals = [
@@ -2070,6 +2100,10 @@ const restrictedWebGlobals = [
 const polyfills = {
   // old Node versions have neither these globals nor the `node:` protocol and the promise APIs
   ...reset(preferModernNodeBuiltIns, {}),
+  // polyfills can rely on basic native collection operations
+  'es/no-map': OFF,
+  'es/no-set': OFF,
+  'es/no-weak-map': OFF,
   // disallow direct references to polyfillable web globals
   'no-restricted-globals': [...restrictedWebGlobals, 'setInterval', 'setTimeout'],
   // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
@@ -2207,6 +2241,12 @@ const nodePackages = {
   // prefer `Set` methods for `Set` operations
   'unicorn/prefer-set-methods': ERROR,
   ...forbidES2026BuiltIns,
+  // Node 22.18 supports raw JSON, reviver context and the disposal symbols.
+  'es/no-json-israwjson': OFF,
+  'es/no-json-parse-reviver-context-parameter': OFF,
+  'es/no-json-rawjson': OFF,
+  'es/no-symbol-asyncdispose': OFF,
+  'es/no-symbol-dispose': OFF,
   ...forbidES2027BuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
@@ -2378,11 +2418,17 @@ const e2eUsagePure = {
   'unicorn/require-module-specifiers': OFF,
 };
 
+const pureWebGlobals = {
+  // Tests use the host timers for timeouts and scheduling.
+  'no-restricted-globals': restrictedWebGlobals,
+};
+
 const pureTests = {
   ...transpiled,
   ...forbidModernBuiltIns,
-  // Tests use the host timers for timeouts and scheduling.
-  'no-restricted-globals': restrictedWebGlobals,
+  ...pureWebGlobals,
+  // Babel lowers computed keys to assignments, which can lose the `__proto__` descriptor
+  'unicorn/prefer-object-define-properties': OFF,
 };
 
 const qunit = {
@@ -2498,6 +2544,8 @@ const tsRules = {
 
 const ts = {
   ...reset(base, {}),
+  // prefer JSON imports over reading and parsing JSON files
+  'unicorn/prefer-json-import': OFF,
   ...baseStyle,
   // specify the maximum length of a line in your program
   '@stylistic/max-len': OFF,
@@ -2510,6 +2558,11 @@ const ts = {
   '@typescript-eslint/no-inferrable-types': ERROR,
   // disallow empty exports that don't change anything in a module file
   '@typescript-eslint/no-useless-empty-export': ERROR,
+};
+
+const toolingDeclarations = {
+  // Public type aliases must retain their implicit index signatures.
+  '@typescript-eslint/consistent-type-definitions': OFF,
 };
 
 const e2eUsagePureTS = {
@@ -2528,6 +2581,8 @@ const e2eUsagePureTS = {
   '@typescript-eslint/no-unused-vars': [ERROR, { ...base['no-unused-vars'][1], args: 'none' }],
   'no-useless-constructor': OFF,
   '@typescript-eslint/no-useless-constructor': base['no-useless-constructor'],
+  // node/no-sync requests type information on every match, but these tests are parsed without a TypeScript program
+  'node/no-sync': OFF,
 };
 
 const typeDefinitionsTests = {
@@ -2896,13 +2951,40 @@ const globalsZX = {
 
 // Markdown needs the JavaScript config to run its code block processor.
 const jsFile = '*.{cjs,js,mjs,md}';
-const nodePackageFiles = `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|service|service-container|unplugin)/**/${ jsFile }`;
+const nodePackageDirs = 'packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|service|service-container|unplugin)';
+const nodePackageFiles = `${ nodePackageDirs }/**/${ jsFile }`;
 const namedFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
 const e2eUsagePureTSFiles = 'tests/e2e-usage-pure/**/*.ts';
 const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
-const tsFiles = ['packages/core-js-types/src/**/*.d.ts', typeDefinitionsTestsFiles];
+const toolingDeclarationFiles = `${ nodePackageDirs }/*.d.ts`;
+const tsFiles = ['packages/core-js-types/src/**/*.d.ts', toolingDeclarationFiles, typeDefinitionsTestsFiles];
+
+const esModuleFiles = [
+  '**/*.mjs',
+  // These packages declare "type": "module". Browser scripts and bundler inputs have their own profiles.
+  `${ nodePackageDirs }/**/*.js`,
+  'tests/@(eslint|polyfill-provider|transpiler-perf|type-definitions|unplugin)/**/*.js',
+  'tests/e2e-libs/*.js',
+  'tests/e2e-libs/!(harness)/**/*.js',
+  'website/*.js',
+  'website/!(src)/**/*.js',
+];
+
+const nodeDevIgnores = [
+  '**/*.md/**',
+  // These scripts run in the engines being tested.
+  'tests/@(compat|unit-bun|unit-deno)/*.js',
+  'tests/compat/@(cloudflare|deno)-runner.mjs',
+  'tests/karma/qunit-errors.js',
+  'tests/@(helpers|unit-@(browser|global|pure)|e2e-usage-pure|wpt-url-resources)/**',
+  'tests/e2e-libs/harness/*.js',
+  // inputs of the bundlers under test
+  'tests/transpiler-integration/@(input-*|lazy-chunk).js',
+  'tests/transpiler-integration/*/src/**',
+  'website/src/**',
+];
 
 export default [
   // Check blog posts and translations for Markdown only.
@@ -2952,14 +3034,14 @@ export default [
     },
   },
   {
-    files: [
-      '**/*.mjs',
-      nodePackageFiles,
-      `tests/eslint/**/${ jsFile }`,
-    ],
+    files: esModuleFiles,
     languageOptions: {
       sourceType: 'module',
     },
+  },
+  {
+    files: esModuleFiles,
+    ignores: nodeDevIgnores,
     rules: {
       // prefer top-level await
       'unicorn/prefer-top-level-await': ERROR,
@@ -3016,6 +3098,10 @@ export default [
     rules: ts,
   },
   {
+    files: [toolingDeclarationFiles],
+    rules: toolingDeclarations,
+  },
+  {
     files: [
       `tests/**/${ jsFile }`,
       e2eUsagePureTSFiles,
@@ -3047,6 +3133,11 @@ export default [
       sourceType: 'module',
     },
     rules: pureTests,
+  },
+  {
+    files: ['tests/helpers/**/*.cjs'],
+    ignores: ['**/*.md/**'],
+    rules: pureWebGlobals,
   },
   {
     files: [
@@ -3127,19 +3218,7 @@ export default [
       `scripts/**/${ jsFile }`,
       '@(tests|website)/**/*.{cjs,js,mjs}',
     ],
-    ignores: [
-      '**/*.md/**',
-      // These scripts run in the engines being tested.
-      'tests/@(compat|unit-bun|unit-deno)/*.js',
-      'tests/compat/@(cloudflare|deno)-runner.mjs',
-      'tests/karma/qunit-errors.js',
-      'tests/@(helpers|unit-@(browser|global|pure)|e2e-usage-pure|wpt-url-resources)/**',
-      'tests/e2e-libs/harness/*.js',
-      // inputs of the bundlers under test
-      'tests/transpiler-integration/@(input-*|lazy-chunk).js',
-      'tests/transpiler-integration/*/src/**',
-      'website/src/**',
-    ],
+    ignores: nodeDevIgnores,
     rules: nodeScripts,
   },
   {

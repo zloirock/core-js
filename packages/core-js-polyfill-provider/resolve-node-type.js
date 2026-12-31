@@ -3860,11 +3860,11 @@ function createResolveNodeType(babelNodeType, t, {
   // the host patterns whose leaves already answered, asked once per pattern
   const primedPatterns = new WeakSet();
 
-  // ask every leaf of the pattern `prop` sits in for its receiver type while the pattern still reads
-  // as the source wrote it: the emitters' routes rewrite it, and a leaf re-dispatched after that
-  // reads the answer kept above instead of a tree the source never wrote. both bindings ask at the
-  // same points of their dispatch, so a rewrite cannot leave one leg narrower than the other
-  function primeDestructureReceiverTypes(prop) {
+  // Ask the leaves for their receiver types before either emitter rewrites the pattern.
+  // A lone static binding read from a name has no sibling to retype and needs no instance
+  // dispatch. Leave it unmarked: a later capture can still request the original types
+  // before moving the pattern.
+  function primeDestructureReceiverTypes(prop, kind) {
     let host = prop?.parentPath;
     while (host?.node && host.node.type !== 'VariableDeclarator' && host.node.type !== 'AssignmentExpression'
       && host.node.type !== 'ForOfStatement' && host.node.type !== 'ForInStatement') {
@@ -3872,12 +3872,13 @@ function createResolveNodeType(babelNodeType, t, {
     }
     const pattern = host?.node ? host.get(host.node.type === 'VariableDeclarator' ? 'id' : 'left') : null;
     if (!pattern?.node || primedPatterns.has(pattern.node)) return;
+    if (kind === 'static' && host.node.init?.type === 'Identifier' && pattern.node.properties?.length === 1
+      && pattern.node.properties[0] === prop.node && !prop.node.computed && prop.node.value.type === 'Identifier') return;
     primedPatterns.add(pattern.node);
     // A pure property helper can replace the binding's initializer when the
     // loop head moves into its body. Keep each original member receiver's type.
-    const declaration = host.parentPath;
-    const loop = declaration?.parentPath;
-    if (t.isForOfStatement(loop?.node) && loop.node.await && loop.node.left === declaration.node
+    const loop = host.parentPath?.parentPath;
+    if (t.isForOfStatement(loop?.node) && loop.node.await && loop.node.left === host.parentPath.node
       && findExpressionAnnotation(loop.get('right'))) {
       walkPatternIdentifiers(pattern.node, id => {
         const binding = getScopeBinding({ scope: host.scope, name: id.name, path: host });
@@ -3892,8 +3893,7 @@ function createResolveNodeType(babelNodeType, t, {
     }
     // the dialect's own property type: each parser visits only the name it spells
     pattern.traverse({ [prop.node.type](leaf) {
-      const valueType = leaf.node.value?.type;
-      if (valueType !== 'ObjectPattern' && valueType !== 'ArrayPattern') resolvePropertyObjectType(leaf);
+      if (!isDestructurePattern(leaf.node.value)) resolvePropertyObjectType(leaf);
     } });
   }
 

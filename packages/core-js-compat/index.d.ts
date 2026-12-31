@@ -1,17 +1,17 @@
-import type $compat from './compat.js'
+import type $compat from './compat.js';
 import type getEntriesListForTargetVersion from './get-entries-list-for-target-version.js';
 import type getModulesListForTargetVersion from './get-modules-list-for-target-version.js';
-import type { ModuleName, Target, TargetVersion } from './shared.js'
+import type { ModuleName, Target, TargetVersion } from './shared.js';
 
 type BuiltInDefinitions = {
-  globals: {[name: string]: any},
+  globals: { [name: string]: any },
   statics: {[className: string]: {[member: string]: {
     global?: any,
     pure?: any,
     /** Entry namespace, present only when it differs from the receiving constructor. */
     namespace?: string,
   }}},
-  instance: {[member: string]: any},
+  instance: { [member: string]: any },
 };
 
 type CompatData = {
@@ -30,11 +30,11 @@ type ReturnTypeHint = {
   element?: ReturnTypeHint | ReturnTypeDirective,
   /** the settled inner type (e.g. the value a returned Promise resolves to), or a directive */
   resolved?: ReturnTypeHint | ReturnTypeDirective,
-  /** zero-based indices of arguments the method mutates in place (e.g. `Object.assign` -> `[0]`) */
+  /** zero-based indices of arguments the method mutates in place (e.g. `[0]` for `Object.assign`) */
   mutatesArgument?: readonly number[],
   /** The standard static method uses its call receiver, e.g. the constructor for Array.from. */
   usesReceiver?: true,
-  /** zero-based index of the argument the method returns unchanged (e.g. `Object.freeze` -> `0`) */
+  /** zero-based index of the argument the method returns unchanged (e.g. `0` for `Object.freeze`) */
   returnsArgument?: number,
   /** the spec return admits `undefined` / `null` (`Array#find`, `RegExp#exec`, `Object.getOwnPropertyDescriptor`, ...) */
   nullable?: true,
@@ -42,7 +42,7 @@ type ReturnTypeHint = {
   partial?: true,
 };
 
-/** a method / property return hint, or a bare resolution directive (`Array#at` -> `element`) */
+/** a method / property return hint, or a bare resolution directive (`element` for `Array#at`) */
 type ReturnTypeHintValue = ReturnTypeHint | ReturnTypeDirective;
 
 // An empty method entry marks a callable whose result and qualifiers are unknown.
@@ -63,21 +63,21 @@ type ConstructorReturnHint = {
 };
 
 type KnownBuiltInReturnTypes = {
-  globalMethods: {[method: string]: MethodReturnTypeHint},
-  globalProperties: {[property: string]: ReturnTypeHintValue},
-  staticMethods: {[className: string]: {[method: string]: MethodReturnTypeHint}},
-  staticProperties: {[className: string]: {[property: string]: ReturnTypeHintValue}},
-  instanceMethods: {[className: string]: {[method: string]: InstanceMethodHint | ReturnTypeDirective}},
-  instanceProperties: {[className: string]: {[property: string]: ReturnTypeHintValue}},
-  staticTypeGuards: {[className: string]: {[method: string]: ReturnTypeHintValue}},
+  globalMethods: { [method: string]: MethodReturnTypeHint },
+  globalProperties: { [property: string]: ReturnTypeHintValue },
+  staticMethods: { [className: string]: { [method: string]: MethodReturnTypeHint } },
+  staticProperties: { [className: string]: { [property: string]: ReturnTypeHintValue } },
+  instanceMethods: { [className: string]: { [method: string]: InstanceMethodHint | ReturnTypeDirective } },
+  instanceProperties: { [className: string]: { [property: string]: ReturnTypeHintValue } },
+  staticTypeGuards: { [className: string]: { [method: string]: ReturnTypeHintValue } },
   globalProxies: readonly string[],
   nonWritableValueGlobals: readonly string[],
   namespaces: readonly string[],
-  constructors: {[name: string]: { new: ConstructorReturnHint, call: ConstructorReturnHint }},
+  constructors: { [name: string]: { new: ConstructorReturnHint, call: ConstructorReturnHint } },
 };
 
 declare const ExportedCompatObject: typeof $compat & {
-  /** Built-in definitions - globals, static and instance properties mapped to polyfill modules */
+  /** Built-in definitions - globals, static and instance properties mapped to polyfill entry paths */
   builtInDefinitions: BuiltInDefinitions,
 
   compat: typeof $compat,
@@ -86,7 +86,7 @@ declare const ExportedCompatObject: typeof $compat & {
   data: CompatData,
 
   /** map of modules by `core-js` entry points */
-  entries: {[entry_point: string]: readonly ModuleName[]},
+  entries: { [entry_point: string]: readonly ModuleName[] },
 
   /** The subset of entries which available in the passed `core-js` version */
   getEntriesListForTargetVersion: typeof getEntriesListForTargetVersion,
@@ -99,14 +99,14 @@ declare const ExportedCompatObject: typeof $compat & {
 
   /** Full list of modules */
   modules: readonly ModuleName[]
-}
+};
 
-export default ExportedCompatObject
+export default ExportedCompatObject;
 
 export declare const builtInDefinitions: BuiltInDefinitions;
 export declare const compat: typeof $compat;
 export declare const data: CompatData;
-export declare const entries: {[entry_point: string]: readonly ModuleName[]};
+export declare const entries: { [entry_point: string]: readonly ModuleName[] };
 export { getEntriesListForTargetVersion, getModulesListForTargetVersion };
 export declare const knownBuiltInReturnTypes: KnownBuiltInReturnTypes;
 export declare const modules: readonly ModuleName[];

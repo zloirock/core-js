@@ -3,7 +3,7 @@
 [Proposal repo](https://github.com/tc39/proposal-upsert)
 
 ## Modules
-[`es.map.get-or-insert`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.map.get-or-insert.js), [`es.map.get-or-insert-computed`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.map.get-or-insert-computed.js), [`es.weak-map.get-or-insert`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.weak-map.get-or-insert.js) and [`es.weak-map.get-or-insert-computed`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.weak-map.get-or-insert-computed.js)
+[`es.map.get-or-insert`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.map.get-or-insert.js), [`es.map.get-or-insert-computed`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.map.get-or-insert-computed.js), [`es.weak-map.get-or-insert`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.weak-map.get-or-insert.js) and [`es.weak-map.get-or-insert-computed`](https://github.com/zloirock/core-js/blob/v4/packages/core-js/modules/es.weak-map.get-or-insert-computed.js).
 
 ## Built-ins signatures
 ```ts
@@ -21,10 +21,10 @@ class WeakMap {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/map-upsert
-{ core-js, @core-js/pure }/es|stable|actual|full/map/get-or-insert
-{ core-js, @core-js/pure }/es|stable|actual|full/map/get-or-insert-computed
-{ core-js, @core-js/pure }/es|stable|actual|full/weak-map/get-or-insert
-{ core-js, @core-js/pure }/es|stable|actual|full/weak-map/get-or-insert-computed
+{ core-js, @core-js/pure }/es|stable|actual|full/map(/prototype)/get-or-insert
+{ core-js, @core-js/pure }/es|stable|actual|full/map(/prototype)/get-or-insert-computed
+{ core-js, @core-js/pure }/es|stable|actual|full/weak-map(/prototype)/get-or-insert
+{ core-js, @core-js/pure }/es|stable|actual|full/weak-map(/prototype)/get-or-insert-computed
 ```
 
 > [!WARNING]

@@ -41,11 +41,16 @@ class SuppressedError extends Error {
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
-core-js/es|stable|actual|full/error
-core-js/es|stable|actual|full/error/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/error
+{ core-js, @core-js/pure }/es|stable|actual|full/error/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/{ eval-error, range-error, reference-error, syntax-error, type-error, uri-error }
+{ core-js, @core-js/pure }/es|stable|actual|full/{ eval-error, range-error, reference-error, syntax-error, type-error, uri-error }/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/error/is-error
+{ core-js, @core-js/pure }/es|stable|actual|full/{ eval-error, range-error, reference-error, syntax-error, type-error, uri-error, aggregate-error, suppressed-error }/is-error
 { core-js, @core-js/pure }/es|stable|actual|full/aggregate-error
+{ core-js, @core-js/pure }/es|stable|actual|full/aggregate-error/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/suppressed-error
+{ core-js, @core-js/pure }/es|stable|actual|full/suppressed-error/constructor
 ```
 
 ## Examples

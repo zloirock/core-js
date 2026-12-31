@@ -31,7 +31,7 @@ Four more generated files are derived rather than written:
 |---|---|
 | `entries.json` | entry point -> its modules, from a bare `modules/*` to the `es/`, `stable/`, `actual/`, `full/` aggregates; built from the entry registry in `scripts/build-entries-and-types/` |
 | `modules.json` | the module names, in the order `src/data.mjs` declares them |
-| `entries-by-versions.json`, `modules-by-versions.json` | the same two grouped by the core-js version that introduced them. Until the first stable v4 release the generators short-circuit to a single unreleased-version bucket; afterwards they diff against the previous major fetched from the registry |
+| `entries-by-versions.json`, `modules-by-versions.json` | the same two grouped by the core-js version that introduced them. Until the first stable v4 release the generators short-circuit to a single unreleased-version bucket; afterwards they diff against the published history of the current major version |
 
 ## Rules
 

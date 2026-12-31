@@ -352,8 +352,8 @@ export default class ImportInjectorState {
     const pair = `${ owner }.${ key }${ nativeProgram ? '#native' : '' }`;
     if (!flags.has(pair)) {
       const name = this.uniqueName(staticWriteFlagPrefix(owner, key));
-      const target = nativeProgram
-        ? this.nativeStaticCapture({ owner: 'globalThis', program: nativeProgram }, owner, injectImport).original
+      const capture = nativeProgram && this.nativeStaticCapture({ owner: 'globalThis', program: nativeProgram }, owner, injectImport);
+      const target = capture ? capture.beforeRead ? sequenceExpression([capture.beforeRead, capture.original]) : capture.original
         : served === true ? renderNativeStaticMethod('globalThis', owner, injectImport)
           : identifier(served ? injectImport(served.entry, served.hintName) : owner);
       flags.set(pair, { name, owner: target, key, sites });

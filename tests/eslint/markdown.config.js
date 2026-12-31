@@ -44,7 +44,7 @@ const markdownContent = {
   'unicorn/prefer-https': [
     ERROR,
     { ignore: [
-      'http://zloirock.github.io/core-js/master/compat',
+      'http://zloirock.github.io/core-js/v4/compat',
       'http://zloirock.github.io/core-js/v4/compat/',
     ] },
   ],

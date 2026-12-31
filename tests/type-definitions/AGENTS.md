@@ -4,7 +4,7 @@ Compilation tests for `@core-js/types`: the definitions are type-checked against
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0`, with its own `package.json` and `tsconfig.json`. Each run installs its own TypeScript and environment packages into `tmp/`, which is generated and gitignored.
+The runner follows the [development baseline](../../AGENTS.md#target-environment). This directory has its own `package.json` and `tsconfig.json`. Each run installs its own TypeScript and environment packages into `tmp/`, which is generated and gitignored.
 
 The matrix is a cross-product of five axes: the flavor, the ES target of the compilation, the TypeScript version, the ambient environment package, and the extra `lib`. The last two both include the case of having none at all, since a definition that only compiles because `@types/node` or the DOM lib supplied something is exactly the bug these runs look for. The base config starts with an empty `types` list so every compiler loads only the ambient packages a project requests. The mode selects the environment packages and TypeScript versions. Each selected compiler also checks every entry, template and tooling project.
 

@@ -28,9 +28,9 @@ core-js/proposals/change-array-by-copy
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/to-sorted
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/to-spliced
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/with
-core-js/es|stable|actual|full/typed-array/to-reversed
-core-js/es|stable|actual|full/typed-array/to-sorted
-core-js/es|stable|actual|full/typed-array/with
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/to-reversed
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/to-sorted
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/with
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

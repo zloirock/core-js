@@ -1,4 +1,5 @@
 import { deepEqual, throws } from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import config from './e2e-libs.conf.js';
 import { unknownExpectedFailures } from './e2e-libs-diagnostics.mjs';
 import { browserOutcome, hasUnexpectedBrowserFailure } from './e2e-libs-results.mjs';
@@ -9,6 +10,13 @@ const chromium = { id: '1', name: 'Chromium' };
 const firefox = { id: '2', name: 'Firefox' };
 let report;
 const Reporter = config.resultsReporter(result => { report = result; });
+const beforeStart = new Reporter(() => { /* no console adapter */ });
+beforeStart.onBrowserError(chromium, 'Uncaught Error: bundle');
+beforeStart.onBrowserStart(chromium);
+beforeStart.onBrowserError(firefox, 'Disconnected reconnect timed out');
+beforeStart.onRunComplete([chromium, firefox], { exitCode: 1 });
+deepEqual(hasUnexpectedBrowserFailure(report), true);
+
 const reporter = new Reporter(() => { /* no console adapter */ });
 reporter.onBrowserStart(chromium);
 reporter.onSpecComplete(chromium, { description: 'diagnostic', success: false });
@@ -56,8 +64,36 @@ const disconnected = `${ ie }: Executed 222 of 222 (17 FAILED)\nFirefox DISCONNE
 const diagnostic = { browser: ie, label, log: [error], success: false };
 const ieBrowser = { id: 'ie', name: ie };
 const onlyIE = new Reporter(() => { /* no console adapter */ });
+// Deliver info immediately while Karma still buffers the corresponding result.
+const karma = {
+  info(data) { onlyIE.onBrowserInfo(ieBrowser, data); },
+  result() { /* buffered */ },
+};
+const QUnit = { begin() { /* empty */ }, on() { /* empty */ } };
+const source = await fs.readFile(new URL('./qunit-errors.js', import.meta.url), 'utf8');
+runInNewContext(source, { window: { QUnit, __karma__: karma, E2E_FRAMES: [{ label }] } });
+onlyIE.onBrowserInfo(ieBrowser, { coreJsResult: { description: 'Global failure', success: false, log: ['outside test'] } });
 onlyIE.onBrowserStart(ieBrowser);
-onlyIE.onSpecComplete(ieBrowser, { description: label, success: false, log: [error] });
+onlyIE.onRunComplete([ieBrowser], { exitCode: 1 });
+deepEqual(hasUnexpectedBrowserFailure(report), true);
+onlyIE.onBrowserStart(ieBrowser);
+const failure = { description: label, success: false, log: [error] };
+karma.result(failure);
+deepEqual(hasUnexpectedBrowserFailure(report), false);
+const unexpected = { ...failure, log: ['different failure'] };
+karma.result(unexpected);
+deepEqual(hasUnexpectedBrowserFailure(report), true);
+onlyIE.onBrowserError(ieBrowser, 'Disconnected reconnect timed out');
+onlyIE.onRunComplete([ieBrowser], { exitCode: 1 });
+deepEqual(hasUnexpectedBrowserFailure(report), true);
+onlyIE.onBrowserStart(ieBrowser);
+karma.result(unexpected);
+onlyIE.onSpecComplete(ieBrowser, unexpected);
+onlyIE.onRunComplete([ieBrowser], { exitCode: 0 });
+deepEqual(report.early, undefined);
+deepEqual(browserOutcome(report, [{ label }]).get(label).get(ie), 'failed');
+onlyIE.onBrowserStart(ieBrowser);
+onlyIE.onSpecComplete(ieBrowser, failure);
 deepEqual(hasUnexpectedBrowserFailure(report), false);
 onlyIE.onSpecComplete(ieBrowser, { description: label, success: true, log: [] });
 deepEqual(hasUnexpectedBrowserFailure(report), true);

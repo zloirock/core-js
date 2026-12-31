@@ -30,9 +30,10 @@ class Map {
 ### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/map
+{ core-js, @core-js/pure }/es|stable|actual|full/map/constructor
 { core-js, @core-js/pure }/es|stable|actual|full/map/group-by
-{ core-js, @core-js/pure }/es|stable|actual|full/map/get-or-insert
-{ core-js, @core-js/pure }/es|stable|actual|full/map/get-or-insert-computed
+{ core-js, @core-js/pure }/es|stable|actual|full/map(/prototype)/get-or-insert
+{ core-js, @core-js/pure }/es|stable|actual|full/map(/prototype)/get-or-insert-computed
 ```
 
 ### Examples
@@ -117,13 +118,14 @@ class Set {
 ### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/set
-{ core-js, @core-js/pure }/es|stable|actual|full/set/difference
-{ core-js, @core-js/pure }/es|stable|actual|full/set/intersection
-{ core-js, @core-js/pure }/es|stable|actual|full/set/is-disjoint-from
-{ core-js, @core-js/pure }/es|stable|actual|full/set/is-subset-of
-{ core-js, @core-js/pure }/es|stable|actual|full/set/is-superset-of
-{ core-js, @core-js/pure }/es|stable|actual|full/set/symmetric-difference
-{ core-js, @core-js/pure }/es|stable|actual|full/set/union
+{ core-js, @core-js/pure }/es|stable|actual|full/set/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/difference
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/intersection
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/is-disjoint-from
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/is-subset-of
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/is-superset-of
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/symmetric-difference
+{ core-js, @core-js/pure }/es|stable|actual|full/set(/prototype)/union
 ```
 
 ### Examples
@@ -179,8 +181,9 @@ class WeakMap {
 ### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/weak-map
-{ core-js, @core-js/pure }/es|stable|actual|full/weak-map/get-or-insert
-{ core-js, @core-js/pure }/es|stable|actual|full/weak-map/get-or-insert-computed
+{ core-js, @core-js/pure }/es|stable|actual|full/weak-map/constructor
+{ core-js, @core-js/pure }/es|stable|actual|full/weak-map(/prototype)/get-or-insert
+{ core-js, @core-js/pure }/es|stable|actual|full/weak-map(/prototype)/get-or-insert-computed
 ```
 
 ### Examples
@@ -231,6 +234,7 @@ class WeakSet {
 ### [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 { core-js, @core-js/pure }/es|stable|actual|full/weak-set
+{ core-js, @core-js/pure }/es|stable|actual|full/weak-set/constructor
 ```
 ### Examples
 ```js
@@ -247,5 +251,5 @@ weakset.has(b);   // => false
 ```
 
 > [!WARNING]
-> - Weak-collections polyfill stores values as hidden properties of keys. It works correctly and does not leak in most cases. However, it is desirable to store a collection longer than its keys.
+> - In IE11, the `WeakMap` and `WeakSet` polyfills hold a strong reference to any key that is already non-extensible when added. They keep it until the entry is deleted or the collection is garbage-collected.
 > - Native symbols as `WeakMap` and `WeakSet` keys can't be properly polyfilled without memory leaks.

@@ -172,18 +172,18 @@ export function asProxyGlobalName(name) {
 // they touch no user-declared field, unlike a base this module holds a binding for but cannot read
 export const KNOWN_GLOBAL_CONSTRUCTORS = new Set(Object.keys(knownBuiltInReturnTypes.constructors));
 
-// an entry-path segment is kebab-case and its capitalization is NOT recoverable by conversion:
-// `is-nan` reads back as `isNan`, `raw-json` as `rawJson`, `utc` as `utc`. every one of those
-// misses the registry, and a miss is silent - the caller reads it as "not a known static" and
-// falls back to its widest answer. the registry spells the member exactly and no two built-in
-// names differ only by case, so its own keys resolve what the conversion cannot. the CONSTRUCTOR
-// half of the same question already has a canonical answer in `entryToGlobalHint`
-export function staticMemberFromEntrySegment(constructor, segment) {
-  const camel = kebabToCamel(segment);
-  const methods = knownBuiltInReturnTypes.staticMethods[constructor];
-  if (!methods || Object.hasOwn(methods, camel)) return camel;
-  const lowered = camel.toLowerCase();
-  return Object.keys(methods).find(key => key.toLowerCase() === lowered) ?? camel;
+// an entry-path segment is kebab-case and loses both capitalization and underscores: `is-nan` reads
+// back as `isNan`, `raw-json` as `rawJson`, `utc` as `utc`, `max-safe-integer` as `maxSafeInteger`.
+// a wrong key can hide a type, discard a live import or trigger recursive rewriting.
+// `builtInDefinitions.statics` resolves exact camelCase and uppercase snake-case constants, and
+// `knownBuiltInReturnTypes.staticMethods` resolves acronym methods like `isNaN`, `rawJSON` and
+// `Date.UTC`. the CONSTRUCTOR half of the same question already lives in `entryToGlobalHint`
+export function staticMemberFromEntrySegment(owner, segment) {
+  const name = kebabToCamel(segment);
+  if (Object.hasOwn(builtInDefinitions.statics, owner) && Object.hasOwn(builtInDefinitions.statics[owner], name)) return name;
+  const member = VALID_KEBAB.test(segment) ? segment.replaceAll('-', '_').toUpperCase() : name;
+  if (Object.hasOwn(builtInDefinitions.statics, owner) && Object.hasOwn(builtInDefinitions.statics[owner], member)) return member;
+  return Object.keys(knownBuiltInReturnTypes.staticMethods[owner] ?? {}).find(key => key.toLowerCase() === name.toLowerCase()) ?? name;
 }
 
 // typed AST node predicate - excludes scalars, SourceLocation objects, and foreign markers
@@ -1369,9 +1369,8 @@ export function bodyRunsAtInvocation(fnNode, callNode, parentNode) {
 // the invocation whose evaluation runs this function's body at its own source position, or null: the
 // IIFE exemption every timing question shares. ONE shape forfeits it - a named function EXPRESSION
 // that reads its own name can hand itself out (`return f`) and re-run after any later write, so the
-// body does not run only here. what the ARGUMENT region does is a READ-side question and lives with
-// the read step: the region runs before the body and so before everything after the call, which is
-// exactly why it cannot disturb lifting a write OUT of that body
+// body does not run only here. Arguments run before the body, so they cannot disturb lifting
+// a write out of it. They can still affect the order of reads and conditional writes inside it.
 export function runsAtImmediateInvocation(fnPath) {
   const call = immediateInvocationOf(fnPath);
   if (!call || !bodyRunsAtInvocation(fnPath.node, call.node, fnPath.parentPath?.node)) return null;
@@ -2720,38 +2719,35 @@ let reentrantQuestions = 0;
 const narrowingQuestions = { census: 0, lookup: 0, root: 0 };
 export function withReentrantQuestion(question, kind) {
   reentrantQuestions++;
-  narrowingQuestions[kind]++;
+  if (kind) narrowingQuestions[kind]++;
   try {
     return question();
   } finally {
     reentrantQuestions--;
-    narrowingQuestions[kind]--;
+    if (kind) narrowingQuestions[kind]--;
   }
 }
 
-// ... and the re-entries the lookups in flight refused so far (`withBindingLookupGuard`)
+// A binding lookup can refuse a re-entry from outside the walk. A known self-read
+// inside a receiver answer is local: its table cannot open under an active lookup.
+// Count that cut in the proof, unless a guard is settling and needs a fresh verdict.
 let refusedReentries = 0;
-export function refuseReentry() {
+export function refuseReentry(inFlight, node) {
+  if (inFlight && !settlingTargets.size && Number.isInteger(canonAnswers?.guardProof?.walkDepth) && cycleGuardHas(inFlight, node)) return;
   invalidateSettlingHypothesis();
   refusedReentries++;
 }
 
-// A test, its static receiver and a computed key in the mutation census
-// can each share answers locally. A binding or decision lookup can re-enter
-// an unfinished proof, so even these private scopes stay closed there.
-export function presenceReadScope() {
-  const { lookup, root } = narrowingQuestions;
-  return reentrantQuestions && !lookup && !root ? { depth: reentrantQuestions } : null;
+// Only a single computed key may share answers inside an unfinished lookup.
+// An outer test or key can supply its scope only at the same reentry depth.
+export function presenceReadScope(ownKey = false, present = null, outer = null) {
+  return !reentrantQuestions || !ownKey && (narrowingQuestions.root || narrowingQuestions.lookup) ? null
+    : present?.depth === reentrantQuestions ? present : outer?.depth === reentrantQuestions ? outer : { depth: reentrantQuestions };
 }
 
 // ... the presence test's own read, re-entrant for the per-node answers alone
 export function withPresenceReadQuestion(question) {
-  reentrantQuestions++;
-  try {
-    return question();
-  } finally {
-    reentrantQuestions--;
-  }
+  return withReentrantQuestion(question);
 }
 
 // a recursive walk cut at its depth budget: it answers unknown, and unlike a cycle guard's cut the answers
@@ -2844,40 +2840,59 @@ function includeGuardProof(parent, proof, peak) {
 }
 
 // The question reads inherited guard members through cycleGuardHas. Its answer needs
-// the same membership only for values it tested. A locally introduced cycle or a
-// refused reentry yields no proof. A walk that reached its ceiling needs its exact
-// starting depth; a completed walk needs only enough room to repeat its deepest step.
-export function guardedCanonAnswer(kind, context, node, seen, question, readScope = null) {
+// the same membership only for values it tested. A non-local refusal rules out reuse.
+// Only within one receiver walk (walkDepth supplied) do outside guards stay fixed across
+// arms, so a local cut can be replayed there. An enclosing question still sees every cut.
+// A receiver answer that stayed within the walk budget holds at any depth with enough room
+// left; a null answer also holds with less room left. In monotonic mode, extra outside
+// blockers can only prune paths already covered by the cached union answer. Exact mode
+// matches only its own guard; nested monotonic questions in the same read scope may still
+// add names already covered by the root union.
+export function guardedCanonAnswer(kind, context, node, seen, question, readScope = null, walkDepth = null, monotonic = false) {
   return withCanonQuestion(() => {
     const answers = canonAnswerTable(kind, context, readScope);
     if (!answers) return question();
     const entries = answers.get(node) ?? [];
     const depth = aliasWalkDepth;
-    const cached = entries.find(entry => (depth === entry.depth
-      || entry.peak < MAX_KEY_DEPTH && depth + (entry.peak - entry.depth) < MAX_KEY_DEPTH)
-      && [...entry.inside].every(value => seen?.has(value)) && (!seen?.size || entry.outside.isDisjointFrom(seen)));
+    const hasWalk = walkDepth !== null && readScope;
+    const cached = entries.find(entry => (entry.walkDepth === walkDepth
+      || hasWalk && walkDepth + entry.walkDelta <= MAX_KEY_DEPTH
+      || entry.answer === null && entry.walkDepth !== null && entry.walkDepth < walkDepth)
+      && (depth === entry.depth || entry.peak < MAX_KEY_DEPTH && depth + (entry.peak - entry.depth) < MAX_KEY_DEPTH)
+      && (monotonic
+        ? [...entry.cuts].every(value => !entry.inside.has(value) || seen?.has(value))
+        : [...entry.inside].every(value => seen?.has(value))
+          && (!seen?.size || [...seen].every(value => entry.inside.has(value) || !entry.reads.has(value)))));
     const parent = canonAnswers.guardProof;
     if (cached) {
-      for (const value of cached.cuts) cycleGuardHas(cached.cuts, value);
-      if (cached.cut) cutDeepWalk();
+      if (hasWalk) readScope.peak = Math.max(readScope.peak ?? -Infinity, walkDepth + cached.walkDelta);
+      if (cached.cuts.size || cached.cut) invalidateSettlingHypothesis();
+      canonAnswers.cuts += cached.cuts.size;
       includeGuardProof(parent, cached, depth + (cached.peak - cached.depth));
       return cached.answer;
     }
-    const proof = { reads: new Set(), cuts: new Set(), depth, peak: -Infinity, cut: false };
+    const proof = { reads: new Set(), cuts: new Set(), depth, walkDepth, peak: -Infinity, cut: false };
+    const prevWalkPeak = hasWalk ? readScope.peak : -Infinity;
+    if (hasWalk) readScope.peak = -Infinity;
     canonAnswers.guardProof = proof;
     const refusals = refusedReentries;
     let answer;
+    let walkPeak = -Infinity;
     try {
       answer = question();
     } finally {
+      if (hasWalk) {
+        walkPeak = readScope.peak;
+        readScope.peak = Math.max(prevWalkPeak ?? -Infinity, walkPeak);
+      }
       canonAnswers.guardProof = parent;
       includeGuardProof(parent, proof, proof.peak);
     }
-    if (refusedReentries === refusals && [...proof.cuts].every(value => seen?.has(value))) {
+    if (refusedReentries === refusals && (walkDepth !== null || [...proof.cuts].every(value => seen?.has(value)))) {
       const inside = new Set();
-      const outside = new Set();
-      for (const value of proof.reads) (seen?.has(value) ? inside : outside).add(value);
-      entries.push({ ...proof, answer, inside, outside });
+      if (seen?.size) for (const value of seen) if (proof.reads.has(value)) inside.add(value);
+      const walkDelta = walkPeak === -Infinity || walkPeak > MAX_KEY_DEPTH ? Infinity : walkPeak - walkDepth;
+      entries.push({ ...proof, walkDelta, answer, inside });
       answers.set(node, entries);
     }
     return answer;
@@ -3805,9 +3820,9 @@ function anySloppyOwnerAbove(path) {
   let answer = anySloppyOwnerAboveCache.get(nearest.node);
   if (answer === undefined) {
     answer = false;
-    // Modules cannot have an Annex-B owner. Do not inspect function directives there,
-    // especially when the lookup is in a parameter and cannot see the body at all.
-    if (programIsScript(rootProgramOf(path))) {
+    // Skip function directives in modules. A path cut short by a split declaration cannot rule out a script.
+    const root = rootProgramOf(path);
+    if (root?.type !== 'Program' || programIsScript(root)) {
       for (let owner = nearest; owner && !answer; owner = findNearestVarScopeOwner(owner.parentPath)) {
         answer = isSloppyAtPath(owner);
       }
@@ -6764,7 +6779,7 @@ export function patternSlotWritten({ pattern, init, name, ctx }) {
 }
 
 // the value a LITERAL holds at `keys` - object keys and array indices, through const aliases of the
-// literals on the way - as `{ node }`, or null where a level is no literal or spells no such slot. a
+// literals on the way - as `{ node, ctx }`, or null where a level is no literal or spells no such slot. a
 // level that is a member read of ANOTHER container (`o.k = NS.inner`) holds what that container does
 // at the read's own path: `{ container, keys }` hands the walk over to it. `ownData` requires
 // stored identity at the final use: even a pure getter can return a fresh object on every read,
@@ -6789,7 +6804,75 @@ export function literalValueAt(node, keys, ctx, ownData = false) {
     cur = property?.read ?? arrayLiteralSlotValue(level, keys[at]);
     if (!cur) return null;
   }
-  return { node: cur };
+  return { node: cur, ctx };
+}
+
+// Whether a recorded write at `keys` on `owner` can reach the read site in `at`.
+function slotWriteReaches({ ownerName, ownerNode }, keys, { adapter, path }) {
+  return !path || Boolean(adapter.isWrittenContainerSlot?.(ownerName, keys, ownerNode, path, path.node));
+}
+
+// Resolve container slot values one key at a time so cyclic member reads settle on finite states.
+function settledSlotValues(container, keys, ctx) {
+  const reads = new Map();
+  const queue = [];
+  function hold(cell, item, identity, context) {
+    const known = contextAnswerTable(cell.known, identity, context);
+    if (known.size) return;
+    known.set(cell, true);
+    cell.items.push(item);
+    for (const next of cell.readers) queue.push([item, next]);
+  }
+  function holdValue(cell, node, at) {
+    const member = isMemberAccessNode(node) && pathOfNode(at.path, runtimeChainRoot(node));
+    hold(cell, { node, at }, node, member ? [] : [at.scope, at.path?.node ?? null]);
+  }
+  function holdSlot(cell, slot, reached) {
+    const { owner, path, base, at } = slot;
+    const tail = base && path.length > base.length ? slot.values : base ?? path;
+    const context = [at.scope, at.path?.node ?? null, reached, base ? path.length > base.length : null, ...tail];
+    hold(cell, slot, owner.ownerNode ?? owner.ownerName, context);
+  }
+  function read(cell, next) {
+    if (cell.readers.has(next)) return;
+    cell.readers.add(next);
+    for (const item of cell.items) queue.push([item, next]);
+  }
+  function openRead(owner, path, at, root = null) {
+    const source = { items: [], readers: new Set(), known: new Map() };
+    if (root) holdValue(source, root, at);
+    if (at.adapter.writtenSlotPrefix?.(owner.ownerName, [], owner.ownerNode) ?? true) {
+      holdSlot(source, { owner, path: [], base: null, at }, false);
+    }
+    return path.reduce((cell, key) => {
+      const next = { key, items: [], readers: new Set(), known: new Map() };
+      read(cell, next);
+      return next;
+    }, source);
+  }
+  const result = openRead(container, keys, ctx);
+  for (const [item, next] of queue) {
+    const { node, owner, at } = item;
+    if (node) {
+      const found = literalValueAt(node, [next.key], at);
+      if (found?.node) holdValue(next, found.node, found.ctx);
+      if (!found?.container) continue;
+      const site = pathOfNode(at.path, found.container);
+      const via = site ? { ...at, scope: site.scope, path: site } : at;
+      const path = found.keys.slice(0, -1);
+      const cells = contextAnswerTable(reads, found.container, [via.scope, via.path?.node ?? null, ...path]);
+      if (!cells.size) cells.set(reads, openRead(namedContainerOwner(found.container, via), path, via, found.container));
+      read(cells.get(reads), next);
+    } else {
+      const path = [...item.path, next.key];
+      const values = at.adapter.writtenContainerSlotValues(owner.ownerName, path, owner.ownerNode);
+      const reached = slotWriteReaches(owner, path, at);
+      if (reached) for (const value of values) holdValue(next, value, at);
+      const deeper = !item.base && Boolean(at.adapter.writtenSlotPrefix?.(owner.ownerName, path, owner.ownerNode));
+      if (deeper || values.length) holdSlot(next, { owner, at, path, base: deeper ? null : item.base ?? path, values }, reached);
+    }
+  }
+  return result.items.flatMap(item => item.node ?? []);
 }
 
 // the values the file WROTE into the slot at each of `keyPaths` of the container `init` NAMES (null:
@@ -6798,16 +6881,21 @@ export function literalValueAt(node, keys, ctx, ownData = false) {
 // mutation census records a patch through the slot on each. a write at a PREFIX of the path replaced
 // the container the rest reads through: its value, where a literal spells it, holds that slot - and
 // where it reads another container, what that one's literal and writes hold there, asked once per
-// container and path (a cycle of such reads ends)
+// container and path (a cycle of such reads ends). once a query exhausts its traversed-key budget
+// (`room`), it recomputes through `settledSlotValues` so cyclic and deep graphs finish on finite
+// states; beyond that threshold equivalent candidates may arrive in breadth-first order
 export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
   if (!ctx?.adapter?.writtenContainerSlotValues) return [];
   const asked = new Map();
+  // Per-query budget of traversed key segments before switching to `settledSlotValues` and recomputing.
+  let room = MAX_KEY_DEPTH * 16;
   function writtenAt(owner, keys, at) {
+    if (room < 0) return [];
     // ... a write no execution runs ahead of the read never lands under it: the read captured the slot
     // before (`isWrittenContainerSlot` asked at the read)
     function slot(path) {
-      if (at.path && !at.adapter.isWrittenContainerSlot?.(owner.ownerName, path, owner.ownerNode, at.path, at.path.node)) return [];
-      return at.adapter.writtenContainerSlotValues(owner.ownerName, path, owner.ownerNode);
+      return slotWriteReaches(owner, path, at)
+        ? at.adapter.writtenContainerSlotValues(owner.ownerName, path, owner.ownerNode) : [];
     }
     return [
       ...slot(keys),
@@ -6818,6 +6906,7 @@ export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
   function spelledAt(value, keys, at) {
     const found = literalValueAt(value, keys, at);
     if (!found?.container) return found ? [found.node] : [];
+    if (room < 0) return [];
     // the container is named where the read of it is spelled
     const site = pathOfNode(at.path, found.container);
     const via = site ? { ...at, scope: site.scope, path: site } : at;
@@ -6827,11 +6916,14 @@ export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
     if (!owner || asked.get(ownerKey)?.has(path)) return [];
     if (!asked.has(ownerKey)) asked.set(ownerKey, new Set());
     asked.get(ownerKey).add(path);
+    room -= found.keys.length;
     return [...spelledAt(found.container, found.keys, via), ...writtenAt(owner, found.keys, via)];
   }
   const owner = namedContainerOwner(init, ctx);
   if (!owner) return [];
-  return (keyPaths ?? [[null]]).flatMap(keys => writtenAt(owner, keys, ctx));
+  const paths = keyPaths ?? [[null]];
+  const values = paths.flatMap(keys => writtenAt(owner, keys, ctx));
+  return room < 0 ? [...new Set([...values, ...paths.flatMap(keys => settledSlotValues(owner, keys, ctx))])] : values;
 }
 
 // ... at the slot a pattern binds `name` to
@@ -13356,14 +13448,14 @@ export function findTSRuntimeBindingInPath(path, name, stopNode = null) {
   // which slots evaluate at definition time is the shared slot canon (`definitionTimeSlotOf`);
   // this climb asks it the binding question, the `this`-anchor walks ask it theirs
   const frames = useRegionFrames(path);
-  const { definitionTimeFrames } = frames;
   // a use in a function's PARAMETER LIST sees the parameter properties beside it, but nothing
   // the body declares - the same region rule the var climb and the native trackers apply - and so
   // does a use inside a closure written in one (`closureRegions`)
   const paramFrame = frames.paramOwner?.node ?? null;
   const closureFrames = frames.closureRegions.functions;
-  for (let cur = memberContextPath(path), child; cur && cur.node !== stopNode; child = cur.node, cur = memberContextPath(cur.parentPath)) {
-    if (!cur.node || definitionTimeFrames?.has(cur.node) || (child && cur.node.discriminant === child)) continue;
+  for (let cur = memberContextPath(path), child; cur; child = cur.node, cur = memberContextPath(cur.parentPath)) {
+    if (cur.node && cur.node === stopNode) break;
+    if (!cur.node || frames.definitionTimeFrames?.has(cur.node) || (child && cur.node.discriminant === child)) continue;
     if (cur.node !== paramFrame && !closureFrames.includes(cur.node)) {
       const binding = getTSRuntimeBindings(cur.node)?.get(name);
       if (binding === true || (binding && readsNamespaceConstEnum(path, name, binding))) return true;
@@ -14069,7 +14161,7 @@ function descendThroughSpanless(path, node) {
       for (const [at, item] of value.entries()) {
         if (!isASTNode(item) || hasRange(item)) continue;
         const child = cachedContainerPaths(path, key)[at];
-        const found = child?.node === item ? descendToNode(child, node) : null;
+        const found = descendToNode(child?.node === item && !child.removed ? child : path.get(key)[at], node);
         if (found) return found;
       }
     } else if (isASTNode(value) && !hasRange(value)) {
@@ -17052,7 +17144,7 @@ export function programHasModuleThis(program) {
 export function programExposesDeclaration(program, path) {
   if (!programTopLevelIsRealm(program)) return false;
   const holder = path.parentPath;
-  if (holder?.node === program) return true;
+  if (holder?.node === null || holder?.node === program) return true;
   if (holder?.node.type === 'VariableDeclaration') {
     return holder.parentPath?.node === program || holder.node.kind === 'var' && findNearestVarScopeOwner(holder)?.node === program;
   }
@@ -17677,8 +17769,8 @@ function isDeferredFieldValueNode(node, childNode) {
 // function body (runs at call time) OR an INSTANCE class-field initializer VALUE (runs at
 // construction / `new`-time)? a static field, a StaticBlock, any computed key and a method's
 // decorators run at class-eval (straight-line), so they are NOT deferred. the function arm is
-// conservative about an immediately invoked body: the READ-side step below exempts it, the write side
-// keeps the conservative answer. single source of truth for the deferral predicate
+// conservative about an immediately invoked body. The caller can refine this answer using
+// the call site and the order of argument evaluation.
 export function isDeferredContextStep(node, child) {
   if (!node) return false;
   if (FUNCTION_LIKE_NODE_TYPES.has(node.type)) {
@@ -17695,9 +17787,7 @@ export function readStepIsDeferred(p, child) {
   if (!isDeferredContextStep(p.node, child)) return false;
   if (!FUNCTION_LIKE_NODE_TYPES.has(p.node.type)) return true;
   const call = runsAtImmediateInvocation(p);
-  // the argument region evaluates BEFORE the body, so a write there lands between the source position
-  // of a read inside that body and the read itself: the read is not straight-line after all. only the
-  // READ side asks this - a write lifted OUT of the body is unaffected, the region ran before it too
+  // Arguments run before the body, so a write there precedes reads and conditional writes inside it.
   return !call || invocationArgumentWrites(call.node);
 }
 
@@ -17723,7 +17813,7 @@ export function throwCatchHandler(path) {
 // runs at construction. bounded at the binding's own scope, so a read in the SAME activation as the
 // writes keeps its positional order. the one predicate behind both the value-union and the type narrow
 export function readRunsDeferredWithin(usagePath, stopNode) {
-  for (let p = usagePath?.parentPath, child = usagePath; p?.node && p.node !== stopNode; child = p, p = p.parentPath) {
+  for (let p = usagePath?.parentPath, child = usagePath; p && p.node !== stopNode; child = p, p = p.parentPath) {
     if (readStepIsDeferred(p, child)) return true;
   }
   return false;

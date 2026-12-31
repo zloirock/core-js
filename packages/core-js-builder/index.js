@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify, styleText } from 'node:util';
-import { build } from 'rolldown';
-import { transform } from '@swc/core';
 import compat from '@core-js/compat/compat';
 import { banner, getRolldownOptions, MinifyOptions, ModernSyntax } from './config.js';
 
@@ -64,6 +62,10 @@ export default async function ({
 
   if (list.length) {
     if (format === 'bundle') {
+      // Rolldown's wrappers and ASCII escapes can use ES2015 syntax.
+      // Read the targets before the first await so they match those used for module selection.
+      const syntax = compat({ targets, configPath, ignoreBrowserslistConfig, modules: ModernSyntax, __external: true }).list;
+
       const tempDir = await mkdtemp(resolve(tmpdir(), 'core-js-builder-'));
       const templateFile = join(tempDir, 'template.js');
       const bundleFile = join(tempDir, 'bundle.js');
@@ -71,6 +73,7 @@ export default async function ({
       try {
         await writeFile(templateFile, importModules(list));
 
+        const { build } = await import('rolldown');
         await build({
           ...getRolldownOptions(templateFile, bundleFile),
           // a readable bundle labels modules with their paths relative to `cwd`. Like Rolldown, `realpath`
@@ -80,11 +83,8 @@ export default async function ({
 
         code = await readFile(bundleFile, 'utf8');
       } finally {
-        await rm(tempDir, { force: true, recursive: true });
+        await rm(tempDir, { force: true, recursive: true, maxRetries: 4, retryDelay: 20 });
       }
-
-      // rolldown helpers / wrappers and its ASCII output contain es2015 syntax
-      const syntax = compat({ targets, configPath, ignoreBrowserslistConfig, modules: ModernSyntax, __external: true }).list;
 
       // without `targets`, SWC looks up the project's Browserslist config itself
       const SWCOptions = { env: { targets: 'defaults', include: syntax.map(it => `transform-${ it }`) } };
@@ -92,6 +92,7 @@ export default async function ({
       if (minify) Object.assign(SWCOptions, MinifyOptions);
 
       if (syntax.length || minify) {
+        const { transform } = await import('@swc/core');
         SWCOptions.jsc = { ...SWCOptions.jsc, output: { charset: 'ascii' } };
         code = (await transform(code, SWCOptions)).code;
       }

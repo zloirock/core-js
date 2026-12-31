@@ -9,6 +9,8 @@
 import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import { collectFileCensus } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { buildDestructureLeafMeta } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
+import { planLoopHeadExtraction } from '../../packages/core-js-polyfill-provider/detect-usage/destructure-plan.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
 import { adapters, createChecker, findNode, resolvePure } from './harness.mjs';
@@ -37,8 +39,22 @@ function selection(count, arm) {
 }
 
 // what the variable reaches a call through: the only argument, the same of a call awaited, a slot of its own in each
-// callee, an argument beside another one, the closure of the callee, or a variable read off it
+// callee, an argument beside another one, the closure of the callee, a loop element, a parameter default
+// or a second call. Each value may lead back to the same binding
 const INITIALIZERS = {
+  'loop element': arms => `function read({ value }) { return value; }
+for (var { value: rows } of [${ Array.from({ length: arms }, () => 'read(rows)').join(', ') }]) rows.at(0);`,
+  'loop element wrapping the variable': arms => `function wrap(value) { return { value }; }
+for (var { value: rows } of [${ Array.from({ length: arms }, () => 'wrap(rows)').join(', ') }]) rows.at(0);`,
+  'loop element selecting the variable': arms => `function read({ value }) { return value; }
+for (var { value: rows } of [${ selection(arms, () => 'read({ value: rows })') }]) rows.at(0);`,
+  'parameter default': arms => `function read({ value } = rows) { return value; }
+var { value: rows } = ${ selection(arms, () => 'read()') };
+rows.at(0);`,
+  'call in another function': arms => `function read({ value }) { return value; }
+function step() { return read(rows); }
+var { value: rows } = ${ selection(arms, () => 'step()') };
+rows.at(0);`,
   'only argument': arms => `function read({ value }) { return value; }
 var { value: rows } = ${ selection(arms, () => 'read(rows)') };
 rows.at(0);`,
@@ -72,7 +88,7 @@ rows.at(0);`,
 // unbounded walk must fail this suite, not hang it (`lookups: null`). `bare` takes the positions off every node,
 // the way a tree another plugin has rebuilt comes, and `halved` leaves the arguments of the calls their `start`
 // alone, the way one copying a single offset to the node it makes does
-function detect({ parser, method, source, budget = Infinity, bare = false, halved = false }) {
+function detect({ parser, method, source, budget = Infinity, bare = false, halved = false, match = null, inspect = null }) {
   const program = parser.parseAndScope(source);
   if (bare) findNode(program.node, node => {
     for (const key of ['start', 'end', 'loc', 'range']) delete node[key];
@@ -96,13 +112,21 @@ function detect({ parser, method, source, budget = Infinity, bare = false, halve
     return getBinding.apply(this, args);
   };
   try {
+    if (inspect) return { answer: inspect(program, adapter), lookups };
     if (method === 'usage-pure') {
       const census = collectFileCensus(program.node, [mutationShapesReducer()]);
       mutated = (parser.name === 'babel'
         ? collectBabelPrePassSites(program, adapter, census)
         : collectPrePassSites({ ast: program.node, adapter, census, collectMutations: true })).mutated;
     }
-    const core = createUsageHandlerCore({ adapter, method, resolvePure, onUsage() { claims++; } });
+    const core = createUsageHandlerCore({
+      adapter,
+      method,
+      resolvePure,
+      onUsage(meta) {
+        if (!match || match(meta)) claims++;
+      },
+    });
     for (const path of parser.collectPaths(program, 'MemberExpression')) core.emitMemberUsage(path);
     return { lookups, claims };
   } catch (error) {
@@ -133,8 +157,8 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
   }
   for (const [spelling, source] of Object.entries(INITIALIZERS)) {
     const label = `${ parser.name }/${ method }/${ spelling }`;
-    // three arms make at most a few thousand lookups, and six up to five times as many: following the arms in any
-    // order makes a hundred times as many and more
+    // Allow up to 10000 lookups for three arms and six times that count for six arms.
+    // Following the arms in every order can multiply the work a hundredfold or more.
     const short = detect({ parser, method, source: source(3), budget: 1e4 });
     const long = detect({ parser, method, source: source(6), budget: (short.lookups ?? 0) * 6 });
     checkTruthy(`${ label }/the read of the variable claims`, short.claims > 0, `${ short.claims } claims`);
@@ -151,6 +175,175 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
     const halved = detect({ parser, method, source: source(3), budget: 1e5, halved: true });
     checkTruthy(`${ label }/lookups with half a span on the arguments are bounded`, halved.lookups !== null && halved.claims > 0, `${ halved.claims } claims`);
   }
+}
+
+// A write through a slot walks the receiver during the mutation census itself.
+// With no positions, each arm can lead back to the same call on the next step.
+for (const parser of adapters) for (const [reader, call] of [
+  ['function read({ next } = row) { return next; }', 'read()'],
+  ['function read({ next }) { return next; } function step() { return read(row); }', 'step()'],
+]) {
+  const source = `function walk(root, moves) {
+  ${ reader }
+  for (const mode of moves) {
+    var { value: row } = row ? (${ selection(3, () => call) }) : root;
+    row.info.from = mode;
+    use(row.items.at(0));
+  }
+}`;
+  const result = detect({
+    parser,
+    method: 'usage-pure',
+    source,
+    bare: true,
+    budget: 50000,
+    match: meta => meta.key === 'at',
+  });
+  checkTruthy(`${ parser.name }/census with ${ call } and no positions`, result.lookups !== null && result.claims > 0);
+}
+
+// The member visitor alone misses the work spent on the parameter and on planning
+// the loop head. Supply the caller list even when the parser lost all positions.
+// An empty list of candidates must not restart the search. A later caller can
+// still supply Math, even in the same list if a write separates the calls.
+for (const parser of adapters) for (const bare of [false, true]) {
+  const label = `${ parser.name }/loop callers${ bare ? ' without positions' : '' }`;
+  const calls = Array(12).fill('read(rows)').join(', ');
+  const list = `function read({ fround }) { return fround; }
+for (var { value: rows, extra } of [${ calls }]) rows.at(0);
+read(Math);`;
+  const body = `function read({ fround }) { return fround; }
+let seed = {};
+for (var { value: rows } of [read(rows), { value: seed }]) seed = Math, read(rows);`;
+  const gap = `function read({ fround }) { return fround; }
+let seed = {};
+for (var { value: rows } of [read(rows), { value: seed }, (seed = Math, 0), read(rows)]) use(rows);`;
+  for (const [name, source, found] of [
+    ['list keeps Math', list, true],
+    ['list without a static', list.replace('\nread(Math);', ''), false],
+    ['later write keeps Math', body, true],
+    ['intervening write keeps Math', gap, true],
+  ]) {
+    const result = detect({
+      parser,
+      method: 'usage-global',
+      source,
+      bare,
+      budget: 35000,
+      inspect(program, adapter) {
+        const objectPattern = parser.pickPath(program, 'ObjectPattern');
+        const sites = parser.collectPaths(program, 'CallExpression', path => path.node.callee.name === 'read');
+        const unionSink = [];
+        const meta = buildDestructureLeafMeta({
+          descriptor: { host: 'parameter', objectPattern },
+          key: 'fround',
+          adapter,
+          parameterCallSites: () => sites.map(callPath => ({ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } })),
+          unionSink,
+        });
+        return found ? meta?.object === 'Math' && unionSink.includes('Math')
+          : meta?.object === null && !unionSink.length;
+      },
+    });
+    checkTruthy(`${ label }/${ name }`, result.answer, `${ result.lookups ?? 'past 35000' } lookups`);
+  }
+  const plan = detect({
+    parser,
+    method: 'usage-pure',
+    source: list,
+    bare,
+    budget: 1000,
+    inspect(program, adapter) {
+      return planLoopHeadExtraction(parser.pickPath(program, 'ForOfStatement'), { adapter, resolvePure: () => null });
+    },
+  });
+  checkTruthy(`${ label }/flat head needs no relocation`, plan.answer === null && plan.lookups > 0, `${ plan.lookups ?? 'past 1000' } lookups`);
+  // A nested sibling asks about the native read order even when the head stays in place.
+  for (const count of [1, 2]) {
+    const nested = detect({
+      parser,
+      method: 'usage-pure',
+      source: `function read({ value }) { return value; }
+for (var { a = effect(), value: rows, extra: { z } } of [${ Array(count).fill('read(rows)').join(', ') }]) rows.at(0);`,
+      bare,
+      budget: 40000,
+      inspect(program, adapter) {
+        return planLoopHeadExtraction(parser.pickPath(program, 'ForOfStatement'), { adapter, resolvePure: () => null });
+      },
+    });
+    checkTruthy(`${ label }/${ count } nested head calls`, nested.answer === null && nested.lookups > 0, `${ nested.lookups ?? 'past 40000' } lookups`);
+  }
+}
+
+// Each loop reads its first element both as a possible value and as its main source.
+// The main source can still resolve Math at depth 64. One step further, only a generic
+// property claim remains. Counting claims alone would accept either result at both depths.
+for (const parser of adapters) for (const count of [64, 65]) {
+  const loops = Array.from({ length: count }, (unused, index) => `for (const { v: a${ index + 1 } } of [{ v: a${ index } }]) {`);
+  const source = `const a0 = Math;\n${ loops.join('\n') }\nuse(a${ count }.fround(1));\n${ '}'.repeat(count) }`;
+  const result = detect({
+    parser,
+    method: 'usage-pure',
+    source,
+    budget: 1e5,
+    match: meta => meta.key === 'fround' && (count === 64
+      ? meta.placement === 'static' && meta.object === 'Math'
+      : meta.placement === 'prototype' && meta.object === null),
+  });
+  checkTruthy(
+    `${ parser.name }/usage-pure/${ count } nested loop heads`,
+    result.lookups !== null && result.claims > 0,
+    'past 100000 or missing the expected fround claim',
+  );
+}
+
+// A slot of the same variable can be read twice on the way to Math. Stopping at the
+// first repetition loses the static method, even if a generic property claim survives.
+for (const parser of adapters) for (const [name, functions, call] of [
+  ['parameter default', 'function read({ v } = x) { return v; }', 'read()'],
+  ['forwarding call', 'function read({ v }) { return v; } function step() { return read(x); }', 'step()'],
+]) {
+  const source = `const source = { slot: { v: { val: { v: { val: Math } } } } };
+${ functions }
+for (let i = 0; i < 3; i++) {
+  var { val: x } = i ? ${ call } : { val: source.slot };
+}
+use(x.fround(1.25));`;
+  const result = detect({
+    parser,
+    method: 'usage-global',
+    source,
+    budget: 1e4,
+    match: meta => meta.placement === 'static' && meta.object === 'Math' && meta.key === 'fround',
+  });
+  checkTruthy(`${ parser.name }/usage-global/${ name } reads both slots`, result.lookups !== null && result.claims > 0);
+}
+
+// A direct argument can meet itself or a different active argument while a
+// default and a closure read the same cursor. The second step still reaches Math.
+for (const parser of adapters) for (const calls of [
+  ['read()', 'pick(x)', 'step()'],
+  ['step()', 'pick((x))', 'read()'],
+  ['read()', 'pick(x!)', 'step()', 'pick(x)'],
+]) for (const bare of [false, true]) {
+  const source = `const source = { slot: { value: { value: { value: { value: Math } } } } };
+function read({ value } = x) { return value; }
+function pick({ value }) { return value; }
+function step() { return pick(x); }
+for (let i = 0; i < 3; i++) {
+  const mode = i - 1;
+  var { value: x } = i ? ${ selection(calls.length, index => calls[index]) } : { value: source.slot };
+}
+use(x.fround(1.25));`;
+  const result = detect({
+    parser,
+    method: 'usage-global',
+    source,
+    bare,
+    budget: calls.length === 3 ? 15000 : 40000,
+    match: meta => meta.placement === 'static' && meta.object === 'Math' && meta.key === 'fround',
+  });
+  checkTruthy(`${ parser.name }/mixed ${ calls.join(', ') }/bare ${ bare }`, result.lookups !== null && result.claims > 0);
 }
 
 // A table beside the value a call yields, the value a search has narrowed turn by turn. Whether a read stands inside

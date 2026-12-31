@@ -12,13 +12,20 @@
 [`@core-js/compat` package](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) contains data about the necessity of [`core-js`](https://core-js.io) modules and API for getting a list of required core-js modules by browserslist query.
 
 ```js
-import compat from '@core-js/compat/compat';
+import compat from '@core-js/compat';
 
 const {
   list,                       // array of required modules
   targets,                    // object with targets for each module
 } = compat({
-  targets: '> 1%',            // browserslist query or object of minimum environment versions to support, see below
+  targets: {                  // or a browserslist query like '> 1%', see below
+    chrome: '151',
+    'chrome-android': '154',
+    edge: '152',
+    ios: '18.5-18.7',
+    safari: '26.6',
+    samsung: '30',
+  },
   // when `targets` is omitted, use BROWSERSLIST, BROWSERSLIST_CONFIG, or the project Browserslist config
   configPath: './packages/app', // directory to search for browserslist config (for monorepos)
   ignoreBrowserslistConfig: false, // set to `true` to ignore browserslist config
@@ -34,8 +41,8 @@ const {
     'web.atob',
   ],
   version: '4.0',             // used `core-js` version, by default - the latest
-  // special values: 'node_modules' - reads version from installed core-js
-  //                 'package.json' - reads version range from project's package.json
+  // special values: 'node_modules' - reads the installed core-js version, resolving from the working directory
+  //                 'package.json' - reads the dependency range from the working directory's package.json
   inverse: false,             // inverse of the result - shows modules that are NOT required for the target environment
 });
 
@@ -44,12 +51,15 @@ console.log(targets);
 {
   'es.symbol.async-dispose': { ios: '18.5-18.7', safari: '26.6' },
   'es.symbol.dispose': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.error.is-error': { ios: '18.5-18.7', safari: '26.6' },
   'es.suppressed-error.constructor': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.array.includes': { ios: '18.5-18.7', safari: '26.6' },
+  ...
   'es.disposable-stack.constructor': { ios: '18.5-18.7', safari: '26.6' },
   'es.iterator.chunks': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
-  'es.iterator.concat': { ios: '18.5-18.7', samsung: '30' },
+  'es.iterator.concat': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', samsung: '30' },
   ...
   'web.dom-exception.stack': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
   'web.set-immediate': { chrome: '151', 'chrome-android': '154', edge: '152', ios: '18.5-18.7', safari: '26.6', samsung: '30' },
@@ -63,11 +73,16 @@ Both `modules` and `exclude` accept one filter or an array. Only `null` and `und
 A string names an exact module or an entry point first. Otherwise, it is a regular expression source matched against the whole module name. Escape literal dots in JavaScript strings. For example, `'es\\.array\\..*'` selects array modules, while `'es.array.*'` also matches `es.array-buffer.*`. An entry point expands to its modules before `exclude` is applied.
 
 ### `targets` option
-`targets` could be [a `browserslist` query](https://github.com/browserslist/browserslist) or a targets object that specifies minimum environment versions to support:
+
+A module is required if at least one target needs it. Specify the environments you support with a [Browserslist query](https://github.com/browserslist/browserslist) such as `'defaults, not IE 11, maintained node versions'`, an array of queries such as `['ie 11', 'chrome 80']`, or an object of minimum versions.
+
+Use `browsers` inside the object to combine a query, an array of queries or another map of engine versions with individual targets. For example, `{ browsers: 'chrome 80, firefox 68', chrome: 100 }` targets Chrome 80 and Firefox 68. When an engine appears more than once, the lowest version wins.
+
+Engine names are case-insensitive. Aliases such as `ff` for `firefox` and `ios_saf` for `ios` also work. `compat` ignores engines it does not track.
+
+Use numbers or strings for versions. Quote versions with more than one dot or significant trailing zeros, such as `'10.10'`. Use `'latest'` for the latest version or `'tp'` for Safari Technology Preview. All fields are optional.
+
 ```ts
-// browserslist query:
-'defaults, not IE 11, maintained node versions';
-// object (all these fields are optional):
 ({
   android: '38',            // Android WebView version
   bun: '0.4.0',             // Bun version
@@ -93,13 +108,8 @@ A string names an exact module or an entry point first. Otherwise, it is a regul
   safari: '14.0',           // Safari version
   samsung: '14.0',          // Samsung Internet version
   'yandex-android': '26.8', // Yandex Browser for Android version
-  /**
-   * `true` adds the minimal versions of all engines that support ES modules to the targets, ignoring the `browsers` target.
-   * 'intersect' option keeps only engines that support ES modules in the targets (including the `browsers` target),
-   * versions below the minimal ones with ES modules support are raised to them.
-   */
-  esmodules: true | 'intersect',
-  browsers: '> 0.25%',     // Browserslist query or object with target browsers
+  browsers: '> 0.25%',      // Browserslist queries or a map of engine versions
+  esmodules: true | 'intersect' | false,
 });
 ```
 
@@ -107,10 +117,34 @@ For Cloudflare Workers, write the [compatibility date](https://developers.cloudf
 
 For [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime), use `{ gas: 'latest' }`. This target covers a single snapshot of the V8 runtime. Apps Script does not support ES modules, so `esmodules: 'intersect'` excludes it.
 
+#### Browserslist configuration
+
+If you omit `targets`, `compat` and `@core-js/builder` use `BROWSERSLIST`, the file named by `BROWSERSLIST_CONFIG`, or the project's Browserslist configuration. Set `configPath` to start the search in a particular directory or `ignoreBrowserslistConfig: true` to skip it. Both options apply only when you omit `targets`.
+
+An explicit query or engine list replaces the project configuration. Empty settings such as `{}`, `{ browsers: '' }` and `{ esmodules: false }` still trigger lookup from the working directory. An empty array (`[]` or `{ browsers: [] }`) explicitly selects no browsers.
+
+If no known engines remain, `compat` and `@core-js/builder` treat all selected modules as required. This includes omitting `targets` when Browserslist finds no query for the current environment. In these cases, `compat` with `inverse: true` returns an empty list.
+
+#### ES modules
+
+- `esmodules: true` adds the earliest versions of all engines with ES module support. It ignores `browsers` and the project configuration. Individual engine targets still count.
+- `esmodules: 'intersect'` drops engines without ES module support and raises older versions to the first version with support. For example, `{ browsers: 'ie 11, chrome 56, firefox 68', esmodules: 'intersect' }` targets Chrome 61 and Firefox 68.
+- `esmodules: false` (the default) leaves the targets unchanged.
+
+With `{ esmodules: 'intersect' }` alone, `compat` filters the project's Browserslist targets. It uses `defaults` only when Browserslist returns no query for the current environment. An empty list stays empty. If the configuration lists only IE 11, the intersection is empty and all selected modules are required.
+
+#### Plugin options
+
+`@core-js/babel-plugin` and `@core-js/unplugin` honor `configPath`, `browserslistEnv` and `ignoreBrowserslistConfig` when a `targets` object requests lookup. If the automatic lookup yields no supported engines, including after intersection, every used feature is eligible for injection.
+
+Both plugins also pass `configPath` to Browserslist for explicit queries such as `browserslist config` and `extends`. An empty `browserslistEnv` leaves environment selection to Browserslist.
+
+Both plugins reject `targets: ''`, `targets: []` and explicit targets that resolve to no supported engines. With lookup disabled, supply a query or individual engines to use `'intersect'`.
+
 ### Additional API:
 
 ```js
-// equals of the method from the example above
+// The same function is also available as a separate entry point:
 import compat from '@core-js/compat/compat';
 compat({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
 
@@ -135,11 +169,11 @@ getEntriesListForTargetVersion('4.0'); // => Array<EntryName>
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version';
 getModulesListForTargetVersion('4.0'); // => Array<ModuleName>
 
-// built-in definitions - globals, static and instance members mapped to polyfill modules (used by `@core-js/babel-plugin`):
+// built-in definitions - globals, static and instance members mapped to polyfill entry paths (used by `@core-js/babel-plugin` and `@core-js/unplugin`):
 import builtInDefinitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 // => { globals, statics, instance }
 
-// known return types for built-in members (used by `@core-js/babel-plugin` for type inference):
+// known return types for built-in members (used by `@core-js/babel-plugin` and `@core-js/unplugin` for type inference):
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 // => { staticMethods, staticProperties, instanceMethods, instanceProperties, ... }
 ```

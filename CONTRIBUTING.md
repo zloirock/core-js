@@ -19,14 +19,12 @@ There are always some ["help wanted" issues](https://github.com/zloirock/core-js
 - Add it to entries definitions, see [`scripts/build-entries-and-types/entries-definitions.mjs`](scripts/build-entries-and-types/entries-definitions.mjs).
 - Add the built-in to [`packages/core-js-compat/src/built-in-definitions.mjs`](./packages/core-js-compat/src/built-in-definitions.mjs), otherwise the injection plugins will never inject it, and, if the feature has a return type worth inferring, to [`packages/core-js-compat/src/known-built-in-return-types.mjs`](./packages/core-js-compat/src/known-built-in-return-types.mjs).
 - Register the new built-in in [`tests/eslint/eslint.config.js`](./tests/eslint/eslint.config.js), so that the rules about unpolyfilled built-ins know it exists.
-- Add TypeScript definitions for both versions, [see below](#typescript-type-definitions), and bind them to the module with a `// @types:` comment - `npm run types-coverage` requires it or the explicit `// @no-types` opt-out.
+- Add [TypeScript definitions](#typescript-type-definitions) for both versions and bind them to the module with a `// @types:` comment. For `esnext.*` and `web.*` modules, `npm run types-coverage` requires this comment or an explicit `// @no-types` opt-out.
 - Add unit tests to [`tests/unit-global`](./tests/unit-global) and [`tests/unit-pure`](./tests/unit-pure).
 - Add tests of entry points to [`tests/entries/unit.mjs`](./tests/entries/unit.mjs).
 - Regenerate the shared transpiler fixtures where the new entry changes their output, in runner order: `OVERWRITE=1 npm run test-babel-plugin-fixtures`, `OVERWRITE=1 npm run test-babel-plugin-fixtures-v7`, then `OVERWRITE=1 npm run test-unplugin-fixtures`.
 - Make sure that you are following [our coding style](#style-and-standards) and [all tests](#testing) pass.
-- Document it in [site documentation](./docs/web/docs/), list the new page in [`docs/web/docs/menu.json`](./docs/web/docs/menu.json) - a page missing from it is reachable only by its URL - add the feature to the list in [README.md](./README.md), and describe the change in [CHANGELOG.md](./CHANGELOG.md).
-
-[A simple example of adding a new polyfill.](https://github.com/zloirock/core-js/pull/1294/files)
+- Document it in the [site documentation](./docs/web/docs/). Add each new page to [`menu.json`](./docs/web/docs/menu.json) or the site build will fail.
 
 <a id="h-how-to-update-core-js-compat-data"></a>
 
@@ -34,7 +32,7 @@ There are always some ["help wanted" issues](https://github.com/zloirock/core-js
 
 For updating `@core-js/compat` data:
 
-- If you want to add new data for a browser, run `tests/compat/index.html` in this browser (tests and results for the actual release are available at [`http://zloirock.github.io/core-js/master/compat`](http://zloirock.github.io/core-js/master/compat)) and you will see what `core-js` modules are required for this browser.
+- If you want to add new data for a browser, run `tests/compat/index.html` in this browser (tests and compatibility data for the `v4` branch are available at [`http://zloirock.github.io/core-js/v4/compat/`](http://zloirock.github.io/core-js/v4/compat/)) and you will see what `core-js` modules are required for this browser.
 
 ![compat-table](https://user-images.githubusercontent.com/2213682/217452234-ccdcfc5a-c7d3-40d1-ab3f-86902315b8c3.png)
 
@@ -120,7 +118,7 @@ The `URL` polyfill validates domains against tables generated from the [Unicode 
 The coding style should follow our [`eslint.config.js`](./tests/eslint/eslint.config.js). You can test it by calling [`npm run lint`](#testing), which also spell-checks the sources. Different places have different syntax and standard library limitations:
 - Polyfill implementations should use only ES5 syntax, they should not use other polyfills from the global scope. Beyond ES5, they may rely on the additions of the baseline - basic `WeakMap`, basic `Map` and `Set`, the `%TypedArray%` / `ArrayBuffer` / `DataView` constructors, and a way of setting a prototype - for internal use only.
 - Unit tests should use the modern syntax with our [minimalistic Babel config](./babel.config.js). Unit tests for the pure version should not use any modern standard library features.
-- Tools, scripts and tests, performed in NodeJS, should use only the syntax and the standard library available in NodeJS ^22.18.0 || >=24.11.0.
+- Published tooling packages target Node.js `^22.18.0 || >=24.11.0`. Use syntax and standard library features available in Node.js `^22.22.2 || >=24.15.0` for repository scripts and Node.js tests.
 
 File names should be in kebab-case. Names of polyfill modules should follow the naming convention `namespace.subnamespace-where-required.feature-name`, for example, `es.set.intersection`. The top-level namespace should be `es` for stable ECMAScript features, `esnext` for ECMAScript proposals and `web` for other web standards.
 
@@ -147,7 +145,7 @@ You can run parts of the test case separately:
   ```sh
   npm run codespell -- path/to/changed-file.js
   ```
-- Unit test case in Karma (modern Chromium, Firefox, WebKit (Playwright), IE11 and Ladybird (if available)); the test bundles are built by the script itself, `bundle-package` provides the `core-js-bundle` legs:
+- Karma runs unit tests in Chromium, Firefox and WebKit through Playwright, plus Ladybird when available. All Karma suites require IE11 in CI. To include IE11 locally, set `IE_BIN` to the executable or put `iexplore.exe` on `PATH`. The script builds the test bundles and `bundle-package` provides the `core-js-bundle` legs.
   ```sh
   npx run-s prepare bundle-package test-unit-karma
   ```
@@ -235,7 +233,7 @@ You can run parts of the test case separately:
   ```sh
   npm run test-transpiler-perf
   ```
-- Real-library end-to-end suite — real third-party libraries (`tests/e2e-libs/libraries.mjs`, with selected packages built from TypeScript sources) bundled with Rollup, down-compiled to ES5 with Babel, polyfilled through `@core-js/babel-plugin` (reference snapshots) and `@core-js/unplugin` (phase delta snapshots), and run in Node and browsers (Chromium, Firefox, WebKit, plus real IE11 on CI or where installed). Heavy, so it is outside `npm test` and runs in its own CI job:
+- Real-library end-to-end suite — real third-party libraries (`tests/e2e-libs/libraries.mjs`, with selected packages built from TypeScript sources) bundled with Rollup, down-compiled to ES5 with Babel, polyfilled through `@core-js/babel-plugin` (reference snapshots) and `@core-js/unplugin` (phase delta snapshots), and run in Node and the same browsers as the Karma unit tests. Heavy, so it is outside `npm test` and runs in its own CI job:
   ```sh
   npm run test-e2e-libs                # full chain: check-exercise -> runtime -> karma
   npm run test-e2e-libs-check-exercise # suite self-tests + every exercise raw (no bundler, no polyfills)
@@ -246,7 +244,7 @@ You can run parts of the test case separately:
   The three inner runners each take a library name to narrow on (and `test-e2e-libs-check-exercise` also accepts an exercise path), as in `npm run test-e2e-libs-runtime three`.
 - [`publint`](https://publint.dev/) checks of the packages:
   ```sh
-  npx run-s prepare bundle-package test-publint
+  npx run-s prepare build-types bundle-package test-publint
   ```
 - Checks for V8 protectors invalidation, unused modules, outdated `@core-js/compat` data mapping and outdated dependencies (they only print reports, the last two require network access):
   ```sh

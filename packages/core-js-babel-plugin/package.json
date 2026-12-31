@@ -33,6 +33,7 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
+    "./package.json": "./package.json",
     "./index.js": {
       "types": "./index.d.ts",
       "default": "./index.js"

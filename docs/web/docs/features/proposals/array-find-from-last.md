@@ -23,8 +23,8 @@ class %TypedArray% {
 core-js/proposals/array-find-from-last
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/find-last
 { core-js, @core-js/pure }/es|stable|actual|full/array(/prototype)/find-last-index
-core-js/es|stable|actual|full/typed-array/find-last
-core-js/es|stable|actual|full/typed-array/find-last-index
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/find-last
+core-js/es|stable|actual|full/{ typed-array, int8-array, uint8-array, ..., float64-array }/find-last-index
 ```
 
 ## Examples

@@ -342,7 +342,7 @@ async function buildPackageJson(breakpoints, namespaces) {
   });
   packageJson.typesVersions['*'] = { '*': [`./ts${ defaultBreakpoint }/*`] };
 
-  packageJson.exports = {};
+  packageJson.exports = { './package.json': './package.json' };
   Object.entries(namespaces).forEach(([namespace, options]) => {
     const subpath = `${ namespace }${ options.isDir ? '/*' : '' }`;
     const namespaceKey = namespace === 'index' ? '.' : `./${ subpath }`;

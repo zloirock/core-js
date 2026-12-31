@@ -51,4 +51,4 @@ Every place a new module has to appear, in the order it makes sense to fill them
 6. `packages/core-js-compat/src/built-in-definitions.mjs`, or the injection plugins will never inject it, and `known-built-in-return-types.mjs` when the feature has a return type worth inferring
 7. Registration in `tests/eslint/eslint.config.js`, so the rules about unpolyfilled built-ins know it exists
 8. Unit tests in `tests/unit-global/` and `tests/unit-pure/`, a `load(...)` line per new entry in `tests/entries/unit.mjs` - it lists what it has not covered instead of failing, so nothing stops you from skipping it - a type test in `tests/type-definitions/`, and regenerated transpiler fixtures where the new entry changes their output
-9. Documentation in `docs/`, plus its entry in `docs/web/docs/menu.json`, and the feature list in the root `README.md`
+9. Documentation in `docs/` and an entry for each new page in `docs/web/docs/menu.json`

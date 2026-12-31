@@ -324,7 +324,7 @@ export const data = {
   'es.object.is-sealed': {
     // V8 < 4.7 ignores own symbol properties
     chrome: '47', // '44',
-    edge: '13',
+    // edge: '13', // ChakraCore misreports non-extensible WeakMap keys
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',
@@ -2909,7 +2909,7 @@ export const data = {
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1165053
     firefox: '48',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // rhino: '1.7.15', // only on individual typed array constructors
     safari: '10.0',
   },
   'es.typed-array.subarray': {
@@ -2961,7 +2961,8 @@ export const data = {
     firefox: '51',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.15',
+    // Rhino < 1.9.0 lacks the shared getter on %TypedArray%.prototype
+    rhino: '1.9.0', // '1.7.15',
     safari: '10.0',
   },
   // TODO: recheck

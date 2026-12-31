@@ -7,5 +7,6 @@ QUnit.test('JSON[@@toStringTag]', assert => {
   // native `toString` respects the (possibly polyfilled) symbol is the engine's business
   assert.same(JSON[Symbol.toStringTag], 'JSON', 'JSON[@@toStringTag] is `JSON`');
   assert.notSame(JSON, GLOBAL.JSON, 'own namespace object, not the native one');
-  assert.isFunction(JSON.parse, 'native namespace properties are copied onto the own object');
+  assert.same(JSON.parse('1.0', (key, value, context) => context?.source), '1.0', 'JSON.parse preserves the source text');
+  assert.same(JSON.stringify(JSON.rawJSON('9007199254740993')), '9007199254740993', 'JSON.stringify preserves raw JSON');
 });

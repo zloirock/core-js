@@ -4164,14 +4164,17 @@ function nestedClaimBeyondMirror(node, receivers, {
   function literalServes(prop, key) {
     return mirrorServesLeaf({ prop, key, receivers, claim: leafClaim(prop, key), resolvePure, ctx });
   }
-  const levelUnmirrored = unmirrored || !patternKeysMirrorable({ paramNode: pattern, ...ctx })
-    || levelPassthroughOutruns({ node, pattern, literalServes, ctx });
+  // A flat loop head has no nested claim. Check the level's read order only when
+  // a property needs it, once for all its siblings.
+  let levelUnmirrored;
   return (pattern.properties ?? []).some(prop => {
     if (!isPropertyNode(prop)) return false;
     const key = consumableHopSlotName(prop, { scope, adapter, path });
-    const value = patternSlotTarget(prop.value);
-    if (key !== null && (value?.type === 'Identifier' || memberTargetTakesExtraction(prop.value))) {
-      if (nestedOnly) return false;
+    const child = patternSlotTarget(prop.value);
+    if (nestedOnly && !isDestructurePattern(child)) return false;
+    levelUnmirrored ??= unmirrored || !patternKeysMirrorable({ paramNode: pattern, ...ctx })
+      || levelPassthroughOutruns({ node, pattern, literalServes, ctx });
+    if (key !== null && (child?.type === 'Identifier' || memberTargetTakesExtraction(prop.value))) {
       if (claimUnderSharedHopSlot({ top: sharedTop, receivers: sharedReceivers, prop, scope, adapter, path })) return false;
       if (!leafClaim(prop, key).claims) return false;
       return levelUnmirrored || !literalServes(prop, key);
@@ -4188,7 +4191,6 @@ function nestedClaimBeyondMirror(node, receivers, {
     // is handed that receiver's member read: a static-only key there (`of`) is then asked of the
     // constructor, as `values` already is by name - and that read is what the child's passthroughs are
     // asked off too
-    const child = patternSlotTarget(prop.value);
     const unmirroredBelow = key === null ? [] : receivers.map(receiver => slotOrInnerDefault(
       prop.value,
       headLevelSlot(receiver, { key }, ctx) ?? (receiver ? memberFromKeyName(unwrapRuntimeExpr(receiver), key) : null),

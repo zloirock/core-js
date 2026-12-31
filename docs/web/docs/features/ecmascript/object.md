@@ -63,11 +63,11 @@ core-js/es|stable|actual|full/object/proto
 { core-js, @core-js/pure }/es|stable|actual|full/object/is-frozen
 { core-js, @core-js/pure }/es|stable|actual|full/object/is-sealed
 { core-js, @core-js/pure }/es|stable|actual|full/object/is-extensible
-core-js/es|stable|actual|full/object/to-string
-{ core-js, @core-js/pure }/es|stable|actual|full/object/define-getter
-{ core-js, @core-js/pure }/es|stable|actual|full/object/define-setter
-{ core-js, @core-js/pure }/es|stable|actual|full/object/lookup-getter
-{ core-js, @core-js/pure }/es|stable|actual|full/object/lookup-setter
+{ core-js, @core-js/pure }/es|stable|actual|full/object(/prototype)/to-string
+{ core-js, @core-js/pure }/es|stable|actual|full/object(/prototype)/define-getter
+{ core-js, @core-js/pure }/es|stable|actual|full/object(/prototype)/define-setter
+{ core-js, @core-js/pure }/es|stable|actual|full/object(/prototype)/lookup-getter
+{ core-js, @core-js/pure }/es|stable|actual|full/object(/prototype)/lookup-setter
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

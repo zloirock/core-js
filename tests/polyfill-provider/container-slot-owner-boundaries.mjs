@@ -12,6 +12,9 @@ import {
   reachingContainerValueNode,
   resolveModuleFormat,
   usageCrossesLoopBackEdgeReassign,
+  walkAstNodes,
+  writtenContainerSlotValuesAt,
+  writtenPatternSlotValues,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { adapters, createChecker } from './harness.mjs';
 
@@ -589,5 +592,382 @@ for (const parser of adapters) for (const [initial, written] of [['Object', 'Map
     checkDeep(`${ label }/guard candidates`, selectionSink, readFirst ? ['Object'] : []);
     check(`${ label }/import source`, staticContainerReceiverName({ ...site, unionSink: [], resolveLeaf: () => null }), null);
   }
+}
+
+// Cyclic and deep self-reading container writes must settle without stack overflow while
+// keeping literal values, deep direct writes, scope shadowing, wildcard isolation, and
+// read-site reachability across both parsers and positionless ASTs.
+for (const parser of adapters) {
+  const prefixTree = parser.parseAndScope(`
+    { const s = { head: {} }; s.head.left.v = Array; s.head.right.v = Map; delete s.escape.mid.end; }
+    { const s = { head: {} }; s.only = Set; }
+    const empty = {};
+  `);
+  const prefixCensus = collectFileCensus(prefixTree.node, [mutationShapesReducer()]);
+  const prefixAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-global',
+    getWrittenContainerSlots: () => prefixCensus.writtenContainerSlots,
+    getContainerSlotIndex: () => prefixCensus.containerSlotIndex,
+  });
+  const [deepOwner, flatOwner, emptyOwner] = parser.collectPaths(prefixTree, 'VariableDeclarator').map(path => path.node);
+  check(`${ parser.name }: writtenSlotPrefix: empty owner`, prefixAdapter.writtenSlotPrefix('empty', [], emptyOwner), false);
+  check(`${ parser.name }: writtenSlotPrefix: flat owner root`, prefixAdapter.writtenSlotPrefix('s', [], flatOwner), true);
+  check(`${ parser.name }: writtenSlotPrefix: flat owner leaf`, prefixAdapter.writtenSlotPrefix('s', ['only'], flatOwner), false);
+  check(`${ parser.name }: writtenSlotPrefix: deep owner root`, prefixAdapter.writtenSlotPrefix('s', [], deepOwner), true);
+  check(`${ parser.name }: writtenSlotPrefix: deep owner shared prefix`, prefixAdapter.writtenSlotPrefix('s', ['head'], deepOwner), true);
+  check(`${ parser.name }: writtenSlotPrefix: deep owner branch`, prefixAdapter.writtenSlotPrefix('s', ['head', 'left'], deepOwner), true);
+  check(`${ parser.name }: writtenSlotPrefix: deep owner sibling`, prefixAdapter.writtenSlotPrefix('s', ['head', 'right'], deepOwner), true);
+  check(`${ parser.name }: writtenSlotPrefix: deep owner leaf`, prefixAdapter.writtenSlotPrefix('s', ['head', 'left', 'v'], deepOwner), false);
+  check(`${ parser.name }: writtenSlotPrefix: empty escape prefix ignored`, prefixAdapter.writtenSlotPrefix('s', ['escape'], deepOwner), false);
+  check(`${ parser.name }: writtenSlotPrefix: multi-owner union`, prefixAdapter.writtenSlotPrefix('s', ['head', 'left'], null), true);
+  const emptyAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-global',
+    getWrittenContainerSlots: () => new Map(),
+  });
+  check(`${ parser.name }: writtenSlotPrefix: empty map`, emptyAdapter.writtenSlotPrefix('s', []), false);
+  const legacyPrefixAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-global',
+    getWrittenContainerSlots: () => new Map([['s.head.next.v', []], ['t.only', []]]),
+  });
+  check(`${ parser.name }: writtenSlotPrefix: legacy root`, legacyPrefixAdapter.writtenSlotPrefix('s', []), true);
+  check(`${ parser.name }: writtenSlotPrefix: legacy prefix requires index`, legacyPrefixAdapter.writtenSlotPrefix('s', ['head']), false);
+  check(`${ parser.name }: writtenSlotPrefix: legacy leaf`, legacyPrefixAdapter.writtenSlotPrefix('s', ['head', 'next', 'v']), false);
+  check(`${ parser.name }: writtenSlotPrefix: legacy flat leaf`, legacyPrefixAdapter.writtenSlotPrefix('t', ['only']), false);
+  // An overflowed shared-value slot with empty direct values still records its prefix.
+  const sharedTree = parser.parseAndScope(`
+    const big = {};
+    ${ Array.from({ length: 65 }, (_, i) => `big.p${ i } = ${ i === 64 ? 'Array' : i };`).join(' ') }
+    const h = { p: { next: {} }, head: {} };
+    while (flag) h.p = h.p.next;
+    h.head = big;
+  `);
+  const sharedCensus = collectFileCensus(sharedTree.node, [mutationShapesReducer()]);
+  const sharedAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-global',
+    getWrittenContainerSlots: () => sharedCensus.writtenContainerSlots,
+    getContainerSlotIndex: () => sharedCensus.containerSlotIndex,
+  });
+  const sharedOwner = parser.collectPaths(sharedTree, 'VariableDeclarator').find(path => path.node.id.name === 'h').node;
+  check(`${ parser.name }: writtenSlotPrefix: shared-values overflow prefix`, sharedAdapter.writtenSlotPrefix('h', ['p', 'next'], sharedOwner), true);
+
+  const deep22 = '.left'.repeat(22);
+  const cyclicRows = [
+    [
+      'cyclic list',
+      'const h = { head: { value: Object, next: { value: Map, next: { value: Set } } } }; while (flag) h.head = h.head.next; const { head: { value: v } } = h;',
+      ['Map', 'Set'],
+    ],
+    [
+      'branching deep direct write',
+      `const h = { head: { left: { right: { value: Array } } }, other: {} }; h.other${ deep22 }.value = Map; while (flag) { if (a) h.head = h.head.left; else h.head = h.head.right; } const { head: { value: v } } = h;`,
+      ['Array'],
+    ],
+    [
+      'deep direct write in cycle',
+      'const h = { head: { next: { next: {} } } }; h.head.next.next.value = Array; while (flag) h.head = h.head.next; const { head: { value: v } } = h;',
+      ['Array'],
+    ],
+    [
+      'shadowed const alias in cycle',
+      'const val = { value: Map }, alias = { next: val }, h = { head: { next: alias } };'
+      + ' { const val = { value: Promise }; while (flag) h.head = h.head.next; const { head: { value: v } } = h; }',
+      ['Map'],
+    ],
+    [
+      'exact leaf reset in cycle',
+      'const h = { head: { next: { value: Array } } }; h.head = { next: { value: Map } }; while (flag) h.head = h.head.next; const { head: { value: v } } = h;',
+      ['Array', 'Map'],
+    ],
+    [
+      'wildcard sibling isolation',
+      'const h = { head: { left: { right: {} } }, value: Array }; h.value = Array; while (flag) h[key] = h.head.left; const { head: { value: v } } = h;',
+      [],
+    ],
+    [
+      'finite 600-link chain past threshold keeps Array',
+      `const s = { k600: { v: Array } }; ${ Array.from({ length: 600 }, (_, i) => `s.k${ 599 - i } = s.k${ 600 - i };`).join(' ') } const { k0: { v } } = s;`,
+      ['Array'],
+    ],
+    [
+      'mutual containers',
+      'const h = { head: { value: Map, next: { value: Array } } }, g = { t: { next: { value: Set } } };'
+      + ' while (flag) { g.t = h.head.next; h.head = g.t.next; } const { head: { value: v } } = h;',
+      ['Array', 'Set'],
+    ],
+  ];
+  for (const [name, source, expected] of cyclicRows) {
+    for (const strip of [false, true]) {
+      const tree = parser.parseAndScope(source);
+      if (strip) walkAstNodes({
+        root: tree.node,
+        visit(node) {
+          delete node.start;
+          delete node.end;
+          delete node.loc;
+          delete node.range;
+        },
+      });
+      const census = collectFileCensus(tree.node, [mutationShapesReducer()]);
+      const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+        method: 'usage-global',
+        getWrittenContainerSlots: () => census.writtenContainerSlots,
+        getContainerSlotIndex: () => census.containerSlotIndex,
+      });
+      const decl = parser.pickPath(tree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+      const values = writtenPatternSlotValues({
+        pattern: decl.node.id,
+        init: decl.node.init,
+        name: 'v',
+        ctx: { scope: decl.scope, adapter, path: decl },
+      });
+      const names = [...new Set(values.filter(node => node.type === 'Identifier').map(node => node.name))].sort();
+      checkDeep(`${ parser.name }: settled slots/${ name }${ strip ? '/bare' : '' }`, names, expected);
+    }
+  }
+  // Reachability (`reached === false`) and prefix-indexed deep direct writes (`deeper`) must stay
+  // verified inside `settledSlotValues` itself: a sibling cycle exhausts `room` before the `head` query.
+  const settledDirectRows = [
+    [
+      'capture before write stays unreachable in settled walk',
+      'const g = { item: { value: Map } }, h = { p: { next: {} }, head: {} };'
+      + ' while (flag) h.p = h.p.next; h.head = g.item; g.item = { value: Set }; const { head: { value: v } } = h;',
+      [['p', 'value'], ['head', 'value']],
+      ['Map'],
+      ['Map', 'Set'],
+    ],
+    [
+      'trailing write after read stays unreachable in settled walk',
+      'const h = { p: { next: {} }, head: { value: Map } }; while (flag) h.p = h.p.next; const { head: { value: v } } = h; h.head = { value: Set };',
+      [['p', 'value'], ['head', 'value']],
+      [],
+      ['Set'],
+    ],
+    [
+      'deep direct write after sibling cycle keeps Array via prefix index',
+      'const h = { p: { next: {} }, head: { next: {} } }; while (flag) h.p = h.p.next; h.head.next.value = Array; const { head: { next: { value: v } } } = h;',
+      [['p', 'value'], ['head', 'next', 'value']],
+      ['Array'],
+      ['Array'],
+    ],
+  ];
+  for (const [name, source, paths, expected, bareExpected] of settledDirectRows) {
+    for (const strip of [false, true]) {
+      const tree = parser.parseAndScope(source);
+      if (strip) walkAstNodes({
+        root: tree.node,
+        visit(node) {
+          delete node.start;
+          delete node.end;
+          delete node.loc;
+          delete node.range;
+        },
+      });
+      const census = collectFileCensus(tree.node, [mutationShapesReducer()]);
+      const baseAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+        method: 'usage-global',
+        getWrittenContainerSlots: () => census.writtenContainerSlots,
+        getContainerSlotIndex: () => census.containerSlotIndex,
+      });
+      let prefixCalls = 0;
+      const adapter = {
+        ...baseAdapter,
+        writtenSlotPrefix(...args) {
+          prefixCalls++;
+          return baseAdapter.writtenSlotPrefix(...args);
+        },
+      };
+      const decl = parser.pickPath(tree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+      const values = writtenContainerSlotValuesAt(decl.node.init, paths, {
+        scope: decl.scope,
+        adapter,
+        path: decl,
+      });
+      const names = [...new Set(values.filter(node => node.type === 'Identifier').map(node => node.name))].sort();
+      check(`${ parser.name }: settled slots/${ name }${ strip ? '/bare' : '' } entered settledSlotValues`, prefixCalls > 0, true);
+      checkDeep(`${ parser.name }: settled slots/${ name }${ strip ? '/bare' : '' }`, names, strip ? bareExpected : expected);
+    }
+  }
+  // A member write whose outer MemberExpression has spans while its root Identifier is positionless
+  // must keep the read scope in `holdValue` so shadowed scopes cannot suppress the outer binding.
+  for (const stripRoot of [false, true]) {
+    const memberTree = parser.parseAndScope(`
+      const g = { item: { value: Array } }; const h = {};
+      h.x = { p: g.item };
+      { const g = { item: { value: Set } }; if (a) h.y = h.x; }
+      if (b) h.y = h.x;
+      while (c) h.y = h.y.n;
+      const { y: { p: { value: v } } } = h;
+    `);
+    if (stripRoot) walkAstNodes({
+      root: memberTree.node,
+      visit(node) {
+        if (node.type === 'MemberExpression' && node.object?.type === 'Identifier' && node.object.name === 'g') {
+          delete node.object.start;
+          delete node.object.end;
+          delete node.object.loc;
+          delete node.object.range;
+        }
+      },
+    });
+    const memberCensus = collectFileCensus(memberTree.node, [mutationShapesReducer()]);
+    const memberAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+      method: 'usage-global',
+      getWrittenContainerSlots: () => memberCensus.writtenContainerSlots,
+      getContainerSlotIndex: () => memberCensus.containerSlotIndex,
+    });
+    const memberDecl = parser.pickPath(memberTree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+    const memberValues = writtenPatternSlotValues({
+      pattern: memberDecl.node.id,
+      init: memberDecl.node.init,
+      name: 'v',
+      ctx: { scope: memberDecl.scope, adapter: memberAdapter, path: memberDecl },
+    });
+    checkDeep(
+      `${ parser.name }: settled slots/member root coords stripped=${ stripRoot }`,
+      [...new Set(memberValues.filter(node => node.type === 'Identifier').map(node => node.name))].sort(),
+      stripRoot ? ['Array', 'Set'] : ['Array'],
+    );
+  }
+  // Empty escape writes must not inflate `depths.prefixes`: growing cursor writes and reads together
+  // must stay linear in `writtenContainerSlotValues` lookups rather than cubic.
+  const patCounts = {};
+  for (const n of [32, 64]) {
+    const patSource = `const state = { token: null }; function start() { state.token = { text: Map, next: { text: Set } }; } ${
+      Array.from({ length: n }, (_, i) => `function r${ i }() { state.token = state.token.next; const { token: { text: v } } = state; return v; }`).join(' ')
+    }`;
+    const patTree = parser.parseAndScope(patSource);
+    const patCensus = collectFileCensus(patTree.node, [mutationShapesReducer()]);
+    const baseAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+      method: 'usage-global',
+      getWrittenContainerSlots: () => patCensus.writtenContainerSlots,
+      getContainerSlotIndex: () => patCensus.containerSlotIndex,
+    });
+    let lookups = 0;
+    const countedAdapter = {
+      ...baseAdapter,
+      writtenContainerSlotValues(...args) {
+        lookups++;
+        return baseAdapter.writtenContainerSlotValues(...args);
+      },
+    };
+    const patDecl = parser.pickPath(patTree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+    const patValues = writtenPatternSlotValues({
+      pattern: patDecl.node.id,
+      init: patDecl.node.init,
+      name: 'v',
+      ctx: { scope: patDecl.scope, adapter: countedAdapter, path: patDecl },
+    });
+    patCounts[n] = lookups;
+    checkDeep(
+      `${ parser.name }: settled slots/cursor scaling pat${ n } values`,
+      [...new Set(patValues.filter(node => node.type === 'Identifier').map(node => node.name))].sort(),
+      ['Map', 'Set'],
+    );
+  }
+  check(`${ parser.name }: settled slots/cursor scaling pat64 < 2x pat32 (${ patCounts[32] } -> ${ patCounts[64] })`, patCounts[64] < patCounts[32] * 2, true);
+  // Merging deeper-than-base slots by inherited `slot.values` keeps multi-branch subfield writes
+  // well below the unmerged blowup when branching factor doubles (N=6 -> N=12).
+  const branchCounts = {};
+  for (const n of [6, 12]) {
+    const branchSource = `const h = { head: {} }; while (flag) { ${
+      Array.from({ length: n }, (_, i) => `if (g()) h.head = h.head.k${ i }; h.head.k${ i }.x = Map;`).join(' ')
+    } } const { head: { v } } = h;`;
+    const branchTree = parser.parseAndScope(branchSource);
+    const branchCensus = collectFileCensus(branchTree.node, [mutationShapesReducer()]);
+    const baseAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+      method: 'usage-global',
+      getWrittenContainerSlots: () => branchCensus.writtenContainerSlots,
+      getContainerSlotIndex: () => branchCensus.containerSlotIndex,
+    });
+    let lookups = 0;
+    const countedAdapter = {
+      ...baseAdapter,
+      writtenContainerSlotValues(...args) {
+        lookups++;
+        return baseAdapter.writtenContainerSlotValues(...args);
+      },
+    };
+    const branchDecl = parser.pickPath(branchTree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+    writtenPatternSlotValues({
+      pattern: branchDecl.node.id,
+      init: branchDecl.node.init,
+      name: 'v',
+      ctx: { scope: branchDecl.scope, adapter: countedAdapter, path: branchDecl },
+    });
+    branchCounts[n] = lookups;
+  }
+  check(`${ parser.name }: settled slots/value-tail merge N=12 < 16x N=6 (${ branchCounts[6] } -> ${ branchCounts[12] })`, branchCounts[12] < branchCounts[6] * 16, true);
+  // Wildcard writes of member chains must deduplicate held member nodes across read sites so
+  // settled state allocations stay quadratic rather than cubic when the branch count doubles.
+  const wildCounts = {};
+  for (const n of [8, 16]) {
+    const wildSource = `const h = { head: { k0: { value: Array } } }; while (flag) { ${
+      Array.from({ length: n }, (_, i) => `h[k()] = h.head.k${ i };`).join(' ')
+    } } const { head: { value: v } } = h;`;
+    const wildTree = parser.parseAndScope(wildSource);
+    const wildCensus = collectFileCensus(wildTree.node, [mutationShapesReducer()]);
+    const wildAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+      method: 'usage-global',
+      getWrittenContainerSlots: () => wildCensus.writtenContainerSlots,
+      getContainerSlotIndex: () => wildCensus.containerSlotIndex,
+    });
+    const wildDecl = parser.pickPath(wildTree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+    const { set } = Map.prototype;
+    let sets = 0;
+    let wildValues;
+    /* eslint-disable no-extend-native -- observe settled-walk state allocations for this synchronous query */
+    try {
+      Map.prototype.set = function (key, value) {
+        sets++;
+        return set.call(this, key, value);
+      };
+      wildValues = writtenPatternSlotValues({
+        pattern: wildDecl.node.id,
+        init: wildDecl.node.init,
+        name: 'v',
+        ctx: { scope: wildDecl.scope, adapter: wildAdapter, path: wildDecl },
+      });
+    } finally {
+      Map.prototype.set = set;
+    }
+    /* eslint-enable no-extend-native -- restore Map.prototype.set */
+    wildCounts[n] = sets;
+    checkDeep(
+      `${ parser.name }: settled slots/wildcard member dedup k${ n } values`,
+      [...new Set(wildValues.filter(node => node.type === 'Identifier').map(node => node.name))].sort(),
+      ['Array'],
+    );
+  }
+  check(
+    `${ parser.name }: settled slots/wildcard member dedup k16 < 5x k8 (${ wildCounts[8] } -> ${ wildCounts[16] })`,
+    wildCounts[16] < wildCounts[8] * 5,
+    true,
+  );
+  // Source-only query (`path: null`) and stub adapter without `writtenSlotPrefix` open only the root
+  // level for safe termination and literal/depth-1 reads; deep direct-write prefixes require an index.
+  const stubTree = parser.parseAndScope('const h = { head: { next: { value: Map } } }; while (flag) h.head = h.head.next; const { head: { value: v } } = h;');
+  const stubCensus = collectFileCensus(stubTree.node, [mutationShapesReducer()]);
+  const fullAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-global',
+    getWrittenContainerSlots: () => stubCensus.writtenContainerSlots,
+    getContainerSlotIndex: () => stubCensus.containerSlotIndex,
+  });
+  const stubAdapter = {
+    hasBinding: fullAdapter.hasBinding,
+    getBinding: fullAdapter.getBinding,
+    writtenContainerSlotValues: fullAdapter.writtenContainerSlotValues,
+  };
+  const stubDecl = parser.pickPath(stubTree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
+  const stubValues = writtenPatternSlotValues({
+    pattern: stubDecl.node.id,
+    init: stubDecl.node.init,
+    name: 'v',
+    ctx: { scope: stubDecl.scope, adapter: stubAdapter, path: null },
+  });
+  checkDeep(
+    `${ parser.name }: settled slots/no path and stub adapter`,
+    [...new Set(stubValues.filter(node => node.type === 'Identifier').map(node => node.name))].sort(),
+    ['Map'],
+  );
 }
 finish();

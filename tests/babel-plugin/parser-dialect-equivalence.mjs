@@ -74,6 +74,10 @@ function imports(code) {
 // decisions were already dialect-aware (they stay in the list as the negative half of the gate)
 const CASES = [
   [
+    'parenthesized compound write moved with a declaration',
+    "export function append(x) { let s = ''; const { parse } = JSON, v = ((s += x)); return [s.at(-1), parse(v)]; }",
+  ],
+  [
     'nullable alias through a nested store',
     'const held = globalThis.window; let first, second; export const value = (((first = (second = held)))).self.Array.of(1);',
   ],

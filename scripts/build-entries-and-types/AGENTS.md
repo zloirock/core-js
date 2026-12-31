@@ -4,7 +4,7 @@ The single registry of everything the library exposes, and the generators that t
 
 ## Target environment
 
-Node `^22.18.0 || >=24.11.0` under `zx`, started through `npm run zxi` - see `scripts/AGENTS.md`. This directory has its own `package.json`, so the bootstrap installs its dependencies before running anything in it.
+Use the [development baseline](../../AGENTS.md#target-environment) under `zx`, started through `npm run zxi` - see `scripts/AGENTS.md`. This directory has its own `package.json`, so the bootstrap installs its dependencies before running anything in it.
 
 ## What lives here
 
@@ -17,6 +17,6 @@ Node `^22.18.0 || >=24.11.0` under `zx`, started through `npm run zxi` - see `sc
 
 ## Rules
 
-- The registry is the source of truth for the entry surface: a module that exists in `packages/core-js/modules/` but appears in no entry here ships inside no entry point, so nothing ever pulls it in
+- The registry defines named entries and their templates. Aggregate entries draw modules from `packages/core-js-compat/src/data.mjs` and use the stages in `proposals` to select proposals. A module can ship in an aggregate without its own entry.
 - An entry is only complete when both its layer placement and its template are right - the layer decides who gets it, the template decides what it looks like in both flavors
 - Never edit the generated results to fix something you can fix here

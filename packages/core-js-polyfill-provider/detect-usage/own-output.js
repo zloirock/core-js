@@ -540,20 +540,22 @@ function ownGuardRenderShape(conditional, path, tests, key = null) {
 
 // The literal supplies this exact imported method when the source store did not run.
 // On a later pass the other arm must still read the user's property on the real owner.
-function ownStaticWriteReceiver(node, path, tests) {
-  const choice = peelReceiverSequenceTail(node.object);
+// With a resolved key, name the constructor this wrapper serves: another value of the alias still needs its own method.
+export function ownStaticWriteReceiver(node, path, tests, resolvedKey = null) {
+  const outer = peelReceiverSequenceTail(node.object);
+  // An optional read first lets its own null receiver through. Another value for null belongs to the source.
+  const choice = resolvedKey && outer?.test?.operator === '==' && isNullLiteralNode(outer.test.right)
+    ? peelReceiverSequenceTail(outer.alternate) : outer;
   if (choice?.type !== 'ConditionalExpression' || choice.consequent.type !== 'ObjectExpression'
     || choice.consequent.properties.length !== 1 || choice.alternate.type !== 'Identifier') return false;
   const owner = choice.alternate.name;
-  const key = memberKeyName(node);
-  if (!key) return false;
-  const [property] = choice.consequent.properties;
-  if (foldedPropertyKeyName(property) !== key) return false;
-  let method = property.value;
+  const key = resolvedKey ?? memberKeyName(node);
+  if (!key || foldedPropertyKeyName(choice.consequent.properties[0]) !== key) return false;
+  let method = choice.consequent.properties[0].value;
   if (method?.type === 'CallExpression' && memberKeyName(method.callee) === 'bind'
     && method.arguments.length === 1 && method.arguments[0].name === owner) method = method.callee.object;
   const target = servedStaticTarget(method, path, tests);
-  if (target?.member !== key) return false;
+  if (target?.member !== key || choice !== outer && (outer.test.left.name !== owner || outer.consequent.name !== owner)) return false;
   let test = unwrapRuntimeExpr(choice.test);
   if (test?.operator === '&&') {
     const left = unwrapRuntimeExpr(test.left);
@@ -563,9 +565,8 @@ function ownStaticWriteReceiver(node, path, tests) {
       test = unwrapRuntimeExpr(test.right);
     }
   }
-  return testsCapturedConstructor(test, target, owner, path, tests)
-    || target.global === owner
-    && (testsStaticWriteFlag(test, owner, key, { inherited: true }) || Boolean(testsOriginalStatic(test, key, owner)));
+  return (testsCapturedConstructor(test, target, owner, path, tests) || target.global === owner
+    && (testsStaticWriteFlag(test, owner, key, { inherited: true }) || Boolean(testsOriginalStatic(test, key, owner)))) && target.global;
 }
 
 function comparedGlobalEntry(node, path, tests) {

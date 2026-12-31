@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS, RHINO_UNDEFINED_RECEIVER_BUG, STRICT_CALL } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 import AsyncIterator from '@core-js/pure/full/async-iterator';
@@ -10,8 +11,8 @@ QUnit.test('AsyncIterator#reduce', assert => {
   assert.name(reduce, 'reduce');
   assert.nonEnumerable(AsyncIterator.prototype, 'reduce');
 
-  assert.throws(() => reduce.call(undefined, () => { /* empty */ }, 1), TypeError);
-  assert.throws(() => reduce.call(null, () => { /* empty */ }, 1), TypeError);
+  if (!RHINO_UNDEFINED_RECEIVER_BUG) assert.throws(() => reduce.call(undefined, () => { /* empty */ }, 1), TypeError);
+  if (STRICT_CALL) assert.throws(() => reduce.call(null, () => { /* empty */ }, 1), TypeError);
 
   assert.throws(() => reduce.call(createIterator([1]), undefined, 1), TypeError);
   assert.throws(() => reduce.call(createIterator([1]), null, 1), TypeError);
@@ -20,7 +21,7 @@ QUnit.test('AsyncIterator#reduce', assert => {
   return reduce.call(createIterator([1, 2, 3]), (a, b) => a + b, 1).then(it => {
     assert.same(it, 7, 'basic functionality, initial');
     return reduce.call(createIterator([2]), function (a, b, counter) {
-      assert.same(this, undefined, 'this');
+      assert.same(this, PLAIN_CALL_THIS, 'this');
       assert.same(arguments.length, 3, 'arguments length');
       assert.same(a, 1, 'argument 1');
       assert.same(b, 2, 'argument 2');

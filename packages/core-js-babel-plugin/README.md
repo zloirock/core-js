@@ -104,7 +104,7 @@ Array.from(items);
 |--------|------|---------|-------------|
 | `method` | `string` | **required** | `'entry-global'`, `'usage-global'`, or `'usage-pure'` |
 | `version` | `string` | `'node_modules'` | Used `core-js` version, auto-detected from the configured `package` in the project working directory by default. Can be a semver string with minor component like `'4.1'`. Special values: `'node_modules'`, `'package.json'` |
-| `targets` | `string` \| `string[]` \| `object` | Babel targets | Browserslist query, list of queries or an object of minimum environment versions, same as [`@core-js/compat`](https://github.com/zloirock/core-js/tree/v4/packages/core-js-compat) |
+| `targets` | `string` \| `string[]` \| `object` | Babel targets | [Override Babel's targets](#targets) with a Browserslist query or minimum engine versions |
 | `mode` | `string` | `'actual'` | Entry point layer: `'es'`, `'stable'`, `'actual'`, or `'full'` (makes no sense for `entry-global`) |
 | `package` | `string` | `'core-js'` / `'@core-js/pure'` | Package name for import paths (defaults depend on `method`) |
 | `additionalPackages` | `string[]` | `[]` | Additional package names to recognize as `core-js` |
@@ -190,9 +190,9 @@ Controls which features are available:
 
 ### `targets`
 
-By default the plugin uses Babel's resolved targets, including Babel 8's `defaults` when no configuration is found. As in `@babel/preset-env`, setting plugin `targets` (even `{}`), a nonempty `configPath` or `browserslistEnv`, or `ignoreBrowserslistConfig: true` replaces Babel's targets.
+The plugin inherits Babel's resolved targets, including Babel 8's `defaults` when no configuration is found. Setting plugin `targets` (even `{}`), a nonempty `configPath` or `browserslistEnv`, or `ignoreBrowserslistConfig: true` replaces them.
 
-With local settings, explicit engines or a query take priority. An empty object, `{ esmodules: false }` or `{ browsers: '' }` lets the plugin look up Browserslist configuration. If lookup is disabled or finds no configuration and no targets are specified, the plugin considers every used feature for injection, even on Babel 8.
+See [`@core-js/compat` for target formats and lookup rules](https://github.com/zloirock/core-js/blob/v4/packages/core-js-compat/README.md#targets-option). With `targets: {}` and no project configuration, every used feature is eligible for injection, even on Babel 8.
 
 ```json
 {
@@ -259,7 +259,7 @@ module.exports = {
 
 ### `configPath`
 
-Directory path to search for a browserslist config file. By default, the config is auto-detected from the project root. Useful in monorepos where the config is not in the project root.
+Start the Browserslist search in this directory. This is useful for packages with their own configuration in a monorepo.
 
 ```json
 {

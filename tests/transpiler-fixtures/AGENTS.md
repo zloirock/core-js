@@ -4,7 +4,7 @@ Shared fixtures for `@core-js/babel-plugin` and `@core-js/unplugin`, grouped by 
 
 ## Target environment
 
-Fixture inputs are modern JS and TS source. The fixture runners parse and transform them without executing them, so nothing here has to satisfy the runtime floor; a few inputs are read, bundled, or executed by other suites (for example `tests/transpiler-integration/asset-externals.mjs`). The runners are Node `^22.18.0 || >=24.11.0`.
+Fixture inputs are modern JS and TS source. The fixture runners parse and transform them without executing them, so nothing here has to satisfy the runtime floor; a few inputs are read, bundled, or executed by other suites (for example `tests/transpiler-integration/asset-externals.mjs`). The runners follow the [development baseline](../../AGENTS.md#target-environment).
 
 ## Anatomy
 

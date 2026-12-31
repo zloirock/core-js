@@ -1,4 +1,4 @@
-import type { ModuleName, Target, TargetAlias, TargetVersion } from "./shared.js";
+import type { ModuleName, Target, TargetAlias, TargetVersion } from './shared.js';
 
 type StringOrRegExp = string | RegExp;
 
@@ -41,7 +41,7 @@ type CompatOutput = {
       [target in Target]?: TargetVersion
     }
   }
-}
+};
 
 declare function compat(options?: CompatOptions): CompatOutput;
 

@@ -42,10 +42,12 @@ QUnit.test('Set#difference', assert => {
   }), RangeError);
 
   assert.throws(() => new Set([1, 2, 3]).difference(), TypeError);
+  assert.throws(() => new Set().difference([1, 2, 3]), TypeError);
 
-  assert.throws(() => difference.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => difference.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => difference.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => difference.call({}, new Set()), TypeError);
+  assert.throws(() => difference.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => difference.call(undefined, new Set()), TypeError);
+  assert.throws(() => difference.call(null, new Set()), TypeError);
 
   // A WebKit bug occurs when `this` is updated while Set.prototype.difference is being executed
   // https://bugs.webkit.org/show_bug.cgi?id=288595

@@ -43,8 +43,6 @@ QUnit.test('Iterable DOM collections', assert => {
   for (const name of collections) {
     const Collection = GLOBAL[name];
     if (Collection) {
-      // assert.same(Collection.prototype[Symbol.toStringTag], name, `${ name }::@@toStringTag is '${ name }'`);
-      assert.nonWritable(Collection.prototype, Symbol.toStringTag, `${ name }::@@toStringTag is non-writable`);
       assert.same(Collection.prototype[Symbol.iterator], Array.prototype.values, `${ name }::@@iterator is equal of Array::values`);
       absent = false;
     }

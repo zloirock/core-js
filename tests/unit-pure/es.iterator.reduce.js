@@ -1,3 +1,4 @@
+import { PLAIN_CALL_THIS } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 import Iterator from '@core-js/pure/es/iterator';
@@ -15,7 +16,7 @@ QUnit.test('Iterator#reduce', assert => {
   assert.same(reduce.call(createIterator([1, 2, 3]), (a, b, counter) => `${ a }${ counter }`, ''), '012', 'counter incremented');
   assert.same(reduce.call(createIterator([1, 2, 3]), (a, b, counter) => `${ a }${ counter }`), '112', 'counter incremented, no init');
   reduce.call(createIterator([2]), function (a, b, counter) {
-    assert.same(this, undefined, 'this');
+    assert.same(this, PLAIN_CALL_THIS, 'this');
     assert.same(arguments.length, 3, 'arguments length');
     assert.same(a, 1, 'argument 1');
     assert.same(b, 2, 'argument 2');

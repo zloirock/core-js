@@ -1,10 +1,10 @@
-import type compat from "@core-js/compat/compat";
+import type compat from '@core-js/compat/compat';
 
 type CompatOptions = Exclude<Parameters<typeof compat>[0], undefined>;
 
 type BrowserslistQuery = string | readonly string[];
-type TargetObject = Exclude<CompatOptions["targets"], BrowserslistQuery | undefined>;
-type Targets = BrowserslistQuery | (TargetObject & Pick<Options, "configPath" | "browserslistEnv">);
+type TargetObject = Exclude<CompatOptions['targets'], BrowserslistQuery | undefined>;
+type Targets = BrowserslistQuery | (TargetObject & Pick<Options, 'configPath' | 'browserslistEnv'>);
 
 // Accept named zlib interfaces as well as open option records without requiring Node declarations.
 type CompressionOptions<Key extends string> = Readonly<Record<string, unknown>>
@@ -60,8 +60,8 @@ export interface Options {
   warn?: ((message: string) => void) | null;
 }
 
-type ResolvedTargets = Omit<TargetObject, "browsers"> & {
-  browsers?: Readonly<NonNullable<TargetObject["browsers"]>>,
+type ResolvedTargets = Omit<TargetObject, 'browsers'> & {
+  browsers?: Readonly<NonNullable<TargetObject['browsers']>>,
   configPath?: string,
   browserslistEnv?: string,
   ignoreBrowserslistConfig?: boolean,
@@ -90,11 +90,11 @@ export interface Bucket {
 }
 
 // slice() returns array-buffer-backed bytes on both sides of the TS 5.7 typed array change.
-type BundleBytes = ReturnType<Uint8Array["slice"]>;
+type BundleBytes = ReturnType<Uint8Array['slice']>;
 
 /** Bundle storage keyed by bundle ID and encoding. */
 export interface Bundles {
-  readonly encodings: readonly (keyof Configuration["compression"])[] & {
+  readonly encodings: readonly (keyof Configuration['compression'])[] & {
     includes(value: string, fromIndex?: number): boolean,
   };
   /** ID of the active generation. */
@@ -150,7 +150,7 @@ export interface BundleResponse {
 }
 
 // Node HTTP/2 overloads end(callback) and end(data).
-type HandlerResponse = Omit<BundleResponse, "end"> & {
+type HandlerResponse = Omit<BundleResponse, 'end'> & {
   end: {
     (body?: undefined): void,
     (body: BundleBytes): void,

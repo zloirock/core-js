@@ -20,12 +20,12 @@ class Uint8Array {
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
 core-js/proposals/array-buffer-base64
-core-js/es|stable|actual|full/typed-array/from-base64
-core-js/es|stable|actual|full/typed-array/from-hex
-core-js/es|stable|actual|full/typed-array/set-from-base64
-core-js/es|stable|actual|full/typed-array/set-from-hex
-core-js/es|stable|actual|full/typed-array/to-base64
-core-js/es|stable|actual|full/typed-array/to-hex
+core-js/es|stable|actual|full/{ typed-array, uint8-array }/from-base64
+core-js/es|stable|actual|full/{ typed-array, uint8-array }/from-hex
+core-js/es|stable|actual|full/{ typed-array, uint8-array }/set-from-base64
+core-js/es|stable|actual|full/{ typed-array, uint8-array }/set-from-hex
+core-js/es|stable|actual|full/{ typed-array, uint8-array }/to-base64
+core-js/es|stable|actual|full/{ typed-array, uint8-array }/to-hex
 ```
 
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)

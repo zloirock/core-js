@@ -64,6 +64,7 @@ QUnit.test('Set#intersection', assert => {
   })), [1, 2, 3], 'an element removed by its own has() call is still included');
 
   assert.throws(() => new Set([1, 2, 3]).intersection(), TypeError);
+  assert.throws(() => new Set().intersection([1, 2, 3]), TypeError);
 
   assert.throws(() => new Set([1, 2, 3]).intersection({
     size: NaN,
@@ -77,9 +78,10 @@ QUnit.test('Set#intersection', assert => {
     keys() { return createIterator([]); },
   }), TypeError, 'has() error propagates');
 
-  assert.throws(() => intersection.call({}, [1, 2, 3]), TypeError);
-  assert.throws(() => intersection.call(undefined, [1, 2, 3]), TypeError);
-  assert.throws(() => intersection.call(null, [1, 2, 3]), TypeError);
+  assert.throws(() => intersection.call({}, new Set()), TypeError);
+  assert.throws(() => intersection.call({}, { get size() { throw new RangeError('Unexpected size access'); } }), TypeError);
+  assert.throws(() => intersection.call(undefined, new Set()), TypeError);
+  assert.throws(() => intersection.call(null, new Set()), TypeError);
 });
 
 // https://bugs.webkit.org/show_bug.cgi?id=280952
