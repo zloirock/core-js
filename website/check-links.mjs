@@ -1,4 +1,4 @@
-import { parse } from 'parse5';
+import { html, parse } from 'parse5';
 import config from './config/config.mjs';
 
 const files = new Set(await glob('**', { cwd: config.resultDir, dot: true }));
@@ -35,7 +35,7 @@ function collect(node, page, main = false, menu = false) {
     if (node.tagName === 'base') page.bases.push(attrs.href);
     if (attrs.id !== undefined) {
       if (page.ids.has(attrs.id)) report(location, `Duplicate id "${ attrs.id }"`);
-      page.ids.add(attrs.id);
+      else page.ids.set(attrs.id, node.namespaceURI);
     }
     if (node.tagName === 'a' && attrs.name) page.names.add(attrs.name);
     if (classes?.includes('with-docs-version')) defaultVersions.add(attrs['data-default-version']);
@@ -46,11 +46,15 @@ function collect(node, page, main = false, menu = false) {
     if (classes?.includes('versions-menu') || node.tagName === 'link') main = menu = false;
     const rels = node.tagName === 'link' ? attrs.rel?.toLowerCase().split(/[\t\n\f\r ]+/).filter(Boolean) : null;
     for (const { name, value } of node.attrs) {
-      if (name === 'href' && node.tagName !== 'base' || name === 'src' || name === 'data-src' || name === 'poster') {
+      const object = name === 'data' && node.tagName === 'object';
+      if (object || name === 'href' && node.tagName !== 'base' || name === 'src' || name === 'data-src' || name === 'poster') {
         const link = name === { a: 'href', area: 'href', iframe: 'src' }[node.tagName]
-          || (name === 'href' && rels?.length > 0 && rels.every(rel => PAGE_LINK_RELS.has(rel))
+          || ((object || name === 'href' && rels?.length > 0 && rels.every(rel => PAGE_LINK_RELS.has(rel)))
             && /^\s*(?:$|text\/html\s*(?:;|$))/i.test(attrs.type ?? ''));
-        page.links.push({ location, value, link, menu, main });
+        // SVG element references stay in this document even when <base> points elsewhere.
+        const local = name === 'href' && value.startsWith('#') && node.namespaceURI === html.NS.SVG
+          && !['a', 'image', 'script'].includes(node.tagName);
+        page.links.push({ location, value, link, local, menu: menu && !object, main });
       } else if (name === 'srcset' || name === 'imagesrcset') {
         // as in HTML, an address ends at ASCII whitespace and can contain commas, a descriptor goes after it up to a comma
         for (const { groups } of value.matchAll(/(?<url>[^\t\n\f\r ,](?:[^\t\n\f\r ]*[^\t\n\f\r ,])?)(?:[\t\n\f\r ][^,]*)?/g)) {
@@ -64,10 +68,10 @@ function collect(node, page, main = false, menu = false) {
 
 for (const file of files) {
   if (!file.endsWith('.html')) continue;
-  const page = { file, bases: [], ids: new Set(), names: new Set(), links: [], menu: new Set() };
-  const html = await fs.readFile(path.join(config.resultDir, file), 'utf8');
+  const page = { file, bases: [], ids: new Map(), names: new Set(), links: [], menu: new Set() };
+  const source = await fs.readFile(path.join(config.resultDir, file), 'utf8');
   // with scripts enabled, the content of `noscript` is just text
-  collect(parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false }), page);
+  collect(parse(source, { sourceCodeLocationInfo: true, scriptingEnabled: false }), page);
   pages.set(file, page);
 }
 
@@ -80,7 +84,7 @@ const docsSection = /^(?:[^/]+\/)??docs\//;
 // Resolve under a directory even when the site is served at "/". At the root, URL would silently clamp "../".
 const base = new URL('https://build.invalid/__base__/');
 
-function checkLink(page, { location, value, link, menu, main }) {
+function checkLink(page, { location, value, link, local, menu, main }) {
   const url = URL.parse(value, base);
   if (!url || !value.trim() || value.includes('{docs-version}')) return report(location, `Invalid URL: ${ value }`);
   if (url.origin !== base.origin) return;
@@ -92,6 +96,11 @@ function checkLink(page, { location, value, link, menu, main }) {
     fragment = decodeURIComponent(url.hash.slice(1));
   } catch {
     return report(location, `Invalid URL encoding: ${ value }`);
+  }
+
+  if (local) {
+    if (!fragment || page.ids.get(fragment) !== html.NS.SVG) report(location, `Missing SVG element: ${ value }`);
+    return;
   }
 
   if (link) {
