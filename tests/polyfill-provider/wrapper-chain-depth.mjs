@@ -1542,7 +1542,7 @@ for (const [label, setup, save, filename] of [
     [
       'two temporaries after push',
       `export function swap(a, b) { const c0 = []; c0.push({ v: a }, { v: b }); let x, y; ${ pairStep.repeat(6) } return c0[0].v.at(0); }`,
-      8000,
+      1500,
     ],
     [
       'two temporaries after object writes',
@@ -1640,6 +1640,11 @@ for (const [label, setup, save, filename] of [
       `const c0 = [a, b]; let x, y; ${ pairStep.repeat(5) } const c1 = []; c1[0] = c0[0]; if (flag) c1[0] = Map;`,
       'c1[0]',
       23_000,
+    ],
+    [
+      'a whole array stored after swaps',
+      `const c0 = [a, b]; let x, y; ${ pairStep.repeat(5) } const c1 = []; c1[0] = c0; if (flag) c0[0] = Map;`,
+      'c1[0][0]',
     ],
     [
       'a destructuring default before a swap',

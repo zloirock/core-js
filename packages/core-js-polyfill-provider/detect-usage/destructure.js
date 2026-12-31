@@ -7039,12 +7039,13 @@ function walkStaticContainerSlot({ hop, walk }) {
     containerNode,
     containerPath.length && stateTokens?.proof?.stopped && stateTokens.proof.owner === containerNode && inertSlotValue,
   ) ?? [] : null;
-  const moved = slotPath && current?.type === 'ArrayExpression'
-    && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode);
-  // A stored read can lead into a sorting network. Skip the retry for reordered arrays and long runs of direct swaps.
+  const moved = current?.type !== 'ArrayExpression' ? null
+    : !!(slotPath && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, '*'], containerNode));
+  // Only an unmoved array (false) can retry a stored read. Other containers use null.
+  // Stop on the first moved array outside a trial. A trial follows a shorter path.
   // Allow one key for an alias or a single slot, and two for a longer initial path. Further growth usually stops the queue.
-  if (stateTokens?.remaining !== undefined && values?.length && walk.foldedNavs?.has(path?.node) && (moved || values.length >= 8
-    || current?.type !== 'ArrayExpression' || walkPath.length > (stateTokens.root > 1 ? 2 : 1))) stateTokens.remaining = undefined;
+  if (stateTokens?.remaining !== undefined && (moved && !stateTokens.proof || values?.length && walk.foldedNavs?.has(path?.node)
+    && (moved !== false || values.length >= 8 || walkPath.length > (stateTokens.root > 1 ? 2 : 1)))) stateTokens.remaining = undefined;
   if (stateTokens?.queue && (moved || values?.wildcardOnly || walk.privateKey || walk.getterReceiver
     || walk.yieldedArgs || walkPath.includes(null))) throw stateTokens.queue.stop;
   // Each assignment can send the same cell down a different branch. On the third nested read,

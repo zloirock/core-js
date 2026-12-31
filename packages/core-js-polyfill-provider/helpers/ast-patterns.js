@@ -2866,8 +2866,8 @@ export function guardedCanonAnswer(kind, context, node, seen, question, readScop
     const parent = canonAnswers.guardProof;
     if (cached) {
       if (hasWalk) readScope.peak = Math.max(readScope.peak ?? -Infinity, walkDepth + cached.walkDelta);
-      for (const value of cached.cuts) cycleGuardHas(cached.cuts, value);
-      if (cached.cut) cutDeepWalk();
+      if (cached.cuts.size || cached.cut) invalidateSettlingHypothesis();
+      canonAnswers.cuts += cached.cuts.size;
       includeGuardProof(parent, cached, depth + (cached.peak - cached.depth));
       return cached.answer;
     }

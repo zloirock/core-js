@@ -6,6 +6,7 @@ import {
   canonAnswerTable,
   cycleGuardHas,
   cycleGuardCuts,
+  cutDeepWalk,
   refuseReentry,
   writeNeverRuns,
   withCanonQuestion,
@@ -95,6 +96,62 @@ for (const foreign of [false, true]) withCanonQuestion(() => {
   }, scope, 0, true);
   check(`local cut, foreign refusal ${ foreign }`, runs, foreign ? 2 : 1);
   check(`both cuts visible, foreign refusal ${ foreign }`, cycleGuardCuts() - before, 2);
+});
+
+// A fresh walk counts every encounter. Each replay contributes just the distinct
+// blockers, even through a parent, and carries the separate depth cut with it.
+withCanonQuestion(() => {
+  const scope = {};
+  const seen = new Set(['a', 'b']);
+  function inner() {
+    return guardedCanonAnswer(kind, ['inner'], node, seen, () => {
+      for (const value of ['a', 'a', 'b']) cycleGuardHas(seen, value);
+      return cutDeepWalk();
+    }, scope, 1, true);
+  }
+  const start = cycleGuardCuts();
+  inner();
+  check('fresh walk counts duplicate cuts', cycleGuardCuts() - start, 3);
+  inner();
+  check('direct hit counts two blockers', cycleGuardCuts() - start, 5);
+  for (const total of [7, 9]) {
+    guardedCanonAnswer(kind, [], node, seen, inner, scope, 0, true);
+    check(`nested hit counts two blockers at ${ total }`, cycleGuardCuts() - start, total);
+  }
+  check('depth cut reaches parent on hit', canonAnswerTable(kind, [], scope).get(node)[0].cut, true);
+});
+
+// A settles B while B still depends on A. Replaying a cut must expire B's answer,
+// even if only the depth limit was hit. Otherwise the second read can reuse it.
+for (const parser of adapters) for (const cut of ['cycle', 'depth', 'none']) withCanonQuestion(() => {
+  const program = parser.parseAndScope('let a, b; if (a) a = 1; if (b) b = 1; use(a.x);');
+  const [first, second] = parser.collectPaths(program, 'AssignmentExpression').map(path => path.node);
+  const host = parser.pickPath(program, 'IfStatement').node;
+  const usagePath = parser.pickPath(program, 'MemberExpression');
+  const seen = new Set([node]);
+  const scope = {};
+  let reads = 0;
+  let runs = 0;
+  function answer() {
+    return guardedCanonAnswer(kind, [], node, seen, () => {
+      runs++;
+      if (cut === 'cycle') cycleGuardHas(seen, node);
+      return cut === 'depth' ? cutDeepWalk() : null;
+    }, scope, 1, true);
+  }
+  const adapter = {
+    decidedSelection() { return null; },
+    settledSelection(test) {
+      if (test !== host) reads++;
+      writeNeverRuns({ write: test === host ? second : first, usagePath, adapter });
+      if (test !== host) answer();
+      return adapter.decidedSelection();
+    },
+  };
+  answer();
+  for (const write of [first, second]) writeNeverRuns({ write, usagePath, adapter });
+  check(`${ parser.name }/${ cut }/cached callback runs`, runs, 1);
+  check(`${ parser.name }/${ cut }/dependent guard settles`, reads, cut === 'none' ? 1 : 2);
 });
 
 // An ordinary question must retry even when its own guard holds the argument.
