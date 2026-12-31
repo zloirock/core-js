@@ -22,10 +22,20 @@ function toGenerationId({ scope, exclude, targetRange, versions, minify, compres
   hash.update(`@core-js/builder ${ versions.builder }\nminify ${ minify }\n`);
   // Separate generations built with different bundle ID formats.
   hash.update('bundle-id-format 2\n');
-  hash.update(`targets ${ canonical(targetRange) }\n`);
-  for (const name of [...scope].sort()) hash.update(`${ name }\n`);
-  // Stringify exclusion patterns to preserve RegExp source and flags.
-  for (const pattern of [...exclude].map(String).sort()) hash.update(`exclude ${ pattern }\n`);
+  const names = [...new Set(scope)].sort();
+  // A string that looks like /pattern/ matches a different set of modules than the RegExp.
+  const filters = exclude.map(pattern => typeof pattern == 'string' && pattern.startsWith('/')
+    ? `exclude-string ${ pattern }`
+    : `exclude ${ pattern }`);
+  const exclusions = [...new Set(filters)].sort();
+  // Keep existing IDs unless a filter contains the line separator itself.
+  if (names.some(name => name.includes('\n')) || exclusions.some(filter => filter.includes('\n'))) {
+    hash.update(`filters ${ canonical([names, exclusions, targetRange]) }\n`);
+  } else {
+    hash.update(`targets ${ canonical(targetRange) }\n`);
+    for (const name of names) hash.update(`${ name }\n`);
+    for (const filter of exclusions) hash.update(`${ filter }\n`);
+  }
   // Identity-only generations are independent of the compression options format.
   if (compression.gzip || compression.br) hash.update('compression-options-format 2\n');
   hash.update(`compression ${ canonical(compression) }\n`);

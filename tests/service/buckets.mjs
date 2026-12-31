@@ -65,6 +65,27 @@ const indexed = buildBuckets({
 deepStrictEqual(indexed.buckets.map(bucket => bucket.targets), [{ safari: '26.4', 'yandex-android': '20' }], 'buckets-1: skip unrelated fallbacks and keep shared targets');
 strictEqual(indexed.byEngine.get('safari')[0].bundleId, indexed.buckets[0].bundleId, 'buckets-2: keep the indexed URL');
 
+const fallback = buildBuckets({
+  targets: {
+    range: { ios: '18.5', 'yandex-android': '23' },
+    list: [
+      { engine: 'ios', version: '18.5', share: 1 },
+      { engine: 'yandex-android', version: '23', share: 0 },
+    ],
+  },
+  listModules(target) {
+    if (target.ios && target['yandex-android']) return SCOPE;
+    return [target.safari || target['yandex-android'] ? SCOPE[0] : SCOPE[1]];
+  },
+  scope: SCOPE,
+  versions,
+  minify: true,
+});
+const pair = fallback.buckets.find(bucket => bucket.modules.includes(SCOPE[0]));
+deepStrictEqual(pair?.targets, { safari: '26.2', ios: '26.2' }, 'buckets-1: warm the Safari pair even if an unindexed engine has the same modules');
+strictEqual(pair.share, 0, 'buckets-1: the fallback has no direct traffic share');
+strictEqual(fallback.byEngine.has('yandex-android'), false, 'buckets-2: keep the unsupported engine out of the index');
+
 // Pin the public script URL and cache directory for a fixed plan.
 const fixedScope = ['es.array.at'];
 const fixedPlan = buildBuckets({
@@ -175,11 +196,17 @@ notStrictEqual(
   'buckets-4 #15: different dictionary bytes get distinct generations',
 );
 
+const repeated = buildBuckets({ targets, listModules, versions, minify: true, scope: [...SCOPE, SCOPE[0]] });
+strictEqual(repeated.generation, plan.generation, 'buckets-4: repeated scope entries reuse the cache');
+
 // Exclusions can change every bucket without changing the scope.
 function generationWithExclusions(...exclude) {
   return buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, exclude }).generation;
 }
 
+const pattern = /es\.array\.at|es\.object\.group-by|es\.promise\.try/;
+notStrictEqual(generationWithExclusions(pattern), generationWithExclusions(String(pattern)), 'buckets-4: string patterns match whole names');
+strictEqual(generationWithExclusions(pattern, pattern), generationWithExclusions(pattern), 'buckets-4: repeated exclusions reuse the cache');
 notStrictEqual(generationWithExclusions(SCOPE[0]), plan.generation, 'buckets-4 #5a');
 notStrictEqual(generationWithExclusions(/at/), generationWithExclusions(/group/), 'buckets-4 #5b');
 notStrictEqual(generationWithExclusions(/at/), generationWithExclusions(/at/i), 'buckets-4 #23: preserve flags');
@@ -188,6 +215,10 @@ strictEqual(generationWithExclusions('a', 'b'), generationWithExclusions('b', 'a
 function planForRange(range, scope = SCOPE) {
   return buildBuckets({ targets: { range, list: [] }, listModules: () => scope, versions, minify: true, scope });
 }
+
+const lines = ['es.array.at|es.object.group-by', 'es.promise.try'];
+notStrictEqual(planForRange(null, [lines.join('\n')]).generation, planForRange(null, lines).generation, 'buckets-4: distinguish multiline scope from two filters');
+notStrictEqual(generationWithExclusions(lines.join('\nexclude ')), generationWithExclusions(...lines), 'buckets-4: distinguish multiline exclusions');
 
 const chromeFirst = planForRange({ chrome: '80', edge: '110' });
 const edgeFirst = planForRange({ edge: '110', chrome: '80' });

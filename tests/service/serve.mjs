@@ -697,6 +697,19 @@ try {
   strictEqual(Buffer.compare(await c.bundles.get(oldId, 'identity'), await a.bundles.get(oldId, 'identity')), 0, 'bundles-4 #21');
   strictEqual(await c.bundles.get(b.plan.baseline.bundleId, 'identity'), null, 'bundles-4 #22');
 
+  const pattern = /es\.array\.at|es\.object\.group-by|es\.promise\.try/;
+  const filters = {
+    directory: join(directory, 'filters'),
+    scope: ['es.array.at', 'es.object.group-by', 'es.promise.try'],
+    retain: 0,
+  };
+  const { service: regex } = await deploy('es.array.at', undefined, { ...filters, exclude: [pattern] });
+  const previousId = regex.plan.baseline.bundleId;
+  strictEqual((await requestBundle(regex, previousId, 'identity')).statusCode, 200, 'bundles-4: publish the first filtered URL');
+  const { service: literal } = await deploy('es.array.at', undefined, { ...filters, exclude: [String(pattern)] });
+  notStrictEqual(literal.plan.baseline.bundleId, previousId, 'buckets-4: the filters produce different scripts');
+  strictEqual((await requestBundle(literal, previousId, 'identity')).statusCode, 404, 'bundles-4: zero retention drops the old URL');
+
   const variants = { directory: join(directory, 'variants'), retain: 2 };
   const { service: identity } = await deploy('es.array.at', { identity: true }, variants);
   const { service: gzip } = await deploy('es.array.at', { gzip: true }, variants);
@@ -707,7 +720,7 @@ try {
       strictEqual(response.statusCode, status, 'serve-2 #16');
     }
   }
-  const { service: combined, bundles: combinedStore } = await deploy('es.string.replace-all', { identity: true }, variants);
+  const { service: combined } = await deploy('es.string.replace-all', { identity: true }, variants);
   for (const [encoding, source] of [['identity', identity], ['gzip', gzip]]) {
     const result = answer({ 'accept-encoding': encoding });
     await combined.serve(result.request, result.response, oldId);
@@ -718,10 +731,6 @@ try {
 
   const gzipOnly = { 'accept-encoding': 'gzip, identity;q=0' };
   const retainedGzip = await gzip.bundles.get(oldId, 'gzip');
-  await combinedStore.put(oldId, {
-    modules: await identity.bundles.modules(oldId),
-    script: new TextDecoder().decode(await identity.bundles.get(oldId, 'identity')),
-  });
   const { service: reopened } = await deploy('es.string.replace-all', { identity: true }, variants);
   for (const service of [combined, reopened]) {
     const result = answer(gzipOnly);

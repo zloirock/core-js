@@ -22,4 +22,4 @@
 - **buckets-3** - Include sorted modules, compilation targets, core-js, compat and builder versions and minification in the bundle ID. Exclude transitive versions, UA parsing and traffic shares.
 - **buckets-4** - A generation identifies the scope, exclusions, resolved targets, the same package versions, minification, compression and bundle ID format. Include the compression options format for compressed output.
 - Preserve the distinction between an unrestricted range and an explicit empty range across [cache generations](warm-up-and-storage.md), even when their baseline IDs coincide.
-- Keep IDs stable across equivalent input orders and worker cloning. Preserve regular expression flags and the visible bytes of binary dictionaries. See the hash inputs in [buckets.js](../internals/domain/buckets.js).
+- Keep [IDs](../internals/domain/buckets.js) stable across reordering, repeated filters and worker cloning. Distinguish a regular expression from its string representation.

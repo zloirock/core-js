@@ -17,9 +17,9 @@ import normalizeHeaders from './internals/ui/normalize-headers.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
-export default function createRuntime(options = {}) {
+export default function createRuntime(options = {}, { loadRetained = true } = {}) {
   const { config, warn } = configureService(options);
-  return assembleService(config, createBuildPlan(config, warn), warn);
+  return assembleService(config, createBuildPlan(config, warn), warn, { loadRetained });
 }
 
 export async function createServiceWithPlanner(options, preparePlan) {
@@ -34,13 +34,15 @@ function configureService(options) {
   return { config: configure(options, { warn, resolveVersions }), warn };
 }
 
-function assembleService(config, plan, report) {
+function assembleService(config, plan, report, { loadRetained = true } = {}) {
   const warn = runtimeWarn(report);
-  const plannedIds = new Set([plan.baseline.bundleId, ...plan.buckets.map(bucket => bucket.bundleId)]);
+  const plannedModules = new Map(plan.buckets.map(bucket => [bucket.bundleId, bucket.modules]));
+  plannedModules.set(plan.baseline.bundleId, plan.baseline.modules);
   const bundles = createBundles({
     directory: config.directory,
     generation: plan.generation,
-    plannedIds,
+    plannedModules,
+    loadRetained: loadRetained || config.delivery !== 'fixed',
     compression: config.compression,
     retain: config.retain,
     warn,
@@ -50,7 +52,7 @@ function assembleService(config, plan, report) {
   const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve, data, external, listModules: createListModules(config) });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
   const serveOptions = {
-    getBundle: createGetBundle(plannedIds, bundles.getRepresentations),
+    getBundle: createGetBundle(plannedModules, bundles.getRepresentations),
     encodings: bundles.encodings,
     baselineId: plan.baseline.bundleId,
     warn,
