@@ -2,10 +2,12 @@ FROM node:26.15.1-bookworm-slim AS base
 WORKDIR /app
 
 FROM base AS build
-COPY --chmod=u=rwX,go=rX . .
-RUN cp packages/core-js/package.tpl.json packages/core-js/package.json \
+COPY . .
+RUN chmod -R u=rwX,go=rX . \
+ && cp packages/core-js/package.tpl.json packages/core-js/package.json \
  && cp packages/core-js-pure/package.tpl.json packages/core-js-pure/package.json \
  && cp packages/core-js-types/package.tpl.json packages/core-js-types/package.json \
+ && mkdir -p tests/compat \
  && npm ci --no-audit --no-fund
 
 FROM build AS dependencies

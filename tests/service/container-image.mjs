@@ -2,6 +2,7 @@ import { deepStrictEqual, match, notStrictEqual, ok, strictEqual } from 'node:as
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { runInNewContext } from 'node:vm';
+import { CHROME } from './user-agent-fixtures.mjs';
 
 const { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } = fs.promises;
 const { dirname, join } = path;
@@ -13,7 +14,7 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
   const testDockerfile = join(directory, dockerfilePath);
   const image = `core-js-service-smoke-${ randomUUID() }`;
   const contextImage = `${ image }-context`;
-  const changedImage = `${ image }-changed`;
+  const changedImages = [];
   const volume = `${ image }-cache`;
   const cacheRoot = '/var/cache/core-js';
   const manifestPath = join(directory, 'manifest.json');
@@ -35,9 +36,11 @@ if (process.env.RUN_SERVICE_DOCKER_TEST === '1') {
     await mkdir(dirname(testDockerfile), { recursive: true });
     await copyFile(`${ dockerfilePath }.dockerignore`, `${ testDockerfile }.dockerignore`);
     await writeFile(join(directory, 'app-modules.json'), manifest);
+    await mkdir(join(directory, 'tests/compat'), { recursive: true });
+    await writeFile(join(directory, 'tests/compat/probe.js'), '');
     await writeFile(testDockerfile, `FROM ${ image }
-COPY . /context/
-RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
+COPY --chown=1000:1000 . /context/
+RUN test -f /context/manifest.json && test ! -e /context/app-modules.json && test ! -e /context/tests/compat/probe.js
 `);
     await $`docker build -f ${ testDockerfile } -t ${ contextImage } ${ directory }`;
     const generated = await $`docker run --rm --entrypoint node ${ image } -e ${ `
@@ -69,22 +72,25 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     const cacheDirectory = `${ cacheRoot }/${ cacheKey }`;
 
     const dockerfile = await readFile(dockerfilePath, 'utf8');
-    const changedDockerfile = dockerfile.replace(
-      /^RUN\s+(?:.*\\\r?\n)*.*service-container\/cache-key/m,
-      'RUN echo >> ./packages/core-js/modules/es.array.from.js\n$&',
-    );
-    notStrictEqual(changedDockerfile, dockerfile, 'container-config-3 #9: change a packaged polyfill');
-    await writeFile(testDockerfile, changedDockerfile);
-    await $`docker build -f ${ testDockerfile } -t ${ changedImage } .`;
-    const keyPath = '/app/packages/core-js-service-container/cache-key';
-    const changedArtifact = await $`docker run --rm --entrypoint cat ${ changedImage } ${ keyPath }`;
-    const changedKey = changedArtifact.stdout.trim();
-    match(changedKey, /^[\da-f]{64}$/, 'container-config-3 #10');
-    notStrictEqual(changedKey, cacheKey, 'container-config-3 #11: a changed polyfill rotates the key');
+    for (const file of ['./packages/core-js/modules/es.array.from.js', '/usr/local/bin/node', '/usr/lib/cache-probe']) {
+      const changedDockerfile = dockerfile.replace(
+        /^RUN\s+(?:.*\\\r?\n)*.*service-container\/cache-key/m,
+        `RUN echo >> ${ file }\n$&`,
+      );
+      notStrictEqual(changedDockerfile, dockerfile, `container-config-3 #9: change ${ file }`);
+      await writeFile(testDockerfile, changedDockerfile);
+      const changedImage = `${ image }-changed-${ changedImages.length }`;
+      await $`docker build -f ${ testDockerfile } -t ${ changedImage } .`;
+      changedImages.push(changedImage);
+      const artifact = await $`docker run --rm --entrypoint cat ${ changedImage } /app/packages/core-js-service-container/cache-key`;
+      const changedKey = artifact.stdout.trim();
+      match(changedKey, /^[\da-f]{64}$/, 'container-config-3 #10');
+      notStrictEqual(changedKey, cacheKey, `container-config-3 #11: changing ${ file } rotates the key`);
+    }
 
     function get(port, path, headers = {}) {
       return new Promise((resolve, reject) => {
-        const client = request({ host: '127.0.0.1', port, path, headers }, response => {
+        const client = request({ host: '127.0.0.1', agent: false, port, path, headers }, response => {
           const chunks = [];
           response.on('data', chunk => chunks.push(chunk));
           response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
@@ -108,7 +114,13 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
             failure = state.errorCode;
             break;
           }
-        } catch { /* The container may not have started listening yet. */ }
+        } catch {
+          const state = await $`docker inspect --format '{{.State.Running}}' ${ container }`;
+          if (state.stdout.trim() === 'false') {
+            failure = 'container exited';
+            break;
+          }
+        }
         await new Promise(resolve => setTimeout(resolve, 200));
       }
       const logs = await $`docker logs ${ container }`.nothrow();
@@ -121,16 +133,24 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
       setting = 'CORE_JS_MANIFEST_PATH',
       status = '/status',
     } = {}) {
-      const started = await $`docker run -d --rm -p 127.0.0.1::3000 \
+      const created = await $`docker create -p 127.0.0.1::3000 \
         -e ${ `${ setting }=${ mount }` } -e ${ `CORE_JS_CACHE_DIR=${ cacheRoot }` } \
         -v ${ `${ source }:${ mount }:ro` } -v ${ `${ volume }:${ cacheRoot }` } ${ image }`;
-      container = started.stdout.trim();
-      const published = await $`docker port ${ container } 3000/tcp`;
+      container = created.stdout.trim();
+      await $`docker start ${ container }`;
+      const published = await $`docker port ${ container } 3000/tcp`.nothrow();
+      if (published.exitCode !== 0) {
+        const logs = await $`docker logs ${ container }`.nothrow();
+        throw new Error(`${ published.stderr }\n${ logs.stdout }${ logs.stderr }`);
+      }
       return waitForWarm(Number(published.stdout.trim().split(':').at(-1)), status);
     }
 
     async function stop() {
       await $`docker stop ${ container }`;
+      const exit = await $`docker inspect --format '{{.State.ExitCode}}' ${ container }`;
+      strictEqual(exit.stdout.trim(), '0', 'container-process-2: clean image shutdown');
+      await $`docker rm ${ container }`;
       container = undefined;
     }
 
@@ -153,13 +173,19 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     const script = await get(port, '/polyfills.js', headers);
     strictEqual(script.status, 200, 'container-http-2 #39: image serves /polyfills.js');
     const context = {};
-    runInNewContext('delete Array.from; delete this.Promise;', context);
+    runInNewContext('delete Array.from; delete String.prototype[Symbol.iterator]; delete this.Promise;', context);
     runInNewContext(script.body.toString(), context);
     strictEqual(runInNewContext('Array.from({ 0: 3, length: 1 })[0]', context), 3, 'image bundle polyfills Array.from');
     strictEqual(runInNewContext('typeof Promise', context), 'function', 'image bundle polyfills Promise');
     ok(script.headers.etag, 'container-http-2 #40: image returns an ETag');
+    strictEqual(runInNewContext('Array.from("\\uD83D\\uDE00").length', context), 1, 'container-http-2: Array.from iterates Unicode code points');
     const cached = await get(port, '/polyfills.js', { ...headers, 'if-none-match': script.headers.etag });
     strictEqual(cached.status, 304, 'container-http-2 #41: image revalidates the script');
+
+    const modern = await get(port, '/polyfills.js', { ...headers, 'user-agent': CHROME, 'if-none-match': script.headers.etag });
+    strictEqual(modern.status, 200, 'container-http-2: select the script for Chrome');
+    ok(!modern.body.equals(script.body), 'container-http-2: Chrome does not need the baseline');
+    notStrictEqual(modern.headers.etag, script.headers.etag, 'container-http-2: revalidate the selected script');
 
     const originalFiles = await cachedFiles();
     const missing = Object.keys(originalFiles).find(file => file.endsWith('.js.gz'));
@@ -190,12 +216,13 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
     await mkdir(releases);
     await chmod(releases, 0o755);
     await writeManifest(join(releases, 'release-1.json'), manifest);
-    const versioned = await start({
+    const settings = {
       source: releases,
       mount: '/releases',
       setting: 'CORE_JS_RELEASES_DIR',
       status: '/status/release-1',
-    });
+    };
+    const versioned = await start(settings);
     const first = await get(versioned, '/polyfills/release-1.js', headers);
     strictEqual(first.status, 200, 'container-releases-4 #8');
     deepStrictEqual(first.body, script.body, 'container-releases-4 #9');
@@ -215,21 +242,29 @@ RUN test -f /context/manifest.json && test ! -e /context/app-modules.json
       'if-none-match': first.headers.etag,
     });
     strictEqual(previous.status, 304, 'container-releases-4 #12');
-    const releaseFiles = Object.keys(await cachedFiles());
-    ok(releaseFiles.some(file => file.startsWith('releases/release-1/') && file.endsWith('.js')), 'container-cache-1 #8');
+    const releaseFiles = await cachedFiles();
+    for (const release of ['release-1', 'release-2']) {
+      const files = Object.keys(releaseFiles).filter(file => file.startsWith(`releases/${ release }/`));
+      const complete = files.some(file => file.endsWith('.js') && releaseFiles[`${ file }.gz`] && releaseFiles[`${ file.slice(0, -3) }.json`]);
+      ok(complete, `container-cache-1 #8: ${ release } has a complete bundle on disk`);
+    }
+    await stop();
+    const replacement = await start(settings);
+    await waitForWarm(replacement, '/status/release-2');
+    deepStrictEqual(await cachedFiles(), releaseFiles, 'container-cache-1: reuse both releases after replacement');
+    await stop();
   } finally {
-    try {
-      if (container) await $`docker stop ${ container }`.nothrow();
-    } finally {
+    const cleanup = [
+      () => $`docker volume rm ${ volume }`,
+      () => $`docker image rm ${ contextImage } ${ changedImages } ${ image }`,
+      () => rm(directory, { recursive: true, force: true }),
+    ];
+    if (container) cleanup.unshift(() => $`docker rm -f ${ container }`);
+    for (const remove of cleanup) {
       try {
-        await $`docker volume rm ${ volume }`.nothrow();
-        await $`docker image rm ${ contextImage } ${ changedImage } ${ image }`.nothrow();
-      } finally {
-        try {
-          await rm(directory, { recursive: true, force: true });
-        } catch (error) {
-          console.warn(`could not remove ${ directory }: ${ error.message }`);
-        }
+        await remove();
+      } catch (error) {
+        console.warn(error);
       }
     }
   }
