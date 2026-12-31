@@ -21,15 +21,28 @@ const cacheDir = join(directory, 'cache');
 const digest = 'a'.repeat(64);
 const cache = { CORE_JS_CACHE_DIR: cacheDir, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` };
 
+let interrupted = false;
+function terminate() {
+  interrupted = true;
+  for (const child of children) child.kill('SIGKILL');
+  process.exitCode = 1;
+}
+
+process.on('SIGINT', terminate);
+process.on('SIGTERM', terminate);
+
 try {
   await writeFile(validPath, '{"modules":["es.array.at","es.object.group-by"]}');
   await checkPassiveImport();
   await checkInvalidManifest();
   await checkBuildLimit();
   await checkSingleManifest();
+  await checkDiskFailure();
   await checkVersionedReleases();
   await checkManifestRecovery();
   await checkLinkedEntry();
+  await checkLocalhostBindings();
+  await checkClosedSockets();
   await checkPlanFailure();
   await checkBucketFailure();
   await checkRequestFailures();
@@ -41,17 +54,19 @@ try {
 } finally {
   const active = [...children];
   for (const child of active) child.kill('SIGKILL');
-  await Promise.all(active.map(child => new Promise(resolve => child.once('exit', resolve))));
+  await Promise.all(active.map(child => new Promise(resolve => child.once('close', resolve))));
   try {
     await rm(directory, { recursive: true, force: true });
   } catch (error) {
     console.warn(`could not remove ${ directory }: ${ error.message }`);
   }
+  process.off('SIGINT', terminate);
+  process.off('SIGTERM', terminate);
 }
 
-async function freePort() {
+async function freePort(host) {
   const server = createServer();
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => server.once('error', reject).listen({ port: 0, host }, resolve));
   const { port } = server.address();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   return port;
@@ -65,6 +80,7 @@ async function publishRelease(releases, release, modules, mtime) {
 }
 
 function launch(manifestPath, port, extra = {}, { script = entry, ipc = false, preload } = {}) {
+  if (interrupted) throw new Error('Container tests interrupted');
   const child = spawn(process.execPath, [...preload ? ['--import', preload.href] : [], fileURLToPath(script)], {
     env: {
       ...process.env,
@@ -86,16 +102,16 @@ function launch(manifestPath, port, extra = {}, { script = entry, ipc = false, p
   let errors = '';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', chunk => { errors += chunk; });
-  const exit = new Promise(resolve => child.once('exit', (code, signal) => {
+  const exit = new Promise(resolve => child.once('close', (code, signal) => {
     children.delete(child);
     resolve({ code, signal });
   }));
   return { child, exit, errors: () => errors };
 }
 
-function get(port, path, { headers = {}, timeout = 3000, agent } = {}) {
+function get(port, path, { headers = {}, timeout = 3000, host = '127.0.0.1' } = {}) {
   return new Promise((resolve, reject) => {
-    const client = request({ host: '127.0.0.1', port, path, headers, agent }, response => {
+    const client = request({ host, port, path, headers, agent: false }, response => {
       const chunks = [];
       response.on('data', chunk => chunks.push(chunk));
       response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
@@ -107,9 +123,9 @@ function get(port, path, { headers = {}, timeout = 3000, agent } = {}) {
   });
 }
 
-async function statusOrNull(port, path) {
+async function statusOrNull(port, path, host) {
   try {
-    return await get(port, path, { timeout: 1500 });
+    return await get(port, path, { timeout: 1500, host });
   } catch {
     return null;
   }
@@ -120,11 +136,13 @@ async function failOnExit(exit, label) {
   throw new Error(`${ label }: container exited ${ JSON.stringify(result) }`);
 }
 
-async function until(port, predicate, label, exit, path = '/status') {
+async function until(port, predicate, label, exit, path = '/status', hosts = [undefined]) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    const outcome = await Promise.race([statusOrNull(port, path), failOnExit(exit, label)]);
-    if (outcome && predicate(outcome)) return outcome;
+    for (const host of hosts) {
+      const outcome = await Promise.race([statusOrNull(port, path, host), failOnExit(exit, label)]);
+      if (outcome && predicate(outcome)) return { ...outcome, host };
+    }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error(`${ label }: timed out`);
@@ -155,6 +173,7 @@ function isFullyWarmed(response) {
 }
 
 async function checkPassiveImport() {
+  if (interrupted) throw new Error('Container tests interrupted');
   const absent = join(directory, 'missing-entry.js');
   const importer = spawn(process.execPath, ['--input-type=module', '--eval', `process.argv[1] = ${ JSON.stringify(absent) }; await import(${ JSON.stringify(entry.href) });`], {
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -164,7 +183,7 @@ async function checkPassiveImport() {
   importer.stderr.setEncoding('utf8');
   importer.stderr.on('data', chunk => { importError += chunk; });
   children.add(importer);
-  const importExit = new Promise(resolve => importer.once('exit', code => {
+  const importExit = new Promise(resolve => importer.once('close', code => {
     children.delete(importer);
     resolve(code);
   }));
@@ -188,11 +207,11 @@ async function checkInvalidManifest() {
     JSON.parse(response.body).state === 'error', 'invalid manifest', invalid.exit);
   deepStrictEqual(JSON.parse(failed.body), { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'manifest_invalid' }, 'container-process-1 #1');
   const unavailable = await get(invalidPort, '/polyfills.js');
-  strictEqual(unavailable.status, 503, 'container-process-1 #2');
-  strictEqual(unavailable.headers['cache-control'], 'no-store', 'container-process-1 #3');
+  strictEqual(unavailable.status, 503, 'container-http-1: invalid manifest');
+  strictEqual(unavailable.headers['cache-control'], 'no-store', 'container-http-1: do not cache a manifest failure');
   strictEqual((await get(invalidPort, '/status')).status, 200, 'container-process-1 #4');
-  ok(invalid.errors().includes('not.a.module'), 'container-process-1 #5');
   deepStrictEqual(await stop(invalid), { code: 0, signal: null }, 'container-process-2 #1');
+  ok(invalid.errors().includes('not.a.module'), 'container-process-1 #5');
 
   const port = await freePort();
   const disconnected = launch(invalidPath, port);
@@ -216,7 +235,7 @@ async function checkBuildLimit() {
       }, { script: fixtureEntry, ipc: true });
       const [options] = await within(once(instance.child, 'message'), 'service configuration');
       strictEqual(options.maxParallelBuilds, limit, `warm-3: pass the build limit to the ${ versioned ? 'release' : 'single' } service`);
-      await stop(instance);
+      deepStrictEqual(await stop(instance), { code: 0, signal: null }, 'container-process-2: shutdown with a configured build limit');
     }
   }
 }
@@ -241,6 +260,15 @@ async function checkSingleManifest() {
   ok((await readdir(join(cacheDir, digest))).length > 0, 'container-cache-1 #8');
 
   deepStrictEqual(await stop(valid), { code: 0, signal: null }, 'container-process-2 #4');
+}
+
+async function checkDiskFailure() {
+  const port = await freePort();
+  const instance = launch(validPath, port, { ...cache, CORE_JS_CACHE_DIR: validPath });
+  await until(port, isFullyWarmed, 'memory fallback', instance.exit);
+  strictEqual((await get(port, '/polyfills.js')).status, 200, 'container-cache-1: serve with an unwritable cache');
+  deepStrictEqual(await stop(instance), { code: 0, signal: null }, 'container-process-2: shutdown after disk failure');
+  ok(instance.errors().includes('service container warning: [core-js]'), 'container-cache-1: forward service warnings');
 }
 
 async function checkVersionedReleases() {
@@ -274,25 +302,25 @@ async function checkVersionedReleases() {
     JSON.parse(response.body).state === 'error', 'invalid release', versioned.exit, '/status/broken');
   strictEqual(JSON.parse(broken.body).errorCode, 'manifest_invalid', 'container-releases-2 #2');
   const failedVersion = await get(versionedPort, '/polyfills/broken.js');
-  strictEqual(failedVersion.status, 503, 'container-releases-2 #3');
-  strictEqual(failedVersion.headers['cache-control'], 'no-store', 'container-releases-2 #4');
+  strictEqual(failedVersion.status, 503, 'container-http-1: a broken release has no baseline');
+  strictEqual(failedVersion.headers['cache-control'], 'no-store', 'container-http-1: do not cache the failure');
   const unknown = await get(versionedPort, '/polyfills/release-42.js');
-  strictEqual(unknown.status, 404, 'container-releases-2 #5');
-  strictEqual(unknown.headers['cache-control'], 'no-store', 'container-releases-2 #6');
-  strictEqual((await get(versionedPort, '/polyfills.js')).status, 404, 'container-releases-1 #7');
+  strictEqual(unknown.status, 404, 'container-releases-4: unknown release');
+  strictEqual(unknown.headers['cache-control'], 'no-store', 'container-releases-4: do not cache an unknown release');
+  strictEqual((await get(versionedPort, '/polyfills.js')).status, 404, 'container-releases-4: no fixed route in release mode');
 
   const identity = { 'accept-encoding': 'identity' };
   await until(versionedPort, isFullyWarmed, 'pinned release', versioned.exit, '/status/release-40');
   const pinned = await get(versionedPort, '/polyfills/release-40.js', { headers: identity });
   strictEqual(pinned.status, 200, 'container-releases-3 #9');
   const modern = await get(versionedPort, '/polyfills/release-40.js', { headers: { ...identity, 'user-agent': CHROME } });
-  strictEqual(modern.status, 200, 'container-releases-3: the same URL serves a modern browser');
-  notStrictEqual(modern.headers.etag, pinned.headers.etag, 'container-releases-3: browser-specific validators');
+  strictEqual(modern.status, 200, 'container-releases-4: the same URL serves a modern browser');
+  notStrictEqual(modern.headers.etag, pinned.headers.etag, 'container-releases-4: browser-specific validators');
   for (const [response, expected] of [[pinned, 'function'], [modern, 'undefined']]) {
     const context = createContext();
     runInContext('delete Array.prototype.at;', context);
     runInContext(response.body.toString(), context);
-    strictEqual(runInContext('typeof Array.prototype.at', context), expected, 'container-releases-3: select by browser on a versioned URL');
+    strictEqual(runInContext('typeof Array.prototype.at', context), expected, 'container-releases-4: select by browser on a versioned URL');
   }
   const oldScript = await get(versionedPort, '/polyfills/release-41.js', { headers: identity });
   const planning = new Promise(resolve => versioned.child.once('message', resolve));
@@ -320,13 +348,13 @@ async function checkVersionedReleases() {
     deepStrictEqual([
       runInContext('typeof Object.groupBy', context),
       runInContext('typeof Array.prototype.toReversed', context),
-    ], expected, 'container-releases-2 #7');
+    ], expected, 'container-releases-4: serve only the requested release');
   }
   const current = await get(versionedPort, '/polyfills/release-42.js', {
     headers: { ...identity, 'if-none-match': newScript.headers.etag },
   });
   strictEqual(current.status, 304, 'container-releases-4 #4');
-  ok((await readdir(releaseCache)).includes('release-42'), 'container-releases-4 #5');
+  ok((await readdir(releaseCache)).includes('release-42'), 'container-cache-1: isolate the new release cache');
 
   const seconds = Math.floor(Date.now() / 1000);
   await writeFile(join(releases, `release-41.retired.${ seconds - 3600 }`), '');
@@ -335,13 +363,15 @@ async function checkVersionedReleases() {
     headers: { ...identity, 'if-none-match': oldScript.headers.etag },
   });
   strictEqual(expired.status, 404, 'container-releases-3 #1');
-  strictEqual(expired.headers['cache-control'], 'no-store', 'container-releases-3 #2');
+  strictEqual(expired.headers['cache-control'], 'no-store', 'container-releases-4: do not cache an expired release');
   await until(versionedPort, isFullyWarmed, 'second release warm-up', versioned.exit, '/status/release-42');
-  deepStrictEqual(await stop(versioned), { code: 0, signal: null }, 'container-releases-3 #3');
+  deepStrictEqual(await stop(versioned), { code: 0, signal: null }, 'container-process-2: stop the versioned server');
 
   const cached = join(releaseCache, 'release-42');
   const before = await cachedFiles(cached);
   ok(before.length > 0, 'container-cache-1: the release has cached bundles');
+  ok(versioned.errors().includes('service container releases_unavailable:'), 'container-releases-2: log catalog failure');
+  ok(versioned.errors().includes('service container manifest_invalid: [broken]'), 'container-releases-2: identify the invalid release');
   const restartPort = await freePort();
   const restarted = launch(undefined, restartPort, versions);
   await until(restartPort, isReady, 'second release after restart', restarted.exit, '/status/release-42');
@@ -355,7 +385,7 @@ async function checkVersionedReleases() {
   const restartedPinned = await get(restartPort, '/polyfills/release-40.js', { headers: identity });
   strictEqual(restartedPinned.status, 200, 'container-releases-3 #10');
   deepStrictEqual(restartedPinned.body, pinned.body, 'container-releases-3 #11');
-  deepStrictEqual(await stop(restarted), { code: 0, signal: null }, 'container-releases-3 #5');
+  deepStrictEqual(await stop(restarted), { code: 0, signal: null }, 'container-process-2: stop the restarted server');
 }
 
 async function checkManifestRecovery() {
@@ -387,27 +417,74 @@ async function checkManifestRecovery() {
   }
 }
 
+async function localhostAddresses() {
+  const addresses = new Set((await lookup('localhost', { all: true })).map(record => record.address));
+  // DNS may list a disabled family. A refused connection alone cannot establish that.
+  for (const address of addresses) {
+    try {
+      await freePort(address);
+    } catch (error) {
+      if (error.code !== 'EADDRNOTAVAIL' && error.code !== 'EAFNOSUPPORT') throw error;
+      addresses.delete(address);
+    }
+  }
+  ok(addresses.size, 'container-process-1: localhost has a usable address');
+  return addresses;
+}
+
+async function checkLocalhostBindings() {
+  const unavailable = launch(validPath, await freePort(), {
+    HOST: 'localhost',
+    CONTAINER_BIND: 'all unavailable',
+    CONTAINER_REPORT_LIMIT: '1',
+  }, { script: fixtureEntry, ipc: true });
+  const services = [];
+  unavailable.child.on('message', options => services.push(options));
+  deepStrictEqual(await within(unavailable.exit, 'no listener'), { code: 1, signal: null }, 'container-process-2: fail when no address is available');
+  ok(unavailable.errors().includes('EADDRNOTAVAIL'), 'container-process-2: report the unavailable address');
+  deepStrictEqual(services, [], 'container-process-1: do not warm up without a listener');
+
+  for (const mode of ['first unavailable', 'last unavailable', 'conflict', 'conflict during shutdown']) {
+    const port = await freePort();
+    const conflict = mode.startsWith('conflict');
+    const instance = launch(validPath, port, { HOST: 'localhost', CONTAINER_BIND: mode }, { script: fixtureEntry, ipc: conflict });
+    if (conflict) {
+      await within(once(instance.child, 'message'), 'first listener');
+      const client = connect(port, '127.0.0.1');
+      try {
+        client.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\n');
+        let data = '';
+        client.setEncoding('utf8');
+        client.on('data', chunk => { data += chunk; });
+        await within(once(client, 'end'), 'finish the response after the failed bind');
+        ok(data.startsWith('HTTP/1.1 200'), 'container-process-2: finish the accepted response before rolling back');
+        strictEqual(JSON.parse(data.split('\r\n\r\n', 2)[1]).baselineReady, false, 'container-process-1: no warm-up before all listeners are ready');
+        strictEqual((await within(instance.exit, 'rollback after partial bind')).code, 1, 'container-process-2: exit after the last response');
+      } finally {
+        client.destroy();
+      }
+      ok(instance.errors().includes('EADDRINUSE'), 'container-process-2: preserve the bind error');
+    } else {
+      await until(port, isReady, mode, instance.exit);
+      strictEqual((await stop(instance)).code, 0, 'container-process-2: use the available address once regardless of DNS order');
+    }
+  }
+}
+
 async function checkLinkedEntry() {
   const linkPath = join(directory, 'container-entry.js');
   await symlink(fileURLToPath(entry), linkPath);
   const linkedPort = await freePort();
   const linked = launch(validPath, linkedPort, { HOST: 'localhost' }, { script: pathToFileURL(linkPath) });
-  const linkedStatus = await until(linkedPort, isReady, 'linked entry readiness', linked.exit);
+  const addresses = await localhostAddresses();
+  const linkedStatus = await until(linkedPort, isReady, 'linked entry readiness', linked.exit, '/status', addresses);
   strictEqual(JSON.parse(linkedStatus.body).state, 'ready', 'container-process-2 #13');
-  const addresses = new Set(['127.0.0.1']);
-  for (const { address } of await lookup('localhost', { all: true })) addresses.add(address);
   const partial = [];
   try {
     for (const address of addresses) {
       const upgrade = connect(linkedPort, address);
       try {
-        try {
-          await within(once(upgrade, 'connect'), 'localhost connection');
-        } catch (error) {
-          // Fastify can skip a secondary address when the host has IPv6 disabled.
-          if (address !== '127.0.0.1' && ['EADDRNOTAVAIL', 'EAFNOSUPPORT', 'ECONNREFUSED'].includes(error.code)) continue;
-          throw error;
-        }
+        await within(once(upgrade, 'connect'), 'localhost connection');
         upgrade.write('GET /status HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: h2c\r\n\r\n');
         let status = '';
         upgrade.setEncoding('utf8');
@@ -440,10 +517,10 @@ async function checkPlanFailure() {
   const planStatus = await until(planPort, response => JSON.parse(response.body).state === 'error', 'plan failure', plan.exit);
   deepStrictEqual(JSON.parse(planStatus.body), { state: 'error', baselineReady: false, fullyWarmed: false, errorCode: 'plan_failed' }, 'container-process-1 #13');
   const planScript = await get(planPort, '/polyfills.js');
-  strictEqual(planScript.status, 503, 'container-process-1 #14');
-  strictEqual(planScript.headers['cache-control'], 'no-store', 'container-process-1 #15');
-  ok(plan.errors().includes('fixture plan failure'), 'container-process-1 #16');
+  strictEqual(planScript.status, 503, 'container-http-1: failed plan');
+  strictEqual(planScript.headers['cache-control'], 'no-store', 'container-http-1: do not cache a plan failure');
   deepStrictEqual(await stop(plan), { code: 0, signal: null }, 'container-process-2 #11');
+  ok(plan.errors().includes('fixture plan failure'), 'container-process-1 #16');
   deepStrictEqual(messages, ['manifest read'], 'container-process-1: read the single manifest once through shutdown');
 }
 
@@ -470,11 +547,15 @@ async function checkBucketFailure() {
       fullyWarmed: false,
       errorCode: 'bundle_build_failed',
     }, 'container-lifecycle-3: keep a failed bucket out of the ready state');
-    const script = await get(port, versioned ? '/polyfills/v7.js' : '/polyfills.js');
-    strictEqual(script.status, 200, 'container-lifecycle-2: fall back to the baseline');
-    const drained = once(instance.child.stderr, 'end');
-    await stop(instance);
-    await drained;
+    const url = versioned ? '/polyfills/v7.js' : '/polyfills.js';
+    const headers = { 'accept-encoding': 'identity' };
+    const baseline = await get(port, url, { headers });
+    strictEqual(baseline.status, 200, 'container-lifecycle-2: serve the baseline to an unknown browser');
+    const fallback = await get(port, url, { headers: { ...headers, 'user-agent': CHROME } });
+    strictEqual(fallback.status, 200, 'container-lifecycle-2: serve Chrome after its bucket failed');
+    deepStrictEqual(fallback.body, baseline.body, 'container-lifecycle-2: send the baseline bytes');
+    strictEqual(fallback.headers.etag, baseline.headers.etag, 'serve-3: validate the fallback as the baseline');
+    deepStrictEqual(await stop(instance), { code: 0, signal: null }, 'container-process-2: shutdown after a failed bucket');
     const incidents = instance.errors().split('\n').filter(line => line.includes('fixture compression failed') || line.includes('bundle_build_failed'));
     strictEqual(incidents.length, 1, 'container-lifecycle-4: one log entry per failed build');
     ok(incidents[0].includes('bundle_build_failed'), 'container-lifecycle-4: identify the incident');
@@ -495,7 +576,7 @@ async function checkRequestFailures() {
       strictEqual(response.headers['cache-control'], 'no-store', 'container-http-3 #15');
     } else {
       await new Promise((resolve, reject) => {
-        const client = request({ host: '127.0.0.1', port: failurePort, path: '/polyfills.js' }, response => {
+        const client = request({ host: '127.0.0.1', agent: false, port: failurePort, path: '/polyfills.js' }, response => {
           response.on('aborted', resolve);
           response.on('error', error => error.code === 'ECONNRESET' ? resolve() : reject(error));
           response.on('end', () => reject(new Error('partial response completed')));
@@ -507,16 +588,29 @@ async function checkRequestFailures() {
       });
     }
     strictEqual((await get(failurePort, '/status')).status, 200, 'container-http-3 #16');
-    deepStrictEqual(await stop(failure), { code: 0, signal: null }, 'container-http-3 #17');
+    deepStrictEqual(await stop(failure), { code: 0, signal: null }, 'container-process-2: shutdown after a failed request');
     strictEqual(failure.errors().split('fixture script failed').length - 1, 1, 'container-http-3 #18');
   }
 }
 
+async function checkClosedSockets() {
+  const port = await freePort();
+  const instance = launch(validPath, port, { CONTAINER_REPORT_CLOSED: '1' }, { script: fixtureEntry, ipc: true });
+  await until(port, isReady, 'socket cleanup readiness', instance.exit);
+  const closed = once(instance.child, 'message');
+  await get(port, '/status');
+  await within(closed, 'release the closed connection');
+  deepStrictEqual(await stop(instance), { code: 0, signal: null }, 'container-process-2: leave closed connections alone');
+  ok(!instance.errors().includes('already closed'), 'container-process-2: discard closed sockets before shutdown');
+}
+
 async function checkShutdownWithActiveRequests() {
   const heldPort = await freePort();
-  const held = launch(validPath, heldPort, { CONTAINER_REPORT_SHUTDOWN: '1' }, { script: fixtureEntry, ipc: true });
-  await until(heldPort, response => JSON.parse(response.body).baselineReady, 'held handler readiness', held.exit);
-  const socket = connect({ host: '127.0.0.1', port: heldPort, allowHalfOpen: true });
+  const held = launch(validPath, heldPort, { HOST: 'localhost', CONTAINER_REPORT_SHUTDOWN: '1' }, { script: fixtureEntry, ipc: true });
+  const addresses = await localhostAddresses();
+  const { host } = await until(heldPort, response => JSON.parse(response.body).baselineReady, 'held handler readiness', held.exit, '/status', addresses);
+  const idle = [];
+  const socket = connect({ host, port: heldPort, allowHalfOpen: true });
   try {
     await once(socket, 'connect');
     let responses = '';
@@ -529,12 +623,22 @@ async function checkShutdownWithActiveRequests() {
       strictEqual((await within(accepted, 'accepted request'))[0], 'accepted', 'container-process-2 #2');
     }
     // Leave a response larger than the socket buffers unread until after shutdown starts.
-    const slow = request({ host: '127.0.0.1', port: heldPort, path: '/polyfills.js?large' });
+    const slow = request({ host, agent: false, port: heldPort, path: '/polyfills.js?large' });
     slow.end();
     const [large] = await within(once(slow, 'response'), 'large response headers');
+    for (const address of addresses) {
+      const client = connect(heldPort, address);
+      idle.push(client);
+      await within(once(client, 'connect'), 'connect before shutdown');
+      client.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      await within(once(client, 'data'), 'keep-alive before shutdown');
+    }
+    const closed = Promise.all(idle.map(client => once(client, 'end')));
     const shuttingDown = once(held.child, 'message');
     held.child.kill('SIGINT');
     strictEqual((await within(shuttingDown, 'shutdown signal'))[0], 'warm-up stopped', 'container-process-2 #12');
+    held.child.kill('SIGTERM');
+    await within(closed, 'close idle listeners while requests are still active');
     let received = 0;
     large.on('data', chunk => { received += chunk.length; });
     await within(once(large, 'end'), 'large response body');
@@ -548,6 +652,7 @@ async function checkShutdownWithActiveRequests() {
     strictEqual(responses.match(/accepted request completed/g)?.length, 2, 'container-process-2 #9');
     deepStrictEqual(await within(held.exit, 'held container shutdown'), { code: 0, signal: null }, `container-process-2 #10: ${ held.errors() }`);
   } finally {
+    for (const client of idle) client.destroy();
     socket.destroy();
   }
 }
@@ -579,7 +684,7 @@ async function checkShutdownBeforeClose() {
   instance.child.kill('SIGINT');
   await within(closing, 'hold the listener open after shutdown');
   ok(messages.includes('scan'), 'container-process-2: the catalog was scanned');
-  await rejects(get(port, '/status', { agent: false }), { code: 'ECONNRESET' }, 'container-process-2: drop new connections before the listener closes');
+  await rejects(get(port, '/status'), { code: 'ECONNRESET' }, 'container-process-2: drop new connections before the listener closes');
   // Keep the listener open past the next one-second catalog poll.
   await new Promise(resolve => setTimeout(resolve, 1250));
   strictEqual(messages.at(-1), 'closing', 'container-process-2: no further scans during shutdown');
@@ -611,19 +716,40 @@ async function checkShutdownDuringListen(occupiedPort) {
 }
 
 async function checkListenerErrors() {
-  const badConfig = launch(validPath, await freePort(), { PORT: 'invalid' });
+  const missing = launch(undefined, 3000);
+  strictEqual((await within(missing.exit, 'missing manifest')).code, 1, 'container-process-2: reject missing input');
+  ok(missing.errors().includes('CORE_JS_MANIFEST_PATH'), 'container-config-2: name the manifest option');
+  ok(missing.errors().includes('CORE_JS_RELEASES_DIR'), 'container-config-2: name the releases option');
+  const unkeyed = launch(validPath, 3000, { CORE_JS_CACHE_DIR: cacheDir });
+  strictEqual((await within(unkeyed.exit, 'missing cache key')).code, 1, 'container-config-3: no built key outside the image');
+  ok(unkeyed.errors().includes('CORE_JS_IMAGE_DIGEST'), 'container-config-3: explain how to supply the digest');
+  const badConfig = launch(validPath, 3000, { PORT: 'invalid' });
   const outcome = await within(badConfig.exit, 'invalid configuration exit');
   notStrictEqual(outcome.code, 0, 'container-process-2 #5');
   ok(badConfig.errors().includes('PORT'), 'container-process-2 #6');
 
+  ok(badConfig.errors().includes('config_invalid'), 'container-config-2: identify a configuration error');
+
+  const primary = (await lookup('localhost')).address;
+  const secondary = (await lookup('localhost', { all: true })).find(({ address }) => address !== primary);
   const occupied = createServer();
-  await new Promise((resolve, reject) => occupied.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    await once(occupied.listen(0, secondary?.address ?? primary), 'listening');
+  } catch (error) {
+    if (!secondary || !['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(error.code)) throw error;
+    await once(occupied.listen(0, primary), 'listening');
+  }
   try {
     await checkShutdownDuringListen(occupied.address().port);
-    const listener = launch(validPath, occupied.address().port);
+    const listener = launch(validPath, occupied.address().port, { HOST: occupied.address().address });
     const result = await within(listener.exit, 'listener failure exit');
     notStrictEqual(result.code, 0, 'container-process-2 #7');
+    ok(listener.errors().includes('listener_failed'), 'container-process-2: identify a listen failure');
     ok(listener.errors().includes('EADDRINUSE'), 'container-process-2 #8');
+    if (occupied.address().address === primary) return;
+    const local = launch(validPath, occupied.address().port, { HOST: 'localhost' });
+    strictEqual((await within(local.exit, 'occupied loopback address')).code, 1, 'container-process-2: reject partial binds');
+    ok(local.errors().includes('EADDRINUSE'), 'container-process-2: report the occupied address');
   } finally {
     await new Promise((resolve, reject) => occupied.close(error => error ? reject(error) : resolve()));
   }

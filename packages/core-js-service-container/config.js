@@ -26,6 +26,8 @@ export function configFromEnv(env, builtCacheKey) {
       throw new TypeError('CORE_JS_RELEASE_RETENTION_SECONDS must be a positive decimal integer');
     }
     releases = { directory: directoryPath(releasesDir), retentionSeconds: retention === undefined ? 7 * 24 * 60 * 60 : Number(retention) };
+  } else if (manifestPath === undefined) {
+    throw new TypeError('Set CORE_JS_MANIFEST_PATH or CORE_JS_RELEASES_DIR');
   } else if (typeof manifestPath !== 'string' || !manifestPath) {
     throw new TypeError('CORE_JS_MANIFEST_PATH must be a nonempty string');
   } else if (retention !== undefined) {

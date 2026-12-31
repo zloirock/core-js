@@ -44,6 +44,13 @@ for (const [label, env] of [
 
 const cache = { CORE_JS_MANIFEST_PATH: 'manifest.json', CORE_JS_CACHE_DIR: '/var/cache/core-js' };
 const digest = 'a'.repeat(64);
+if (process.platform === 'win32') {
+  for (const root of ['C:', 'C:\\', '\\\\server\\share']) {
+    const config = configFromEnv({ CORE_JS_CACHE_DIR: root, CORE_JS_RELEASES_DIR: root }, `sha256:${ digest }`);
+    strictEqual(config.cacheDirectory, path.resolve(root, digest), 'container-config-3: cache on a Windows drive');
+    strictEqual(join(config.releases.directory, 'app.json'), path.resolve(root, 'app.json'), 'container-config-2: release on a Windows drive');
+  }
+}
 deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }), {
   manifestPath: 'manifest.json',
   cacheDirectory: join(cache.CORE_JS_CACHE_DIR, digest),
@@ -60,8 +67,8 @@ if (path.sep === '/') {
 deepStrictEqual(configFromEnv(cache, `sha256:${ digest }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #6');
 deepStrictEqual(configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }` }, `sha256:${ 'b'.repeat(64) }`).cacheDirectory, join(cache.CORE_JS_CACHE_DIR, digest), 'container-config-3 #7');
 throws(() => configFromEnv(cache, `sha256:../${ digest }`), /CORE_JS_IMAGE_DIGEST/, 'container-config-3 #8');
-for (const invalid of [digest.slice(1), `${ digest }0`, `${ digest.slice(1) }g`, digest.toUpperCase(), `../${ digest.slice(3) }`]) {
-  const key = `sha256:${ invalid }`;
+const invalidDigests = [digest.slice(1), `${ digest }0`, `${ digest.slice(1) }g`, digest.toUpperCase(), `../${ digest.slice(3) }`];
+for (const key of [`xsha256:${ digest }`, ...invalidDigests.map(value => `sha256:${ value }`)]) {
   throws(() => configFromEnv(cache, key), /CORE_JS_IMAGE_DIGEST/, 'container-config-3: reject an invalid built-in key');
   throws(() => configFromEnv({ ...cache, CORE_JS_IMAGE_DIGEST: key }), /CORE_JS_IMAGE_DIGEST/, 'container-config-3: reject an invalid override');
 }

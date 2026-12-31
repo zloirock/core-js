@@ -1,6 +1,5 @@
 import fastify from 'fastify';
-// eslint-disable-next-line node/no-unsupported-features/node-builtins -- Available on all supported Node versions.
-import { tracingChannel } from 'node:diagnostics_channel';
+import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { sep } from 'node:path';
 import createService, { createServiceWithPlanner } from '@core-js/service/container';
@@ -11,30 +10,53 @@ import createReleasePlanner from './release-planner.js';
 import createReleases from './releases.js';
 import createServer from './server.js';
 
-export default async function startContainer({ createService: serviceFactory = createService } = {}) {
+export async function loadConfig() {
   const { env } = process;
   const cacheKey = env.CORE_JS_CACHE_DIR && env.CORE_JS_IMAGE_DIGEST === undefined ? await loadCacheKey() : undefined;
-  const { manifestPath, releases, cacheDirectory, maxParallelBuilds, host, port } = configFromEnv(env, cacheKey);
+  return configFromEnv(env, cacheKey);
+}
+
+export default async function startContainer(config, serviceFactory = createService) {
+  const { manifestPath, releases, cacheDirectory, maxParallelBuilds, host, port } = config;
   const shutdownController = new AbortController();
   const { signal } = shutdownController;
-  const app = fastify({ logger: false });
+  const listeners = [];
   const planner = releases && serviceFactory === createService ? createReleasePlanner() : undefined;
   const registry = releases && createReleases({ ...releases, createLifecycle: lifecycleFor, log: logIncident });
   const lifecycle = registry ? undefined : lifecycleFor(manifestPath);
-  createServer({ lifecycle, releases: registry, fastify: app, log: error => logIncident('request_failed', error) });
-
-  const listening = listen(app, { host, port }, signal);
+  const listening = listen();
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 
   try {
     await listening;
   } catch (error) {
+    shutdownController.abort();
+    await close();
     process.off('SIGTERM', shutdown);
     process.off('SIGINT', shutdown);
     throw error;
   }
   if (!signal.aborted) (registry ?? lifecycle).start();
+
+  async function listen() {
+    // Fastify silently ignores failed secondary binds for localhost, including port conflicts.
+    const addresses = host === 'localhost' ? (await lookup(host, { all: true })).map(record => record.address) : [host];
+    let unavailable;
+    for (const address of new Set(addresses)) {
+      const app = fastify({ logger: false });
+      createServer({ lifecycle, releases: registry, fastify: app, log: error => logIncident('request_failed', error) });
+      trackConnections(app.server, signal);
+      try {
+        await app.listen({ host: address, port });
+        listeners.push(app);
+      } catch (error) {
+        if (error.code !== 'EAFNOSUPPORT' && error.code !== 'EADDRNOTAVAIL') throw error;
+        unavailable = error;
+      }
+    }
+    if (!listeners.length) throw unavailable ?? new Error('No listener address');
+  }
 
   function lifecycleFor(path, release) {
     const versioned = release !== undefined;
@@ -72,8 +94,12 @@ export default async function startContainer({ createService: serviceFactory = c
       // Startup reports the listen error.
       return;
     }
+    await close();
+  }
+
+  async function close() {
     try {
-      await Promise.all([planner?.close(), app.close()]);
+      await Promise.all([...listeners.map(app => app.close()), planner?.close()]);
     } catch (error) {
       logIncident('shutdown_failed', error);
       process.exitCode = 1;
@@ -91,26 +117,6 @@ async function loadCacheKey() {
     return `sha256:${ key.trim() }`;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-  }
-}
-
-async function listen(app, options, signal) {
-  trackConnections(app.server, signal);
-  if (options.host !== 'localhost') return app.listen(options);
-
-  // Fastify may open a second listener for localhost. Both use the same request handler.
-  const opening = tracingChannel('net.server.listen').asyncStart;
-  function trackSecondary({ server }) {
-    if (server === app.server || !server.listeners('request').includes(app.routing)) return;
-    // Fastify forwards upgrades to a primary listener that has no upgrade handler.
-    server.removeAllListeners('upgrade');
-    trackConnections(server, signal);
-  }
-  opening.subscribe(trackSecondary);
-  try {
-    return await app.listen(options);
-  } finally {
-    opening.unsubscribe(trackSecondary);
   }
 }
 
