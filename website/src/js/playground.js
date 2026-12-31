@@ -377,6 +377,10 @@ function init() {
   loadCode();
   setInterval(saveDraft, 2000);
   window.addEventListener('pagehide', saveDraft);
+  window.addEventListener('pageshow', event => {
+    // With autocomplete off, Firefox can reset the form before pageshow and Safari after it.
+    if (event.persisted) codeInput.defaultValue = shown;
+  });
   window.addEventListener('hashchange', loadCode);
 
   codeInput.addEventListener('input', () => {
@@ -420,10 +424,11 @@ function init() {
     });
   });
 
-  initBackLink();
+  // The menu passes drafts too. A cleared draft is empty until a reload shows the default example.
+  initBackLink(versionLinks, codeInput.value !== draft && codeInput.value !== getStoredItem('code') && getPageParams().has('code'));
 }
 
-function initBackLink() {
+function initBackLink(versionLinks, hasExample) {
   const { referrer } = document;
   if (!referrer) return;
 
@@ -444,7 +449,10 @@ function initBackLink() {
     backLinkBlock.replaceChild(button, backLink);
     backLink = button;
   } else {
-    backLink.href = referrer;
+    // The referrer omits the fragment. Recover it only for links between playground versions.
+    const page = referrer.split('?', 1)[0].replace(/\.html$/, '');
+    const version = hasExample && [...versionLinks].find(link => link.href.startsWith(`${ page }#`));
+    backLink.href = version ? referrer + version.href.slice(page.length) : referrer;
   }
 
   backLinkBlock.classList.add('active');
