@@ -179,6 +179,9 @@ for (const depth of [3, 6]) {
   `);
   for (const [label, init, body, filename = 'chain.mjs'] of [
     ['parameter', 'const c0 = [root];', steps],
+    ['empty wildcard', 'const c0 = [root]; c0[k] = {};', steps],
+    ['filled wildcard', 'const c0 = [root]; c0[k] = {};', [...steps, 'c0[k].amount = c0[0].rate * weight;']],
+    ['initialized wildcard', 'const c0 = [root];', [...steps, 'c0[k] = { amount: c0[0].rate * weight };']],
     ['alias', 'const input = root, c0 = [input];', steps],
     ['parentheses', 'const c0 = ([root]);', steps],
     ['cast', 'const c0 = [root] as any[];', steps, 'chain.ts'],
@@ -214,8 +217,55 @@ for (const depth of [3, 6]) {
   }
 }
 
+// Distinct live steps can reach every shorter chain, but a chained store uses one navigation.
+for (const [label, depth, steps, expected] of [
+  ['deep literal', 8, 8, true],
+  ['shorter literal', 2, 3, true],
+  ['repeated store', 4, 3, false],
+  ['dead step', 3, 3, false],
+]) {
+  const values = `${ '{ title: "level", next: '.repeat(depth) }{ v: Object }${ ' }'.repeat(depth) }`;
+  const updates = Array.from({ length: steps }, (_, i) => {
+    const condition = !i && label === 'dead step' ? 'false' : `flags[${ i }]`;
+    const store = !i && label === 'repeated store' ? 'c0[0] = ' : '';
+    return `if (${ condition }) { c0[0] = ${ store }c0[0].next; }`;
+  });
+  const source = `const c0 = [${ values }]; ${ updates.join('\n') } use(c0[0].v.groupBy(list, pick));`;
+  if (depth === 8) for (const emitter of ['babel', 'unplugin']) {
+    const lookups = slotLookups(source, 'chain.mjs', emitter);
+    check(`${ emitter }: repeated literal steps (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+  }
+  for (const [emitter, code] of Object.entries(await transformBoth(source, 'usage-global'))) {
+    check(`${ emitter }: ${ label } reaches Object`, code.includes('es.object.group-by'), expected);
+  }
+}
+
+// A getter can depend on which assignment read the slot. A second name reached later
+// also needs the full walk, even when the trial has already seen the first one.
+for (const [label, value, helper = ''] of [
+  ['two names', '{ a: { v: Object, a: { v: Map } } }'],
+  ['logical getter', '{ q: Object, a: { a: { a: { get v() { return pick(); } } } } }', 'function pick() { return c0[0].q || Map; }'],
+  ['nullish getter', '{ q: Object, a: { a: { a: { get v() { return pick(); } } } } }', 'function pick() { return c0[0].q ?? Map; }'],
+]) {
+  const outputs = await transformBoth(`
+    const c0 = [${ value }];
+    if (path[0]) c0[0] = c0[0].a;
+    if (path[1]) c0[0] = c0[0].a;
+    if (path[2]) c0[0] = c0[0].a;
+    use(c0[0].v.groupBy([42], String));
+    ${ helper }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } keeps Map`, code.includes('es.map.group-by'), true);
+    check(`${ emitter }: ${ label } keeps Object`, code.includes('es.object.group-by'), true);
+  }
+}
+
 // A call may return a mutated argument, and a mutator may move a constructor into the first slot.
 for (const [label, init, update, setup = ''] of [
+  ['shared field', '[root]', 'c0[0].right.left = { v: Map }; if (flag) c0[0] = { right: root.rate * root.weight };'],
+  ['neighbor slot', '[root, { amount: root.rate * root.weight }]', 'c0[1].left = { v: Map }; if (flag) c0[0] = c0[1];'],
+  ['unknown key', '[root]', 'c0[flag] = {}; c0[0].right.left = { v: Map };'],
   ['returned argument', '[root]', 'if (flag) c0[0] = patch({ v: Object });', 'function patch(obj) { obj.v = Map; return obj; }'],
   ['reordered array', '[root, { v: Map }]', 'c0.reverse();'],
   ['initial choice', '[flag ? root : { left: { v: Map } }]', ''],
@@ -1455,6 +1505,8 @@ for (const [label, setup, save, filename] of [
   const mutualFull = mutualLines.join('\n');
   const swapStep = 'x = c0[0]; c0[0] = c0[1]; c0[1] = x;';
   const pairStep = 'x = c0[0]; y = c0[1]; c0[0] = y; c0[1] = x;';
+  const fresh = Array.from({ length: 25 }, (_, i) => `x = c0[0]; const t${ i } = c0[1]; c0[0] = t${ i }; c0[1] = x;`).join(' ');
+  const freshPairs = Array.from({ length: 25 }, (_, i) => `const s${ i } = c0[0], t${ i } = c0[1]; c0[0] = t${ i }; c0[1] = s${ i };`);
   const fill = Array.from({ length: 5 }, (_, i) => `c0[${ i }] = xs[${ i }];`).join(' ');
   // A sorting network reads several different pairs before selecting the minimum.
   const comparisons = [
@@ -1488,9 +1540,29 @@ for (const [label, setup, save, filename] of [
       8000,
     ],
     [
+      'two temporaries after push',
+      `export function swap(a, b) { const c0 = []; c0.push({ v: a }, { v: b }); let x, y; ${ pairStep.repeat(6) } return c0[0].v.at(0); }`,
+      8000,
+    ],
+    [
       'two temporaries after object writes',
       `export function swap(a, b) { const c0 = []; let x, y; c0[0] = { v: a }; c0[1] = { v: b }; ${ pairStep.repeat(6) } return c0[0].v.at(0); }`,
       8000,
+    ],
+    [
+      'two temporaries past the queue attempt limit',
+      `export function swap(a, b) { const c0 = [a, b]; let x, y; ${ pairStep.repeat(25) } return c0[0].v.at(0); }`,
+      60_000,
+    ],
+    [
+      'a fresh temporary at each swap',
+      `export function swap(a, b) { const c0 = [a, b]; let x; ${ fresh } return c0[0].v.at(0); }`,
+      70_000,
+    ],
+    [
+      'two fresh temporaries after the queue attempt limit',
+      `export function swap(a, b) { const c0 = [a, b]; ${ freshPairs.join(' ') } return c0[0].v.at(0); }`,
+      50_000,
     ],
     [
       'nine inputs with destructured swaps',
@@ -1580,6 +1652,23 @@ for (const [label, setup, save, filename] of [
       'c0[0]',
     ],
     [
+      'swaps between constructors',
+      `const c0 = [Object, Map]; let x, y; ${ pairStep.repeat(5) }`,
+      'c0[0]',
+      5000,
+    ],
+    [
+      'swaps between constructors through fresh constants',
+      `const c0 = [Object, Map]; ${ freshPairs.slice(0, 5).join(' ') }`,
+      'c0[0]',
+      5000,
+    ],
+    [
+      'a reassigned temporary after swaps',
+      `const c0 = [a, b]; let x, y; ${ pairStep.repeat(5) } x = Map; if (flag) c0[0] = x;`,
+      'c0[0]',
+    ],
+    [
       'the queue limit',
       `const c1 = { k: a }; ${ 'if (flag) c1.k = a;'.repeat(4097) } if (flag) c1.k = Map;`,
     ],
@@ -1594,9 +1683,9 @@ for (const [label, setup, save, filename] of [
     for (const [emitter, code] of Object.entries(selected)) {
       if (ceiling) {
         const lookups = slotLookups(source, 'chain.mjs', emitter);
-        check(`${ emitter }: reuse completed reads after a failed retry (${ lookups })`, lookups > 0 && lookups < ceiling, true);
+        check(`${ emitter }: ${ label } stays bounded (${ lookups })`, lookups > 0 && lookups < ceiling, true);
       }
-      check(`${ emitter }: a late constructor survives ${ label }`, code.includes('core-js/modules/es.map.group-by'), true);
+      check(`${ emitter }: Map.groupBy survives ${ label }`, code.includes('core-js/modules/es.map.group-by'), true);
     }
   }
   const mutualOutputs = await transformBoth(`${ mutualFull }\nexport const out = c2.y.from(xs);`, 'usage-global');

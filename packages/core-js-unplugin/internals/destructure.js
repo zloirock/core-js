@@ -1316,8 +1316,8 @@ export default function createAstDestructureEmitter({
     if (sourceDefault?.type === 'AssignmentPattern') sourceDefault.defaultCommentsAt ??= unwrapParens(sourceDefault.right).start;
     const keyCtx = { scope: metaPath.scope, adapter, path: metaPath };
     if (!hasPlannedExtraction(metaPath) && applyParameterClaimMirror(metaPath, meta, kind, patternMirrorBinding)) return;
-    // every leaf of this pattern answers its receiver type before the routes below rewrite it
-    primeDestructureReceiverTypes?.(metaPath);
+    // Preserve receiver types that later claims may need before the routes below rewrite the pattern.
+    primeDestructureReceiverTypes?.(metaPath, kind);
     const retainsLiteralWrapper = prepareDestructureLiteralWrapper({ propPath: metaPath, kind, adapter, meta });
 
     // the MIRROR's one ask, at the same point in both bindings' dispatch and ahead of every route that

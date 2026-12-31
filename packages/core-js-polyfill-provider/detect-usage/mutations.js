@@ -18838,7 +18838,15 @@ function recordedSlotDepths(index, writtenContainerSlots) {
     if (!depths) depthsByRoot.set(root, depths = { levels: new Set(), ordered: null });
     const parts = record.split('.');
     depths.levels.add(parts.length - 1);
+    // A trial can ignore inert wildcard values below its cell only if every deeper
+    // record repeats those same writes. Keep all prefixes for ordinary reads.
+    if (parts.length === 2 && parts[1] === '*' && depths.rootWildcard !== false) {
+      depths.rootWildcard = values.length > 0 && values.length <= 2 && !index.sharedValues?.has(record) && values;
+    }
     if (parts.length > 2 && (values.length || index.sharedValues?.has(record))) {
+      const rootValues = writtenContainerSlots.get(`${ root }.*`);
+      if (parts.at(-1) !== '*' || index.sharedValues?.has(record) || rootValues?.length !== values.length
+        || values[0] !== rootValues[0] || values[1] !== rootValues[1]) depths.rootWildcard = false;
       const prefixes = depths.prefixes ??= new Set();
       for (let end = record.lastIndexOf('.'); end > first; end = record.lastIndexOf('.', end - 1)) {
         const prefix = record.slice(0, end);
@@ -20355,24 +20363,31 @@ export function createDetectionAdapter({
     },
     // Whether any matching owner records a value-bearing write deeper than `keyPath`; without a
     // container slot index only the root level opens so prefix walks still terminate safely.
-    writtenSlotPrefix(object, keyPath, ownerNode = null) {
+    // With a trial value, only a repeated root wildcard write rules out a deeper source.
+    writtenSlotPrefix(object, keyPath, ownerNode = null, value = null) {
       const slots = getWrittenContainerSlots?.();
-      if (!slots?.size) return false;
+      if (!slots?.size) return !!value;
       const index = getContainerSlotIndex?.();
-      if (!index) return !keyPath.length;
+      if (!index) return !!value || !keyPath.length;
       const keys = containerKeys(object, ownerNode);
       const depths = recordedSlotDepths(index, slots);
+      const wild = value && keys.length === 1 && depths.get(keys[0])?.rootWildcard;
+      if (value) return !wild || wild[0] !== value && wild[1] !== value;
       return keys.some(root => keyPath.length
         ? Boolean(depths.get(root)?.prefixes?.has(containerSlotKey(root, keyPath)))
         : Boolean(depths.get(root)));
     },
-    // the KNOWN written value nodes reaching a slot (`recordedSlotWriteValues`)
-    writtenContainerSlotValues(object, keyPath, ownerNode = null) {
+    // The known written values reaching a slot. A trial can skip repeated inert wildcard
+    // writes below the root when no other child writes are recorded.
+    writtenContainerSlotValues(object, keyPath, ownerNode = null, inert = null) {
       const slots = getWrittenContainerSlots?.();
       if (!slots?.size) return [];
       const index = getContainerSlotIndex?.();
       const depths = index && recordedSlotDepths(index, slots);
-      return recordedSlotWriteValues(slots, containerKeys(object, ownerNode), keyPath, depths, index?.sharedValues);
+      const keys = containerKeys(object, ownerNode);
+      const wild = inert && keyPath.length > 1 && keys.length === 1 && depths?.get(keys[0])?.rootWildcard;
+      if (wild && wild.length <= 2 && inert(wild[0]) && (wild.length === 1 || inert(wild[1]))) return [];
+      return recordedSlotWriteValues(slots, keys, keyPath, depths, index?.sharedValues);
     },
     // Typing must distrust patched return types in every mode, independently of pure injection policy.
     isMutatedStaticSlot(object, key, read = null) {

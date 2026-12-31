@@ -5181,11 +5181,9 @@ export default function createDestructureEmitter({
     // snapshot the original binding count BEFORE any sibling prop's emission below mutates the pattern,
     // so a later instance prop's `soleBindingInDeclaration` reflects the source, not the shrunken pattern
     originalBindingCount(prop);
-    // every leaf of this pattern is asked for its receiver TYPE while the pattern still reads as the
-    // source wrote it: the routes below rewrite it - a consumed hop leaves, a memo takes the init's
-    // place - and a leaf asked after that reads a shrunken path, taking the generic dispatcher where
-    // its sibling narrowed. the resolver caches by prop, so this only moves the question earlier
-    primeDestructureReceiverTypes(prop);
+    // Preserve receiver types that later claims may need before a consumed hop leaves
+    // or a memo replaces the initializer. A shrunken path can lose the narrowing.
+    primeDestructureReceiverTypes(prop, kind);
     const objectPattern = prop.parentPath;
     // Caller mirrors replace their paired leaf in the original argument, before any wrapper flatten.
     if (kind === 'instance' && isFunctionParamDestructureParent(objectPattern)
