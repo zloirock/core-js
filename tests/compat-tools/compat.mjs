@@ -153,8 +153,16 @@ try {
   deepEqual(compat(options).targets, { 'es.array.at': { ie: '11' } }, 'BROWSERSLIST_CONFIG');
   deepEqual(compat({ ...options, targets: { node: 0 } }).targets, { 'es.array.at': { node: '0' } }, 'numeric zero is an explicit target');
 
-  // applications built in one process with their own versions of the package from `extends`
   delete process.env.BROWSERSLIST_CONFIG;
+  const named = path.join(configPath, 'named');
+  await fs.outputJson(path.join(named, 'package.json'), { browserslist: { production: ['ie 11'] } });
+  process.env.BROWSERSLIST_ENV = 'test';
+  deepEqual(compat({ configPath: named }), compat({ ignoreBrowserslistConfig: true }), 'no query for this environment');
+  process.env.BROWSERSLIST_ENV = 'production';
+  deepEqual(compat({ configPath: named }), compat({ targets: 'ie 11' }), 'matching environment');
+  delete process.env.BROWSERSLIST_ENV;
+
+  // applications built in one process with their own versions of the package from `extends`
   const project = path.join(configPath, 'project');
   const application = path.join(project, 'application');
   for (const [directory, query] of [[project, 'chrome 100'], [application, 'ie 11']]) {

@@ -50,7 +50,7 @@ function toLowerKeys(object) {
   return fromEntries(entries(object).map(([key, value]) => [key.toLowerCase(), value]));
 }
 
-// sentinel for "latest version" - higher than any real engine version, so no polyfills are injected
+// Treat TP and latest as newer than known numeric releases.
 const LATEST_SENTINEL = '999999999';
 // non-numeric per-engine values that mean "latest" (e.g., Safari Technology Preview, generic latest)
 const LATEST_KEYWORDS = new Set(['tp', 'latest']);
@@ -77,19 +77,15 @@ export default function (targets) {
 
   const normalizedESModules = esmodules === 'intersect' ? 'intersect' : !!esmodules;
 
-  if (browsers && normalizedESModules !== true) {
-    if (typeof browsers == 'string' || isArray(browsers)) {
-      list.push(...browserslist(browsers, { env: browserslistEnv, mobileToDesktop: true }).map(it => it.split(' ')));
-    } else {
+  if (normalizedESModules !== true) {
+    if (browsers && typeof browsers != 'string' && !isArray(browsers)) {
       list.push(...entries(toLowerKeys(browsers)));
-    }
-  } else if (!list.length && !hasNode && normalizedESModules !== true && !ignoreBrowserslistConfig) {
-    // Browserslist caches `extends` by the literal `path`, so a relative one returns targets of another working directory.
-    const path = resolve(configPath || '.');
-    // Only a lone `intersect` uses Browserslist defaults when there is no config.
-    if (normalizedESModules === 'intersect'
-      || process.env.BROWSERSLIST || process.env.BROWSERSLIST_CONFIG || browserslist.findConfig(path)) {
-      list.push(...browserslist(undefined, { path, env: browserslistEnv, mobileToDesktop: true }).map(it => it.split(' ')));
+    } else if (browsers || (!list.length && !hasNode && !ignoreBrowserslistConfig)) {
+      // Browserslist caches `extends` by the literal `path`, so a relative one returns targets of another working directory.
+      const options = { path: resolve(configPath || '.'), env: browserslistEnv || undefined, mobileToDesktop: true };
+      // Only a lone `intersect` uses Browserslist defaults without a query for the current environment.
+      const query = browsers || browserslist.loadConfig(options) || (normalizedESModules === 'intersect' && browserslist.defaults);
+      if (query) list.push(...browserslist(query, options).map(it => it.split(' ')));
     }
   }
 

@@ -816,6 +816,13 @@ throwsWith(
     delete process.env.BROWSERSLIST_CONFIG;
     delete process.env.BROWSERSLIST_ENV;
     await fs.outputFile(path.join(configPath, '.browserslistrc'), '[modern]\nchrome 135\n[legacy]\nie 11\n');
+    await fs.outputFile(path.join(configPath, 'node_modules/browserslist-config-core-js-fixture/index.js'), "module.exports = ['ie 11'];");
+    process.env.BROWSERSLIST_ENV = 'legacy';
+    for (const targets of [undefined, 'browserslist config', ['extends browserslist-config-core-js-fixture']]) {
+      const parsed = resolveTargets({ ...host, targets, configPath, browserslistEnv: '' });
+      check(`resolveTargets/project lookup with empty env: ${ JSON.stringify(targets) }`, parsed?.get('ie'), '11');
+    }
+    delete process.env.BROWSERSLIST_ENV;
     for (const targets of [undefined, null, {}, { esmodules: false }, { browsers: '' }, { ESModules: false, Browsers: '' }]) {
       const label = `resolveTargets/${ JSON.stringify(targets) }`;
       check(`${ label }/no config`, resolveTargets({ ...host, targets, configPath: root }), null);

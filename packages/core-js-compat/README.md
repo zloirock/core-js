@@ -123,7 +123,7 @@ If you omit `targets`, `compat` and `@core-js/builder` use `BROWSERSLIST`, the f
 
 An explicit query or engine list replaces the project configuration. Empty settings such as `{}`, `{ browsers: '' }` and `{ esmodules: false }` still trigger lookup from the working directory. An empty array (`[]` or `{ browsers: [] }`) explicitly selects no browsers.
 
-If no known engines remain, `compat` and `@core-js/builder` treat all selected modules as required. This includes omitting `targets` when no configuration is found. In these cases, `compat` with `inverse: true` returns an empty list.
+If no known engines remain, `compat` and `@core-js/builder` treat all selected modules as required. This includes omitting `targets` when Browserslist finds no query for the current environment. In these cases, `compat` with `inverse: true` returns an empty list.
 
 #### ES modules
 
@@ -131,11 +131,13 @@ If no known engines remain, `compat` and `@core-js/builder` treat all selected m
 - `esmodules: 'intersect'` drops engines without ES module support and raises older versions to the first version with support. For example, `{ browsers: 'ie 11, chrome 56, firefox 68', esmodules: 'intersect' }` targets Chrome 61 and Firefox 68.
 - `esmodules: false` (the default) leaves the targets unchanged.
 
-With `{ esmodules: 'intersect' }` alone, `compat` filters the project's Browserslist targets. Only if no configuration is found does it filter the `defaults` query instead. If the configuration lists only IE 11, the intersection is empty and all selected modules are required.
+With `{ esmodules: 'intersect' }` alone, `compat` filters the project's Browserslist targets. It uses `defaults` only when Browserslist returns no query for the current environment. An empty list stays empty. If the configuration lists only IE 11, the intersection is empty and all selected modules are required.
 
 #### Plugin options
 
-`@core-js/babel-plugin` and `@core-js/unplugin` honor `configPath`, `browserslistEnv` and `ignoreBrowserslistConfig` when a `targets` object requests lookup. If the lookup yields no supported engines, including after intersection, every used feature is eligible for injection.
+`@core-js/babel-plugin` and `@core-js/unplugin` honor `configPath`, `browserslistEnv` and `ignoreBrowserslistConfig` when a `targets` object requests lookup. If the automatic lookup yields no supported engines, including after intersection, every used feature is eligible for injection.
+
+Both plugins also pass `configPath` to Browserslist for explicit queries such as `browserslist config` and `extends`. An empty `browserslistEnv` leaves environment selection to Browserslist.
 
 Both plugins reject `targets: ''`, `targets: []` and explicit targets that resolve to no supported engines. With lookup disabled, supply a query or individual engines to use `'intersect'`.
 
