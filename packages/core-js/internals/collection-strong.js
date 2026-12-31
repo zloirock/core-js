@@ -22,8 +22,13 @@ var mapGet = MapNativeModule.get;
 var mapSet = MapNativeModule.set;
 var mapDelete = MapNativeModule.remove;
 
+// Old V8 and Safari hash NaN bits. SWC folds `NaN` to `0 / 0`, a negative NaN on x86.
+// eslint-disable-next-line math/no-static-nan-calculations -- canonical NaN
+var NAN = parseFloat('x');
+
 var normalizeKey = function (key) {
-  return key === 0 ? 0 : key;
+  // eslint-disable-next-line no-self-compare -- NaN check
+  return key === 0 ? 0 : key !== key ? NAN : key;
 };
 
 module.exports = {
@@ -47,10 +52,9 @@ module.exports = {
 
     var getInternalState = internalStateGetterFor(CONSTRUCTOR_NAME);
 
-    var define = function (that, $key, value) {
+    var define = function (that, key, value) {
       var state = getInternalState(that);
-      var key = normalizeKey($key);
-      var entry = getEntry(that, key);
+      var entry = mapGet(state.index, key);
       var previous;
       // change existing entry
       if (entry) {
@@ -192,13 +196,13 @@ module.exports = {
       // `Map.prototype.set(key, value)` method
       // https://tc39.es/ecma262/#sec-map.prototype.set
       set: function set(key, value) {
-        return define(this, key === 0 ? 0 : key, value);
+        return define(this, normalizeKey(key), value);
       },
     } : {
       // `Set.prototype.add(value)` method
       // https://tc39.es/ecma262/#sec-set.prototype.add
       add: function add(value) {
-        return define(this, value = value === 0 ? 0 : value, value);
+        return define(this, value = normalizeKey(value), value);
       },
     });
 
