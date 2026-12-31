@@ -199,6 +199,12 @@ You can run parts of the test case separately:
   ```sh
   npx run-s prepare test-compat-tools
   ```
+- `@core-js/service` and standalone container tests:
+  ```sh
+  npx run-s prepare test-service
+  RUN_SERVICE_DOCKER_TEST=1 npm run test-service # include the image build and smoke test with Docker
+  ```
+
 - `@core-js/builder` tests:
   ```sh
   npx run-s prepare test-builder

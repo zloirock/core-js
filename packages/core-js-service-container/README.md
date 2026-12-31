@@ -6,24 +6,28 @@ The standalone container reads a module manifest, builds browser-specific core-j
 
 Before starting the container, you need a JSON manifest containing the complete list of core-js modules your browser application might use, **before filtering by browser targets**. Producing this list is outside the scope of the container integration; this repository does not provide a manifest generator for applications.
 
-The container accepts a JSON object with only a `modules` array of exact names from `@core-js/compat/data`. For example, a provided manifest might contain:
+The container accepts a JSON object with only a `modules` array of exact names from `@core-js/compat/data`. Include the dependencies your application needs. For example, to use `Array.from` on strings in browsers without a string iterator, include `es.string.iterator` as well.
 
 ```json
 {
-  "modules": ["es.array.from", "es.promise.constructor"]
+  "modules": ["es.array.from", "es.string.iterator", "es.promise.constructor"]
 }
 ```
+
+Keep manifests small and remove duplicate names before deployment. The container reads
+each file in full without a size limit. Parsing and checking a large list on the HTTP thread
+can delay requests, including those for releases already serving traffic.
 
 The example below assumes the ready manifest is available as `app-modules.json` in the monorepo root. The container runs as the unprivileged `node` user (UID `1000`), so that user must be able to read the mounted file. If the manifest names an unknown module, the HTTP listener stays up and `/status` reports `manifest_invalid`. The container reads the file once at startup; to use a different manifest, start a replacement container. The image supplies the core-js version independently of the manifest.
 
 ## Build and start the container
 
-The build requires Dockerfile syntax 1.14 or later for [symbolic COPY modes](https://docs.docker.com/reference/dockerfile/#copy---chmod). Run these commands from the repository root. The image is built from the current checkout of the monorepo:
+Run these commands from the repository root. The image is built from the current checkout of the monorepo:
 
 ```sh
 docker build -f packages/core-js-service-container/Dockerfile -t core-js-service .
 docker run --rm --name core-js-service -p 127.0.0.1:3000:3000 \
-  --mount "type=bind,source=$PWD/app-modules.json,target=/config/modules.json,readonly" \
+  -v "$PWD/app-modules.json:/config/modules.json:ro" \
   --mount type=volume,source=core-js-service-cache,target=/var/cache/core-js \
   -e CORE_JS_MANIFEST_PATH=/config/modules.json \
   -e CORE_JS_CACHE_DIR=/var/cache/core-js core-js-service
@@ -31,21 +35,32 @@ docker run --rm --name core-js-service -p 127.0.0.1:3000:3000 \
 
 This example makes the service available to a proxy running on the same host. If your proxy runs in a different container or on another host, connect it to the service over your deployment network instead; do not use `127.0.0.1` as the proxy's upstream address unless both processes share a network namespace. The container listens on `0.0.0.0:3000` by default. Set `HOST` or `PORT` if your deployment needs a different listener, and update the port mapping and proxy address accordingly.
 
+With `HOST=localhost` the service may listen on both IPv4 and IPv6. An occupied address
+prevents startup. To listen on one address, set `HOST` to its IP address. Set the proxy's
+upstream idle timeout below Fastify's 72-second keep-alive timeout.
+
 The [ignore rules](Dockerfile.dockerignore) for this Dockerfile exclude the root-level `app-modules.json`
 from the build context. You can also keep the manifest with your application outside the monorepo
 and use its absolute path as the mount source.
 
 The named volume keeps bundles across container replacements. Set `CORE_JS_CACHE_DIR` to its mount.
-Give each replica its own writable volume or directory. The image includes a cache key computed at build
+Give each replica its own writable volume or directory. Keep the cache out of image layers.
+On OverlayFS, renaming a directory from a lower layer can fail with `EXDEV`, leaving obsolete
+generations on disk.
+
+The image includes a cache key computed at build
 time from the packaged service, its dependencies, and the Node runtime. Changes to those inputs
 use a separate directory even when the core-js version stays the same. The `node` user (UID `1000`)
-needs write access if you mount your own directory.
+needs write access if you mount your own directory. The builder also needs a writable temporary
+directory even with caching disabled. For a read-only root filesystem, mount a writable `tmpfs` at `/tmp`.
 
 Reserve the `core-js-service/` subdirectory under each cache key or release for the service.
 Cleanup deletes obsolete copies and all files inside them. The service ignores earlier cache formats.
-Stop all containers using a cache directory before deleting it. For individual releases, follow the [release cleanup instructions](#check-release-status).
+Cleanup only runs inside the current key. After the rollback window closes, remove obsolete
+key directories from the volume yourself. First stop every container using the key and make sure
+no deployment can restart with it. For individual releases, follow the [release cleanup instructions](#check-release-status).
 
-An existing deployment can reuse its current cache directory by keeping the explicit
+To pin the cache directory across restarts, set the same explicit
 `CORE_JS_IMAGE_DIGEST` for the same image (`sha256:` and 64 lowercase hexadecimal digits).
 When deploying a new image, update the override to the new image's digest or remove it to use
 the built-in key. For disk caching when running the package directly from a checkout, supply
@@ -56,11 +71,16 @@ and builds any that are missing, incomplete, or damaged. The baseline becomes re
 available. With `CORE_JS_CACHE_DIR` unset, the service stores bundles in memory. It also falls back
 to memory and logs a warning if writing to the cache fails.
 
+In single-manifest mode the container keeps the previous generation on disk for rollback.
+Only the current generation's scripts are loaded into memory. Rolling back on the same volume
+and image key can reuse intact scripts. Wait for `baselineReady` before switching traffic to
+the replacement. It can return `503` until the baseline is ready.
+
 Set `CORE_JS_MAX_PARALLEL_BUILDS` to a positive safe decimal integer without leading zeros to limit background builds in either mode. By default the service uses half the CPUs available to Node, rounded down, with a minimum of one. The setting can only lower that limit. Node may see more CPUs than the container quota permits. Measure peak memory during a cold start with your full manifest and allow for all active releases and overlapping replicas.
 
 ## Check readiness
 
-Request the status endpoint before sending application traffic to the container:
+The container accepts only `GET` on script and status routes. A `HEAD` request returns `404`. Check readiness before sending application traffic to the container.
 
 ```sh
 curl -fsS http://127.0.0.1:3000/status
@@ -127,7 +147,7 @@ http {
 }
 ```
 
-Forward the original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare direct and proxied requests with no `Accept-Encoding`, an empty field and two fields such as `br, identity;q=0` followed by `gzip`. Check the status, encoding, `Cache-Control` and `ETag`. Verify that cookies, credentials and custom headers do not reach the container. The service uses explicit support for `zstd` to identify some iOS versions even though it never sends zstd. Adding it can leave iPhones and iPads before 26.2 without required polyfills. If an upstream proxy replaces the original field, strip any unverified `zstd` before selection, at the cost of a potentially larger script. This does not prevent an unsupported encoding or a `406`. Only advertise encodings the visitor accepts. Forward the response unchanged to honor `no-transform`. If the proxy cannot do this, route script requests around it.
+Forward the original `User-Agent`, `Accept-Encoding` and `If-None-Match` through every proxy. Compare direct and proxied requests with no `Accept-Encoding`, an empty field and two fields such as `br, identity;q=0` followed by `gzip`. Check the status, encoding, `Cache-Control` and `ETag`. Verify that cookies, credentials and custom headers do not reach the container. The service uses explicit support for `zstd` to identify some iOS versions even though it never sends zstd. Adding it can leave iPhones and iPads before 26.2 without required polyfills. If an upstream proxy replaces the original field, strip any unverified `zstd` before selection, at the cost of a potentially larger script. Dropping the entire field allows gzip. This does not prevent an unsupported encoding or a `406`. Only advertise encodings the visitor accepts. Forward the response unchanged to honor `no-transform`. If the proxy cannot do this, route script requests around it.
 
 Exclude script paths from service worker caches. Disable shared caching for script paths, including any positive minimum TTL on CloudFront. Remove inherited `CDN-Cache-Control` and `Surrogate-Control` overrides even on errors. Disable inherited compression and decompression filters such as NGINX `gunzip` that can change the bytes and invalidate the strong `ETag`. Do not generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache, no-transform`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
 
@@ -154,7 +174,19 @@ Expect HTTP `200` with JavaScript, `Vary: User-Agent, Accept-Encoding`, and an `
 
 ## Update the service
 
-For a new manifest or image, start a replacement container without stopping the current one. Use a separate cache or omit `CORE_JS_CACHE_DIR`. In single-manifest mode you can reuse the previous volume once `/status` reports `fullyWarmed: true`. Wait for your required readiness state, then switch the application's proxy to the replacement. Keep the old instance available until traffic has moved. The container does not perform that switch, and editing the mounted manifest does not update an already running instance.
+For a new manifest or image, start a replacement container without stopping the current one.
+Use a separate cache or omit `CORE_JS_CACHE_DIR`. In single-manifest mode you can reuse the previous volume once the previous container reports `fullyWarmed: true` at `/status` and its logs show no disk warnings.
+
+For example, after building the replacement image, use a different name and host port:
+
+```sh
+docker run -d --rm --name core-js-service-next -p 127.0.0.1:3001:3000 \
+  -v "$PWD/app-modules.json:/config/modules.json:ro" \
+  -e CORE_JS_MANIFEST_PATH=/config/modules.json core-js-service
+curl -fsS http://127.0.0.1:3001/status
+```
+
+Repeat the status check until the replacement reaches your required readiness state, then switch the application's proxy to the replacement. Keep the old instance available until traffic has moved. The container does not perform that switch, and editing the mounted manifest does not update an already running instance.
 
 If the new application needs additional modules, add them to the existing manifest and
 roll it out to every container serving `/polyfills.js` before publishing the application.
@@ -169,7 +201,8 @@ is cached. Each version of the HTML points to the manifest for its own release. 
 chooses a bundle for the requesting browser.
 
 Mount a stable, read-only directory at `/releases` and set `CORE_JS_RELEASES_DIR=/releases` in place of
-`CORE_JS_MANIFEST_PATH`. The container checks the directory at startup and about once a second
+`CORE_JS_MANIFEST_PATH`. UID `1000` needs read and search permissions on the directory.
+The container checks the directory at startup and about once a second
 afterward. Update individual files on the host. Replacing the directory itself can leave the
 container watching the old mount.
 The proxy should forward `/polyfills/` with the same headers and cache rules as `/polyfills.js`.
@@ -179,7 +212,8 @@ that uses it.
 
 1. Publish a manifest such as `release-42.json` in the directory. Use the same `modules` format
    as above. Release IDs are 1 to 64 lowercase ASCII letters, digits, or hyphens, starting with
-   a letter or digit. Write the manifest to a temporary name in the same directory. Make sure UID `1000`
+   a letter or digit. Write to `release-42.json.tmp` in the same directory. Avoid temporary names that match
+   a manifest or retirement marker. For example, `tmp.json` would register a release named `tmp`. Make sure UID `1000`
    can read the file before renaming it into place. Files created by `mktemp` are normally
    readable only by their owner. Use a new ID for each release and keep each published manifest immutable.
 2. Wait for `GET /status/release-42` to report `baselineReady: true` on every container serving
@@ -233,18 +267,25 @@ for `baselineReady: true` on every replica. Add a new marker when you retire the
 
 ### Check release status
 
-`GET /status` returns `{ "state": "ready" }` after a successful directory scan. Check
+`GET /status` returns `{ "state": "started" }` before the initial scan finishes and `{ "state": "ready" }` after a successful scan. Check
 `GET /status/<release>` for warm-up progress. If a scan fails, the catalog
-reports `state: "error"` and `errorCode: "releases_unavailable"`. A release with a ready baseline
-can still serve its bundle when its manifest becomes unreadable. Pending warm-up waits for
-the affected files to become readable. A filesystem error while reading a manifest during
+reports `state: "error"` and `errorCode: "releases_unavailable"`. A ready baseline remains available.
+The scanner ignores names outside the manifest and marker formats, including timestamps in
+milliseconds. A new manifest link with a missing target does not register a release.
+Check the status of the intended release before routing traffic to it. If a previously
+readable manifest link points to a directory, the catalog reports an error and keeps the
+registration until the entry is removed or the release expires.
+
+A failed directory scan pauses pending work. If the container cannot read one entry's
+metadata, it pauses pending work for that release. Scans check file metadata without
+rereading a manifest that has already loaded. A filesystem error while reading a manifest during
 preparation sets `errorCode: "manifest_unavailable"` in the release status. The container
 retries the read on a later scan.
 Once a listed marker reaches its deadline, the release stays unavailable while the container
 checks a missing marker target. A readable retirement marker confirms expiry.
 The container continues discovering other releases. Per-release status has the same fields
 as in single-manifest mode. Unknown or expired releases return `404` for both status and
-script requests. A known release whose baseline is still building returns `503` for the script.
+script requests. A known release returns `503` for the script until its baseline is ready, including after a preparation failure.
 A failed release reports its own error code and leaves other releases available. Use a fresh
 release ID to stage a corrected manifest.
 

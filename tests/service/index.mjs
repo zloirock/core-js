@@ -24,7 +24,9 @@ const suites = [
 ];
 
 // Windows terminates children when sent SIGINT or SIGTERM through child_process.kill.
-if (process.platform !== 'win32') suites.push('container-process.mjs');
+if (process.platform === 'win32') echo('Skipping container process tests on Windows (signal handling)');
+else suites.push('container-process.mjs');
+if (process.env.RUN_SERVICE_DOCKER_TEST !== '1') echo('Skipping Docker image tests (set RUN_SERVICE_DOCKER_TEST=1 to include them)');
 
 const failures = [];
 for (const suite of suites) {

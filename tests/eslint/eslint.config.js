@@ -2896,7 +2896,7 @@ const globalsZX = {
 
 // Markdown needs the JavaScript config to run its code block processor.
 const jsFile = '*.{cjs,js,mjs,md}';
-const nodePackageFiles = `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|unplugin)/**/${ jsFile }`;
+const nodePackageFiles = `packages/core-js-@(babel-plugin|builder|compat|polyfill-provider|service|service-container|unplugin)/**/${ jsFile }`;
 const namedFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
@@ -2955,7 +2955,6 @@ export default [
     files: [
       '**/*.mjs',
       nodePackageFiles,
-      `packages/core-js-service?(-container)/**/${ jsFile }`,
       `tests/eslint/**/${ jsFile }`,
     ],
     languageOptions: {
