@@ -1,5 +1,5 @@
 'use strict';
-/* eslint-disable prefer-regex-literals, radix, unicorn/prefer-global-this -- required for testing */
+/* eslint-disable prefer-regex-literals, radix -- required for testing */
 /* eslint-disable regexp/no-empty-capturing-group, regexp/no-lazy-ends, regexp/no-useless-quantifier -- required for testing */
 // built-ins are read from here: in the Rhino shell, `global` is a function, not the global object
 var GLOBAL = Function('return this')();
@@ -567,7 +567,6 @@ function createArrayMethodZeroLengthTest(METHOD_NAME, start, end) {
 
 function createSpliceTestObject() {
   function stop() { throw new Error('Unexpected index access'); }
-  // eslint-disable-next-line math/prefer-number-max-safe-integer -- also used in engines without Number.MAX_SAFE_INTEGER
   var O = { length: 0x1FFFFFFFFFFFFF };
   if (DESCRIPTORS) {
     var guard = { get: stop, set: stop };
@@ -2458,7 +2457,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && (!unicodeRe || (
         '\uD83D\uDE00'.replace(unicodeRe, '-') === '-\uD83D\uDE00-'
         // https://bugs.webkit.org/show_bug.cgi?id=267011
-        // eslint-disable-next-line unicorn/prefer-string-replace-all -- testing replace
         && '\uD83D\uDE00'.replace(RegExp('^|.', 'gu'), '') === '\uD83D\uDE00'
       ))
       // Safari and Bun < 1.4.0 ignore lastIndex on non-global sticky replacements.
@@ -2884,7 +2882,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }, function () {
     // Rhino 1.9 converts the value with ToNumber instead of ToBigInt on BigInt arrays
     // https://github.com/mozilla/rhino/pull/2467
-    // eslint-disable-next-line unicorn/prefer-bigint-literals -- ES5 syntax
     return typeof BigInt64Array != 'function' || new BigInt64Array(1)['with'](0, BigInt(1))[0] === BigInt(1);
   }],
   'es.uint8-array.from-base64': function () {

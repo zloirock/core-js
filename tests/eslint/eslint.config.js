@@ -2165,6 +2165,8 @@ const forbidModernBuiltIns = {
   ...forbidES2026IntlBuiltIns,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
+  // Legacy hosts may lack a global URLSearchParams.
+  'unicorn/prefer-url-search-parameters': OFF,
 };
 
 const legacyNodeBuiltIns = {
@@ -2222,6 +2224,8 @@ const polyfills = {
   'sonarjs/prefer-promise-shorthand': OFF,
   // enforce function syntax by role
   'unicorn/consistent-function-style': [ERROR, { namedFunctions: 'function-expression' }],
+  // Some native collection constructors ignore or reject iterable arguments.
+  'unicorn/no-immediate-mutation': [ERROR, { checkCollections: false }],
   // disallow `instanceof` with built-in objects
   'unicorn/no-instanceof-builtins': OFF,
   // disallow referencing methods without calling them
@@ -2503,8 +2507,6 @@ const pureTests = {
   'no-restricted-globals': restrictedWebGlobals,
   // Pure tests cannot rely on Object.defineProperties.
   'unicorn/prefer-object-define-properties': OFF,
-  // Pure tests cannot rely on the global URLSearchParams.
-  'unicorn/prefer-url-search-parameters': OFF,
 };
 
 const qunit = {
@@ -2931,6 +2933,8 @@ const markdown = {
   'sonarjs/no-reference-error': OFF,
   // disallow duplicate values in `Set` constructor array literals
   'unicorn/no-duplicate-set-values': OFF,
+  // Package examples can use modern collection constructors.
+  'unicorn/no-immediate-mutation': [ERROR, { checkCollections: true }],
   // disallow ignoring the return value of selected built-in methods
   'unicorn/no-unused-builtin-method-return': OFF,
   // disallow discarding lazy iterator helpers
@@ -3150,6 +3154,8 @@ export default [
       'tests/compat/tests.js',
     ],
     rules: {
+      // Probes may test modern built-ins, but autofixes must not introduce dependencies on them.
+      ...Object.fromEntries(Object.entries(forbidModernBuiltIns).filter(([, value]) => value === OFF)),
       ...forbidCompletelyNonExistentBuiltIns,
       // disallow usage of expressions in statement position
       'no-unused-expressions': base['no-unused-expressions'],
