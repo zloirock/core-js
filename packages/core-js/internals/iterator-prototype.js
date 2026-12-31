@@ -1,7 +1,5 @@
 'use strict';
-var fails = require('../internals/fails');
 var isCallable = require('../internals/is-callable');
-var isObject = require('../internals/is-object');
 var defineBuiltIn = require('../internals/define-built-in');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var IS_PURE = require('../internals/is-pure');
@@ -11,25 +9,28 @@ var ITERATOR = wellKnownSymbol('iterator');
 
 // `%IteratorPrototype%` object
 // https://tc39.es/ecma262/#sec-%iterator.prototype%-object
-var IteratorPrototype, PrototypeOfArrayIteratorPrototype, arrayIterator;
+var IteratorPrototype, method, arrayIterator, candidate;
 
-/* eslint-disable es/no-array-prototype-keys -- safe */
-if ([].keys) {
-  arrayIterator = [].keys();
+// Another copy may have installed only one of these methods.
+var methods = ['keys', ITERATOR, 'entries'];
+var test = {};
+for (var i = 0; i < methods.length; i++) try {
+  method = [][methods[i]];
+  if (!isCallable(method)) continue;
+  arrayIterator = method.call([]);
   // Safari 8 has buggy iterators w/o `next`
-  if ('next' in arrayIterator) {
-    PrototypeOfArrayIteratorPrototype = getPrototypeOf(getPrototypeOf(arrayIterator));
-    if (PrototypeOfArrayIteratorPrototype !== Object.prototype) IteratorPrototype = PrototypeOfArrayIteratorPrototype;
-  }
-}
-
-var NEW_ITERATOR_PROTOTYPE = !isObject(IteratorPrototype) || fails(function () {
-  var test = {};
+  if (!('next' in arrayIterator)) continue;
+  candidate = getPrototypeOf(getPrototypeOf(arrayIterator));
+  // A generator wrapper would yield %GeneratorPrototype% here.
+  if (!candidate || candidate === Object.prototype || 'next' in candidate) continue;
   // FF44- legacy iterators case
-  return IteratorPrototype[ITERATOR].call(test) !== test;
-});
+  if (candidate[ITERATOR].call(test) === test) {
+    IteratorPrototype = candidate;
+    break;
+  }
+} catch (error) { /* empty */ }
 
-if (NEW_ITERATOR_PROTOTYPE) IteratorPrototype = {};
+if (!IteratorPrototype) IteratorPrototype = {};
 else if (IS_PURE) IteratorPrototype = Object.create(IteratorPrototype);
 
 // `%IteratorPrototype%[@@iterator]()` method
