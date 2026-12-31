@@ -1,6 +1,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import compatData from '@core-js/compat/data' with { type: 'json' };
 import { RESOLVABLE_ENGINES } from '../../packages/core-js-service/internals/domain/resolver.js';
+import { canonicalEngine } from '../../packages/core-js-service/internals/domain/target.js';
 import collectTargets from '../../packages/core-js-service/internals/domain/targets.js';
 
 const data = {
@@ -30,6 +31,23 @@ strictEqual(all.range, null, 'targets-1 #17');
 const unrecognized = new Set(collect({ data: compatData }).list.map(it => it.engine)).difference(RESOLVABLE_ENGINES);
 deepStrictEqual(unrecognized, new Set(['ladybird', 'yandex-android']), 'targets-1 #21');
 
+const queryArray = collect({ declaredTargets: ['chrome 80'] });
+deepStrictEqual(queryArray.range, { chrome: '80' }, 'targets-1: Browserslist query array');
+deepStrictEqual(queryArray.warned, [], 'targets-1: query indices are not engine names');
+deepStrictEqual(queryArray.list.map(it => it.version), ['80', '95', '110'], 'targets-1: the floor occurs once');
+
+const thresholds = collect({
+  declaredTargets: { safari: '26.2', android: '4.4.2' },
+  data: {
+    'es.a': { safari: '26.10', android: '4.4.3' },
+    'es.b': { safari: '26.1', android: '4.4.1' },
+  },
+});
+for (const [engine, expected] of [['safari', ['26.2', '26.10']], ['android', ['4.4.2', '4.4.3']]]) {
+  const versions = thresholds.list.filter(it => it.engine === engine).map(it => it.version);
+  deepStrictEqual(versions, expected, `targets-1: compare all ${ engine } version components`);
+}
+
 const declared = collect({ declaredTargets: { chrome: '90', wkwebview: '5', node: '20' } });
 
 deepStrictEqual(declared.range, { chrome: '90' }, 'targets-1 #9');
@@ -45,11 +63,20 @@ for (const engine of ['cloudflare', 'gas']) {
 
 const nested = collect({ declaredTargets: { browsers: { chrome: '90', wkwebview: '5', node: '20' } } });
 deepStrictEqual(nested, declared, 'targets-1 #11');
+deepStrictEqual(collect({ declaredTargets: { Browsers: { chrome: '90', wkwebview: '5', node: '20' } } }), nested, 'targets-1: mixed case Browsers');
+deepStrictEqual(collect({ declaredTargets: { browsers: null, chrome: '90' } }), collect({ declaredTargets: { chrome: '90' } }), 'targets-1: null browsers');
+const typo = collect({ declaredTargets: { esmodules: 'intersect', browsers: { chrome: '90', typo: '1' } } });
+deepStrictEqual(typo.warned.map(([key]) => key), ['targets:unknown:typo'], 'targets-1: warn about unknown engines before intersection');
 const modules = collect({ declaredTargets: { esmodules: true } });
 deepStrictEqual(collect({ declaredTargets: { ESModules: true } }), modules, 'targets-1 #12');
 deepStrictEqual(modules.warned, [], 'targets-1 #22: implicit server engines do not trigger warnings');
 strictEqual(Object.hasOwn(modules.range, 'cloudflare'), false, 'targets-1 #23');
 strictEqual(Object.hasOwn(modules.range, 'chrome'), true, 'targets-1 #24');
+for (const declaredTargets of [
+  { browsers: { typo: '1' }, esmodules: true },
+  { browsers: { typo: '1' }, Browsers: { chrome: '100' } },
+]) deepStrictEqual(collect({ declaredTargets }).warned, [], 'targets-1: ignore shadowed browser names');
+
 const explicit = collect({ declaredTargets: { ESModules: true, Cloudflare: 'latest', node: '20' } });
 deepStrictEqual(explicit.warned.map(([key]) => key), ['targets:server:cloudflare', 'targets:server:node'], 'targets-1 #25');
 const intersect = collect({ declaredTargets: { esmodules: 'intersect', browsers: 'node 18, chrome 90' } });
@@ -66,6 +93,9 @@ try {
   process.env.BROWSERSLIST_ROOT_PATH = import.meta.dirname;
   deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'], 'targets-1 #6');
   process.env.BROWSERSLIST = 'chrome 90';
+  for (const key of ['configPath', 'browserslistEnv', 'ignoreBrowserslistConfig']) {
+    strictEqual(canonicalEngine(key), null, `target-1: ${ key } cannot inherit the project browser`);
+  }
   deepStrictEqual(collect({ declaredTargets: {} }).range, { chrome: '90' }, 'targets-1: an empty object uses project targets');
 
   for (const query of ['node 18, chrome 90', 'invalid browser query']) {

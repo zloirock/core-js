@@ -1,5 +1,5 @@
 import { isAnyArrayBuffer } from 'node:util/types';
-import { constants as zlib } from 'node:zlib';
+import { constants as zlib, createBrotliCompress, createGzip } from 'node:zlib';
 import { ENCODING_PREFERENCE } from '../../config.js';
 
 const COMMON_OPTIONS = ['chunkSize', 'dictionary', 'finishFlush', 'flush', 'info', 'maxOutputLength', 'rejectGarbageAfterEnd'];
@@ -8,11 +8,19 @@ const CODEC_OPTIONS = {
   br: [...COMMON_OPTIONS, 'params'],
 };
 
-function snapshotOptions(encoding, settings) {
+function snapshotOptions(encoding, settings, warn) {
+  const names = CODEC_OPTIONS[encoding];
+  const keys = new Set();
+  for (let source = settings; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
+    for (const key of Object.keys(source)) keys.add(key);
+  }
+  for (const key of keys) {
+    if (key === 'toJSON' || names.includes(key)) continue;
+    const name = `compression.${ encoding }.${ key }`;
+    warn(`configure:unknown:${ name }`, `\`${ name }\` is not a supported compression option, it was ignored`);
+  }
   // zlib reads named properties, including getters inherited from an options class.
-  const names = new Set([...Object.keys(settings), ...CODEC_OPTIONS[encoding]]);
-  names.delete('toJSON');
-  const options = Object.fromEntries([...names]
+  const options = Object.fromEntries(names
     .filter(name => name in settings)
     .map(name => [name, settings[name]]));
 
@@ -24,7 +32,8 @@ function snapshotOptions(encoding, settings) {
     throw new TypeError('[core-js] `compression.br.flush` cannot use BROTLI_OPERATION_EMIT_METADATA for script data');
   }
 
-  if (encoding === 'br' && options.params) {
+  if (encoding === 'br' && options.params !== undefined) {
+    if (!options.params || typeof options.params != 'object') throw new TypeError('[core-js] `compression.br.params` has to be an object');
     options.params = Object.freeze({ ...options.params });
     // Node interprets parameter keys as numbers, including spellings such as "06".
     if (Object.entries(options.params).some(([key, value]) => Number(key) === zlib.BROTLI_PARAM_LARGE_WINDOW && value)) {
@@ -44,22 +53,29 @@ function snapshotOptions(encoding, settings) {
     // The public config exposes the options. Keep the dictionary used by the plan private.
     Object.defineProperty(options, 'dictionary', { get: () => dictionaryBytes.slice() });
   }
+  // Validate codec settings before any bundles are built.
+  const createCompressor = encoding === 'gzip' ? createGzip : createBrotliCompress;
+  createCompressor(options).close();
   return Object.freeze(options);
 }
 
-export default function resolveCompression(option) {
+export default function resolveCompression(option, warn) {
   if (option === null || typeof option != 'object' || Array.isArray(option)) {
     throw new TypeError('[core-js] `compression` has to be an object of encodings');
   }
 
   const resolved = {};
 
-  for (const [encoding, settings] of Object.entries(option)) {
+  for (const encoding of Object.keys(option)) {
     if (!ENCODING_PREFERENCE.includes(encoding)) {
       throw new TypeError(`[core-js] \`compression.${ encoding }\` is not an encoding this serves, `
         + `expected one of ${ ENCODING_PREFERENCE.join(', ') }`);
     }
+  }
 
+  for (const encoding of new Set([...Object.keys(option), ...ENCODING_PREFERENCE])) {
+    if (!(encoding in option)) continue;
+    const settings = option[encoding];
     const areSettingsAllowed = encoding !== 'identity'
       && settings !== null && typeof settings == 'object' && !Array.isArray(settings);
 
@@ -68,7 +84,7 @@ export default function resolveCompression(option) {
         encoding === 'identity' ? 'a boolean' : 'a boolean or zlib options' }`);
     }
 
-    if (settings !== false) resolved[encoding] = settings === true ? Object.freeze({}) : snapshotOptions(encoding, settings);
+    if (settings !== false) resolved[encoding] = settings === true ? Object.freeze({}) : snapshotOptions(encoding, settings, warn);
   }
 
   if (!Object.keys(resolved).length) {

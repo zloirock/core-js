@@ -43,14 +43,16 @@ export function resolveBrowserRange(declaredTargets, warn) {
 
   for (const key of targetKeys(declaredTargets)) {
     const lowercaseKey = key.toLowerCase();
-    if (lowercaseKey === 'browsers') {
-      browsers = declaredTargets[key];
-      for (const engine of targetKeys(browsers)) warnUnknownEngine(engine, warn);
-    } else if (lowercaseKey === 'esmodules') esmodules = declaredTargets[key];
+    if (lowercaseKey === 'browsers') browsers = declaredTargets[key];
+    else if (lowercaseKey === 'esmodules') esmodules = declaredTargets[key];
     else if (!RESERVED_TARGET_KEYS.includes(key)) {
       warnUnknownEngine(key, warn);
       explicitTargets[key] = declaredTargets[key];
     }
+  }
+
+  if (!esmodules || esmodules === 'intersect') {
+    for (const engine of targetKeys(browsers)) warnUnknownEngine(engine, warn);
   }
 
   // Intersection can drop explicit servers. Check the original targets without loading project defaults.
@@ -75,7 +77,6 @@ function foldShares(versions, traffic) {
   const shares = new Map(versions.map(version => [version, 0]));
 
   for (const [version, share] of traffic) {
-    if (!share || !/^\d/.test(String(version))) continue;
     const nearest = nearestNotAbove(versions, version);
 
     if (nearest !== null) shares.set(nearest, shares.get(nearest) + share);

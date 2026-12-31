@@ -1,4 +1,4 @@
-import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
 import createService from '@core-js/service';
 import createRuntime from '../../packages/core-js-service/service.js';
@@ -69,6 +69,18 @@ deepStrictEqual(legacy.plan.baseline.modules, modern.plan.baseline.modules, 'buc
 notStrictEqual(legacy.plan.baseline.bundleId, modern.plan.baseline.bundleId, 'buckets-3 #7');
 notStrictEqual(legacy.plan.byEngine.get('ie')[0].bundleId, modern.plan.byEngine.get('chrome')[0].bundleId, 'buckets-3 #8');
 
+const wrongVersion = { ...currentChrome.config.versions, coreJS: '3.0.0' };
+throws(() => createBuildPlan({ ...currentChrome.config, versions: wrongVersion }, noop), RangeError, 'configure-2: compat requires core-js 4');
+
+const readable = createService({ scope: ['es.array.at'], targets: { ie: '11' }, minify: false });
+deepStrictEqual(readable.plan.baseline.modules, legacy.plan.baseline.modules);
+notStrictEqual(readable.plan.baseline.bundleId, legacy.plan.baseline.bundleId, 'buckets-3: minification changes the URL');
+notStrictEqual(readable.plan.generation, legacy.plan.generation, 'buckets-4: minification changes the generation');
+
+const excluded = createService({ scope: ['es.array.at'], targets: { chrome: '140' }, exclude: ['es.array.at'] });
+deepStrictEqual(excluded.plan.baseline.modules, currentChrome.plan.baseline.modules);
+notStrictEqual(excluded.plan.generation, currentChrome.plan.generation, 'buckets-4: exclusions count even for an empty bundle');
+
 const gate = Promise.withResolvers();
 const entered = Promise.withResolvers();
 let hasSecondHookRun = false;
@@ -104,6 +116,20 @@ deepStrictEqual(serverOnly.plan.baseline.modules, ['es.array.at'], 'targets-1 #9
 deepStrictEqual(plan({ node: '22', chrome: '90' }).baseline.targets, { chrome: '90' }, 'targets-1 #10');
 
 const scope = ['es.array.at', 'es.object.group-by'];
+const filters = { targets: { ie: '11' }, scope: ['es.array.at|es.object.group-by'] };
+deepStrictEqual(createService(filters).plan.baseline.modules.toSorted(), scope, 'configure-3: whole-name pattern');
+deepStrictEqual(createService({ ...filters, exclude: ['es/array/at'] }).plan.baseline.modules, ['es.object.group-by'], 'configure-3: exclude an entry point');
+deepStrictEqual(createService({ ...filters, exclude: [/group-by/] }).plan.baseline.modules, ['es.array.at'], 'configure-3: exclude a partial match');
+for (const option of ['scope', 'exclude']) {
+  throws(() => createService({ ...filters, [option]: ['es.fake.example'] }), {
+    name: 'TypeError',
+    message: new RegExp(`${ option }.*es[.]fake[.]example`),
+  }, `configure-3: identify the invalid ${ option } filter`);
+}
+for (const invalid of [[''], Array(1)]) {
+  throws(() => createService({ ...filters, scope: invalid }), /scope.*non-empty/, 'configure-3: empty scope filter');
+}
+
 const service = createService({ scope, ignoreBrowserslistConfig: true, warn: noop });
 
 const engines = new Set(corpus.map(row => row.engine).filter(Boolean));
@@ -227,6 +253,7 @@ for (const [route, expected] of [
 ]) {
   const fixed = createService({ scope, delivery: 'fixed', route, targets: { chrome: '100', ie: '11' } });
   strictEqual(fixed.scriptUrl, expected, 'serve-5: encode the route once');
+  strictEqual(fixed.urlOf('abc'), expected.replace('polyfills.js', 'abc.js'), 'serve-5: preserve escapes in bundle URLs');
   strictEqual(fixed.srcFor(mixedCaseHeaders), expected, 'serve-4: fixed URL for Chrome');
   strictEqual(fixed.srcFor({ 'user-agent': IE }), expected, 'serve-4: fixed URL for IE');
 }

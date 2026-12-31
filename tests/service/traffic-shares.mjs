@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import trafficShares from '../../packages/core-js-service/internals/infrastructure/traffic-shares.js';
 
 // Use the same release of the traffic data as the service.
-const { agents } = createRequire(import.meta.resolve('@core-js/service'))('caniuse-lite');
+const service = createRequire(import.meta.resolve('@core-js/service'));
+const { agents } = createRequire(service.resolve('browserslist'))('caniuse-lite');
 
 const sources = {
   android: ['android'],

@@ -7,7 +7,7 @@ import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import configure from '../../packages/core-js-service/internals/application/configure.js';
 
-const { mkdtemp, rm, writeFile } = fs.promises;
+const { mkdtemp, realpath, rm, writeFile } = fs.promises;
 const { join } = path;
 const { tmpdir } = os;
 
@@ -97,6 +97,39 @@ for (const create of [createService, options => createServiceWithPlanner(options
   }
 }
 
+for (const encoding of ['gzip', 'br']) {
+  const settings = Object.create({ chunkSize: 1024, chunkBytes: 512 });
+  const { config, warned } = resolve({ scope: [], compression: { [encoding]: settings } });
+  strictEqual(config.compression[encoding].chunkSize, 1024, 'configure-4: use the inherited codec option');
+  deepStrictEqual(warned.map(([code]) => code), [`configure:unknown:compression.${ encoding }.chunkBytes`], 'configure-1: report inherited typos');
+}
+
+for (const browsers of [false, 0, 42, ['ie 11', 1], [null]]) {
+  throws(() => createService({ scope: [], targets: { Browsers: browsers } }), /targets.browsers/, 'configure-2: reject invalid nested queries');
+}
+for (const esmodules of ['false', 'intersct', 1]) {
+  throws(() => createService({ scope: [], targets: { ESModules: esmodules, browsers: 'ie 11' } }), /targets.esmodules/, 'configure-2: reject invalid module modes');
+}
+const emptyEntry = 'es/object/create';
+deepStrictEqual(createService({ scope: [emptyEntry], ignoreBrowserslistConfig: true }).plan.baseline.modules, [], 'configure-3: an empty entry adds nothing');
+const excludedEmpty = createService({ scope: ['es.array.at'], exclude: [emptyEntry], targets: { ie: '11' } });
+deepStrictEqual(excludedEmpty.plan.baseline.modules, ['es.array.at'], 'configure-3: an empty entry excludes nothing');
+
+const inheritedOptions = Object.create({ get unknown() { throw new Error('ignored option'); } });
+inheritedOptions.scope = [];
+deepStrictEqual(resolve(inheritedOptions).warned.map(([code]) => code), ['configure:unknown:unknown'], 'configure-1: inherited unknown option');
+
+for (const pair of [{ ConfigPath: '.', configPath: '.' }, { configPath: '.', ConfigPath: '.' }]) {
+  const warnings = [];
+  createService({ scope: [], targets: { chrome: '100', ...pair }, warn: message => warnings.push(message) });
+  strictEqual(warnings.length, 1, 'targets-1: warn about a misspelled config setting in either order');
+  ok(warnings[0].includes('ConfigPath'), 'targets-1: identify the misspelled key');
+}
+
+const hidden = { get browsers() { throw new Error('overridden targets'); } };
+deepStrictEqual(createService({ scope: [], targets: Object.assign(hidden, { Browsers: { ie: 11 } }) }).plan.baseline.targets, { ie: '11' }, 'configure-2: visible browsers');
+createService({ scope: [], targets: { get browsers() { throw new Error('ignored targets'); }, esmodules: true } });
+
 class LimitedBuilds {
   scope = [];
   get maxParallelBuilds() { return 1; }
@@ -109,7 +142,7 @@ for (const maxParallelBuilds of [null, false, 0, -1, 1.5, NaN, Infinity, Number.
   throws(() => resolve({ scope: [], maxParallelBuilds }), /maxParallelBuilds/, 'warm-3: reject an invalid build limit');
 }
 strictEqual(resolve({ scope: [], maxParallelBuilds: 2 }).config.maxParallelBuilds, 2, 'warm-3: keep the requested limit');
-strictEqual(resolve({ scope: [] }).config.retain, 1, 'bundles-4 #55');
+strictEqual(resolve({ scope: [] }).config.retain, 1, 'bundles-4 #55: retain defaults to 1');
 strictEqual(resolve({ scope: [], retain: null }).config.retain, null, 'bundles-4 #56');
 strictEqual(resolve({ scope: [], retain: 0 }).config.retain, 0, 'bundles-4 #57');
 throws(() => resolve({ scope: [], retain: -1 }), /`retain` has to be/, 'retain rejects negative numbers');
@@ -119,7 +152,7 @@ throws(() => resolve({ scope: [], retain: 1.5 }), /`retain` has to be/, 'retain 
 for (const version of ['package.json', '4.1', null]) {
   const result = resolve({ scope: [], version });
   deepStrictEqual(result.warned.map(([condition]) => condition), ['configure:unknown:version'], 'configure-1: unsupported version option');
-  deepStrictEqual(result.config.versions, versions, 'configure-2: only the installed version participates in planning');
+  deepStrictEqual(result.config.versions, versions, 'configure-2: keep the resolved versions');
 }
 
 // Pass all forms of targets to the compat parser together with the Browserslist options.
@@ -139,6 +172,21 @@ deepStrictEqual(
   'configure-2 #13',
 );
 
+for (const invalid of [
+  { directory: '' },
+  { targets: 123 },
+  { targets: ['chrome 110', 123] },
+  { configPath: 123 },
+  { browserslistEnv: 123 },
+  { targets: { configPath: 123 } },
+  { targets: { browserslistEnv: 123 } },
+  { ignoreBrowserslistConfig: 'false' },
+]) {
+  throws(() => resolve({ scope: [], ...invalid }), /\[core-js\]/, 'configure-2: reject malformed options before lookup');
+}
+const unknownOptions = resolve({ scope: [], target: [], dir: '' }).warned;
+deepStrictEqual(unknownOptions.map(([code]) => code).toSorted(), ['configure:unknown:dir', 'configure:unknown:target'], 'configure-1: report each unknown option');
+
 const explicitTargets = Object.freeze({ browsers: ['chrome 110', 'firefox 100'], configPath: '/app', browserslistEnv: 'development' });
 deepStrictEqual(
   resolve({ scope: [], targets: explicitTargets, browserslistEnv: 'production' }).config.targets,
@@ -150,13 +198,15 @@ deepStrictEqual(
 // string: a route of `'/'` would otherwise produce `//<id>.js`, a protocol-relative URL that sends
 // the browser to a HOST named after the bundle instead of to us
 strictEqual(resolve({ scope: [], route: '/' }).config.route, '', 'serve-5 #17');
+strictEqual(resolve({ scope: [], route: '/100%' }).config.route, '/100%25', 'serve-5: encode a trailing percent sign');
+strictEqual(resolve({ scope: [], route: '/%2/%2f/' }).config.route, '/%252/%2f', 'serve-5: preserve complete escapes');
 strictEqual(resolve({ scope: [], route: '//' }).config.route, '', 'serve-5 #18');
 strictEqual(resolve({ scope: [], route: '/a/b/' }).config.route, '/a/b', 'serve-5 #19');
-strictEqual(resolve({ scope: [] }).config.route, '/__core-js', 'configure-2 #21');
+strictEqual(resolve({ scope: [] }).config.route, '/__core-js', 'configure-2 #21: route defaults to /__core-js');
 strictEqual(resolve({ scope: [], route: '/assets/..//app/' }).config.route, '/app', 'serve-5 #13');
 throws(() => resolve({ scope: [], route: 'core-js' }), /`route`/, 'serve-5 #20');
 
-strictEqual(resolve({ scope: [] }).config.delivery, 'bundle', 'configure-2 #22');
+strictEqual(resolve({ scope: [] }).config.delivery, 'bundle', 'configure-2 #22: delivery defaults to bundle');
 strictEqual(resolve({ scope: [], delivery: 'fixed' }).config.delivery, 'fixed', 'delivery accepts fixed');
 throws(() => resolve({ scope: [], delivery: 'single' }), /`delivery` has to be one of 'bundle', 'fixed'/, 'delivery rejects an unknown mode');
 throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'delivery rejects null');
@@ -164,7 +214,7 @@ throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'delivery rej
 // with no declaration the project browserslist config becomes one, and it is resolved HERE:
 // compat left to find it on its own would find it while building the baseline alone, leaving a
 // baseline narrower than the plan around it
-const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-service-'));
+const directory = await realpath(await mkdtemp(path.resolve(tmpdir(), 'core-js-service-')));
 
 const variables = ['NODE_ENV', 'BROWSERSLIST', 'BROWSERSLIST_CONFIG', 'BROWSERSLIST_ENV', 'BROWSERSLIST_STATS', 'BROWSERSLIST_ROOT_PATH'];
 const environment = variables.map(key => [key, process.env[key]]);
@@ -173,7 +223,7 @@ try {
   process.env.BROWSERSLIST_ROOT_PATH = directory;
   const resolved = resolve({ scope: ['es.array.at'], configPath: directory });
 
-  strictEqual(resolved.config.minify, true, 'configure-2 #2');
+  strictEqual(resolved.config.minify, true, 'configure-2 #2: minify defaults to true');
   ok(Object.isFrozen(resolved.config.scope), 'configure-2 #3');
   strictEqual(resolved.config.targets, null, 'configure-2 #4');
 
@@ -187,7 +237,14 @@ try {
   await fs.writeJson(manifest, { ...await fs.readJson(manifest), version: '4.0.8-alpha.3' });
   await fs.outputJson(join(builder, 'node_modules/core-js/package.json'), { version: '4.0.7-alpha.2' });
   const { default: installedService } = await import(pathToFileURL(join(app, 'index.js')));
-  const installed = installedService({ scope: [] }).config.versions;
+  const installedOptions = { scope: ['es.array.at'], targets: { ie: '11' } };
+  const instance = installedService(installedOptions);
+  const installed = instance.config.versions;
+  const versionWarnings = [];
+  const ignored = installedService({ ...installedOptions, version: '3.0.0', warn: message => versionWarnings.push(message) });
+  deepStrictEqual(ignored.plan, instance.plan, 'configure-2: a caller cannot override the installed version');
+  strictEqual(versionWarnings.length, 1, 'configure-1: warn once for the removed version option');
+  ok(versionWarnings[0].includes('version'), 'configure-1: name the removed version option');
   strictEqual(installed.coreJS, '4.0.7-alpha.2', 'configure-2: use the builder dependency');
   strictEqual(installed.builder, '4.0.8-alpha.3', 'configure-2: identify the installed builder');
   strictEqual(installed.compat, (await fs.readJson('packages/core-js-compat/package.json')).version, 'configure-2: identify installed compat');
@@ -215,16 +272,32 @@ try {
     [{ targets: [] }, null],
     [{ targets: {}, ignoreBrowserslistConfig: true }, null],
     [{ targets: {}, configPath: directory }, null],
+    [{ targets: '', configPath: directory }, null],
+    [{ targets: { browsers: '' }, configPath: directory }, null],
+    [{ targets: { configPath: directory, ignoreBrowserslistConfig: true } }, { chrome: '100' }],
+    [{ targets: { configPath: project, browserslistEnv: 'stats' }, configPath: null, browserslistEnv: null, ignoreBrowserslistConfig: null }, { chrome: '110' }],
     [{ targets: { chrome: '110' } }, { chrome: '110' }],
     [{ browserslistEnv: 'stats' }, { chrome: '110' }],
     [{ targets: { browserslistEnv: 'stats', configPath: project }, configPath: undefined }, { chrome: '110' }],
   ]) {
     const warnings = [];
     const service = await createServiceWithPlanner({ scope: [], configPath: project, ...options, warn: message => warnings.push(message) }, planWithDifferentEnvironment);
-    deepStrictEqual(service.plan.baseline.targets, expected, 'configure-2 #6');
-    deepStrictEqual(service.plan.byEngine.keys().toArray(), Object.keys(expected ?? {}), 'configure-2 #7');
-    strictEqual(warnings.length, expected === null ? 1 : 0, 'configure-2 #8');
+    const context = `configure-2: ${ JSON.stringify(options) }`;
+    deepStrictEqual(service.plan.baseline.targets, expected, `${ context } baseline targets`);
+    deepStrictEqual(service.plan.byEngine.keys().toArray(), Object.keys(expected ?? {}), `${ context } engine index`);
+    strictEqual(warnings.length, expected === null ? 1 : 0, `${ context } warning count`);
   }
+
+  let reads = 0;
+  const inherited = Object.create({
+    get configPath() { reads++; return project; },
+    get browserslistEnv() { reads++; return 'stats'; },
+  });
+  const selected = createService({ scope: ['es.array.at'], targets: inherited });
+  deepStrictEqual(selected.plan.baseline.targets, { chrome: '110' }, 'configure-2: use the selected environment');
+  const overridden = createService({ scope: [], targets: inherited, configPath: project, browserslistEnv: 'production' });
+  deepStrictEqual(overridden.plan.baseline.targets, { chrome: '100' }, 'configure-2: use the overriding environment');
+  strictEqual(reads, 2, 'configure-2: read only effective Browserslist settings once');
 
   const mobile = { scope: ['es.array.at'], configPath: project, browserslistEnv: 'mobile' };
   const warnings = [];
@@ -333,6 +406,20 @@ const direct = createService(options);
 const delegated = await createServiceWithPlanner(options, (config, warn) => createBuildPlan(structuredClone(config), warn));
 strictEqual(direct.plan.generation, delegated.plan.generation, 'buckets-4 #12');
 
+const notices = [];
+const noisy = await createServiceWithPlanner({
+  ...options,
+  compression: { gzip: { ...gzip, compressionLevel: 1, helper() { return 1; }, get unused() { throw new Error('read unknown option'); } } },
+  warn: message => notices.push(message),
+}, (config, warn) => createBuildPlan(structuredClone(config), warn));
+strictEqual(noisy.plan.generation, direct.plan.generation, 'configure-4: only codec options affect the generation');
+ok(notices.some(message => message.includes('gzip.compressionLevel')), 'configure-4: report the unsupported option');
+
+for (const invalid of [{ gzip: { level: 10 } }, { gzip: { windowBits: 8 } }, { br: { params: { quality: 4 } } }, { br: { params: 123 } }]) {
+  throws(() => createService({ scope: [], compression: invalid }), /level|params|quality|windowBits/, 'configure-4: validate options before warm-up');
+}
+
+throws(() => resolve({ scope: [], compression: { identity: true, gzip: undefined } }), /`compression.gzip`/, 'configure-4: explicitly undefined encoding');
 // a typo in an encoding name is a store that quietly holds less than asked
 throws(() => resolve({ scope: [], compression: { gzpi: true } }), /`compression.gzpi`/, 'configure-4 #5');
 throws(() => resolve({ scope: [], compression: [] }), /`compression`/, 'configure-4 #6');

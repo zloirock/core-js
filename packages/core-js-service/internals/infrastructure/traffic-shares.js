@@ -1,4 +1,4 @@
-import { agents } from 'caniuse-lite';
+import browserslist from 'browserslist';
 import { canonicalEngine } from '../domain/target.js';
 
 let byEngine = null;
@@ -7,19 +7,16 @@ let byEngine = null;
 function collectShares() {
   const collected = new Map();
 
-  for (const [name, agent] of Object.entries(agents)) {
+  for (const [target, share] of Object.entries(browserslist.usage.global)) {
+    const [name, version] = target.split(' ', 2);
+    if (!share || !/^\d/.test(version)) continue;
     const engine = canonicalEngine(name);
-    if (engine === null || !agent?.usage_global) continue;
+    if (engine === null) continue;
 
     let versions = collected.get(engine);
     if (!versions) collected.set(engine, versions = []);
-
-    for (const [version, share] of Object.entries(agent.usage_global)) {
-      if (!share) continue;
-      // Use the lower bound so visitors below a threshold stay in the preceding bucket.
-      const [lower] = String(version).split('-', 1);
-      if (/^\d/.test(lower)) versions.push([lower, share]);
-    }
+    // Assign ranges to the bucket containing their oldest version.
+    versions.push([version.split('-', 1)[0], share]);
   }
 
   return collected;

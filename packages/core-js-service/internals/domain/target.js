@@ -12,11 +12,8 @@ export function canonicalEngine(name) {
   const key = String(name).toLowerCase();
   if (engineNames.has(key)) return engineNames.get(key);
 
-  let resolved = null;
-  try {
-    const parsed = targetsParser({ [key]: '1' });
-    if (parsed.size === 1) [resolved] = parsed.keys();
-  } catch { /* A rejected name remains unresolved. */ }
+  const parsed = targetsParser({ [key]: '1', ignoreBrowserslistConfig: true });
+  const [resolved = null] = parsed.keys();
 
   engineNames.set(key, resolved);
   return resolved;
