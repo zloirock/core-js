@@ -166,7 +166,7 @@ function init() {
 
   function getRelativePath(href) {
     const parts = href.split(/[#?]/, 1)[0].split(/\/+/);
-    return decodeUnreserved(parts.slice(baseDepth).join('/')).replace(/\.html$/, '');
+    return decodeUnreserved(parts.slice(baseDepth).join('/')).replace(/\.html$/, '').replace(/(^|\/)index$/, '$1');
   }
 
   function setDefaultVersion() {
@@ -210,14 +210,20 @@ function init() {
     if (!docsMenuItems.length) return;
 
     const origin = `${ location.href.split('/', 3).join('/') }/`;
+    // A directory link can omit the trailing slash. Prefer an exact match if both foo.md and foo/index.md exist.
+    const alternate = page === 'docs/' ? null : path.endsWith('/') ? path.slice(0, -1) : `${ path }/`;
+    let fallback;
     for (const link of docsMenuItems) {
-      if (link.href.startsWith(origin) && getRelativePath(link.href) === path) {
+      if (!link.href.startsWith(origin)) continue;
+      const linkPath = getRelativePath(link.href);
+      if (linkPath === path) {
         setActiveDocsMenuItem(link);
         return;
       }
+      if (!fallback && linkPath === alternate) fallback = link;
     }
 
-    setActiveDocsMenuItem(docsMenuItems[0]);
+    setActiveDocsMenuItem(fallback ?? docsMenuItems[0]);
   }
 
   function initDocsMenu() {

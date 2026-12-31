@@ -36,9 +36,13 @@ function init() {
     const height = Math.max(clientHeight, window.visualViewport?.height || 0);
     if (scrollHeight - height - window.pageYOffset < 1) {
       // Several headings can share the same final scroll position. Prefer the requested one.
-      const { hash } = location;
+      // Firefox < 41 already decodes location.hash.
+      let id = location.href.replace(/^[^#]*#?/, '');
+      try {
+        id = decodeURIComponent(id);
+      } catch { /* malformed fragment */ }
       if (window.pageYOffset > 0) section = sections.at(-1);
-      if (hash) section = sections.slice(low).find(item => item.trigger.hash === hash) ?? section;
+      if (id) section = sections.slice(low).find(item => item.target.id === id) ?? section;
     }
 
     const nextLink = section?.trigger;
