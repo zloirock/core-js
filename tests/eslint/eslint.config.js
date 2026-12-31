@@ -963,8 +963,6 @@ const base = {
   'unicorn/prefer-promise-try': ERROR,
   // prefer `Promise.withResolvers()` when extracting resolver functions from `new Promise()`
   'unicorn/prefer-promise-with-resolvers': ERROR,
-  // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
-  'unicorn/prefer-queue-microtask': ERROR,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
   'unicorn/prefer-regexp-escape': ERROR,
   // prefer `Response.json()` over `new Response(JSON.stringify())`
@@ -1169,8 +1167,6 @@ const base = {
   'math/prefer-number-is-finite': ERROR,
   // enforce the use of `Number.isInteger()` instead of other checking ways
   'math/prefer-number-is-integer': ERROR,
-  // enforce the use of `Number.isNaN()` instead of other checking ways
-  'math/prefer-number-is-nan': ERROR,
   // enforce the use of `Number.isSafeInteger()` instead of other checking ways
   'math/prefer-number-is-safe-integer': ERROR,
   // enforce the use of `Number.MAX_SAFE_INTEGER` instead of other ways
@@ -1437,6 +1433,8 @@ const useES3Syntax = {
   'unicorn/prefer-logical-operator-over-ternary': OFF,
   // The autofix adds a trailing comma that ES3 cannot parse.
   'unicorn/prefer-object-define-properties': OFF,
+  // Switching to `Object.entries()` can introduce destructuring in callback parameters.
+  'unicorn/prefer-object-iterable-methods': OFF,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': OFF,
 };
@@ -1860,8 +1858,6 @@ const forbidES2015BuiltIns = {
   'math/prefer-number-is-finite': OFF,
   // enforce the use of `Number.isInteger()` instead of other checking ways
   'math/prefer-number-is-integer': OFF,
-  // enforce the use of `Number.isNaN()` instead of other checking ways
-  'math/prefer-number-is-nan': OFF,
   // enforce the use of `Number.isSafeInteger()` instead of other checking ways
   'math/prefer-number-is-safe-integer': OFF,
   // enforce the use of `Number.MAX_SAFE_INTEGER` instead of other ways
@@ -2167,8 +2163,6 @@ const forbidModernBuiltIns = {
   ...forbidES2023IntlBuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
-  // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
-  'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
 };
@@ -2317,8 +2311,6 @@ const nodePackages = {
   'unicorn/prefer-logical-operator-over-ternary': OFF,
   // prefer omitting the `catch` binding parameter
   'unicorn/prefer-optional-catch-binding': OFF,
-  // prefer `queueMicrotask()` over `process.nextTick()`, `setImmediate()`, and `setTimeout(..., 0)`
-  'unicorn/prefer-queue-microtask': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
   'es/no-atomics': ERROR,

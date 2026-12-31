@@ -76,7 +76,6 @@ core-js(-pure)/es|stable|actual|full/object/lookup-setter
 ## Examples
 The cloning and mixin examples preserve property attributes such as `writable` only if the engine supports property descriptors on plain objects.
 
-<!-- eslint-disable math/prefer-number-is-nan -- demonstrate Object.is with NaN -->
 ```js
 let foo = { q: 1, w: 2 };
 let bar = { e: 3, r: 4 };
