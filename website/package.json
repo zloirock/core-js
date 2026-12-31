@@ -11,7 +11,7 @@
     "@vitejs/plugin-legacy": "^8.2.7",
     "front-matter": "^4.0.2",
     "highlight.js": "^11.13.0",
-    "marked": "^18.4.4",
+    "marked": "^18.4.5",
     "marked-alert": "^2.1.2",
     "marked-gfm-heading-id": "^4.1.5",
     "parse5": "^8.1.1",

@@ -27,6 +27,11 @@ export default {
     // update only when needed to avoid noise
     test262: 'exclude',
   },
+  'tests/unit-karma': {
+    // The 4.2.4 browser adapter uses a template literal that IE11 and PhantomJS cannot parse.
+    // https://github.com/karma-runner/karma-qunit/issues/207
+    'karma-qunit': 'exclude',
+  },
   website: {
     // Vite 8.4.4 requires sass ^1.70.0
     sass: 'minor',
