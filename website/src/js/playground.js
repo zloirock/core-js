@@ -160,6 +160,17 @@ function init() {
     // Babel's typeof transform treats polyfilled Symbol objects as primitives.
     if (Object(value) !== value) return String(value);
 
+    if (visited.has(value)) return visited.get(value);
+
+    visited.set(value, '[Circular]');
+    const text = serializeContents(value, visited);
+    // Repeating long contents makes the output of nested shared references grow exponentially.
+    if (text.length > 100) visited.set(value, '[Repeated]');
+    else visited.delete(value);
+    return text;
+  }
+
+  function serializeContents(value, visited) {
     const builtIn = getBuiltInName(value);
     switch (builtIn) {
       case 'Promise': return 'Promise { <value> }';
@@ -186,17 +197,6 @@ function init() {
       return `${ value.name || 'Error' }: ${ value.message }`;
     }
 
-    if (visited.has(value)) return visited.get(value);
-
-    visited.set(value, '[Circular]');
-    const text = serializeContents(value, builtIn, visited);
-    // Repeating long contents makes the output of nested shared references grow exponentially.
-    if (text.length > 100) visited.set(value, '[Repeated]');
-    else visited.delete(value);
-    return text;
-  }
-
-  function serializeContents(value, builtIn, visited) {
     if (builtIn === 'Set') {
       const arr = [];
       // The collections of another window lack the polyfilled iterator in Chrome 38 and `forEach` in Firefox 15.
