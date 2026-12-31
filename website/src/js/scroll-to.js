@@ -19,6 +19,21 @@ export function revealMenuLink(panel, previousLink, link = panel?.querySelector(
   if (top < start || bottom > end) list.scrollTop += (top + bottom - start - end) / 2;
 }
 
+// Each layout scrolls a different container. Leave manual scrolling alone within the same layout.
+export function trackMenuLayout(panel, toggle) {
+  let narrow = Boolean(toggle.offsetWidth);
+  window.addEventListener('resize', () => {
+    const next = Boolean(toggle.offsetWidth);
+    if (next === narrow) return;
+    narrow = next;
+    const { activeElement } = document;
+    const links = panel.querySelector('.docs-links, .toc-links');
+    // Before the first heading there is no current section. Keep the first link in view.
+    const link = links.contains(activeElement) ? activeElement : links.querySelector('[aria-current]') ?? links.querySelector('a');
+    revealMenuLink(panel, null, link);
+  });
+}
+
 export default function scrollToElement(element, offset = 0) {
   if (typeof element !== 'object') {
     element = document.querySelector(element);

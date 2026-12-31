@@ -7,7 +7,7 @@ import json from 'highlight.js/lib/languages/json';
 import bash from 'highlight.js/lib/languages/bash';
 import plaintext from 'highlight.js/lib/languages/plaintext';
 import RunButtonPlugin from './hljs-run.js';
-import { revealMenuLink } from './scroll-to.js';
+import { revealMenuLink, trackMenuLayout } from './scroll-to.js';
 
 hljs.registerLanguage('js', javascript);
 hljs.registerLanguage('ts', typescript);
@@ -234,6 +234,7 @@ function init() {
     const { activeElement } = document;
     const focused = sectionMenu.querySelector('.docs-links').contains(activeElement);
     if (focused || !sectionMenu.scrollTop) revealMenuLink(sectionMenu, null, focused ? activeElement : undefined);
+    trackMenuLayout(sectionMenu, sectionMenuTrigger);
     // The logo can move the menu down when it loads.
     if (document.readyState !== 'complete') window.addEventListener('load', () => {
       if (sectionMenuTrigger?.offsetWidth) return;

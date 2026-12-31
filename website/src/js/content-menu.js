@@ -1,4 +1,4 @@
-import scrollToElement, { revealMenuLink, smoothScroll } from './scroll-to.js';
+import scrollToElement, { revealMenuLink, smoothScroll, trackMenuLayout } from './scroll-to.js';
 
 function getVisibleTarget(trigger) {
   const target = document.querySelector(trigger.dataset.hash);
@@ -85,6 +85,10 @@ function init() {
   document.addEventListener('scroll', observeMenu);
   document.addEventListener('toggle', updateSections, true);
   window.addEventListener('resize', updateSections);
+  // Reveal the link after the new layout has determined the current section.
+  trackMenuLayout(menu, menu.querySelector('.mobile-trigger'));
+  // Images can move the headings after DOMContentLoaded.
+  window.addEventListener('load', observeMenu);
   window.addEventListener('hashchange', observeMenu);
   // Back can also restore a different path or query, without a hashchange event.
   window.addEventListener('popstate', observeMenu);
