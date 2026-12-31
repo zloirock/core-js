@@ -1,4 +1,4 @@
-import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { once } from 'node:events';
@@ -31,8 +31,11 @@ try {
   await checkManifestRecovery();
   await checkLinkedEntry();
   await checkPlanFailure();
+  await checkBucketFailure();
   await checkRequestFailures();
   await checkShutdownWithActiveRequests();
+  await checkShutdownDuringPlan();
+  await checkShutdownBeforeClose();
   await checkShutdownDuringListen();
   await checkListenerErrors();
 } finally {
@@ -90,9 +93,9 @@ function launch(manifestPath, port, extra = {}, { script = entry, ipc = false, p
   return { child, exit, errors: () => errors };
 }
 
-function get(port, path, { headers = {}, timeout = 3000 } = {}) {
+function get(port, path, { headers = {}, timeout = 3000, agent } = {}) {
   return new Promise((resolve, reject) => {
-    const client = request({ host: '127.0.0.1', port, path, headers }, response => {
+    const client = request({ host: '127.0.0.1', port, path, headers, agent }, response => {
       const chunks = [];
       response.on('data', chunk => chunks.push(chunk));
       response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
@@ -247,6 +250,7 @@ async function checkVersionedReleases() {
   await symlink(join(deployment, 'current'), join(directory, 'linked'));
   const releaseCache = join(deployment, 'cache', digest, 'releases');
   const versions = {
+    BROWSERSLIST: 'chrome 140',
     CORE_JS_RELEASES_DIR: releases,
     CORE_JS_RELEASE_RETENTION_SECONDS: '3600',
     CORE_JS_MAX_PARALLEL_BUILDS: '1',
@@ -429,6 +433,8 @@ async function checkLinkedEntry() {
 async function checkPlanFailure() {
   const planPort = await freePort();
   const plan = launch(validPath, planPort, { CONTAINER_PLAN_FAILURE: '1' }, { script: fixtureEntry, ipc: true });
+  const messages = [];
+  plan.child.on('message', message => messages.push(message));
   const [message] = await within(once(plan.child, 'message'), 'manifest read');
   strictEqual(message, 'manifest read', 'container-process-1: read the manifest before planning');
   const planStatus = await until(planPort, response => JSON.parse(response.body).state === 'error', 'plan failure', plan.exit);
@@ -438,6 +444,44 @@ async function checkPlanFailure() {
   strictEqual(planScript.headers['cache-control'], 'no-store', 'container-process-1 #15');
   ok(plan.errors().includes('fixture plan failure'), 'container-process-1 #16');
   deepStrictEqual(await stop(plan), { code: 0, signal: null }, 'container-process-2 #11');
+  deepStrictEqual(messages, ['manifest read'], 'container-process-1: read the single manifest once through shutdown');
+}
+
+async function checkBucketFailure() {
+  const releases = join(directory, 'bucket-failure');
+  await mkdir(releases);
+  await publishRelease(releases, 'v7', ['es.array.at']);
+  for (const versioned of [false, true]) {
+    const port = await freePort();
+    const instance = launch(versioned ? undefined : join(releases, 'v7.json'), port, {
+      CORE_JS_RELEASES_DIR: versioned ? releases : undefined,
+      CONTAINER_BUCKET_FAILURE: '1',
+    }, { script: fixtureEntry });
+    const status = await until(
+      port,
+      response => response.status === 200 && JSON.parse(response.body).state === 'error',
+      'failed bucket',
+      instance.exit,
+      versioned ? '/status/v7' : '/status',
+    );
+    deepStrictEqual(JSON.parse(status.body), {
+      state: 'error',
+      baselineReady: true,
+      fullyWarmed: false,
+      errorCode: 'bundle_build_failed',
+    }, 'container-lifecycle-3: keep a failed bucket out of the ready state');
+    const script = await get(port, versioned ? '/polyfills/v7.js' : '/polyfills.js');
+    strictEqual(script.status, 200, 'container-lifecycle-2: fall back to the baseline');
+    const drained = once(instance.child.stderr, 'end');
+    await stop(instance);
+    await drained;
+    const incidents = instance.errors().split('\n').filter(line => line.includes('fixture compression failed') || line.includes('bundle_build_failed'));
+    strictEqual(incidents.length, 1, 'container-lifecycle-4: one log entry per failed build');
+    ok(incidents[0].includes('bundle_build_failed'), 'container-lifecycle-4: identify the incident');
+    ok(incidents[0].includes('fixture compression failed'), 'container-lifecycle-4: include the cause');
+    ok(/\b[\da-f]{16}\b/.test(incidents[0]), 'container-lifecycle-4: include the bundle ID');
+    if (versioned) ok(incidents[0].includes('[v7]'), 'container-lifecycle-4: identify the release');
+  }
 }
 
 async function checkRequestFailures() {
@@ -508,8 +552,43 @@ async function checkShutdownWithActiveRequests() {
   }
 }
 
-async function checkShutdownDuringListen() {
-  const starting = launch(validPath, await freePort(), {
+async function checkShutdownDuringPlan() {
+  const releases = join(directory, 'stop-plan');
+  await mkdir(releases);
+  await publishRelease(releases, 'release-42', ['es.array.to-reversed']);
+  const planning = launch(undefined, await freePort(), { CORE_JS_RELEASES_DIR: releases }, {
+    ipc: true,
+    preload: new URL('./container-plan-gate.mjs', import.meta.url),
+  });
+  strictEqual((await within(once(planning.child, 'message'), 'worker plan', 10000))[0], 'planning', 'container-plan-worker-2: plan in progress');
+  deepStrictEqual(await stop(planning), { code: 0, signal: null }, 'container-plan-worker-2: shutdown settles the pending plan');
+  ok(!planning.errors().includes('plan_failed'), 'container-lifecycle-4: shutdown does not report a failed plan');
+}
+
+async function checkShutdownBeforeClose() {
+  const releases = join(directory, 'stop-scan');
+  await mkdir(releases);
+  const port = await freePort();
+  const instance = launch(undefined, port, { CORE_JS_RELEASES_DIR: releases, CONTAINER_HOLD_CLOSE: '1' }, { script: fixtureEntry, ipc: true });
+  const messages = [];
+  instance.child.on('message', message => messages.push(message));
+  await until(port, response => JSON.parse(response.body).state === 'ready', 'initial scan', instance.exit);
+  const closing = new Promise(resolve => instance.child.on('message', message => {
+    if (message === 'closing') resolve();
+  }));
+  instance.child.kill('SIGINT');
+  await within(closing, 'hold the listener open after shutdown');
+  ok(messages.includes('scan'), 'container-process-2: the catalog was scanned');
+  await rejects(get(port, '/status', { agent: false }), { code: 'ECONNRESET' }, 'container-process-2: drop new connections before the listener closes');
+  // Keep the listener open past the next one-second catalog poll.
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  strictEqual(messages.at(-1), 'closing', 'container-process-2: no further scans during shutdown');
+  instance.child.send('close');
+  deepStrictEqual(await within(instance.exit, 'close after shutdown'), { code: 0, signal: null }, 'container-process-2: stop the listener');
+}
+
+async function checkShutdownDuringListen(occupiedPort) {
+  const starting = launch(validPath, occupiedPort ?? await freePort(), {
     HOST: 'localhost',
     CONTAINER_HOLD_LOOKUP: '1',
     CONTAINER_PLAN_FAILURE: '1',
@@ -521,6 +600,11 @@ async function checkShutdownDuringListen() {
   const messages = [];
   starting.child.on('message', message => messages.push(message));
   starting.child.send('resume lookup');
+  if (occupiedPort) {
+    deepStrictEqual(await within(starting.exit, 'listen failure during shutdown'), { code: 1, signal: null }, 'container-process-2: startup failed');
+    deepStrictEqual(messages, ['EADDRINUSE'], 'container-process-2: report only the original listen error');
+    return;
+  }
   deepStrictEqual(await within(starting.exit, 'shutdown during listen'), { code: 0, signal: null }, `container-process-2 #19: ${ starting.errors() }`);
   deepStrictEqual(messages, [], 'container-process-2: shutdown skips reading the manifest');
   ok(!starting.errors().includes('plan_failed'), 'container-process-2 #20: shutdown skips manifest preparation');
@@ -535,6 +619,7 @@ async function checkListenerErrors() {
   const occupied = createServer();
   await new Promise((resolve, reject) => occupied.once('error', reject).listen(0, '127.0.0.1', resolve));
   try {
+    await checkShutdownDuringListen(occupied.address().port);
     const listener = launch(validPath, occupied.address().port);
     const result = await within(listener.exit, 'listener failure exit');
     notStrictEqual(result.code, 0, 'container-process-2 #7');

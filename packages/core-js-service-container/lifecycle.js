@@ -1,5 +1,14 @@
 import { aborted } from 'node:util';
+import { PLANNER_CLOSED } from './release-planner.js';
 import report from './report.js';
+
+function isCancellation(error, signal) {
+  return signal?.aborted && (error === signal.reason || error?.name === 'AbortError' || error === PLANNER_CLOSED);
+}
+
+function isReadError(error) {
+  return typeof error?.syscall === 'string';
+}
 
 async function observe(promise) {
   try {
@@ -10,11 +19,13 @@ async function observe(promise) {
 }
 
 export default function createLifecycle({ load, createService, log, retryManifestRead = false, signal: shutdownSignal }) {
+  const bucketFailures = [];
   let prepared;
   let started;
   let serveScript;
   let fullyWarmed = false;
   let errorCode;
+  let lastReadFailure;
 
   function fail(code, detail) {
     errorCode = code;
@@ -32,12 +43,17 @@ export default function createLifecycle({ load, createService, log, retryManifes
   }
 
   async function prepare(withdrawalSignal) {
+    if (shutdownSignal?.aborted || withdrawalSignal?.aborted) return;
     let modules;
     try {
       modules = await load();
     } catch (error) {
-      if (retryManifestRead && typeof error?.syscall === 'string') {
-        if (errorCode !== 'manifest_unavailable') fail('manifest_unavailable', error);
+      if (isCancellation(error, shutdownSignal) || isCancellation(error, withdrawalSignal)) return;
+      const errors = error instanceof AggregateError ? error.errors : [error];
+      if (retryManifestRead && errors.length && errors.every(isReadError)) {
+        const failure = JSON.stringify(errors.map(({ code, syscall, path, message }) => [code, syscall, path, message]));
+        if (failure !== lastReadFailure) fail('manifest_unavailable', error);
+        lastReadFailure = failure;
         return false;
       }
       fail('manifest_invalid', error);
@@ -48,18 +64,21 @@ export default function createLifecycle({ load, createService, log, retryManifes
       ? AbortSignal.any([shutdownSignal, withdrawalSignal])
       : shutdownSignal ?? withdrawalSignal;
     if (signal?.aborted) return;
+    lastReadFailure = undefined;
     errorCode = undefined;
 
     let service;
     try {
-      service = await createService(modules);
+      service = await createService(modules, (id, error) => {
+        bucketFailures.push(`${ id } (${ error?.message ?? error })`);
+      });
       if (signal?.aborted) {
         // Construction already started reading the cache. Finish before handing it to a replacement.
         await service.bundles.has(service.plan.baseline.bundleId);
         return;
       }
     } catch (error) {
-      fail('plan_failed', error);
+      if (!isCancellation(error, signal)) fail('plan_failed', error);
       return;
     }
 
@@ -95,7 +114,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
     if ('error' in outcome) {
       fail('bundle_build_failed', outcome.error);
     } else if (outcome.result.failed.length) {
-      fail('bundle_build_failed', outcome.result.failed);
+      fail('bundle_build_failed', bucketFailures.length ? bucketFailures : outcome.result.failed);
     } else if (!baseline.signal?.aborted) {
       fullyWarmed = true;
     }

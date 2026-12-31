@@ -1,6 +1,11 @@
-import { join, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 const POSITIVE_DECIMAL = /^[1-9]\d*$/;
+
+// Appending a separator to a bare drive would change C: into the drive root.
+function directoryPath(value) {
+  return sep === '\\' && /^[a-z]:$/i.test(value) ? resolve(value) : value;
+}
 
 export function configFromEnv(env, builtCacheKey) {
   const manifestPath = env.CORE_JS_MANIFEST_PATH;
@@ -20,7 +25,7 @@ export function configFromEnv(env, builtCacheKey) {
       !POSITIVE_DECIMAL.test(retention) || !Number.isSafeInteger(Number(retention)))) {
       throw new TypeError('CORE_JS_RELEASE_RETENTION_SECONDS must be a positive decimal integer');
     }
-    releases = { directory: releasesDir, retentionSeconds: retention === undefined ? 7 * 24 * 60 * 60 : Number(retention) };
+    releases = { directory: directoryPath(releasesDir), retentionSeconds: retention === undefined ? 7 * 24 * 60 * 60 : Number(retention) };
   } else if (typeof manifestPath !== 'string' || !manifestPath) {
     throw new TypeError('CORE_JS_MANIFEST_PATH must be a nonempty string');
   } else if (retention !== undefined) {
@@ -46,7 +51,7 @@ export function configFromEnv(env, builtCacheKey) {
       throw new TypeError('CORE_JS_CACHE_DIR requires a built cache key or a valid CORE_JS_IMAGE_DIGEST');
     }
     const digest = cacheKey.slice('sha256:'.length);
-    cacheDirectory = sep === '/' && cacheRoot.split('/').includes('..') ? `${ cacheRoot }/${ digest }` : join(cacheRoot, digest);
+    cacheDirectory = sep === '/' && cacheRoot.split('/').includes('..') ? `${ cacheRoot }/${ digest }` : join(directoryPath(cacheRoot), digest);
   }
 
   return {

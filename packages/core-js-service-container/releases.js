@@ -14,11 +14,11 @@ export default function createReleases({ directory, retentionSeconds, createLife
   const entries = new Map();
   const pending = { baseline: new Map(), buckets: new Map() };
   const deferredReads = new Set();
-  let knownFiles = new Set();
+  let knownEntries = new Map();
   let unconfirmedRetirements = new Map();
   // A failed directory scan pauses all releases. An entry failure pauses only that release.
   let unreadableReleases = null;
-  let state = 'started';
+  let scanFailures;
   let stopped = false;
   let cancelPoll;
   let warming = false;
@@ -67,8 +67,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
         deferredReads.clear();
         if (entry) {
           entry.phase = 'running';
-          entry.cancelWarmup = undefined;
           await entry.lifecycle.start();
+          entry.cancelWarmup = undefined;
           entry.phase = 'done';
         }
       }
@@ -97,10 +97,13 @@ export default function createReleases({ directory, retentionSeconds, createLife
     } else entry.phase = 'done';
   }
 
-  function failScan(error) {
-    if (stopped || state === 'error') return;
-    state = 'error';
-    report(() => log('releases_unavailable', error), 'service container releases_unavailable', error);
+  function reportFailures(failures) {
+    for (const [name, error] of failures) {
+      const previous = scanFailures?.get(name);
+      if (previous && previous.code === error.code && previous.syscall === error.syscall && previous.message === error.message) continue;
+      report(() => log('releases_unavailable', error), 'service container releases_unavailable', error);
+    }
+    scanFailures = failures;
   }
 
   function updateEntries(manifests, retired) {
@@ -114,7 +117,11 @@ export default function createReleases({ directory, retentionSeconds, createLife
         pending.baseline.delete(release);
         pending.buckets.delete(release);
         // The next scan could register the same ID and reuse its cache.
-        if (entry.cancelWarmup) withdrawn.push(entry.cancelWarmup());
+        if (entry.cancelWarmup) {
+          const outcome = entry.cancelWarmup();
+          // The serial warm-up loop already waits for running builds before handing off the cache.
+          if (entry.phase === 'buckets') withdrawn.push(outcome);
+        }
         // A baseline batch can outlive the registration and retain its entire cache.
         entry.lifecycle = undefined;
         continue;
@@ -153,37 +160,45 @@ export default function createReleases({ directory, retentionSeconds, createLife
       scan = await scanFiles(names);
     } catch (error) {
       unreadableReleases = null;
-      failScan(error);
+      if (!stopped) reportFailures(new Map([[null, error]]));
       return;
     }
     if (stopped) return;
-    knownFiles = scan.seenFiles;
+    knownEntries = scan.seenEntries;
     unconfirmedRetirements = scan.unconfirmed;
     unreadableReleases = scan.unreadable;
 
     await updateEntries(scan.manifests, scan.retired);
     if (stopped) return;
-    if (scan.failure) failScan(scan.failure);
-    else state = 'ready';
+    reportFailures(scan.failures);
     if (!warming && hasPendingWork()) warmReleases();
   }
 
   async function scanFiles(names, retry = true) {
+    const unresolved = [];
     const manifests = new Set();
-    const seenFiles = new Set();
+    const seenEntries = new Map();
     const retired = new Map();
     const unconfirmed = new Map();
     const unreadable = new Set();
-    let failure;
+    const failures = new Map();
 
     // A published name can outlive its target during a projected volume update.
-    function recordEntryError(name, release, retiredAt, error) {
-      const known = knownFiles.has(name);
-      if (known) seenFiles.add(name);
+    function recordEntryError(name, release, retiredAt, error, link = false) {
+      const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP';
+      const previousKind = knownEntries.get(name);
+      // A directory name alone cannot establish a retirement deadline.
+      if ((!link && previousKind === 'other')
+        || (previousKind === 'link-other' && (!link || !missing))) {
+        seenEntries.set(name, previousKind);
+        failures.set(name, error);
+        return;
+      }
+      const known = previousKind === 'file';
+      if (known) seenEntries.set(name, 'file');
 
       if (retiredAt !== Infinity) recordRetirement(unconfirmed, release, retiredAt);
-      const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP';
-      if (!known && missing && !isExpired(retiredAt)) return;
+      if (link && !known && missing && !isExpired(retiredAt)) return;
 
       unreadable.add(release);
       if (retiredAt === Infinity) {
@@ -192,7 +207,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
         const previous = Math.min(entries.get(release)?.retiredAt ?? Infinity, unconfirmedRetirements.get(release) ?? Infinity);
         if (previous !== Infinity) recordRetirement(unconfirmed, release, previous);
       }
-      failure ??= error;
+      failures.set(name, error);
     }
 
     // Cleanup removes the manifest before its retirement marker. Read them in reverse order.
@@ -206,10 +221,12 @@ export default function createReleases({ directory, retentionSeconds, createLife
 
       const path = entryPath(name);
       let entry;
+      let link;
       try {
         entry = await lstat(path);
         if (stopped) return;
-        if (entry.isSymbolicLink()) entry = await stat(path);
+        link = entry.isSymbolicLink();
+        if (link) entry = await stat(path);
       } catch (error) {
         if (stopped) return;
         // Losing the whole mount must not withdraw every registration.
@@ -217,19 +234,37 @@ export default function createReleases({ directory, retentionSeconds, createLife
         if (!entry && error.code === 'ENOENT') {
           // A mount update can briefly hide a name that is still registered.
           if (retry) return scanFiles(await readdir(directory), false);
-          if (!(await stat(directory)).isDirectory()) throw error;
+          unresolved.push({ name, release, retiredAt, error });
           continue;
         }
-        recordEntryError(name, release, retiredAt, error);
+        recordEntryError(name, release, retiredAt, error, link);
         continue;
       }
-      if (!entry.isFile()) continue;
+      if (!entry.isFile()) {
+        if (link && knownEntries.get(name) === 'file') {
+          recordEntryError(name, release, retiredAt, new Error(`expected a regular file: ${ path }`));
+        } else seenEntries.set(name, link ? 'link-other' : 'other');
+        continue;
+      }
 
-      seenFiles.add(name);
+      seenEntries.set(name, 'file');
       if (retiredAt === Infinity) manifests.add(release);
       else recordRetirement(retired, release, retiredAt);
     }
-    return { manifests, seenFiles, retired, unconfirmed, unreadable, failure };
+    if (unresolved.length) {
+      if (stopped) return;
+      const listed = new Set(await readdir(directory));
+      for (const name of seenEntries.keys()) {
+        if (!listed.has(name)) seenEntries.delete(name);
+      }
+      for (const release of manifests) {
+        if (!listed.has(`${ release }.json`)) manifests.delete(release);
+      }
+      for (const { name, release, retiredAt, error } of unresolved) {
+        if (listed.has(name)) recordEntryError(name, release, retiredAt, error);
+      }
+    }
+    return { manifests, seenEntries, retired, unconfirmed, unreadable, failures };
   }
 
   async function poll() {
@@ -244,7 +279,8 @@ export default function createReleases({ directory, retentionSeconds, createLife
       if (entry && withinRetention(release, entry.retiredAt)) return entry.lifecycle;
     },
     status() {
-      return { state, ...state === 'error' ? { errorCode: 'releases_unavailable' } : {} };
+      if (scanFailures?.size) return { state: 'error', errorCode: 'releases_unavailable' };
+      return { state: scanFailures ? 'ready' : 'started' };
     },
     start: poll,
     stop() {

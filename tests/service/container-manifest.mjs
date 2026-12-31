@@ -28,6 +28,10 @@ try {
   await writeFile(file, '{ bad json');
   await rejects(loadManifest(file), 'container-manifest-2 #3');
 
+  for (const name of ['actual', 'es', 'es.array', 'es.array.*', 'core-js/actual/array/at', '__proto__', 'constructor', 'toString']) {
+    await writeFile(file, JSON.stringify({ modules: ['es.array.at', name] }));
+    await rejects(loadManifest(file), TypeError, `container-manifest-2: reject ${ name } after a valid module`);
+  }
   const invalid = [
     null,
     [],

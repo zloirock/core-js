@@ -17,16 +17,16 @@ import normalizeHeaders from './internals/ui/normalize-headers.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
-export default function createRuntime(options = {}, { loadRetained = true } = {}) {
+export default function createRuntime(options = {}, { loadRetained = true, onBucketFailure } = {}) {
   const { config, warn } = configureService(options);
-  return assembleService(config, createBuildPlan(config, warn), warn, { loadRetained });
+  return assembleService(config, createBuildPlan(config, warn), warn, { loadRetained, onBucketFailure });
 }
 
-export async function createServiceWithPlanner(options, preparePlan) {
+export async function createServiceWithPlanner(options, preparePlan, onBucketFailure) {
   const { config, warn } = configureService(options);
   const plannerConfig = preparePlannerConfig(config, warn);
   const plan = await preparePlan(plannerConfig, warn);
-  return assembleService(config, plan, warn).service;
+  return assembleService(config, plan, warn, { onBucketFailure }).service;
 }
 
 function configureService(options) {
@@ -34,7 +34,7 @@ function configureService(options) {
   return { config: configure(options, { warn, resolveVersions }), warn };
 }
 
-function assembleService(config, plan, report, { loadRetained = true } = {}) {
+function assembleService(config, plan, report, { loadRetained = true, onBucketFailure }) {
   const warn = runtimeWarn(report);
   const plannedModules = new Map(plan.buckets.map(bucket => [bucket.bundleId, bucket.modules]));
   plannedModules.set(plan.baseline.bundleId, plan.baseline.modules);
@@ -48,7 +48,13 @@ function assembleService(config, plan, report, { loadRetained = true } = {}) {
     warn,
   });
   const resolve = createResolver({ parseUserAgent });
-  const warm = createWarm(plan, { bundles, build: createBuilder(config), maxParallelBuilds: config.maxParallelBuilds, warn });
+  const warm = createWarm(plan, {
+    bundles,
+    build: createBuilder(config),
+    maxParallelBuilds: config.maxParallelBuilds,
+    warn,
+    onBucketFailure,
+  });
   const chooseFromNormalizedHeaders = createChooseBundle(plan, { resolve, data, external, listModules: createListModules(config) });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
   const serveOptions = {

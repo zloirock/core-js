@@ -1,4 +1,5 @@
-import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
@@ -24,9 +25,21 @@ async function within(promise, label = 'plan') {
 
 const planner = createReleasePlanner();
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-planner-'));
+const launched = once(process, 'worker');
+let exited;
 try {
-  const invalid = createServiceWithPlanner({ scope: ['not.a.module'], targets: { ie: '11' } }, planner.plan);
-  await rejects(() => within(invalid), TypeError, 'container-plan-worker-2 #9: the real worker reports a rejected plan');
+  const rejected = { scope: ['not.a.module'], targets: { node: '22' } };
+  const expected = [];
+  const warnings = [];
+  throws(() => createService({ ...rejected, warn: message => expected.push(message) }), TypeError, 'container-plan-worker-1: reject the same invalid plan on the main thread');
+  const invalid = createServiceWithPlanner({ ...rejected, warn: message => warnings.push(message) }, planner.plan);
+  await rejects(() => within(invalid), { name: 'TypeError', message: /not\.a\.module/ }, 'container-plan-worker-2 #9: the real worker reports a rejected plan');
+  ok(expected.length, 'container-plan-worker-1: the rejected plan produces warnings');
+  deepStrictEqual(warnings, expected, 'container-plan-worker-1: forward warnings from a rejected plan');
+  const [worker] = await within(launched, 'worker launch');
+  exited = once(worker, 'exit');
+  // Observe a crash immediately, even if a failed plan sends us straight to cleanup.
+  Promise.allSettled([exited]);
   // The worker itself warns about targets without a browser.
   for (const [scope, targets] of [
     [['es.array.at'], { node: '22' }],
@@ -47,6 +60,8 @@ try {
     deepStrictEqual(workerWarnings, synchronousWarnings, 'container-plan-worker-1 #3: preserve planning warnings');
   }
 
+  notStrictEqual(worker.threadId, -1, 'container-plan-worker-2: the worker stays available after a rejected plan');
+
   class GzipOptions {
     strategy = 0;
     level = 9;
@@ -63,7 +78,7 @@ try {
     deepStrictEqual(delegated.plan, direct.plan, 'warm-3: the build limit does not affect the plan');
     strictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #13: worker preserves compression settings');
     const second = delegated.start();
-    strictEqual(await second.ready, false, 'warm-1 #2: reuse the baseline across planners');
+    strictEqual(await second.ready, false, 'warm-2: reuse the baseline across planners');
     await second.warmed;
   }
 
@@ -97,6 +112,8 @@ try {
     console.warn(`could not remove ${ directory }: ${ error.message }`);
   }
 }
+
+await within(exited, 'container-plan-worker-2: the worker exits on close');
 
 const faultEntry = new URL(`data:text/javascript,${ encodeURIComponent(`
   import { parentPort, threadId } from 'node:worker_threads';

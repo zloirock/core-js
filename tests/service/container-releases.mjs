@@ -30,6 +30,7 @@ function controlledReleases(options) {
     scan() {
       const poll = nextPoll;
       nextPoll = undefined;
+      strictEqual(typeof poll, 'function', 'container-releases-2: expected another scan to be scheduled');
       return poll();
     },
   };
@@ -38,6 +39,7 @@ function controlledReleases(options) {
 const directory = await mkdtemp(path.resolve(tmpdir(), 'core-js-releases-'));
 const releases = join(directory, 'manifests');
 let now = 110000;
+const registered = [];
 const started = [];
 const incidents = [];
 const registry = controlledReleases({
@@ -45,14 +47,18 @@ const registry = controlledReleases({
   retentionSeconds: 60,
   now: () => now,
   createLifecycle(path, release) {
+    registered.push(release);
     return { prepareBaseline: () => true, start() { started.push(release); } };
   },
   log(code, error) { incidents.push([code, error]); },
 });
 
 async function until(check) {
-  const signal = AbortSignal.timeout(5000);
-  while (!check()) await setTimeout(20, undefined, { signal });
+  const deadline = Date.now() + 5000;
+  while (!check()) {
+    if (Date.now() >= deadline) throw new Error(`container-releases: timed out waiting for ${ check }`);
+    await setTimeout(20);
+  }
 }
 
 async function checkBaselinePriority(path) {
@@ -385,10 +391,12 @@ async function checkEntryFailures(folder) {
     return names;
   });
   const metadata = mock.method(fs.promises, 'lstat', async path => {
+    if (path === first && mode === 'still listed') throw Object.assign(new Error('mount update'), { code: 'ENOENT' });
     if (path === first && mode === 'replacing') {
       mode = 'replaced';
       throw Object.assign(new Error('mount update'), { code: 'ENOENT' });
     }
+    if (path === first && mode === 'directory error') throw Object.assign(new Error('mount unavailable'), { code: 'ENOTDIR' });
     if (path === first && mode === 'lost mount') await rename(folder, hidden);
     if (path === first && mode === 'replaced with file') {
       await rename(folder, hidden);
@@ -414,6 +422,14 @@ async function checkEntryFailures(folder) {
     mode = 'unrelated';
     await catalog.scan();
     strictEqual(catalog.status().state, 'ready', 'container-releases-2: recover from the metadata failure');
+    mode = 'directory error';
+    await rm(second);
+    await catalog.scan();
+    notStrictEqual(catalog.get('second'), undefined, 'container-releases-2: ENOTDIR invalidates the entire listing');
+    await writeFile(second, EMPTY_MANIFEST);
+    mode = 'unrelated';
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'ready', 'container-releases-2: recover after ENOTDIR');
     mode = 'lost mount';
     await catalog.scan();
     strictEqual(catalog.get('first'), active, 'container-releases-2: keep registrations when the folder disappears');
@@ -431,6 +447,12 @@ async function checkEntryFailures(folder) {
     mode = 'replacing';
     await catalog.scan();
     strictEqual(catalog.get('first'), active, 'container-releases-2: preserve a registration across a mount update');
+    mode = 'still listed';
+    await rm(second);
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: report the unresolved name');
+    strictEqual(catalog.get('first'), active, 'container-releases-2: a second missing lookup does not confirm removal');
+    strictEqual(catalog.get('second'), undefined, 'container-releases-2: withdraw an independently removed neighbor');
     mode = 'withdrawn';
     await catalog.scan();
     strictEqual(catalog.get('first'), undefined, 'container-releases-2: withdraw a vanished entry');
@@ -443,13 +465,14 @@ async function checkEntryFailures(folder) {
   }
 }
 
-async function checkExpiredCleanup(folder) {
+async function checkExpiredCleanup(folder, afterManifest) {
   const manifest = join(folder, 'old.json');
   const marker = join(folder, 'old.retired.100');
   let clock = 102000;
   const catalog = controlledReleases({
     directory: folder,
     retentionSeconds: 5,
+    log() { /* checked through status */ },
     now: () => clock,
     createLifecycle: () => ({ prepareBaseline() { /* no builds */ } }),
   });
@@ -461,18 +484,45 @@ async function checkExpiredCleanup(folder) {
   clock = 106000;
   strictEqual(catalog.get('old'), undefined, 'container-releases-3: expired before cleanup');
 
-  const listing = mock.method(fs.promises, 'readdir', async path => (await readdir(path)).sort());
-  const metadata = mock.method(fs.promises, 'lstat', async path => {
-    if (path === marker) {
+  let removing = false;
+  let manifestRead = false;
+  const listing = mock.method(fs.promises, 'readdir', async path => {
+    if (afterManifest && removing && manifestRead) {
       await rm(manifest);
       await rm(marker);
     }
+    return (await readdir(path)).sort();
+  });
+  const metadata = mock.method(fs.promises, 'lstat', async path => {
+    if (path === marker) {
+      if (removing && !afterManifest) {
+        await rm(manifest);
+        await rm(marker);
+      } else throw Object.assign(new Error('marker unavailable'), { code: 'ENOENT' });
+    }
+    if (path === manifest && removing) manifestRead = true;
     return lstat(path);
   });
   syncBuiltinESMExports();
   try {
     await catalog.scan();
+    strictEqual(catalog.get('old'), undefined, 'container-releases-3: two missed lookups cannot restore an expired release');
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: report the failed scan');
+    removing = true;
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'ready', 'container-releases-2: recover on the next scan');
     strictEqual(catalog.get('old'), undefined, 'container-releases-3: concurrent cleanup cannot restore an expired release');
+
+    if (process.platform !== 'win32') {
+      removing = false;
+      await symlink('republished', manifest);
+      await catalog.scan();
+      strictEqual(catalog.status().state, 'ready', 'container-releases-2: a new dangling link does not inherit the removed file type');
+      strictEqual(catalog.get('old'), undefined, 'container-releases-2: wait for the new target');
+      await writeFile(join(folder, 'republished'), EMPTY_MANIFEST);
+      await catalog.scan();
+      notStrictEqual(catalog.get('old'), undefined, 'container-releases-2: register the republished manifest');
+    }
   } finally {
     metadata.mock.restore();
     listing.mock.restore();
@@ -550,20 +600,73 @@ async function checkStopDuringScan(folder) {
   await writeFile(join(folder, 'second.json'), EMPTY_MANIFEST);
   let stopped = false;
   const afterStop = [];
+  const target = mock.method(fs.promises, 'stat');
   const metadata = mock.method(fs.promises, 'lstat', async path => {
     if (stopped) afterStop.push(path);
     catalog.stop();
     stopped = true;
-    return lstat(path);
+    return { isSymbolicLink: () => true };
   });
   syncBuiltinESMExports();
   try {
     await catalog.start();
     strictEqual(stopped, true, 'container-releases-2: stop during metadata lookup');
+    strictEqual(catalog.canScan, false, 'container-releases-2: no new timer after shutdown');
     deepStrictEqual(afterStop, [], 'container-releases-2: do not start more reads after shutdown');
+    strictEqual(target.mock.callCount(), 0, 'container-releases-2: do not follow the link after shutdown');
   } finally {
     metadata.mock.restore();
+    target.mock.restore();
     syncBuiltinESMExports();
+    catalog.stop();
+  }
+}
+
+async function checkActiveWithdrawal(folder) {
+  const manifest = join(folder, 'active.json');
+  const gate = Promise.withResolvers();
+  const published = [];
+  let building = false;
+  let overlap = false;
+  const catalog = controlledReleases({
+    directory: folder,
+    retentionSeconds: 60,
+    createLifecycle: () => createLifecycle({
+      load: () => ['es.array.at', 'es.object.group-by'],
+      createService(scope) {
+        if (building) overlap = true;
+        const { service, bundles } = createRuntime({ scope, targets: { chrome: '80' }, maxParallelBuilds: 1 });
+        const { put } = bundles;
+        bundles.put = async (id, bundle) => {
+          if (id !== service.plan.baseline.bundleId) {
+            published.push(service);
+            building = true;
+            await gate.promise;
+            building = false;
+          }
+          return put(id, bundle);
+        };
+        return service;
+      },
+    }),
+  });
+  try {
+    await mkdir(folder);
+    await writeFile(manifest, EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => building);
+    await rm(manifest);
+    await catalog.scan();
+    strictEqual(catalog.get('active'), undefined, 'container-releases-2: withdraw the unavailable release');
+    await writeFile(manifest, EMPTY_MANIFEST);
+    await catalog.scan();
+    gate.resolve();
+    await until(() => catalog.get('active').status().fullyWarmed);
+    strictEqual(overlap, false, 'container-releases-5: drain the old build before handing off');
+    strictEqual(published.filter(owner => owner === published[0]).length, 1, 'container-releases-5: stop taking new buckets');
+    strictEqual(published.length > 2, true, 'container-releases-5: the replacement finishes both buckets');
+  } finally {
+    gate.resolve();
     catalog.stop();
   }
 }
@@ -642,18 +745,193 @@ async function checkEarlyWithdrawal(folder, phase) {
   }
 }
 
+async function checkNames(folder) {
+  const long = `9${ 'a'.repeat(63) }`;
+  const accepted = [];
+  const catalog = controlledReleases({
+    directory: folder,
+    retentionSeconds: 1,
+    now: () => 1_000_000_000_002_000,
+    createLifecycle(path, release) {
+      accepted.push(release);
+      return { prepareBaseline() { /* only registration matters */ } };
+    },
+  });
+  try {
+    await mkdir(folder);
+    for (const name of ['0', long, `${ long }a`, 'Upper', '1.2.3', '-start', 'zero', 'long', 'later']) {
+      await writeFile(join(folder, `${ name }.json`), EMPTY_MANIFEST);
+    }
+    for (const marker of ['zero.retired.0', 'long.retired.100000000000', 'later.retired.10000000000', '0.retired.01', '0.retired.-1', '0.retired.1000000000000']) {
+      await writeFile(join(folder, marker), '');
+    }
+    await catalog.start();
+    deepStrictEqual(accepted.toSorted(), ['0', long], 'container-releases-2: accept valid IDs and ignore malformed deadlines');
+  } finally {
+    catalog.stop();
+  }
+}
+
+async function checkScanFailures(folder) {
+  const errors = [];
+  const prepared = [];
+  const catalog = controlledReleases({
+    directory: folder,
+    retentionSeconds: 60,
+    createLifecycle: (path, release) => ({ prepareBaseline() { prepared.push(release); } }),
+    log(code, error) { errors.push([code, error.path, error.code]); },
+  });
+  const marker = join(folder, 'active.retired.0');
+  const active = join(folder, 'active.json');
+  const other = join(folder, 'other.json');
+  const link = join(folder, 'new.json');
+  const failures = new Map();
+  const metadata = mock.method(fs.promises, 'lstat', async path => {
+    if (path === link || path === other) return { isSymbolicLink: () => true };
+    if (failures.has(path)) throw Object.assign(new Error('unavailable'), { path, code: failures.get(path) });
+    return lstat(path);
+  });
+  const target = mock.method(fs.promises, 'stat', async path => {
+    if (failures.has(path)) throw Object.assign(new Error('unavailable'), { path, code: failures.get(path) });
+    return stat(path);
+  });
+  syncBuiltinESMExports();
+  try {
+    await mkdir(folder);
+    await mkdir(marker);
+    for (const path of [active, other, link]) await writeFile(path, EMPTY_MANIFEST);
+    failures.set(link, 'ENOENT');
+    await catalog.start();
+    const original = catalog.get('active');
+    const linked = catalog.get('other');
+    notStrictEqual(original, undefined, 'container-releases-2: a directory is not a marker');
+    notStrictEqual(linked, undefined, 'container-releases-2: register the readable link');
+    strictEqual(catalog.status().state, 'ready', 'container-releases-2: a new dangling link does not fail the scan');
+    strictEqual(catalog.get('new'), undefined, 'container-releases-2: no registration before the link resolves');
+    failures.set(link, 'ENOTDIR');
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'ready', 'container-releases-2: ignore new links with missing targets');
+    strictEqual(catalog.get('new'), undefined, 'container-releases-2: a missing target cannot register a release');
+
+    failures.set(marker, 'EACCES');
+    failures.set(link, 'EIO');
+    failures.set(other, 'ELOOP');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await catalog.scan();
+      strictEqual(catalog.status().state, 'error', 'container-releases-2: report inaccessible entries');
+      strictEqual(catalog.get('active'), original, 'container-releases-3: a failed lookup cannot turn a directory into a marker');
+      strictEqual(catalog.get('other'), linked, 'container-releases-2: preserve a known link through a cycle');
+      strictEqual(catalog.get('new'), undefined, 'container-releases-2: do not register an unreadable link');
+    }
+    deepStrictEqual(errors.toSorted(), [...failures].map(([path, code]) => ['releases_unavailable', path, code]).sort(), 'container-releases-2: report each incident once');
+    failures.clear();
+    failures.set(marker, 'ENOENT');
+    failures.set(link, 'EACCES');
+    await rm(other);
+    await mkdir(other);
+    await catalog.scan();
+    strictEqual(catalog.get('active'), original, 'container-releases-3: a listed directory is still not a marker after repeated ENOENT');
+    strictEqual(errors.length, 6, 'container-releases-2: report new causes during an outage');
+    strictEqual(catalog.get('other'), linked, 'container-releases-2: preserve a known link while its target is a directory');
+    await rm(other, { recursive: true });
+    await writeFile(other, EMPTY_MANIFEST);
+    failures.clear();
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'ready', 'container-releases-2: all entries recovered');
+    strictEqual(catalog.get('other'), linked, 'container-releases-2: resume the original registration');
+    notStrictEqual(catalog.get('new'), undefined, 'container-releases-2: register the new link after recovery');
+    const missing = join(folder, 'pending.retired.4000000000');
+    await writeFile(missing, '');
+    await writeFile(join(folder, 'pending.json'), EMPTY_MANIFEST);
+    await writeFile(join(folder, 'neighbor.json'), EMPTY_MANIFEST);
+    failures.set(missing, 'ENOENT');
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: a listed marker with unreadable metadata is not a dangling link');
+    await until(() => prepared.includes('neighbor'));
+    strictEqual(catalog.get('pending'), undefined, 'container-releases-2: withhold the release with an unreadable marker');
+    strictEqual(prepared.includes('pending'), false, 'container-releases-5: skip preparation until the marker can be read');
+    failures.clear();
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'ready', 'container-releases-2: accept the marker on recovery');
+    await until(() => prepared.includes('pending'));
+    notStrictEqual(catalog.get('pending'), undefined, 'container-releases-2: register the release after recovery');
+    const unseen = join(folder, 'active.retired.1');
+    await writeFile(unseen, '');
+    failures.set(unseen, 'ENOENT');
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: report missing metadata for a listed marker');
+    failures.set(unseen, 'EACCES');
+    await catalog.scan();
+    strictEqual(catalog.status().state, 'error', 'container-releases-2: report an inaccessible new marker');
+    strictEqual(catalog.get('active'), undefined, 'container-releases-3: withhold an expired release until the new marker can be checked');
+    failures.clear();
+    await rm(unseen);
+    await catalog.scan();
+    strictEqual(catalog.get('active'), original, 'container-releases-3: restore the release after removing the unconfirmed marker');
+    await rm(marker, { recursive: true });
+    await writeFile(marker, '');
+    await catalog.scan();
+    strictEqual(catalog.get('active'), undefined, 'container-releases-3: replacing a directory with a marker confirms expiry');
+  } finally {
+    catalog.stop();
+    metadata.mock.restore();
+    target.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+async function checkReplacement(folder) {
+  const waiting = Promise.withResolvers();
+  const registrations = [];
+  const prepared = [];
+  const catalog = controlledReleases({
+    directory: folder,
+    retentionSeconds: 60,
+    createLifecycle(path) {
+      const entry = { path };
+      registrations.push(entry);
+      return {
+        async prepareBaseline() {
+          prepared.push(entry);
+          if (prepared.length === 2) await waiting.promise;
+        },
+      };
+    },
+  });
+  try {
+    await mkdir(folder);
+    for (const name of ['a', 'b', 'c']) await writeFile(join(folder, `${ name }.json`), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => prepared.length === 2);
+    const withdrawn = registrations.find(entry => !prepared.includes(entry));
+    await rm(withdrawn.path);
+    await catalog.scan();
+    await writeFile(withdrawn.path, EMPTY_MANIFEST);
+    await catalog.scan();
+    waiting.resolve();
+    await until(() => prepared.length >= 3);
+    strictEqual(prepared.includes(withdrawn), false, 'container-releases-5: never run a withdrawn baseline from the current batch');
+    strictEqual(prepared[2], registrations[3], 'container-releases-5: prepare its replacement');
+  } finally {
+    catalog.stop();
+    waiting.resolve();
+  }
+}
+
 async function checkOutage(path) {
   let reported = 0;
+  let attempts = 0;
   const catalog = controlledReleases({
     directory: path,
     retentionSeconds: 60,
-    createLifecycle: () => ({ prepareBaseline() { /* no warm-up needed */ } }),
+    createLifecycle: () => ({ prepareBaseline() { attempts++; } }),
     log() {
       reported++;
       throw new Error('fixture logging failed');
     },
   });
   try {
+    deepStrictEqual(catalog.status(), { state: 'started' }, 'container-releases-2: no result before the first scan');
     await catalog.start();
     deepStrictEqual(catalog.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #11: failed logging cannot hide a directory error');
     await mkdir(path);
@@ -666,9 +944,15 @@ async function checkOutage(path) {
     await catalog.scan();
     strictEqual(catalog.get('active'), lifecycle, 'container-releases-2 #37: a failed directory scan preserves registrations');
     strictEqual(reported, 2, 'container-releases-2 #38: report each outage once');
+    await rename(`${ path }.hidden`, path);
+    await catalog.scan();
+    strictEqual(catalog.get('active'), lifecycle, 'container-releases-2: resume with the same registration');
+    strictEqual(attempts, 1, 'container-releases-2: no retry after terminal failure');
+    strictEqual(catalog.canScan, true, 'container-releases-2: polling continues after recovery');
   } finally {
     catalog.stop();
   }
+  strictEqual(catalog.canScan, false, 'container-releases-2: shutdown cancels the scheduled scan');
 }
 
 async function checkInterruptedBatch(path, interruption, held) {
@@ -713,13 +997,21 @@ async function checkInterruptedBatch(path, interruption, held) {
     gate.resolve();
     await new Promise(resolve => setImmediate(resolve));
     deepStrictEqual(steps, Array(held).fill('baseline'), `container-releases-5 #15: ${ interruption } during baseline ${ held }`);
+    if (interruption === 'outage' || interruption === 'lost targets') {
+      await catalog.scan();
+      const hidden = interruption === 'outage' ? path : target;
+      await rename(`${ hidden }.hidden`, hidden);
+      await catalog.scan();
+      await until(() => steps.length >= 6);
+      deepStrictEqual(steps.toSorted(), ['baseline', 'baseline', 'baseline', 'buckets', 'buckets', 'buckets'], 'container-releases-5: finish each paused stage once');
+    }
   } finally {
     catalog.stop();
     gate.resolve();
   }
 }
 
-async function checkRegistrationAfterWithdrawal(path, duringBaseline) {
+async function checkRegistrationAfterWithdrawal(path, duringBaseline, removeManifest) {
   const gate = Promise.withResolvers();
   const finishWithdrawal = Promise.withResolvers();
   const shutdown = new AbortController();
@@ -778,11 +1070,14 @@ async function checkRegistrationAfterWithdrawal(path, duringBaseline) {
     const withdrawn = registrations.at(-1);
     const { release } = withdrawn;
     const marker = join(path, `${ release }.retired.100`);
-    await writeFile(marker, '');
+    const manifest = join(path, `${ release }.json`);
+    if (removeManifest) await rm(manifest);
+    else await writeFile(marker, '');
     const withdrawal = catalog.scan();
     await until(() => duringBaseline ? !catalog.get(release) : withdrawn.cancelled);
-    strictEqual(catalog.get(release), undefined, 'container-releases-5 #16: the registration expired');
-    await rm(marker);
+    strictEqual(catalog.get(release), undefined, 'container-releases-5 #16: the registration was withdrawn');
+    if (removeManifest) await writeFile(manifest, EMPTY_MANIFEST);
+    else await rm(marker);
     // Offer the replacement as soon as the registry allows another scan.
     if (catalog.canScan) await catalog.scan();
     gate.resolve();
@@ -912,6 +1207,7 @@ async function checkRetirementOnRestart() {
   await writeFile(join(restart, 'active.json'), EMPTY_MANIFEST);
   await writeFile(markerTarget, '');
   await symlink('marker', join(restart, 'retired.retired.100'));
+  await writeFile(join(restart, 'retired.retired.200'), '');
   let clock = 159999;
   const options = {
     directory: restart,
@@ -1016,6 +1312,9 @@ async function checkManifestRetry() {
 }
 
 try {
+  await checkNames(join(directory, 'names'));
+  await checkScanFailures(join(directory, 'scan-errors'));
+  await checkReplacement(join(directory, 'replacement'));
   await checkOutage(join(directory, 'outage'));
   await checkBaselinePriority(join(directory, 'priority'));
   for (const interruption of ['withdrawal', 'expiry', 'outage', 'shutdown', ...process.platform === 'win32' ? [] : ['lost targets']]) {
@@ -1029,13 +1328,17 @@ try {
   await checkRecoveryWithoutBuckets(join(directory, 'priority-no-buckets'));
   await checkExpiredBucketTurn(join(directory, 'priority-expired'));
   await checkEntryFailures(join(directory, 'entry-failures'));
+  await checkActiveWithdrawal(join(directory, 'withdraw-active'));
   await checkUnreadableRollback(join(directory, 'unreadable-rollback'));
-  await checkExpiredCleanup(join(directory, 'expired-cleanup'));
+  await checkExpiredCleanup(join(directory, 'expired-cleanup'), false);
+  await checkExpiredCleanup(join(directory, 'expired-after-read'), true);
   if (process.platform !== 'win32') await checkLinkedParent(join(directory, 'linked-parent'));
   await checkStopDuringScan(join(directory, 'stop'));
   for (const phase of ['load', 'plan']) await checkEarlyWithdrawal(join(directory, phase), phase);
-  await checkRegistrationAfterWithdrawal(join(directory, 'withdraw-baseline'), true);
-  await checkRegistrationAfterWithdrawal(join(directory, 'withdraw-buckets'), false);
+  for (const removeManifest of [false, true]) {
+    await checkRegistrationAfterWithdrawal(join(directory, `withdraw-baseline-${ removeManifest }`), true, removeManifest);
+    await checkRegistrationAfterWithdrawal(join(directory, `withdraw-buckets-${ removeManifest }`), false, removeManifest);
+  }
   await mkdir(releases);
   await mkdir(join(releases, 'current.retired.0'));
   await mkdir(join(releases, 'directory.json'));
@@ -1065,9 +1368,11 @@ try {
   const expected = process.platform === 'win32' ? ['current', 'previous'] : ['current', 'linked', 'previous', 'withdrawn'];
   await until(() => started.length >= expected.length);
   deepStrictEqual(started.toSorted(), expected, 'container-releases-2 #10');
+  deepStrictEqual(registered.toSorted(), expected, 'container-releases-3: skip expired releases before allocating a lifecycle');
   const active = registry.get('current');
   const marker = join(releases, 'current.retired.100');
   await writeFile(marker, '');
+  await writeFile(join(releases, 'current.retired.120'), '');
   await registry.scan();
   await rm(marker);
   await registry.scan();
@@ -1076,10 +1381,36 @@ try {
   now = 160000;
   strictEqual(registry.get('current'), active, 'container-releases-3: rollback cancels the previous deadline');
   strictEqual(registry.get('previous'), undefined, 'container-releases-3 #8: first marker fixes the deadline');
+  now = 180000;
+  strictEqual(registry.get('current'), undefined, 'container-releases-3: removing the earliest marker leaves the later deadline');
+  await rm(join(releases, 'current.retired.120'));
+  await registry.scan();
 
   if (process.platform !== 'win32') {
+    const directoryLink = join(releases, 'current.retired.1');
+    const current = registry.get('current');
+    notStrictEqual(current, undefined, 'container-releases-3: rollback restores the current release');
+    let code;
+    const denied = mock.method(fs.promises, 'stat', async name => {
+      if (name === directoryLink) throw Object.assign(new Error(code), { code });
+      return stat(name);
+    });
+    syncBuiltinESMExports();
+    try {
+      for (code of ['EACCES', 'ETIMEDOUT', 'ENOMEM']) {
+        await registry.scan();
+        strictEqual(registry.status().errorCode, 'releases_unavailable', 'container-releases-2: report the unreadable link target');
+        strictEqual(registry.get('current'), current, 'container-releases-3: an inaccessible directory link cannot retire a release');
+      }
+    } finally {
+      denied.mock.restore();
+      syncBuiltinESMExports();
+    }
+    await registry.scan();
+    strictEqual(registry.status().state, 'ready', 'container-releases-2: the directory link is readable again');
     const linkPath = join(releases, 'linked.json');
     const lifecycle = registry.get('linked');
+    const priorIncidents = incidents.length;
     const failure = Object.assign(new Error('manifest target unavailable'), { code: 'EIO' });
     const realStat = stat;
     const unreadable = mock.method(fs.promises, 'stat', async (path, ...options) => {
@@ -1093,7 +1424,7 @@ try {
       notStrictEqual(registry.get('independent'), undefined, 'container-releases-2 #18: unreadable input cannot block an independent release');
       deepStrictEqual(registry.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #13: a failed metadata read makes the catalog unavailable');
       strictEqual(registry.get('linked'), lifecycle, 'container-releases-2 #14: keep the active release');
-      deepStrictEqual(incidents, [['releases_unavailable', failure]], 'container-releases-2 #15');
+      deepStrictEqual(incidents.slice(priorIncidents), [['releases_unavailable', failure]], 'container-releases-2 #15');
     } finally {
       unreadable.mock.restore();
       syncBuiltinESMExports();
@@ -1135,7 +1466,10 @@ const unavailable = createReleases({
   log() { throw new Error('fixture logging failed'); },
 });
 try {
+  const before = process.getActiveResourcesInfo().filter(resource => resource === 'Timeout').length;
   await unavailable.start();
+  const after = process.getActiveResourcesInfo().filter(resource => resource === 'Timeout').length;
+  strictEqual(after, before, 'container-releases-2: polling must not keep the process alive');
   deepStrictEqual(unavailable.status(), { state: 'error', errorCode: 'releases_unavailable' }, 'container-releases-2 #11: failed logging cannot hide a directory error');
 } finally {
   unavailable.stop();

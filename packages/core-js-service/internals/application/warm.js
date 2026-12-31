@@ -5,7 +5,7 @@ export function concurrencyFor(cores) {
   return Math.max(1, cores >> 1);
 }
 
-export default function createWarm(plan, { bundles, build, warn, concurrency, maxParallelBuilds = Infinity }) {
+export default function createWarm(plan, { bundles, build, warn, onBucketFailure, concurrency, maxParallelBuilds = Infinity }) {
   async function ensureBuilt({ bundleId, modules, targets }) {
     if (await bundles.has(bundleId)) return false;
 
@@ -36,7 +36,8 @@ export default function createWarm(plan, { bundles, build, warn, concurrency, ma
             if (await ensureBuilt(bucket)) built.push(bucket.bundleId);
           } catch (error) {
             failed.push(bucket.bundleId);
-            warn(`warm:failed:${ bucket.bundleId }`, `the bundle for ${
+            if (onBucketFailure) onBucketFailure(bucket.bundleId, error);
+            else warn(`warm:failed:${ bucket.bundleId }`, `the bundle for ${
               JSON.stringify(bucket.targets) } could not be built (${ error.message })`);
           }
         }

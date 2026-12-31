@@ -15,6 +15,8 @@ if (isMainThread) {
     Atomics.store(gate, 0, resumed);
     Atomics.notify(gate, 0);
   });
+  // Shutdown can terminate the worker without sending a resume message.
+  process.channel.unref();
 } else {
   const gate = getEnvironmentData(key);
   parentPort.on('message', config => {

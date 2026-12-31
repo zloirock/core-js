@@ -1,13 +1,13 @@
 import fastify from 'fastify';
+// eslint-disable-next-line node/no-unsupported-features/node-builtins -- Available on all supported Node versions.
 import { tracingChannel } from 'node:diagnostics_channel';
 import { readFile } from 'node:fs/promises';
 import { sep } from 'node:path';
-import createService from '@core-js/service';
-import { createServiceWithPlanner } from '@core-js/service/container';
+import createService, { createServiceWithPlanner } from '@core-js/service/container';
 import { loadManifest } from './manifest.js';
 import { configFromEnv } from './config.js';
 import createLifecycle from './lifecycle.js';
-import createReleasePlanner, { PLANNER_CLOSED } from './release-planner.js';
+import createReleasePlanner from './release-planner.js';
 import createReleases from './releases.js';
 import createServer from './server.js';
 
@@ -39,14 +39,12 @@ export default async function startContainer({ createService: serviceFactory = c
   function lifecycleFor(path, release) {
     const versioned = release !== undefined;
     const directory = cacheDirectory && versioned ? `${ cacheDirectory }${ sep }releases${ sep }${ release }` : cacheDirectory;
-    const log = versioned ? (code, detail) => {
-      if (detail !== PLANNER_CLOSED) logIncident(code, `[${ release }] ${ detail }`);
-    } : logIncident;
+    const log = versioned ? (code, detail) => logIncident(code, `[${ release }] ${ detail }`) : logIncident;
     return createLifecycle({
       load: () => loadManifest(path),
       retryManifestRead: versioned,
       signal,
-      createService(scope) {
+      createService(scope, onBucketFailure) {
         const options = {
           scope,
           maxParallelBuilds,
@@ -56,7 +54,9 @@ export default async function startContainer({ createService: serviceFactory = c
           ignoreBrowserslistConfig: true,
           warn: warning => log('warning', warning),
         };
-        return planner ? createServiceWithPlanner(options, planner.plan) : serviceFactory(options);
+        return planner
+          ? createServiceWithPlanner(options, planner.plan, onBucketFailure)
+          : serviceFactory(options, onBucketFailure);
       },
       log,
     });
