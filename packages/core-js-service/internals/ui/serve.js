@@ -26,7 +26,10 @@ function selectEncoding(quality, stored) {
   for (const encoding of ENCODING_PREFERENCE) {
     if (!stored.includes(encoding)) continue;
 
-    const q = quality.get(encoding) ?? quality.get('*') ?? (encoding === 'identity' ? IMPLICIT_IDENTITY : 0);
+    const q = quality.get(encoding)
+      ?? (encoding === 'gzip' ? quality.get('x-gzip') : undefined)
+      ?? quality.get('*')
+      ?? (encoding === 'identity' ? IMPLICIT_IDENTITY : 0);
 
     if (q > best) {
       best = q;
@@ -112,7 +115,8 @@ function send({ method = 'GET', headers }, response, { bytes, digest }, encoding
   clearFraming(response);
   response.statusCode = 200;
   response.setHeader('content-length', bytes.length);
-  response.end(method === 'HEAD' ? undefined : bytes);
+  if (method === 'HEAD') response.end();
+  else response.end(new Uint8Array(bytes));
 }
 
 function matches(header, etag) {

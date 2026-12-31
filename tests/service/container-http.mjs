@@ -32,13 +32,14 @@ async function listen(lifecycle) {
     app,
     get(path, headers = {}, method = 'GET') {
       return new Promise((resolve, reject) => {
-        const client = request({ host: '127.0.0.1', port, path, headers, method }, response => {
+        const client = request({ host: '127.0.0.1', agent: false, port, path, headers, method }, response => {
           const chunks = [];
           response.on('data', chunk => chunks.push(chunk));
           response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
           response.on('error', reject);
         });
         client.on('error', reject);
+        client.setTimeout(3000, () => client.destroy(new Error('response did not finish')));
         client.end();
       });
     },
@@ -141,8 +142,8 @@ try {
   await releasePreparation;
   for (const [path, code] of [['/status', 200], ['/status/release-1', 200], ['/status/missing', 404]]) {
     const response = await versioned.inject({ url: path });
-    strictEqual(response.statusCode, code, `container-http-2 #36: GET ${ path }`);
-    strictEqual(response.headers['cache-control'], 'no-store', `container-http-1 #18: ${ path }`);
+    strictEqual(response.statusCode, code, `${ code === 404 ? 'container-releases-4' : 'container-http-2' }: GET ${ path }`);
+    strictEqual(response.headers['cache-control'], 'no-store', `${ code === 404 ? 'container-releases-4' : 'container-http-1' }: do not cache ${ path }`);
   }
   strictEqual((await versioned.inject({ url: '/polyfills/release-1.js' })).statusCode, 200, 'container-http-2 #38');
   for (const path of ['/status', '/status/release-1', '/polyfills/release-1.js']) {
@@ -180,13 +181,14 @@ const partial = await listen({
 partial.app.log.error = error => logs.push(error);
 try {
   await new Promise((resolve, reject) => {
-    const client = request({ host: '127.0.0.1', port: partial.app.server.address().port, path: '/polyfills.js' }, response => {
+    const client = request({ host: '127.0.0.1', agent: false, port: partial.app.server.address().port, path: '/polyfills.js' }, response => {
       response.on('aborted', resolve);
       response.on('error', error => error.code === 'ECONNRESET' ? resolve() : reject(error));
       response.on('end', () => reject(new Error('partial response completed')));
       response.resume();
     });
     client.on('error', error => error.code === 'ECONNRESET' ? resolve() : reject(error));
+    client.setTimeout(3000, () => client.destroy(new Error('response did not finish')));
     client.end();
   });
   strictEqual(logs.at(-1).message, 'stream failed', 'container-http-3 #7');
@@ -246,7 +248,7 @@ for (const sent of [false, true]) {
   try {
     if (sent) {
       await new Promise((resolve, reject) => {
-        const client = request({ host: '127.0.0.1', port: brokenLogger.app.server.address().port, path: '/polyfills.js' }, response => {
+        const client = request({ host: '127.0.0.1', agent: false, port: brokenLogger.app.server.address().port, path: '/polyfills.js' }, response => {
           response.on('aborted', resolve);
           response.on('error', error => error.code === 'ECONNRESET' ? resolve() : reject(error));
           response.on('end', () => reject(new Error('partial response completed')));
@@ -268,6 +270,21 @@ for (const sent of [false, true]) {
     process.stderr.write = originalStderrWrite;
     await brokenLogger.app.close();
   }
+}
+
+const router = fastify();
+router.get('/assets/:prefix/:script', req => req.params.prefix);
+try {
+  for (const route of ['/assets/100% JS/', '/assets/100%25%20JS']) {
+    const service = createService({ scope: [], route });
+    for (const url of [service.scriptUrl, service.srcFor({})]) {
+      const response = await router.inject({ url });
+      strictEqual(response.statusCode, 200, `serve-5: route ${ url }`);
+      strictEqual(response.body, '100% JS', 'serve-5: decode the prefix exactly once');
+    }
+  }
+} finally {
+  await router.close();
 }
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-container-http-'));
