@@ -201,6 +201,7 @@ QUnit.test('Array.from, abrupt iterator steps', assert => {
 });
 
 QUnit.test('Array.from, iterator protocol', assert => {
+  assert.arrayEqual(from(Object.create({ '@@iterator': () => createIterator([1]) })), Symbol.sham ? [1] : [], 'inherited Babel iterator');
   checkIteratorNextReadOnce(assert, iterable => from(iterable));
   const error = {};
   assert.throws(() => from(createIterable([1], { return: 1 }), () => {

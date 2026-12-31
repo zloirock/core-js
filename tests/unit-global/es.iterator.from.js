@@ -28,6 +28,9 @@ QUnit.test('Iterator.from', assert => {
 
   if (!Symbol.sham) {
     assert.arrayEqual(from(createIterator([1], { '@@iterator': 42 })).toArray(), [1], 'ignores the string `@@iterator` key');
+  } else {
+    assert.arrayEqual(from({ '@@iterator': () => createIterator([1]) }).toArray(), [1], 'uses the string `@@iterator` key');
+    assert.throws(() => from({ '@@iterator': 42 }), TypeError);
   }
 
   assert.throws(() => from(undefined), TypeError);

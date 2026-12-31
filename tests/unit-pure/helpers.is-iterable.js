@@ -1,5 +1,6 @@
 import { createIterable } from '../helpers/helpers.js';
 
+import Symbol from '@core-js/pure/es/symbol';
 import isIterable from '@core-js/pure/full/is-iterable';
 
 QUnit.test('isIterable helper', assert => {
@@ -12,4 +13,5 @@ QUnit.test('isIterable helper', assert => {
   }()));
   assert.true(isIterable(Array.prototype));
   assert.false(isIterable({}));
+  assert.same(isIterable({ '@@iterator': 42 }), !!Symbol.sham);
 });

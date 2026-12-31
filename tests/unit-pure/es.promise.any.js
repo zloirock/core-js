@@ -105,8 +105,6 @@ QUnit.test('Promise.any, iterables', assert => {
 QUnit.test('Promise.any, empty iterables', assert => {
   const array = [];
   let done = false;
-  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case
-  array['@@iterator'] = undefined;
   array[Symbol.iterator] = function () {
     done = true;
     return getIteratorMethod([]).call(this);
