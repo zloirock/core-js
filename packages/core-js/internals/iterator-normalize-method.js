@@ -1,7 +1,6 @@
 'use strict';
 var IS_PURE = require('../internals/is-pure');
 var fails = require('../internals/fails');
-var hasOwn = require('../internals/has-own-property');
 var IteratorPrototype = require('../internals/iterator-prototype');
 var setPrototypeOf = require('../internals/object-set-prototype-of-simple');
 var setToStringTag = require('../internals/set-to-string-tag');
@@ -24,8 +23,8 @@ module.exports = function (Iterable, ITERABLE_NAME, name) {
   if (fails(function () { return iterator.next().done !== true; })) return;
   if (IS_PURE) {
     if (!CurrentIteratorPrototype[ITERATOR]) return;
-  // Linking to `%IteratorPrototype%` must not cut off an inherited `next`.
-  } else if (getPrototypeOf(CurrentIteratorPrototype) !== IteratorPrototype && hasOwn(CurrentIteratorPrototype, 'next')) {
+  // Ensure `%IteratorPrototype%` in the prototype chain
+  } else if (getPrototypeOf(CurrentIteratorPrototype) !== IteratorPrototype) {
     setPrototypeOf(CurrentIteratorPrototype, IteratorPrototype);
   }
   // Ensure proper `@@toStringTag`

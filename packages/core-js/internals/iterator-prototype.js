@@ -21,8 +21,7 @@ for (var i = 0; i < methods.length; i++) try {
   // Safari 8 has buggy iterators w/o `next`
   if (!('next' in arrayIterator)) continue;
   candidate = getPrototypeOf(getPrototypeOf(arrayIterator));
-  // A generator wrapper would yield %GeneratorPrototype% here.
-  if (!candidate || candidate === Object.prototype || 'next' in candidate) continue;
+  if (!candidate || candidate === Object.prototype) continue;
   // FF44- legacy iterators case
   if (candidate[ITERATOR].call(test) === test) {
     IteratorPrototype = candidate;
