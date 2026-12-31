@@ -8,7 +8,6 @@ var createIteratorConstructor = require('../internals/iterator-create-constructo
 var createIterResultObject = require('../internals/create-iter-result-object');
 var isNullOrUndefined = require('../internals/is-null-or-undefined');
 var isObject = require('../internals/is-object');
-var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 
 var INCORRECT_RANGE = 'Incorrect Iterator.range arguments';
 var NUMERIC_RANGE_ITERATOR = 'NumericRangeIterator';
@@ -89,21 +88,6 @@ var $NumericRangeIterator = createIteratorConstructor(function NumericRangeItera
     return createIterResultObject(undefined, true);
   } return createIterResultObject(currentYieldingValue, false);
 }, false, NUMERIC_RANGE_ITERATOR);
-
-var addGetter = function (key) {
-  defineBuiltInAccessor($NumericRangeIterator.prototype, key, {
-    get: function () {
-      return getInternalState(this)[key];
-    },
-    configurable: true,
-    enumerable: false,
-  });
-};
-
-addGetter('start');
-addGetter('end');
-addGetter('inclusive');
-addGetter('step');
 
 // `Iterator.range` method
 // https://github.com/tc39/proposal-iterator.range

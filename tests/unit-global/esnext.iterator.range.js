@@ -15,6 +15,10 @@ QUnit.test('Iterator.range', assert => {
   assert.isIterable(iterator);
   assert.same(iterator[Symbol.toStringTag], 'NumericRangeIterator');
   assert.same(String(iterator), '[object NumericRangeIterator]');
+  for (const key of ['start', 'end', 'step', 'inclusive']) {
+    assert.false(key in iterator, key);
+  }
+  assert.throws(() => iterator.next.call({}), TypeError);
   assert.deepEqual(iterator.next(), {
     value: 1,
     done: false,
@@ -24,6 +28,9 @@ QUnit.test('Iterator.range', assert => {
     done: true,
   });
 
+  assert.deepEqual(from(range(0, 5, null)), [0, 1, 2, 3, 4]);
+  assert.deepEqual(from(range(-1, -3, { inclusive: true })), [-1, -2, -3]);
+  assert.deepEqual(from(range(-1, -5, { step: -2, inclusive: 1 })), [-1, -3, -5]);
   assert.deepEqual(from(range(-1, 5)), [-1, 0, 1, 2, 3, 4]);
   assert.deepEqual(from(range(-5, 1)), [-5, -4, -3, -2, -1, 0]);
   assert.deepEqual(
@@ -68,45 +75,6 @@ QUnit.test('Iterator.range', assert => {
   assert.throws(() => range(0, 0, { step: NaN }), RangeError, 'NaN as step option');
   assert.throws(() => range(0, 5, NaN), RangeError, 'NaN as step argument');
 
-  iterator = range(1, 3);
-  assert.deepEqual(iterator.start, 1);
-  assert.deepEqual(iterator.end, 3);
-  assert.deepEqual(iterator.step, 1);
-  assert.false(iterator.inclusive);
-
-  iterator = range(-1, -3, { inclusive: true });
-  assert.deepEqual(iterator.start, -1);
-  assert.deepEqual(iterator.end, -3);
-  assert.same(iterator.step, -1);
-  assert.true(iterator.inclusive);
-
-  iterator = range(0, 5, null);
-  assert.same(iterator.start, 0, 'null option: start');
-  assert.same(iterator.end, 5, 'null option: end');
-  assert.same(iterator.step, 1, 'null option: step defaults to 1');
-  assert.false(iterator.inclusive, 'null option: inclusive defaults to false');
-
-  iterator = range(-1, -3, { step: 4, inclusive() { /* empty */ } });
-  assert.same(iterator.start, -1);
-  assert.same(iterator.end, -3);
-  assert.same(iterator.step, 4);
-  assert.true(iterator.inclusive);
-
-  iterator = range(0, 5);
-  for (const key of ['start', 'end', 'step', 'inclusive']) {
-    const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(iterator), key);
-    assert.isFunction(descriptor.get, key);
-    assert.same(descriptor.set, undefined, `${ key } has no setter`);
-    assert.false(descriptor.enumerable, key);
-    assert.true(descriptor.configurable, key);
-    assert.throws(() => descriptor.get.call({}), TypeError, `${ key } checks its receiver`);
-  }
-  // IE11 does not throw on computed-key assignment to getter-only properties.
-  assert.throws(() => { iterator.start = 42; }, TypeError, 'start is read-only');
-  assert.throws(() => { iterator.end = 42; }, TypeError, 'end is read-only');
-  assert.throws(() => { iterator.step = 42; }, TypeError, 'step is read-only');
-  assert.throws(() => { iterator.inclusive = 42; }, TypeError, 'inclusive is read-only');
-
   assert.throws(() => range(Infinity, 10, 0), RangeError);
   assert.throws(() => range(-Infinity, 10, 0), RangeError);
   assert.throws(() => range(0, 10, Infinity), RangeError);
@@ -133,6 +101,8 @@ QUnit.test('Iterator.range', assert => {
       done: true,
     });
 
+    assert.deepEqual(from(range(BigInt(-1), BigInt(-3), { inclusive: true })), [BigInt(-1), BigInt(-2), BigInt(-3)]);
+    assert.deepEqual(from(range(BigInt(-1), BigInt(-5), { step: BigInt(-2), inclusive: 1 })), [BigInt(-1), BigInt(-3), BigInt(-5)]);
     assert.deepEqual(from(range(BigInt(-1), BigInt(5))), [BigInt(-1), BigInt(0), BigInt(1), BigInt(2), BigInt(3), BigInt(4)]);
     assert.deepEqual(from(range(BigInt(-5), BigInt(1))), [BigInt(-5), BigInt(-4), BigInt(-3), BigInt(-2), BigInt(-1), BigInt(0)]);
     assert.deepEqual(
@@ -159,39 +129,6 @@ QUnit.test('Iterator.range', assert => {
       assert.deepEqual(unboundedIterator.next(), { value: BigInt(0), done: false });
       assert.deepEqual(unboundedIterator.next(), { value: end > 0 ? BigInt(1) : BigInt(-1), done: false });
     }
-
-    iterator = range(BigInt(1), BigInt(3));
-    assert.deepEqual(iterator.start, BigInt(1));
-    assert.deepEqual(iterator.end, BigInt(3));
-    assert.deepEqual(iterator.step, BigInt(1));
-    assert.false(iterator.inclusive);
-
-    iterator = range(BigInt(-1), BigInt(-3), { inclusive: true });
-    assert.deepEqual(iterator.start, BigInt(-1));
-    assert.deepEqual(iterator.end, BigInt(-3));
-    assert.same(iterator.step, BigInt(-1));
-    assert.true(iterator.inclusive);
-
-    iterator = range(BigInt(-1), BigInt(-3), { step: BigInt(4), inclusive() { /* empty */ } });
-    assert.same(iterator.start, BigInt(-1));
-    assert.same(iterator.end, BigInt(-3));
-    assert.same(iterator.step, BigInt(4));
-    assert.true(iterator.inclusive);
-
-    iterator = range(BigInt(0), BigInt(5));
-    for (const key of ['start', 'end', 'step', 'inclusive']) {
-      const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(iterator), key);
-      assert.isFunction(descriptor.get, key);
-      assert.same(descriptor.set, undefined, `${ key } has no setter`);
-      assert.false(descriptor.enumerable, key);
-      assert.true(descriptor.configurable, key);
-      assert.throws(() => descriptor.get.call({}), TypeError, `${ key } checks its receiver`);
-    }
-    // IE11 does not throw on computed-key assignment to getter-only properties.
-    assert.throws(() => { iterator.start = 42; }, TypeError, 'start is read-only');
-    assert.throws(() => { iterator.end = 42; }, TypeError, 'end is read-only');
-    assert.throws(() => { iterator.step = 42; }, TypeError, 'step is read-only');
-    assert.throws(() => { iterator.inclusive = 42; }, TypeError, 'inclusive is read-only');
 
     assert.throws(() => range(Infinity, BigInt(10), BigInt(0)), TypeError);
     assert.throws(() => range(-Infinity, BigInt(10), BigInt(0)), TypeError);
