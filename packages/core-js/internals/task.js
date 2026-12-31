@@ -64,8 +64,8 @@ if (!$setImmediate || !$clearImmediate) {
   $clearImmediate = function clearImmediate(id) {
     delete queue[id];
   };
-  // NodeJS 0.8- and NodeJS contexts without setImmediate, like a `vm` context
-  if (process && isCallable(process.nextTick)) {
+  // Recursive nextTick calls starve promises and timers in NodeJS contexts without setImmediate.
+  if (process && !isCallable($setTimeout) && isCallable(process.nextTick)) {
     defer = function (id) {
       process.nextTick(runner(id));
     };
@@ -82,8 +82,9 @@ if (!$setImmediate || !$clearImmediate) {
     port = channel.port2;
     channel.port1.onmessage = eventListener;
     defer = port.postMessage.bind(port);
-  // Browsers with postMessage, skip WebWorkers
+  // Browsers with postMessage, skip WebWorkers and NodeJS contexts with a DOM
   } else if (
+    !IS_NODE &&
     globalThis.addEventListener &&
     isCallable(globalThis.postMessage) &&
     !globalThis.importScripts &&
@@ -92,7 +93,7 @@ if (!$setImmediate || !$clearImmediate) {
   ) {
     defer = globalPostMessageDefer;
     globalThis.addEventListener('message', eventListener, false);
-  // Rest old browsers
+  // NodeJS and remaining browsers
   } else {
     defer = function (id) {
       $setTimeout(runner(id), 0);

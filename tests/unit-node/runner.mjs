@@ -1,3 +1,4 @@
+import './set-immediate.mjs';
 import './structured-clone.mjs';
 
 await Promise.all([
