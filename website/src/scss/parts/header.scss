@@ -135,12 +135,12 @@ nav {
           z-index: 8;
           display: flex;
           flex-direction: column;
-          position: absolute;
+          position: fixed;
           top: 0;
           right: 0;
           min-height: 40vh;
           width: 75%;
-          max-height: 100vh;
+          max-height: 100%;
           max-width: 350px;
 
           overflow-y: auto;
@@ -168,7 +168,7 @@ nav {
       // without a width, as the burger is hidden in the wide layout
       @media screen {
         .burger {
-          position: absolute;
+          position: fixed;
           top: 25px;
           right: 15px;
           z-index: 9;
@@ -244,15 +244,13 @@ nav {
       display: none;
 
       content: '';
-      position: absolute;
-      width: 100%;
-      height: 100vh;
+      position: fixed;
       top: 0;
       left: 0;
       right: 0;
       bottom: 0;
       // over every layer of the page, an open versions menu (4 - 6) included, under the items (8) and the burger (9)
-      // of the menu: all three are placed against the page, and IE 11 doesn't lift them with z-index on the static menu
+      // of the menu: all three are placed against the viewport, and IE 11 doesn't lift them with z-index on the static menu
       z-index: 7;
     }
 

@@ -126,7 +126,7 @@ main {
           z-index: 3;
         }
 
-        padding: 0 0.5rem 150px 0;
+        padding-right: 0.5rem;
 
         font-size: 0.875rem;
         flex-basis: 20%;
@@ -161,11 +161,16 @@ main {
           }
         }
 
+        // IE 11 and older Firefox exclude the scroll container's bottom padding from its scroll range.
+        .docs-links {
+          padding-bottom: 150px;
+        }
+
         @include media('max', 'md') {
           position: absolute;
           left: -1rem;
           top: 1rem;
-          bottom: 1rem;
+          bottom: 2rem;
           min-width: 1.75rem;
           z-index: 3;
           overflow-y: visible;
@@ -192,8 +197,7 @@ main {
           // the row stretches the list to its height, no `height: 100%` - Firefox < 22 has no flexbox and would put
           // the toggle, which follows the list in markup, below a list as high as the page
           .docs-links {
-            max-height: 100vh;
-            max-height: 100dvh;
+            max-height: 100%;
             overflow-y: auto;
             scrollbar-width: none;
             -ms-overflow-style: none;
@@ -237,7 +241,14 @@ main {
             }
           }
 
+          // Keep the open list in the viewport, clear of the header controls. Leave room below
+          // for the toggle in Firefox < 22, where it sits on a separate line.
           &.active {
+            position: fixed;
+            top: 86px;
+            left: 0;
+            height: auto;
+            align-self: stretch;
             min-width: 180px;
             max-width: 270px;
             padding-left: 1rem;
@@ -332,7 +343,7 @@ main {
           position: absolute;
           right: -1rem;
           top: 1rem;
-          bottom: 1rem;
+          bottom: 2rem;
           min-width: 1.75rem;
           z-index: 2;
           overflow-y: visible;
@@ -393,6 +404,11 @@ main {
           }
 
           &.active {
+            position: fixed;
+            top: 86px;
+            right: 0;
+            height: auto;
+            align-self: stretch;
             min-width: 180px;
 
             .toc-link {

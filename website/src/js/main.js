@@ -224,7 +224,10 @@ function init() {
     if (!isDocs || !sectionMenu) return;
     highlightActiveDocsMenuItem();
     docsCollapsibleMenuItems[0]?.classList.add('active');
-    revealMenuLink(sectionMenu);
+    // Expanding groups can push a link that already has focus out of view.
+    const { activeElement } = document;
+    const focused = sectionMenu.querySelector('.docs-links').contains(activeElement);
+    if (focused || !sectionMenu.scrollTop) revealMenuLink(sectionMenu, null, focused ? activeElement : undefined);
     // The logo can move the menu down when it loads.
     if (document.readyState !== 'complete') window.addEventListener('load', () => {
       if (sectionMenuTrigger?.offsetWidth) return;
