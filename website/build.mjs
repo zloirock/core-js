@@ -3,7 +3,7 @@ import fm from 'front-matter';
 import { Marked, Renderer } from 'marked';
 import { gfmHeadingId, getHeadingList } from 'marked-gfm-heading-id';
 import markedAlert from 'marked-alert';
-import { parseFragment } from 'parse5';
+import { html as parse5Html, parseFragment } from 'parse5';
 import config from './config/config.mjs';
 
 const { outputFile, readFile, readJson, readdir, writeFile } = fs;
@@ -155,7 +155,7 @@ function decodeUrlPart(value) {
 
 // Read character references as the browser does, only for the lookup. Keep the serialized URL in the output.
 function decodeHrefEntities(value) {
-  return value.includes('&#') ? parseFragment(`<a href="${ value }">`).childNodes[0].attrs[0].value : value;
+  return value.includes('&') ? parseFragment(`<a href="${ value }">`).childNodes[0].attrs[0].value : value;
 }
 
 function getPage(pages, url) {
@@ -163,13 +163,28 @@ function getPage(pages, url) {
   return pages.get(pathname.replace(/\.html$/, '')) ?? pages.get(path.posix.join(pathname, 'index'));
 }
 
-// Only fragments of in-page and versioned Markdown links carry the marker. Resolve those of headings against the
-// destination page, including its index alias. The code of the playground or an `id` typed as raw HTML stays as is.
+// Collect explicit targets before adding the menus, whose IDs must not shadow Markdown headings.
+function collectAnchors(node, headings, anchors) {
+  for (const child of node.childNodes) {
+    if (!child.attrs) continue;
+    for (const { name, value } of child.attrs) {
+      if (!value) continue;
+      if (name === 'id' && !headings.has(value)) anchors.add(value);
+      if (name === 'name' && child.tagName === 'a' && child.namespaceURI === parse5Html.NS.HTML) anchors.add(value);
+    }
+    collectAnchors(child, headings, anchors);
+  }
+}
+
+// Only in-page and versioned Markdown links carry the marker. Match explicit anchors on the destination
+// page (including its index alias) before folding the case for the heading lookup.
 function resolveHeadingLinks(html, pages) {
-  return html.replaceAll(/href="(?<page>[^"]*?)#%00(?<slug>[^"]*)"/g, (_, page, slug) => {
-    const id = decodeUrlPart(decodeHrefEntities(slug)).toLowerCase();
-    const headings = getPage(pages, decodeHrefEntities(page))?.headings;
-    const heading = [HEADING_ID_PREFIX + id, id].find(it => headings?.has(it));
+  return html.replaceAll(/href="(?<page>[^"]*?)#\0(?<slug>[^"]*)"/g, (_, page, slug) => {
+    const target = getPage(pages, decodeHrefEntities(page));
+    const fragment = decodeUrlPart(decodeHrefEntities(slug));
+    if (!target || target.anchors.has(fragment)) return `href="${ page }#${ slug }"`;
+    const id = fragment.toLowerCase();
+    const heading = [HEADING_ID_PREFIX + id, id].find(it => target.headings.has(it));
     return `href="${ page }#${ heading ? encodeURIComponent(heading) : slug }"`;
   });
 }
@@ -233,10 +248,11 @@ const renderer = {
       if (/^https?:\/\//.test(href)) attributes = ' target="_blank" rel="noopener"';
     }
     // Marked escapes a literal `&` before `#`, leaving `&#` only in character references.
-    // Mark the first fragment separator, including a numeric reference to `#` itself.
+    // Mark the first fragment separator (including a character reference to '#') after serialization
+    // so the marker stays distinct from a literal %00 in a URL.
     return Renderer.prototype.link.call(this, { ...token, href })
       .replace(/^<a href="(?<url>[^"]*)"/, (_, url) => {
-        if (withDocsVersion) url = url.replace(/(?<!&)#|&#(?:0*35|x0*23);/i, '#%00');
+        if (withDocsVersion) url = url.replace(/(?<!&)#|&num;|&#(?:0*35|[Xx]0*23);/, '#\0');
         return `<a href="${ prefix }${ url }"${ attributes }`;
       });
   },
@@ -264,10 +280,7 @@ const headingIds = gfmHeadingId({ prefix: HEADING_ID_PREFIX });
 const markedWithContents = new Marked();
 markedWithContents.use(alertIcons, markedAlert(), headingIds);
 markedWithContents.use({
-  hooks: {
-    ...hooks,
-    postprocess: buildMenus,
-  },
+  hooks,
   renderer: {
     ...renderer,
     heading(token) {
@@ -486,9 +499,12 @@ async function build(versions) {
     pagePath = page === 'index' ? '' : page.replace(/\/index$/, '/');
     pageMenu = docsVersion || page.startsWith('docs/') ? docsMenu : page.startsWith('blog/') ? blogMenuCache : undefined;
     const parser = pageMenu !== undefined || page === 'changelog' ? markedWithContents : marked;
-    const htmlContent = parser.parse(content);
+    const body = parser.parse(content);
     const title = stripTags(getTitle());
     const headings = new Set(getHeadingList().map(({ id }) => id));
+    const anchors = new Set();
+    collectAnchors(parseFragment(body), headings, anchors);
+    const htmlContent = parser === markedWithContents ? buildMenus(body) : body;
 
     let resultHtml = template.replace('{content}', htmlContent.replaceAll('$', '&#36;'));
 
@@ -498,7 +514,7 @@ async function build(versions) {
     resultHtml = resultHtml.replace('{core-js-bundle-esmodules}', bundleESModulesScript);
     resultHtml = resultHtml.replaceAll('{versions-menu}', versionsMenu);
     resultHtml = resultHtml.replaceAll('{docs-version}/', docsVersionPath(currentVersion));
-    pages.set(page, { html: resultHtml, headings });
+    pages.set(page, { html: resultHtml, headings, anchors });
   }
 
   for (const [page, { html }] of pages) {
