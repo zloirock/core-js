@@ -124,6 +124,8 @@ export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER
   && (nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7);
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
+// Transferring an empty WebAssembly memory buffer can crash V8 6.7-6.8 (Chrome 67-68).
+export const V8_EMPTY_WASM_MEMORY_TRANSFER_BUG = /^6\.[78](?:\.|$)/.test(v8Version) || CHROME_VERSION === 67 || CHROME_VERSION === 68;
 // V8 11.1-11.3 (Chrome 111-113, NodeJS 20): a length-tracking view can't be created on a resizable buffer
 // with a byte length that is not a multiple of the element size, https://github.com/v8/v8/commit/b21c7b097995
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;
