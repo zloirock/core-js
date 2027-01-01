@@ -111,6 +111,15 @@ QUnit.test('DisposableStack#@@dispose', assert => {
   assert.same(DisposableStack.prototype[Symbol.dispose], DisposableStack.prototype.dispose);
 });
 
+QUnit.test('DisposableStack in a for-of loop with using', assert => {
+  const log = [];
+  for (using stack of [new DisposableStack(), new DisposableStack()]) {
+    log.push('body');
+    stack.defer(() => log.push('done'));
+  }
+  assert.deepEqual(log, ['body', 'done', 'body', 'done']);
+});
+
 QUnit.test('DisposableStack#@@toStringTag', assert => {
   assert.same(DisposableStack.prototype[Symbol.toStringTag], 'DisposableStack', '@@toStringTag');
   assert.nonEnumerable(DisposableStack.prototype, Symbol.toStringTag);

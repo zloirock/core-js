@@ -2531,6 +2531,11 @@ const tests = {
 
 const globalTests = {
   ...transpiledAndPolyfilled,
+  // es/no-top-level-await misses `await using`, which leaves async syntax in the test bundle.
+  'no-restricted-syntax': [...transpiledAndPolyfilled['no-restricted-syntax'], {
+    selector: 'VariableDeclaration[kind="await using"]:not(:function *)',
+    message: 'Top-level `await using` is not transpiled',
+  }],
   // Babel's iterableIsArray assumes arrays in spread and for-of, even after lint fixes.
   'unicorn/no-useless-iterator-to-array': OFF,
   'unicorn/prefer-iterator-zip': OFF,
@@ -2542,6 +2547,8 @@ const globalTests = {
 const pureTests = {
   ...transpiled,
   ...forbidModernBuiltIns,
+  // Babel's helper for `using` relies on global Symbol.dispose and SuppressedError.
+  'es/no-using-declarations': ERROR,
   // Tests use the host timers for timeouts and scheduling.
   'no-restricted-globals': restrictedWebGlobals,
   // Pure tests cannot rely on Object.defineProperties.

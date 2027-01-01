@@ -6,6 +6,8 @@ module.exports = {
     ['@babel/transform-property-literals'],
     ['@babel/transform-arrow-functions'],
     ['@babel/transform-block-scoped-functions'],
+    // Block scoping rejects untransformed `using` declarations in loop heads.
+    ['@babel/transform-explicit-resource-management'],
     ['@babel/transform-block-scoping'],
     // it seems `setClassMethods` unlike `loose` does not work
     ['@babel/transform-classes', { loose: true }],
@@ -15,7 +17,6 @@ module.exports = {
     ['@babel/transform-computed-properties'],
     ['@babel/transform-destructuring'],
     ['@babel/transform-duplicate-named-capturing-groups-regex'],
-    ['@babel/transform-explicit-resource-management'],
     ['@babel/transform-exponentiation-operator'],
     ['@babel/transform-for-of'],
     ['@babel/transform-literals'],
