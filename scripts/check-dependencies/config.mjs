@@ -28,8 +28,9 @@ export default {
     test262: 'exclude',
   },
   'tests/unit-karma': {
-    // The 4.2.4 browser adapter uses a template literal that IE11 and PhantomJS cannot parse.
-    // https://github.com/karma-runner/karma-qunit/issues/207
+    // 4.2.5 fixes https://github.com/karma-runner/karma-qunit/issues/207 but stops the run
+    // before qunit-errors.js can report all errors raised while loading the tests.
+    // https://github.com/karma-runner/karma-qunit/issues/210
     'karma-qunit': 'exclude',
   },
   website: {
