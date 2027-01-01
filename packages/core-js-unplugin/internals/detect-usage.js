@@ -21,11 +21,13 @@ import {
   findNearestVarScopeOwner,
   findTSRuntimeBindingInPath,
   getDirectStatementBody,
+  getProgramBindingFacts,
   getTypeArgs,
   hoistedBindingVisibleInScope,
   IMPORT_SPECIFIER_TYPES,
   importBindingView,
   isAmbientBinding,
+  isBindingAncestryHeadless,
   isInUpdateOperand,
   isMemberWriteOnlyContext,
   isNonReferencePosition,
@@ -40,6 +42,9 @@ import {
   isDestructurePattern,
   knownRetiring,
   liveBindingWrites,
+  readOnlyScopeBindings,
+  rootScopeProgramOf,
+  catchPatternScopeOf,
   syntheticNodeAncestry,
   unwrapExportedDeclaration,
   trustedBindingHint,
@@ -582,25 +587,58 @@ export function createEstreeAdapter(options = {}) {
   function climbedRead(read) {
     return nestedTSRuntimeDeclarations?.() ?? true ? read : null;
   }
-  return createDetectionAdapter(options, adapter => ({
-    hasBinding({ scope, name, path = null, read = null }) {
-      // a MINTED pure-import name answers like the printed tree will (see getBinding below):
-      // without this, `resolveObjectName`'s unbound-identifier branch reads the UID as a
-      // would-be global (`_Promise` - not capitalised - resolves to nothing). the registry
-      // view applies the span discipline; a USER-named record out of its span must not
-      // serve (out there the name is a different binding or the real global)
-      if (hasRuntimeBinding(scope, name, path, read)) return true;
-      const minted = getInjector()?.getBindingInfo?.(name, useAnchorStart(path));
-      // ... and so does a plugin-MINTED blind alias holding a CONSTRUCTOR (a guard memo ref): its
-      // `var _ref` is real but the scope registry lags the mid-traversal insertion, and reading it as
-      // unbound sent `resolveObjectName` down the would-be-global branch, where `_ref` names nothing -
-      // the static claim rebuilt onto the ref then died into a raw read off the ponyfill.
-      // a memo holding the SURFACE keeps the unbound reading: this leg's own surface routes resolve it
-      // through the shared proxy receiver plan; answering here would fold a kept SE-keyed hop
-      return !!(minted?.hint
-        && ((minted.minted && !POSSIBLE_GLOBAL_OBJECTS.has(minted.hint)) || (minted.source && !minted.userNamed)));
-    },
-    getBinding({ scope, name, path = null, read = null }) {
+  function tryReadOnlyEntry(ask) {
+    const scopeCache = readOnlyScopeBindings();
+    if (!scopeCache || !ask.scope) return undefined;
+    const entry = scopeCache.get(ask.scope)?.get(ask.name);
+    if (entry === undefined) return undefined;
+    if (entry === null) return null;
+    if (entry.bodyStart === -1) return ask.path || entry.pathFree ? entry : undefined;
+    if (ask.path && ask.path.node?.start >= entry.bodyStart && ask.path.node?.end <= entry.bodyEnd) return entry;
+    return undefined;
+  }
+  function canCacheScopeLookup(scope, name, path) {
+    const scopeCache = readOnlyScopeBindings();
+    if (!scopeCache || !scope || !path) return null;
+    if (nestedTSRuntimeDeclarations?.() || catchPatternScopeOf(scope)) return null;
+    const facts = getProgramBindingFacts(rootScopeProgramOf(scope, path));
+    if (!facts?.noTSParamProps || !facts.hoistedDeclNames || facts.hoistedDeclNames.has(name)
+      || getInjector()?.hasTrackedBindingName?.(name)) return null;
+    return scopeCache;
+  }
+  function storeScopeEntry(scopeCache, scope, name, entry) {
+    let byName = scopeCache.get(scope);
+    if (!byName) scopeCache.set(scope, byName = new Map());
+    byName.set(name, entry);
+  }
+  function hasBinding({ scope, name, path = null, read = null }) {
+    // a MINTED pure-import name answers like the printed tree will (see getBinding below):
+    // without this, `resolveObjectName`'s unbound-identifier branch reads the UID as a
+    // would-be global (`_Promise` - not capitalised - resolves to nothing). the registry
+    // view applies the span discipline; a USER-named record out of its span must not
+    // serve (out there the name is a different binding or the real global)
+    if (hasRuntimeBinding(scope, name, path, read)) return true;
+    const minted = getInjector()?.getBindingInfo?.(name, useAnchorStart(path));
+    // ... and so does a plugin-MINTED blind alias holding a CONSTRUCTOR (a guard memo ref): its
+    // `var _ref` is real but the scope registry lags the mid-traversal insertion, and reading it as
+    // unbound sent `resolveObjectName` down the would-be-global branch, where `_ref` names nothing -
+    // the static claim rebuilt onto the ref then died into a raw read off the ponyfill.
+    // a memo holding the SURFACE keeps the unbound reading: this leg's own surface routes resolve it
+    // through the shared proxy receiver plan; answering here would fold a kept SE-keyed hop
+    const result = !!(minted?.hint
+      && ((minted.minted && !POSSIBLE_GLOBAL_OBJECTS.has(minted.hint)) || (minted.source && !minted.userNamed)));
+    if (!result && !scope?.getBinding?.(name)) {
+      const scopeCache = canCacheScopeLookup(scope, name, path);
+      if (scopeCache) storeScopeEntry(scopeCache, scope, name, null);
+    }
+    return result;
+  }
+  hasBinding.tryReadOnly = ask => {
+    const entry = tryReadOnlyEntry(ask);
+    return entry === undefined ? undefined : entry !== null && entry.has;
+  };
+  return createDetectionAdapter(options, adapter => {
+    function getBinding({ scope, name, path = null, read = null }) {
       const { native: b, synth } = resolveClosestBinding({ scope, name, path, getScopeBinding, read: climbedRead(read) });
       // var-hoist branch (mirrors hasRuntimeBinding): estree-toolkit doesn't hoist a `var` from a
       // nested non-function block to its function scope, so `function f(){ if (c) { var g =
@@ -636,6 +674,10 @@ export function createEstreeAdapter(options = {}) {
               guardedAliasHint: minted.aliasGuarded ? minted.hint : null,
               guardedAliasHints: minted.aliasGuarded ? minted.hints : null,
             };
+          }
+          if (!scope?.getBinding?.(name)) {
+            const scopeCache = canCacheScopeLookup(scope, name, path);
+            if (scopeCache && !hasTSRuntimeBinding(scope, name, path)) storeScopeEntry(scopeCache, scope, name, null);
           }
           return null;
         }
@@ -741,7 +783,7 @@ export function createEstreeAdapter(options = {}) {
         boundName: name,
         keyCtx: { resolveKey: sharedResolveKey, path },
       }) ? `${ getInjector().pkg }/${ info.source }` : null;
-      return {
+      const view = {
         node: b.path.node,
         kind: b.kind === 'hoisted' && b.path.node?.type === 'ClassDeclaration' ? 'let' : b.kind,
         name,
@@ -770,66 +812,107 @@ export function createEstreeAdapter(options = {}) {
         guardedAliasHints: identityInfo && !polyfillHint ? identityInfo.hints ?? null : null,
         guardedAliasWrite: identityInfo?.aliasWrite ?? identityInfo?.aliasDeclSpan ?? null,
       };
-    },
-    // lazy lookup for the resolver's assignment-form alias branch (mirror of the babel adapter):
-    // raw estree violations are PATHS onto the written Identifier - climb to the enclosing
-    // AssignmentExpression, then run the shared trust predicate
-    findTrustedAliasWrite(scope, name, { requirePlacement = true, readNode = null } = {}) {
-      const raw = scope?.getBinding?.(name);
-      // a binding written past the ceiling holds no single trusted write (`writesPastCeiling`)
-      if (!raw || raw.path?.node?.type !== 'VariableDeclarator' || raw.path.node.init
-        || writesPastCeiling(raw.constantViolations)) return null;
-      // mirror the babel twin: count the writes the alias canon counts BEFORE the first-violation
-      // pick - a trailing `var X;` lands in the raw list, the assignment climb dead-ends on its
-      // declarator, and the trust predicate's every-violation span check fails, dropping the
-      // trusted write babel resolves (a usage-global under-inject); an identity self-assign is
-      // no second value source either
-      const violations = cleanDestructureAliasWrites(raw);
-      const b = violations === raw.constantViolations ? raw : { ...raw, constantViolations: violations };
-      let assignPath = violations?.[0];
-      while (assignPath && assignPath.node?.type !== 'AssignmentExpression') assignPath = assignPath.parentPath;
-      const assignNode = assignPath?.node;
-      if (!assignNode) return null;
-      // a render that replaced a subtree while CARRYING this write leaves the cached violation
-      // path climbing edges that left the tree - re-anchor the placement judgment on the write's
-      // LIVE ancestry (the babel adapter re-anchors through its own fresh-path lookup)
-      // A retired pattern no longer has a live path. Its computed keys can still
-      // carry assignments into a new branch, even when their old paths were removed.
-      if (requirePlacement && !(isDestructurePattern(assignNode.left) && knownRetiring(assignNode.left))
-        && ancestorChainDetached(assignPath)) {
-        let top = scope;
-        while (top?.parent) top = top.parent;
-        const fresh = top?.path?.node ? syntheticNodeAncestry(top.path.node, assignNode) : null;
-        assignPath = fresh ?? assignPath;
+      if (!identityInfo && !info && !isImportBinding && !isRequireBinding) {
+        const scopeCache = canCacheScopeLookup(scope, name, path);
+        if (scopeCache && scope.getBinding?.(name)?.path?.node === b.path?.node && !isAmbientBinding(b)
+          && !varScopeBlockOfBinding(b) && !caseBlockSwitchOf(b) && !loopBodyTwinOf(b) && !blockTwinsOf(b)
+          && isBindingAncestryHeadless(b.path)) {
+          const ownerNode = b.scope?.path?.node;
+          let bodyStart = -2;
+          let bodyEnd = -2;
+          if (ownerNode?.type === 'Program') {
+            bodyStart = -1;
+            bodyEnd = -1;
+          } else if (ownerNode?.body?.type === 'BlockStatement' && typeof ownerNode.body.start === 'number'
+            && (b.scope === scope
+              || (typeof scope.path?.node?.start === 'number'
+                && scope.path.node.start >= ownerNode.body.start && scope.path.node.end <= ownerNode.body.end))) {
+            bodyStart = ownerNode.body.start;
+            bodyEnd = ownerNode.body.end;
+          } else if (ownerNode?.type === 'BlockStatement' && typeof ownerNode.start === 'number'
+            && (b.scope === scope
+              || (typeof scope.path?.node?.start === 'number'
+                && scope.path.node.start >= ownerNode.start && scope.path.node.end <= ownerNode.end))) {
+            bodyStart = ownerNode.start;
+            bodyEnd = ownerNode.end;
+          }
+          if (bodyStart !== -2) {
+            const pathFree = bodyStart === -1
+              && ((b.kind !== 'let' && b.kind !== 'const')
+                || (constantViolations.length === 0 && (b.constantViolations?.length ?? 0) === 0));
+            storeScopeEntry(scopeCache, scope, name, { has: true, binding: view, bodyStart, bodyEnd, pathFree });
+          }
+        }
       }
-      // the ASSIGNMENT path itself: the placement walk judges every edge up to the statement,
-      // so a conditional expression container between them refuses flow-trust. a STRUCTURAL
-      // consumer skips placement - its branch-after-test proof carries execution evidence
-      return (requirePlacement
-        ? assignmentAliasWriteTrusted({ binding: b, assignNode, stmtPath: assignPath, readNode })
-        : soleAliasWrite({ binding: b, assignNode }))
-        ? assignNode : null;
-    },
-    // estree-toolkit registers no binding for TSImportEquals at all (see hasTSRuntimeBinding) -
-    // surface the declaration node through a dedicated lookup so the resolution canon can read
-    // its module reference. single-consumer, existing binding paths stay untouched; babel's
-    // adapter resolves the same shape through its native binding and doesn't implement this
-    getTSImportEqualsNode({ scope, name, path = null, read = null }) {
-      const anchor = lookupReadPath(path, read) ?? scope?.path ?? null;
-      return anchor ? findTSImportEqualsDeclaration(anchor, name) : null;
-    },
-    // shared `unwrapTransparentSeq` peels paren / TS expression wrappers / safe SequenceExpression
-    // so `require('core-js/...' as any)` / `require((0, 'core-js/...'))` / `require(('core-js/...'))`
-    // all reach the underlying string literal. SE prefix that carries observable side-effects
-    // stops further peeling - entry-detection doesn't rewrite the call, so unsafe SE stays
-    isStringLiteral(node) {
-      return isLiteralString(unwrapTransparentSeq(node));
-    },
-    getStringValue(node) {
-      const inner = unwrapTransparentSeq(node);
-      return isLiteralString(inner) ? inner.value : null;
-    },
-  }));
+      return view;
+    }
+    getBinding.tryReadOnly = ask => {
+      const entry = tryReadOnlyEntry(ask);
+      return entry === undefined ? undefined : entry === null ? null : entry.binding;
+    };
+    return {
+      hasBinding,
+      getBinding,
+      // lazy lookup for the resolver's assignment-form alias branch (mirror of the babel adapter):
+      // raw estree violations are PATHS onto the written Identifier - climb to the enclosing
+      // AssignmentExpression, then run the shared trust predicate
+      findTrustedAliasWrite(scope, name, { requirePlacement = true, readNode = null } = {}) {
+        const raw = scope?.getBinding?.(name);
+        // a binding written past the ceiling holds no single trusted write (`writesPastCeiling`)
+        if (!raw || raw.path?.node?.type !== 'VariableDeclarator' || raw.path.node.init
+          || writesPastCeiling(raw.constantViolations)) return null;
+        // mirror the babel twin: count the writes the alias canon counts BEFORE the first-violation
+        // pick - a trailing `var X;` lands in the raw list, the assignment climb dead-ends on its
+        // declarator, and the trust predicate's every-violation span check fails, dropping the
+        // trusted write babel resolves (a usage-global under-inject); an identity self-assign is
+        // no second value source either
+        const violations = cleanDestructureAliasWrites(raw);
+        const b = violations === raw.constantViolations ? raw : { ...raw, constantViolations: violations };
+        let assignPath = violations?.[0];
+        while (assignPath && assignPath.node?.type !== 'AssignmentExpression') assignPath = assignPath.parentPath;
+        const assignNode = assignPath?.node;
+        if (!assignNode) return null;
+        // a render that replaced a subtree while CARRYING this write leaves the cached violation
+        // path climbing edges that left the tree - re-anchor the placement judgment on the write's
+        // LIVE ancestry (the babel adapter re-anchors through its own fresh-path lookup)
+        // A retired pattern no longer has a live path. Its computed keys can still
+        // carry assignments into a new branch, even when their old paths were removed.
+        if (requirePlacement && !(isDestructurePattern(assignNode.left) && knownRetiring(assignNode.left))
+          && ancestorChainDetached(assignPath)) {
+          let top = scope;
+          while (top?.parent) top = top.parent;
+          const fresh = top?.path?.node ? syntheticNodeAncestry(top.path.node, assignNode) : null;
+          assignPath = fresh ?? assignPath;
+        }
+        // the ASSIGNMENT path itself: the placement walk judges every edge up to the statement,
+        // so a conditional expression container between them refuses flow-trust. a STRUCTURAL
+        // consumer skips placement - its branch-after-test proof carries execution evidence
+        return (requirePlacement
+          ? assignmentAliasWriteTrusted({ binding: b, assignNode, stmtPath: assignPath, readNode })
+          : soleAliasWrite({ binding: b, assignNode }))
+          ? assignNode : null;
+      },
+      // estree-toolkit registers no binding for TSImportEquals at all (see hasTSRuntimeBinding) -
+      // surface the declaration node through a dedicated lookup so the resolution canon can read
+      // its module reference. single-consumer, existing binding paths stay untouched; babel's
+      // adapter resolves the same shape through its native binding and doesn't implement this
+      getTSImportEqualsNode({ scope, name, path = null, read = null }) {
+        const anchor = lookupReadPath(path, read) ?? scope?.path ?? null;
+        return anchor ? findTSImportEqualsDeclaration(anchor, name) : null;
+      },
+      // shared `unwrapTransparentSeq` peels paren / TS expression wrappers / safe SequenceExpression
+      // so `require('core-js/...' as any)` / `require((0, 'core-js/...'))` / `require(('core-js/...'))`
+      // all reach the underlying string literal. SE prefix that carries observable side-effects
+      // stops further peeling - entry-detection doesn't rewrite the call, so unsafe SE stays
+      isStringLiteral(node) {
+        return isLiteralString(unwrapTransparentSeq(node));
+      },
+      getStringValue(node) {
+        const inner = unwrapTransparentSeq(node);
+        return isLiteralString(inner) ? inner.value : null;
+      },
+    };
+  });
 }
 
 function isLiteralString(node) {

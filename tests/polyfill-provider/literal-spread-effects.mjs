@@ -5,6 +5,7 @@ import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internal
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
   discardRescueNodesWithReads,
+  readRunsAccessor,
   residualHuskIsDead,
   residualInitRunsEffects,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
@@ -35,6 +36,22 @@ for (const [name, init, runs, rescues] of [
     }), !rescues);
   });
 }
+
+// The getter runs when the alias is initialized. Reading the alias cannot replay it.
+runBoth('held getter', 'const holder = { get w() { effect(); return Object; } }; const a = holder.w; const { values } = a;', (parser, program, label) => {
+  const [, held, read] = parser.collectPaths(program, 'VariableDeclarator');
+  const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
+  let visits = 0;
+  const { getBinding } = adapter;
+  adapter.getBinding = query => {
+    if (query.name === 'holder') visits++;
+    return getBinding.call(adapter, query);
+  };
+  check(`${ label }/alias`, readRunsAccessor({ node: read.node.init, scope: read.scope, adapter, path: read }), false);
+  check(`${ label }/alias stops before the holder`, visits, 0);
+  check(`${ label }/direct`, readRunsAccessor({ node: held.node.init, scope: held.scope, adapter, path: held }), true);
+  check(`${ label }/direct reaches the holder`, visits > 0, true);
+});
 
 // the pattern half of the husk: a live user name - at any level - or a rest keeps it, in both dialects
 // (babel spells a destructure property `ObjectProperty`, estree `Property`: a walk blind to one of them

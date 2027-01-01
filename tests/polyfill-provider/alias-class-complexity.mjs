@@ -162,6 +162,33 @@ const HANDED_ON = 'class C { constructor() { new.target.helper(); } static helpe
 function repeated(size, line) {
   return Array.from({ length: size }, (unused, n) => line(n)).join('\n');
 }
+
+// Same-named containers in distinct scopes occupy separate slots. Repeated assignments
+// to one of them must not append the same slot again or search all earlier scopes.
+const namesakes = repeated(64, i => `function f${ i }() { let box = { C: Map }; box = { C: Array }; return box.C; }`);
+runBoth('namesake containers', namesakes, (parser, program, label) => {
+  const { includes } = Array.prototype;
+  let comparisons = 0;
+  let keys;
+  try {
+    // eslint-disable-next-line no-extend-native -- Count slot searches during this synchronous census.
+    Array.prototype.includes = function (key, ...args) {
+      if (typeof key === 'string' && key.startsWith('box#') && this[0]?.startsWith?.('box#')) comparisons += this.length;
+      return includes.call(this, key, ...args);
+    };
+    ['box#0'].includes('box#0');
+    check(`${ label }/counter control`, comparisons, 1);
+    comparisons = 0;
+    keys = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]).containerSlotIndex.byName.get('box');
+  } finally {
+    // eslint-disable-next-line no-extend-native -- Restore the original method.
+    Array.prototype.includes = includes;
+  }
+  check(`${ label }/one key per scope`, keys.length, 64);
+  check(`${ label }/distinct scopes`, new Set(keys).size, 64);
+  check(`${ label }/no namesake scan`, comparisons, 0);
+});
+
 function constructedAndCalled(head) {
   return size => `${ head }\n${ repeated(size, () => 'new C();') }\n${ repeated(size, () => 'C.read(Array);') }`;
 }

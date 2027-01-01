@@ -52,9 +52,11 @@ export function buildOffsetToLoc(code) {
   const lineStarts = collectLineStarts(code);
   let lineIndex = 0;
   return offset => {
-    // Repeated positions on one line need no search; jumps in either direction still do.
-    if (!(offset >= lineStarts[lineIndex] && offset < (lineStarts[lineIndex + 1] ?? Infinity))) {
-      lineIndex = lineIndexFor(lineStarts, offset);
+    // Repeated or next-line positions need no search; jumps in either direction still do.
+    const nextStart = lineStarts[lineIndex + 1] ?? Infinity;
+    if (!(offset >= lineStarts[lineIndex] && offset < nextStart)) {
+      if (offset >= nextStart && offset < (lineStarts[lineIndex + 2] ?? Infinity)) lineIndex++;
+      else lineIndex = lineIndexFor(lineStarts, offset);
     }
     return { line: lineIndex + 1, column: offset - lineStarts[lineIndex] };
   };

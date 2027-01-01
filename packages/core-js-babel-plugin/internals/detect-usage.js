@@ -32,6 +32,8 @@ import {
   isTSTypeOnlyIdentifierPath,
   buildOwnerWritePathIndex,
   canonAnswerTable,
+  canonQuestionScope,
+  withCanonQuestion,
   buildScopeReassignmentIndex,
   findVarOwnerDeclaring,
   getDirectStatementBody,
@@ -878,6 +880,7 @@ export function createUsageVisitors({
   resolvePure = null,
   parameterCallSites = null,
   resolveStaticKey = null,
+  withDestructureQuestion = null,
   resolvedType,
   suppressProxyGlobals = false,
   toHint,
@@ -963,36 +966,51 @@ export function createUsageVisitors({
     // A capture can replace an ancestor while Babel still has this subtree queued.
     // Its replacement owns the remaining claims; do not analyze the detached copy.
     if (method === 'usage-pure' && ancestorChainDetached(path)) return path.skip();
-    // the funnel choke, shared with the unplugin leg: `host: 'none'` (a non-destructure parent)
-    // emits nothing at all. the key is read at its own path, where it EVALUATES
-    const containerUnion = [];
-    const keyPath = path.get('key');
-    const { descriptor, meta: leafMeta } = destructurePropLeafMeta({
-      prop: path.node,
-      objectPattern,
-      scope: keyPath.scope,
-      path: keyPath,
-      adapter,
-      resolvePure,
-      resolveStaticKey,
-      parameterCallSites,
-      unionSink: containerUnion,
-    });
-    if (descriptor.host === 'none') return;
-    let meta = leafMeta;
-    // follow memoized reference type (e.g. `const _ref = [1, 2, 3]` after memoization) -
-    // a binding-half post-step: the resolvedType cache is this leg's scope tracker's.
-    // spread instead of in-place mutation: the choke doesn't promise mutable meta
-    if (meta && !meta.placement && descriptor.host === 'init' && descriptor.initNode) {
-      const cachedInitType = resolvedType?.get(descriptor.initNode);
-      if (cachedInitType) {
-        // cache stores the canonical Type object; convert to lowercase hint string for
-        // `meta.object` dispatch (TYPE_HINTS keys are lowercase)
-        const objectHint = toHint?.(cachedInitType);
-        if (objectHint) meta = { ...meta, object: objectHint, placement: 'prototype' };
+    function run(questionScope) {
+      // the funnel choke, shared with the unplugin leg: `host: 'none'` (a non-destructure parent)
+      // emits nothing at all. the key is read at its own path, where it EVALUATES
+      const containerUnion = [];
+      const keyPath = path.get('key');
+      function leaf() {
+        return destructurePropLeafMeta({
+          prop: path.node,
+          objectPattern,
+          scope: keyPath.scope,
+          path: keyPath,
+          adapter,
+          resolvePure,
+          resolveStaticKey,
+          parameterCallSites,
+          unionSink: containerUnion,
+        });
       }
+      const { descriptor, meta: leafMeta } = questionScope ? withCanonQuestion(leaf, questionScope) : leaf();
+      if (descriptor.host === 'none') return;
+      let meta = leafMeta;
+      // follow memoized reference type (e.g. `const _ref = [1, 2, 3]` after memoization) -
+      // a binding-half post-step: the resolvedType cache is this leg's scope tracker's.
+      // spread instead of in-place mutation: the choke doesn't promise mutable meta
+      if (meta && !meta.placement && descriptor.host === 'init' && descriptor.initNode) {
+        const cachedInitType = resolvedType?.get(descriptor.initNode);
+        if (cachedInitType) {
+          // cache stores the canonical Type object; convert to lowercase hint string for
+          // `meta.object` dispatch (TYPE_HINTS keys are lowercase)
+          const objectHint = toHint?.(cachedInitType);
+          if (objectHint) meta = { ...meta, object: objectHint, placement: 'prototype' };
+        }
+      }
+      emitPropUsage(meta, path, containerUnion);
     }
-    emitPropUsage(meta, path, containerUnion);
+    const declaratorParent = objectPattern.parentPath;
+    if (method === 'usage-pure' && withDestructureQuestion
+      && !path.node.computed && path.node.value?.type === 'Identifier'
+      && objectPattern.node?.properties?.length === 1
+      && declaratorParent?.isVariableDeclarator() && declaratorParent.node.id === objectPattern.node
+      && declaratorParent.node.init?.type === 'Identifier') {
+      const questionScope = canonQuestionScope();
+      return withDestructureQuestion(path.node, questionScope, () => run(questionScope));
+    }
+    return run(null);
   }
 
   return {

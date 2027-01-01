@@ -183,6 +183,7 @@ export function createBindingAnalysis({
   extraProgramCensusCollectors = null,
   // Late-bound carrier walk shared with anonymous literals; only object closures use it.
   forwardedObjectClosure,
+  getCensusReferenceNodes = () => null,
 }) {
   let forwardingRefs = null;
   let localCallMemberReadCache = new WeakMap();
@@ -583,6 +584,78 @@ export function createBindingAnalysis({
   // The closure temporal bound requests the full index; it fills only the remaining names.
   // Both views share the Program path lifetime and reset with the source-reference census.
   let programIndexCache = new WeakMap();
+  let censusNameIndexCache = new WeakMap();
+
+  // Group resolved identifier paths by binding and declaration identity, merging ESTree native
+  // references over census additions when `currentTreeReferences` is inactive.
+  function indexBindingReferencePaths(paths, target, bindingByDeclaration) {
+    const identifierByBinding = new Map();
+    // the binding each reference position resolves to, null for one that names no binding
+    const bindingAtPosition = new Map();
+    for (const p of paths) {
+      const binding = getScopeBinding({ scope: p.scope, name: p.node.name, path: p });
+      bindingAtPosition.set(nodeSpan(p.node)?.start ?? p.node, binding ?? null);
+      if (binding) pushByKey(identifierByBinding, binding, p);
+    }
+    // ESTree keeps source references under `references`, but misses some TS wrappers.
+    // Merge the census additions by source position, keeping the native path where an
+    // emitter replaced its parent. A cloned receiver passed to our helper is still the
+    // original member read, rather than a new handout to an unknown call. A native reference
+    // the census resolves elsewhere stays there: a tracker without a scope for a loop body, a
+    // case block or a namespace lists a nested namesake's references under the outer binding
+    for (const [binding, indexed] of identifierByBinding) {
+      if (currentTreeReferences || !Array.isArray(binding.references)) continue;
+      identifierByBinding.set(binding, bindingReferencesOverIndex(binding, indexed, bindingAtPosition));
+    }
+    // a scope tracker may hand a later lookup another object for the same binding: its declaration and
+    // its name identify it, so the references are found through that too - by both, since a pattern, a
+    // catch parameter or a parameter list declares several bindings at one node
+    for (const [binding, indexed] of identifierByBinding) {
+      target.set(binding, indexed);
+      const declaration = binding.path?.node ?? binding.node;
+      const name = indexed[0]?.node.name;
+      if (!declaration || !name) continue;
+      let byName = bindingByDeclaration.get(declaration);
+      if (!byName) bindingByDeclaration.set(declaration, byName = new Map());
+      if (!byName.has(name)) byName.set(name, binding);
+    }
+  }
+
+  // Lazy per-name reference lookup backed by the file census's already-grouped null-prototype
+  // `referenceNodesByName` table for plain JS ESTree `usage-global` transforms while the full
+  // `programCensus` has not been built.
+  function censusReferencesForName(programPath, spelling) {
+    if (currentTreeReferences || programCensusCache.has(programPath)) return null;
+    const byName = getCensusReferenceNodes();
+    if (!byName) return null;
+    let cache = censusNameIndexCache.get(programPath);
+    if (!cache) {
+      censusNameIndexCache.set(programPath, cache = {
+        byName,
+        identifierByBinding: new Map(),
+        bindingByDeclaration: new Map(),
+        resolvedNames: new Set(),
+      });
+    }
+    if (!cache.resolvedNames.has(spelling)) {
+      const rawNodes = cache.byName[spelling];
+      if (rawNodes?.length > 64) return null;
+      const paths = [];
+      if (rawNodes) {
+        for (const node of rawNodes) {
+          const p = pathOfNode(programPath, node);
+          if (!p?.scope) return null;
+          if (isBindingDeclarationPath(p) || isNonReferencePosition(p.parent, p.node)) continue;
+          paths.push(p);
+        }
+        if (paths.length > 1) paths.sort((a, b) => (nodeSpan(a.node)?.start ?? 0) - (nodeSpan(b.node)?.start ?? 0));
+        indexBindingReferencePaths(paths, cache.identifierByBinding, cache.bindingByDeclaration);
+      }
+      cache.resolvedNames.add(spelling);
+    }
+    return cache;
+  }
+
   function buildProgramIndex(programPath, wantedName = null) {
     const index = memoize(programIndexCache, programPath, () => {
       const { referenceIdentifiersByName, newExprByName } = programCensus(programPath);
@@ -596,36 +669,7 @@ export function createBindingAnalysis({
     const { pendingNames, bindingByDeclaration } = index;
     for (const [spelling, paths] of wantedName === null ? pendingNames : [[wantedName, pendingNames.get(wantedName)]]) {
       if (!paths) continue;
-      const identifierByBinding = new Map();
-      // the binding each reference position resolves to, null for one that names no binding
-      const bindingAtPosition = new Map();
-      for (const p of paths) {
-        const binding = getScopeBinding({ scope: p.scope, name: p.node.name, path: p });
-        bindingAtPosition.set(nodeSpan(p.node)?.start ?? p.node, binding ?? null);
-        if (binding) pushByKey(identifierByBinding, binding, p);
-      }
-      // ESTree keeps source references under `references`, but misses some TS wrappers.
-      // Merge the census additions by source position, keeping the native path where an
-      // emitter replaced its parent. A cloned receiver passed to our helper is still the
-      // original member read, rather than a new handout to an unknown call. A native reference
-      // the census resolves elsewhere stays there: a tracker without a scope for a loop body, a
-      // case block or a namespace lists a nested namesake's references under the outer binding
-      for (const [binding, indexed] of identifierByBinding) {
-        if (currentTreeReferences || !Array.isArray(binding.references)) continue;
-        identifierByBinding.set(binding, bindingReferencesOverIndex(binding, indexed, bindingAtPosition));
-      }
-      // a scope tracker may hand a later lookup another object for the same binding: its declaration and
-      // its name identify it, so the references are found through that too - by both, since a pattern, a
-      // catch parameter or a parameter list declares several bindings at one node
-      for (const [binding, indexed] of identifierByBinding) {
-        index.identifierByBinding.set(binding, indexed);
-        const declaration = binding.path?.node ?? binding.node;
-        const name = indexed[0]?.node.name;
-        if (!declaration || !name) continue;
-        let byName = bindingByDeclaration.get(declaration);
-        if (!byName) bindingByDeclaration.set(declaration, byName = new Map());
-        if (!byName.has(name)) byName.set(name, binding);
-      }
+      indexBindingReferencePaths(paths, index.identifierByBinding, bindingByDeclaration);
       pendingNames.delete(spelling);
     }
     return index;
@@ -684,9 +728,12 @@ export function createBindingAnalysis({
     }
     const program = findProgramPath(anchorPath);
     if (!program) return null;
-    const { identifierByBinding, bindingByDeclaration } = buildProgramIndex(program, bindingBoundName(binding));
+    const name = bindingBoundName(binding);
+    const { identifierByBinding, bindingByDeclaration } = (!currentTreeReferences && Array.isArray(binding.references)
+      && censusReferencesForName(program, name))
+      || buildProgramIndex(program, name);
     const sameDeclaration = bindingByDeclaration.get(binding.path?.node ?? binding.node);
-    const indexed = identifierByBinding.get(binding) ?? identifierByBinding.get(sameDeclaration?.get(bindingBoundName(binding))) ?? [];
+    const indexed = identifierByBinding.get(binding) ?? identifierByBinding.get(sameDeclaration?.get(name)) ?? [];
     return !currentTreeReferences && Array.isArray(binding.references)
       ? bindingReferencesOverIndex(binding, indexed) : indexed;
   }
@@ -1499,6 +1546,7 @@ export function createBindingAnalysis({
     exportedNamesCache = new WeakMap();
     programCensusCache = new WeakMap();
     programIndexCache = new WeakMap();
+    censusNameIndexCache = new WeakMap();
   }
 
   // cluster-private helpers (used only by other cluster functions, not by the factory

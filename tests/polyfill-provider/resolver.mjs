@@ -880,6 +880,24 @@ function makeTypedEnv(objType, hint) {
 }
 const typedMemberPath = { node: { type: 'MemberExpression' }, parent: {}, parentPath: null, get: () => null };
 const typedOptions = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
+{
+  const env = makeTypedEnv(null, 'string');
+  let questions = 0;
+  env.typeResolvers.resolvePropertyObjectType = () => {
+    questions++;
+    return { primitive: true, type: 'string' };
+  };
+  const existing = new Set(['es.array.at']);
+  const { resolver } = createPolyfillResolver(typedOptions, { ...env, isGlobalInjected: name => existing.has(name) });
+  const meta = { kind: 'property', placement: 'prototype', key: 'at' };
+  checkDeep('partial coverage still needs the string variant', resolver.resolveUsage(meta, typedMemberPath), ['string/instance/at']);
+  existing.add('es.string.at');
+  check('all variants already present', resolver.resolveUsage(meta, typedMemberPath), null);
+  check('only partial coverage asks the receiver type', questions, 1);
+  existing.clear();
+  checkDeep('a new file needs its own variant', resolver.resolveUsage(meta, typedMemberPath), ['string/instance/at']);
+  check('the next file asks again', questions, 2);
+}
 for (const [hint, expected] of [['set', false], ['array', false], ['number', false], ['function', true], ['object', true], [null, true]]) {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv(null, hint));
   check(`parameter static candidate/${ hint }`, !!resolver.resolveUsage({

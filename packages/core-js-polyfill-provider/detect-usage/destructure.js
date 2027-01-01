@@ -313,6 +313,7 @@ import {
 import {
   entryToGlobalHint,
   hasConstructorEntry,
+  hasMemberDefinitionKey,
   hasOwnStaticDefinition,
   hasStaticDefinitionKey,
   namespaceEntryCarriesStatic,
@@ -354,30 +355,35 @@ const aliasMemberSlots = new WeakMap();
 // Symbol-in consumers explicitly include realm imports, whose native Symbol slot still needs dispatch.
 export function aliasWriteCtorNames({ name, scope, adapter, path, binding = undefined, read = null, includeRealmImports = false }) {
   if (binding === undefined) binding = adapter.getBinding?.({ scope, name, path, read });
-  const element = forOfHeadElement(binding, name);
   if (!binding) return [];
   const declarator = binding.node?.type === 'VariableDeclarator' ? binding.node : binding.path?.node;
-  const init = declarator?.type === 'VariableDeclarator' && declarator.id?.type === 'Identifier'
-    ? installedWriteValue(declarator.init) : null;
+  const plainDeclarator = declarator?.type === 'VariableDeclarator' && declarator.id?.type === 'Identifier';
+  const init = plainDeclarator ? installedWriteValue(declarator.init) : null;
   // With no loop element or write, the resolver below can only name a constructor through these
-  // receiver shapes. Parameters and ordinary instance/literal initializers therefore answer empty
-  // without entering the transitive reaching-value walk. a pattern declarator whose slot is OPEN
-  // is the exception: paired past a spread it may hold the static candidate or a spread item,
-  // holding a branching value it may hold any arm - the same maybe-constructor a refused write
-  // leaves, and the walk enumerates the arms. a head over SEVERAL elements that disagree names no
-  // one element for the primary, and each is still a candidate the walk below enumerates - the
+  // receiver shapes. A plain non-reassigned Identifier declarator with an initializer cannot be a
+  // for-of head, destructuring pattern or open pattern slot, so non-candidate initializers return
+  // empty before inspecting loop heads. Parameters and other ordinary instance/literal initializers
+  // therefore answer empty without entering the transitive reaching-value walk. a pattern declarator
+  // whose slot is OPEN is the exception: paired past a spread it may hold the static candidate or a
+  // spread item, holding a branching value it may hold any arm - the same maybe-constructor a refused
+  // write leaves, and the walk enumerates the arms. a head over SEVERAL elements that disagree names
+  // no one element for the primary, and each is still a candidate the walk below enumerates - the
   // parsers record such a head as a write unevenly, so the elements are asked for, not the writes
   // ... and a PATTERN read where its initializer may not have run yet (a hoisted `var` a function
   // called first reads): the slot holds the value's slot or nothing, and the guard keeps the raw read
   // for the latter - unless the value is the realm, a pattern the plan rewrites into a plain import
   // binding, which names no candidate whichever host reads it first
+  if (plainDeclarator && declarator.init && binding.constantViolations?.length === 0
+    && !binding.guardedAliasHint && !binding.guardedAliasHints?.length
+    && !CTOR_ALIAS_SOURCE_TYPES.has(init?.type)) return [];
+  const element = plainDeclarator && declarator.init ? null : forOfHeadElement(binding, name);
   const earlyPattern = isDestructurePattern(declarator?.id)
     && !varInitDominatesUsage({ declaratorNode: declarator, usagePath: path, kind: binding.kind })
     && !proxyGlobalRootName({ node: runtimeChainRoot(declarator.init), scope, adapter, path });
-  if (!element && !forOfHeadIterableElements(bindingDeclarationPath(binding))?.length
+  if (!element && (plainDeclarator && declarator.init || !forOfHeadIterableElements(bindingDeclarationPath(binding))?.length)
     && !binding.guardedAliasHint && !binding.guardedAliasHints?.length && binding.constantViolations?.length === 0
     && !CTOR_ALIAS_SOURCE_TYPES.has(init?.type) && !earlyPattern
-    && !patternBoundSlotOpen({ binding, name, scope, adapter, path })) return [];
+    && (plainDeclarator || !patternBoundSlotOpen({ binding, name, scope, adapter, path }))) return [];
   // Registered candidates survive uncertain flow, but not a proven overwrite after their
   // source write. The registry can describe an assignment later than the declarator itself.
   const hints = binding.guardedAliasWrite && (reassignmentBlocksGlobalResolve({
@@ -555,6 +561,13 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
   }
   // Proven imported aliases share the namespace test, without promoting a narrow import's guarded claim.
   if ((meta?.placement !== 'static' && !directSource && !prototype) || !object || POSSIBLE_GLOBAL_OBJECTS.has(object)) return meta;
+  // For a direct pure static on an object without a constructor entry, the imported-receiver
+  // lookup can only discard the claim when that static slot has an observed imported write.
+  if (adapter.method === 'usage-pure' && !directSource && !prototype && !objectPattern && !walkPath.length
+    && scope === path?.scope && hasOwnStaticDefinition(object, meta.key) && !hasConstructorEntry(object)
+    && (!adapter.isWrittenImportedSlot || adapter.hasWrittenImportedSlot?.(meta.key) === false)) {
+    return meta;
+  }
   if (objectPattern) {
     const walked = destructureHostThroughWrappers(objectPattern, adapter);
     node = walked && destructureReceiverNode(walked.host, null, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic);
@@ -1869,6 +1882,13 @@ function containerRepositionCandidates({ objectNode, scope, adapter, path, resol
   return names;
 }
 
+// True when a computed key node is absent or a plain numeric/string literal with a fixed key name.
+function isPlainStaticLiteralKey(node) {
+  if (!node) return true;
+  if (node.type === 'NumericLiteral' || node.type === 'StringLiteral') return true;
+  return node.type === 'Literal' && (typeof node.value === 'number' || typeof node.value === 'string');
+}
+
 // usage-global UNION of reachable receivers (alias writes, branches and container slots) crossed
 // with reachable keys: `let K = "from"; if (c) K = "of"; Array[K]()` needs both statics. Extra
 // property metas exclude the primary pair; impossible pairs resolve to no polyfill. Each hop
@@ -2208,7 +2228,9 @@ export function attachMemberUnionExtras(meta, options) {
   // usage-global - the enumeration is a union-only concept and pure metas must stay untouched
   // never under a `.prototype`-navigated producer (placement override): its static-resolving
   // alias values ARE instance-method hosts - the axis exists to dispatch them as prototypes
-  const receiverInstanceFree = options.adapter?.method === 'usage-global' && options.primaryObject === null
+  const fixedUnsupportedKey = isPlainStaticLiteralKey(options.computedKeyNode) && options.primaryKey !== null
+    && !hasMemberDefinitionKey(options.primaryKey) && !isKnownGlobalName(options.primaryKey);
+  const receiverInstanceFree = !fixedUnsupportedKey && options.adapter?.method === 'usage-global' && options.primaryObject === null
     && options.placement === undefined && receiverProvablyInstanceFree(options);
   if (receiverInstanceFree) meta.receiverInstanceFree = true;
   const extras = collectMemberUnionCandidates({ ...options, receiverInstanceFree });
@@ -5155,6 +5177,7 @@ export function canTransformDestructuring({ parentType, parentInit }) {
 }
 
 export const STATIC_WALK_DEPTH = MAX_KEY_DEPTH;
+const INITIAL_WALK_BUDGET = STATIC_WALK_DEPTH * 16;
 
 // plugin-rewritten hop substitutions, shared by both spellings the injector mints:
 // - a proxy-global alias (`_globalThis`): substitute to the SOURCE proxy-global name so the
@@ -5629,37 +5652,37 @@ function walkStaticReceiverAlternative(hop, walk, monotonic = false) {
   // Provenance callbacks may return the hop itself, including its guard and fresh identity.
   if (walk.resolveLeaf) return walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
   // A trial must observe every step, and its deliberately shortened path is never a cached answer.
-  const proof = walk.stateTokens?.proof;
-  if (proof) {
+  const map = walk.stateTokens;
+  if (map?.proof) {
     const name = walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, walk);
     if (name) {
-      if (!(proof.steps >= 0 && proof.returned) || proof.found && name !== proof.found) throw proof;
-      proof.found = name;
+      if (!(map.proof.steps >= 0 && map.proof.returned) || map.proof.found && name !== map.proof.found) throw map.proof;
+      map.proof.found = name;
     }
     return null;
   }
-  const isolated = !!(walk.stateTokens && hop.ctx.adapter.method === 'usage-global' && walk.unionSink && !walk.rescueSink);
-  if (isolated && walk.stateTokens.remaining >= 0) {
-    if (!monotonic) walk.stateTokens.remaining = undefined;
-    else if (--walk.stateTokens.remaining < 0) throw walk.stateTokens;
-  }
+  // Keep the main element eligible only after a descent has exhausted the walk depth.
+  const isolated = !!(map && hop.ctx.adapter.method === 'usage-global' && walk.unionSink && !walk.rescueSink);
+  if (!monotonic && isolated && map.remaining >= 0 && !(map.peak > STATIC_WALK_DEPTH
+    && walk.containerNode?.id?.properties?.length === 1 && walk.containerNode.id.properties[0].value?.name)) map.remaining = undefined;
+  if (isolated && map.remaining >= 0 && --map.remaining < 0) throw map;
   const [context, guard] = receiverWalkContext(hop, walk, isolated);
-  if (walk.stateTokens?.queue) {
-    if (!isolated || !monotonic) throw walk.stateTokens.queue.stop;
-    return enqueueReceiverAlternative(hop, walk, context);
-  }
+  if (map?.queue) return enqueueReceiverAlternative(hop, walk, context, isolated && (monotonic || walk.walkPath.length > map.queue.limit));
+  const arm = isolated && map.remaining >= 0 && monotonic && walk.walkPath.length > 2 && hop.node?.type !== 'ConditionalExpression' && map;
   const sinks = [walk.unionSink, walk.selectionSink, walk.rescueSink, walk.conditionalSink];
   const answer = guardedCanonAnswer(walkStaticReceiverAlternative, context, hop.node, guard, () => {
     const local = isolated ? [[], walk.selectionSink && [], null, walk.conditionalSink && []] : sinks;
     const before = local.map(sink => sink?.length);
     const next = isolated ? { ...walk, unionSink: local[0], selectionSink: local[1], conditionalSink: local[3] } : walk;
-    const result = walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, next);
+    // A longer arm that finished within depth needs no retry. Check each branch and binding separately.
+    const result = walkStaticReceiverStep({ ...hop, seen: new Set(hop.seen) }, next, arm && hop.node);
+    if (arm && arm.remaining >= 0 && arm.peak <= STATIC_WALK_DEPTH && hop.node?.type !== 'Identifier') arm.remaining = undefined;
     const added = [];
     for (const [index, sink] of local.entries()) if (sink?.length > before[index]) added.push([index, sink.splice(before[index])]);
     return result === null && !added.length && hop.ctx.adapter.method === 'usage-global' ? null : { result, added };
-  }, walk.stateTokens, walk.stateTokens ? walk.depth : null, monotonic && isolated);
+  }, map, map ? walk.depth : null, monotonic && isolated);
   // A name or an effect already rules out an empty union.
-  if (isolated && answer && walk.stateTokens.remaining !== undefined) walk.stateTokens.remaining = undefined;
+  if (isolated && answer && map.remaining !== undefined) map.remaining = undefined;
   if (answer) for (const [index, values] of answer.added) for (const value of values) {
     if (!isolated || !sinks[index].includes(value)) sinks[index].push(value);
   }
@@ -5668,11 +5691,18 @@ function walkStaticReceiverAlternative(hop, walk, monotonic = false) {
 
 // Only an import-only alternative may wait. Preserve its binding guard, read site and
 // remaining depth. A shorter route can expose a receiver a longer route could not reach.
-function enqueueReceiverAlternative(hop, walk, context) {
-  const { queue } = walk.stateTokens;
-  if (walk.depth > STATIC_WALK_DEPTH) return null;
-  if (++queue.attempts > STATIC_WALK_DEPTH ** 2 * 8 || walk.walkPath.length > queue.limit || walk.yieldedArgs || walk.getterReceiver
-    || walk.privateKey || walk.walkPath.includes(null)) throw queue.stop;
+function enqueueReceiverAlternative(hop, walk, context, allowed) {
+  const { walkPath, containerNode: decl, stateTokens: { queue } } = walk;
+  if (allowed && walk.depth > STATIC_WALK_DEPTH) return null;
+  if (!allowed || ++queue.attempts > STATIC_WALK_DEPTH ** 2 * 8 || walk.yieldedArgs || walk.getterReceiver
+    || walk.privateKey || walkPath.includes(null)) throw queue.stop;
+  // Try one extra destructuring key only for a walk that ran out of depth.
+  if (walkPath.length > queue.limit) {
+    if (!(queue.stop.peak > STATIC_WALK_DEPTH) || walkPath.length !== queue.limit + 1 || isKnownGlobalName(walkPath.at(-1))
+      || decl?.id?.properties?.length !== 1 || decl.init && unwrapRuntimeExpr(decl.init).type !== 'ConditionalExpression') throw queue.stop;
+    const id = hop.node?.type === 'Identifier' && hop.ctx.adapter.getBinding({ ...hop.ctx, name: hop.node.name, read: hop.node });
+    if (id ? id.kind !== 'param' : id === false && !isCallShape(hop.node) && hop.node?.type !== 'ConditionalExpression') throw queue.stop;
+  }
   const known = contextAnswerTable(queue.known, hop.node, [hop.seen?.size ?? 0, ...hop.seen ?? [], ...context]);
   if (known.get('depth') <= walk.depth) return null;
   known.set('depth', walk.depth);
@@ -5689,10 +5719,10 @@ function queuedReceiverNames(hop, walk, stop) {
   const unionSink = [];
   const selectionSink = walk.selectionSink && [];
   const conditionalSink = walk.conditionalSink && [];
-  const result = walkStaticReceiverStep(hop, { ...walk, stateTokens, unionSink, selectionSink, conditionalSink });
-  if (result || unionSink.length || selectionSink?.length || conditionalSink?.length) throw stop;
+  // The root has no queued depth to improve. Check it against the same three sinks.
+  queue.pending.push([[hop, { ...walk, stateTokens, unionSink, selectionSink, conditionalSink }]]);
   for (const bucket of queue.pending) if (bucket) for (const [source, next, known] of bucket) {
-    if (known.get('depth') < next.depth) continue;
+    if (known?.get('depth') < next.depth) continue;
     if (walkStaticReceiverStep(source, next) || unionSink.length || selectionSink?.length || conditionalSink?.length) throw stop;
   }
   return null;
@@ -5754,7 +5784,7 @@ export function walkStaticReceiverChain({
     const selections = selectionSink?.length;
     const conditions = conditionalSink?.length;
     // If the queue fails, reuse this walk's completed answers. The negative counter prevents another retry.
-    walk.stateTokens = Object.assign(new Map(), presenceReadScope(), { remaining: STATIC_WALK_DEPTH * 16, root: walkPath.length });
+    walk.stateTokens = Object.assign(new Map(), presenceReadScope(), { remaining: INITIAL_WALK_BUDGET, root: walkPath.length });
     try {
       return walkStaticReceiverStep(hop, walk);
     } catch (error) {
@@ -5861,16 +5891,20 @@ export function erasedReceiverRescueNodes({ node, scope, adapter, path }) {
   }) ?? discardRescueNodes({ node, scope, adapter, path });
 }
 
+const ACCESSOR_READS_IN_WALK = new Set();
+
 // does READING this member run an accessor with effects: a getter the static receiver walk names whose
 // body runs something beside its return? the read half of the discard canon, and the hook a scoped
 // `mayHaveSideEffects` asks of each member read through the adapter. a read that re-enters an accessor
 // this question is already walking answers yes - at runtime that getter recurses into itself too
-const ACCESSOR_READS_IN_WALK = new Set();
 export function readRunsAccessor({ node, scope, adapter, path }) {
   if (!scope) return false;
   if (ACCESSOR_READS_IN_WALK.has(node)) return true;
   ACCESSOR_READS_IN_WALK.add(node);
   try {
+    // Reading a const cannot repeat an accessor from its initializer. The first
+    // alias hop leaves the read site before the walk can rescue any getter.
+    if (node?.type === 'Identifier' && adapter.getBinding({ scope, name: node.name, path, read: node })?.kind === 'const') return false;
     const reads = [];
     staticContainerReceiverName({ node, scope, adapter, path, rescuesReceiverRead: true, rescueSink: reads });
     return reads.length > 0;
@@ -6398,7 +6432,7 @@ function walkStaticReceiverStep(hop, {
   foldedNavs = null,
   stateTokens = null,
   getterReceiver = null,
-}) {
+}, arm) {
   if (stateTokens && depth > (stateTokens.peak ?? -Infinity)) stateTokens.peak = depth;
   if (depth > STATIC_WALK_DEPTH) return null;
   const { adapter, path = null } = hop.ctx;
@@ -6523,6 +6557,8 @@ function walkStaticReceiverStep(hop, {
     if (++hops > STATIC_WALK_DEPTH || cycleGuardHas(visited, current.name)) return null;
     const binding = adapter.getBinding({ scope: currentScope, name: current.name, path, read: current });
     const identity = binding?.path?.node ?? binding?.node ?? current.name;
+    // The queue rejects this binding in a long arm. Only its first name matters, not a later alias.
+    if (current === arm && stateTokens.remaining >= 0 && binding && binding.kind !== 'param') stateTokens.remaining = undefined;
     if (cycleGuardHas(visited, identity)) return null;
     visited.add(identity);
     if (resolveLeaf && !walkPath.length) {
@@ -6579,6 +6615,8 @@ function walkStaticReceiverStep(hop, {
     const keyPath = head && unionSink && destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
     if (keyPath) {
       const base = standing();
+      // An element of the head can read this binding. An alias still owns its own writes.
+      if (stateTokens?.queue?.limit < keyPath.length && keyPath !== walkPath) base.walk.containerNode = containerName ? null : identity;
       walkAlternativesIntoSink({
         ...base,
         hop: { ...base.hop, ctx: { ...base.hop.ctx, scope: head.parentPath?.scope ?? currentScope } },
@@ -6763,14 +6801,16 @@ function collectBranchArmStatics({ hop, walk, branchArms }) {
 // captures and guards the receiver. Unknown returns add no constructor candidates.
 function walkStaticReceiverCallArm(callView, { hop, walk }) {
   const { readNode } = hop;
-  const { depth, unionSink, conditionalSink } = walk;
+  const { depth, unionSink, conditionalSink, stateTokens: map, walkPath, containerNode: owner } = walk;
+  const stop = map?.queue && map.queue.limit < walkPath.length && owner?.id?.properties && (!walk.containerName
+    || readNode === owner && (!owner.init || unwrapRuntimeExpr(owner.init).type === 'ConditionalExpression')) && map.queue.stop;
   const callHop = { node: callView, readNode, seen: hop.seen ?? new Set(), ctx: hop.ctx };
   // A definite store kills the argument's old slot. Keep this candidate-only: naming the
   // replacement must neither drop the call nor turn its effects into a pure substitution.
   const written = unionSink && !walk.resolveLeaf
     && hop.ctx.adapter.returnedContainerWriteCandidates?.(rootProgramOf(hop.ctx.path), callView, walk.walkPath);
   if (written) {
-    if (walk.stateTokens?.proof) throw walk.stateTokens.proof;
+    if (map?.proof || stop) throw map?.proof ?? stop;
     for (const name of written) if (!unionSink.includes(name)) unionSink.push(name);
     return null;
   }
@@ -6786,6 +6826,16 @@ function walkStaticReceiverCallArm(callView, { hop, walk }) {
   if (!returned && conditionalSink && rejectConditional) {
     returned = inlineCallReturnExpression(callHop);
     if (returned) conditionalSink.push(callView);
+  }
+  // A return to this same slot adds no source. The queue checks every other arm.
+  // Reassignments and writes below it still require the complete walk.
+  const yielded = returned && unwrapExpressionChain(returned.node);
+  if (stop && !isCallShape(yielded)) {
+    const node = isMemberAccessNode(yielded) && yielded.object;
+    const ref = node?.type === 'Identifier' && returned.ctx.adapter.getBinding({ ...returned.ctx, name: node.name, read: node });
+    if (!ref || (ref.path?.node ?? ref.node) !== owner || owner.id.properties[0].value?.name !== node.name
+      || isReassignedBeyondDeclarator(ref) || hop.ctx.adapter.writtenSlotPrefix?.(node.name, [], owner) !== false) throw stop;
+    return null;
   }
   // Mixed / missing returns and mutating argument forwarders contribute candidates only:
   // the preserved call may return another value before the runtime identity test.
@@ -6803,7 +6853,7 @@ function walkStaticReceiverCallArm(callView, { hop, walk }) {
   // the returned expression is read for its VALUE: an effect prefix in a sequence return runs
   // inside the callee, which every route through this arm keeps calling in place
   return returned ? walkStaticReceiverStep(
-    { ...hop, node: unwrapExpressionChain(returned.node), seen: returned.seen, ctx: returned.ctx },
+    { ...hop, node: yielded, seen: returned.seen, ctx: returned.ctx },
     { ...walk, depth: depth + 1 },
   ) : null;
 }
@@ -7148,11 +7198,119 @@ function trialSlotSources(hop, walk, slotWritten, writeSink, slotPath, entry) {
   return slotSources(hop, walk, slotWritten, writeSink, slotPath, false, []);
 }
 
+// Two fields can exchange cursors and follow their children. When the only sources
+// are plain parameters, none of those steps can give the static walk a new name.
+// Check the actual assignments once. A projected value can occur under both owners.
+function closedCursorFields(hop, walk, alternatives) {
+  const { adapter } = hop.ctx;
+  const { containerNode, walkPath } = walk;
+  const width = hop.node.properties.length;
+  if (width !== 1 && width !== 2 || containerNode?.id?.type !== 'Identifier' || containerNode.init !== hop.node) return false;
+  const firstFacts = adapter.closedSlotMemberReads?.(containerNode.id.name, null, containerNode);
+  if (!firstFacts || walkPath[0] === null) return false;
+  // Only the final call may read these fields outside the assignments.
+  const extraReads = firstFacts.reads.length - firstFacts.stores.length;
+  if (width === 2 ? extraReads !== 1 : alternatives.length <= firstFacts.stores.length) return false;
+  const owners = new Map();
+  let host;
+  let exit = false;
+
+  function addOwner(id) {
+    if (owners.size * width >= 2) return null;
+    const { name } = id;
+    const binding = adapter.getBinding({ ...hop.ctx, name, read: id });
+    const path = bindingDeclarationPath(binding);
+    const node = path?.node;
+    const body = path?.parentPath?.parentPath;
+    const frame = body?.parentPath?.node;
+    if (binding?.kind !== 'const' || binding.constantViolations?.length || node?.type !== 'VariableDeclarator'
+      || node.id.type !== 'Identifier' || node.init?.type !== 'ObjectExpression' || node.init.properties.length !== width
+      || !FUNCTION_LIKE_NODE_TYPES.has(frame?.type) || frame.body !== body.node || host && frame !== host) return null;
+    host = frame;
+    const facts = owners.size ? adapter.closedSlotMemberReads(name, null, node) : firstFacts;
+    if (!facts || facts.paths.size !== width || facts.counts.get(body.node) !== 1) return null;
+    const { reads, stores, paths } = facts;
+    if (owners.size && extraReads + reads.length - stores.length !== 1) return null;
+    const props = node.init.properties;
+    const key = propertyKeyName(props[0]);
+    const other = width === 2 ? propertyKeyName(props[1]) : null;
+    if (key === null || key === '__proto__' || width === 2 && (other === null || other === key || other === '__proto__')) return null;
+    const primary = paths.get(JSON.stringify([key]));
+    const secondary = width === 2 ? paths.get(JSON.stringify([other])) : null;
+    if (!primary || width === 2 && !secondary || primary.length + (secondary?.length ?? 0) !== stores.length) return null;
+    // The call must be below a declared field.
+    const last = host.body.body.at(-1);
+    const method = last?.type === 'ReturnStatement' && last.argument?.type === 'CallExpression' && last.argument.callee;
+    const child = method?.object;
+    const cell = child?.object;
+    if (method?.type !== 'MemberExpression' || method.computed || child?.type !== 'MemberExpression' || child.computed
+      || cell?.type !== 'MemberExpression' || cell.computed) return null;
+    if (cell.object === reads.at(-1)) {
+      const field = memberKeyName(cell);
+      if (exit || field === null || field !== key && field !== other) return null;
+      exit = true;
+    }
+    const owner = { name, path, node, key, other, primary, secondary, stores };
+    owners.set(name, owner);
+    return owner;
+  }
+
+  const first = addOwner(containerNode.id);
+  if (!first || first.node !== containerNode || walkPath[0] !== first.key && walkPath[0] !== first.other) return false;
+  let last = first;
+  // A direct reference can introduce the second owner. Match each write to the
+  // next value of its exact field, so duplicates cannot hide a missing write.
+  for (const owner of owners.values()) {
+    last = owner;
+    let left = 0;
+    let right = 0;
+    for (const { target, site, value, scopes, statement } of owner.stores) {
+      if (site.type !== 'AssignmentExpression' || site.operator !== '=' || site.left !== target || statement?.type !== 'ExpressionStatement'
+        || target.type !== 'MemberExpression' || target.computed || target.object.type !== 'Identifier' || target.object.name !== owner.name
+        || value?.type !== 'MemberExpression' || value.computed || value !== site.right
+        || scopes.at(-1) !== host.body && (scopes.at(-2) !== host.body || scopes.at(-1)?.type !== 'BlockStatement')) return false;
+      const key = memberKeyName(target);
+      if (key === owner.key ? owner.primary[left++] !== value
+        : key === null || key !== owner.other || owner.secondary[right++] !== value) return false;
+      const base = value.object.type === 'MemberExpression' ? value.object : value;
+      if (base.computed || base.object.type !== 'Identifier') return false;
+      const source = owners.get(base.object.name) ?? addOwner(base.object);
+      const field = memberKeyName(base);
+      if (!source || field === null || field !== source.key && field !== source.other) return false;
+    }
+  }
+  if (!exit || owners.size * width !== 2) return false;
+  const [start] = first.node.init.properties;
+  const end = last.node.init.properties.at(-1);
+  if (!isPropertyNode(start) || start.computed || start.method || start.kind && start.kind !== 'init'
+    || !isPropertyNode(end) || end.computed || end.method || end.kind && end.kind !== 'init') return false;
+  // Each parameter occurs only at its declaration and at the field or fields it supplies.
+  const a = start.value;
+  const b = end.value;
+  if (a?.type !== 'Identifier' || b?.type !== 'Identifier'
+    || adapter.closedSlotMemberReads(a.name, host) !== (a.name === b.name ? 3 : 2)
+    || a.name !== b.name && adapter.closedSlotMemberReads(b.name, host) !== 2) return false;
+  const one = adapter.getBinding({ path: first.path, scope: first.path.scope, name: a.name, read: a });
+  const two = adapter.getBinding({ path: last.path, scope: last.path.scope, name: b.name, read: b });
+  const initial = bindingDeclarationPath(one);
+  const final = bindingDeclarationPath(two);
+  return one?.kind === 'param' && !one.constantViolations?.length
+    && initial?.node.type === 'Identifier' && initial.parentPath?.node === host
+    && two?.kind === 'param' && !two.constantViolations?.length
+    && final?.node.type === 'Identifier' && final.parentPath?.node === host
+    && !pluginRewrittenHopName(one, { node: a, readNode: first.node, seen: hop.seen, ctx: hop.ctx })
+    && !pluginRewrittenHopName(two, { node: b, readNode: last.node, seen: hop.seen, ctx: hop.ctx });
+}
+
 // Written alternatives and the original element have separate contributions to the same read.
 function slotSources(hop, walk, slotWritten, writeSink, slotPath, moved, alternatives) {
   const { node: current, ctx: { scope: currentScope, adapter, path } } = hop;
   const { walkPath, depth, unionSink, containerName, containerNode, containerPath, navKeys } = walk;
-  if (slotPath) {
+  // Closed cursors need only the original field descent. A retry no longer has the initial budget.
+  if (slotPath && !(!depth && alternatives.length >= 3 && walk.stateTokens?.remaining === INITIAL_WALK_BUDGET
+    && current?.type === 'ObjectExpression' && !containerPath.length && walk.dereferencedHops === 1 && !alternatives.wildcardOnly
+    && !walk.stateTokens.proof && !walk.stateTokens.queue && !walk.getterReceiver && !walk.yieldedArgs && !walk.privateKey
+    && !walk.rescueSink && !walk.written && !walk.ignoreWrittenSlots && closedCursorFields(hop, walk, alternatives))) {
     // Re-entering the same written slot group with the same remaining walk context can only
     // replay writes already in progress on this path (0 marks wildcard-only groups because
     // slotPath is always non-empty). Appended array elements remain separate.

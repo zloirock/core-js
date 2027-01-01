@@ -8,7 +8,7 @@ import { coreJSImportSubpath, pureImportSubpath } from '../helpers/path-normaliz
 // proxy-global recogniser (`proxyGlobalRootName` and its member twin) - asking which realm
 // name a binding stands for is asking this module what the binding holds and keeping the
 // realm names off the answer, so the narrow lives with the canon instead of forking it
-import { entryToGlobalHint, hasConstructorEntry, resolve as resolveBuiltInMeta } from '../index.js';
+import { entryToGlobalHint, hasConstructorEntry, hasStaticDefinitionKey, resolve as resolveBuiltInMeta } from '../index.js';
 import {
   argumentOverridesSlot,
   ALWAYS_TRUTHY_OBJECT_NODES,
@@ -26,6 +26,7 @@ import {
   bindingDeclarationPath,
   bindingDeclaratorNode,
   bindingHoldsNoGlobal,
+  standsForNoGlobal,
   bindingLoopAnchor,
   bindingNodeType,
   bodyRunsAtInvocation,
@@ -1472,8 +1473,9 @@ export function earlyPureNamespace(receiver, { path, scope, adapter }, throughCh
 // Namespace-read proofs may follow a fallback after proving a truthy imported constructor.
 // Guard enumeration keeps selections visible; this proof never re-enters the build's decisions.
 export function moduleDefaultSource({ node, scope, adapter, path, namespace = false, getBinding = null, followFallback = false }) {
-  const seen = new Set();
-  const followed = [];
+  let firstSeen = null;
+  let seen = null;
+  let followed = null;
   let source = null;
   let fallbackLeft = false;
   while (node) {
@@ -1485,20 +1487,28 @@ export function moduleDefaultSource({ node, scope, adapter, path, namespace = fa
       continue;
     }
     if (!namespace) {
-      source = requireCallSource(node, { scope, adapter, path });
-      if (source) break;
+      if (isCallShape(node)) {
+        source = requireCallSource(node, { scope, adapter, path });
+        break;
+      }
       if (isMemberAccessNode(node) && memberKeyName(node) === 'default') {
         node = node.object;
         namespace = true;
         continue;
       }
-    }
-    if (node.type === 'CallExpression') {
-      source = namespace ? interopCallSource({ callNode: node, scope, adapter, path }) : null;
+    } else if (node.type === 'CallExpression') {
+      source = interopCallSource({ callNode: node, scope, adapter, path });
       break;
     }
-    if (node.type !== 'Identifier' || seen.has(node.name)) return null;
-    seen.add(node.name);
+    if (node.type !== 'Identifier') return null;
+    if (firstSeen === null) firstSeen = node.name;
+    else if (seen) {
+      if (seen.has(node.name)) return null;
+      seen.add(node.name);
+    } else {
+      if (node.name === firstSeen) return null;
+      seen = new Set([firstSeen, node.name]);
+    }
     const binding = getBinding ? getBinding({
       scope,
       name: node.name,
@@ -1506,7 +1516,7 @@ export function moduleDefaultSource({ node, scope, adapter, path, namespace = fa
       read: node,
     }) : adapter.getBinding({ scope, name: node.name, path, read: node });
     if (!binding) return null;
-    followed.push({ binding, node, path });
+    (followed ??= []).push({ binding, node, path });
     if (namespace && binding.node?.type === 'ImportNamespaceSpecifier') {
       source = importBindingIsTypeOnly(binding) ? null : binding.importSource;
       break;
@@ -1524,7 +1534,7 @@ export function moduleDefaultSource({ node, scope, adapter, path, namespace = fa
     && !hasConstructorEntry(entryToGlobalHint(pureImportSourceEntry(pureImportSubpath(source, adapter.packages))))) return null;
   // Only a module-valued chain owes availability and write proofs. Ordinary local
   // callees reach this speculative query too; their bodies cannot name a module.
-  for (const followedBinding of followed) {
+  if (followed) for (const followedBinding of followed) {
     const { binding } = followedBinding;
     if (isReassignedBeyondDeclarator(binding)) return null;
     const declaratorNode = bindingDeclaratorNode(binding);
@@ -2638,6 +2648,11 @@ export function servedRead(node, ctx) {
   // a read the user opted out of is not rewritten, so nothing of this build serves it
   if (ctx.adapter?.isOptedOut?.(node) || earlyPureNamespace(node, ctx)) return null;
   const value = peelChainRootValue(peelSequenceTail(unwrapRuntimeExpr(node), { step: unwrapRuntimeExpr }));
+  if (!value || (!isUndefinedNode(value) && standsForNoGlobal(value))) return null;
+  if (isMemberAccessNode(value) && !value.computed) {
+    const prop = memberKeyName(value);
+    if (!prop || (prop !== 'default' && !isKnownGlobalName(prop) && !hasStaticDefinitionKey(prop))) return null;
+  }
   // the read is the use an alias it goes through must reach, wherever `ctx.path` anchors the ask (a guard
   // settled in its owner's scope: `decidedGuards`)
   const readCtx = ctx.usageNode ? ctx : { ...ctx, usageNode: value };
@@ -2664,9 +2679,10 @@ export function servedRead(node, ctx) {
   // ... and a static read off its global, the read before every write of either slot excepted, or through
   // this build's pure import of it (`_Array$from`), which no write of the slot reaches either
   const imported = name ? null : pureImportedStatic(value, ctx);
+  const memberKey = !name && !imported && isMemberAccessNode(value) ? staticMemberKeyName(value) : null;
   const object = imported?.global
-    ?? (!name && isMemberAccessNode(value) ? resolveObjectName({ objectNode: value.object, ...readCtx }) : null);
-  const key = imported?.member ?? (object && staticMemberKeyName(value));
+    ?? (memberKey && hasStaticDefinitionKey(memberKey) ? resolveObjectName({ objectNode: value.object, ...readCtx }) : null);
+  const key = imported?.member ?? (object && memberKey);
   if (!name && !key) return null;
   const backing = name ? servedBacking({ kind: 'global', name }, ctx, ctx.path && { node: value, path: ctx.path })
     : servedStaticBacking({ object, key, read: value, ctx, imported: !!imported });
@@ -3686,6 +3702,10 @@ export function reachableAliasValues({
   values = [],
 }) {
   if (primary) values.push(primary);
+  if (!rootAlias || (rootAlias.type !== 'Identifier'
+    && rootAlias.type !== 'CallExpression' && rootAlias.type !== 'OptionalCallExpression')) {
+    return values;
+  }
   const reached = { value: new Set(), call: new Set() };
   // the values of one alias and the hops its sources spell, in the order the walk meets them: `{ value }` a
   // candidate (null where a source names none), `{ hop }` a source to follow - an Identifier alias SOURCE (a
@@ -5759,9 +5779,16 @@ export function isLocalMemberReceiver(binding, name, path, adapter, computed = f
   if (!decl || binding.constantViolations?.length !== 0 || binding.guardedAliasHint || binding.guardedAliasHints?.length) return false;
   if (binding.kind === 'param' && decl.listKey === 'params' && decl.node.type === 'Identifier') {
     if (sourceCensusFact(PARAMETER_STATIC_SOURCES, decl.node, path) || adapter.parameterStaticSources?.get(decl.node)) return false;
-  } else {
-    const init = computed && unwrapRuntimeExpr(identifierDeclaratorInit(binding));
+  } else if (computed) {
+    const init = unwrapRuntimeExpr(identifierDeclaratorInit(binding));
     if (init?.type !== 'ObjectExpression' && init?.type !== 'ArrayExpression') return false;
+  } else {
+    // For an unsupported key, a non-global initializer supplies neither a global
+    // alias (bindingHoldsNoGlobal) nor a container path. Keep class expressions and import hints live.
+    if (binding.kind !== 'const' && binding.kind !== 'let') return false;
+    const init = unwrapRuntimeExpr(identifierDeclaratorInit(binding));
+    if (!init || isUndefinedNode(init) || init.type === 'ClassExpression') return false;
+    if (init.type === 'NewExpression' ? init.callee?.type !== 'Identifier' : !standsForNoGlobal(init)) return false;
   }
   return !bindingPolyfillHint({ binding, scope, name, adapter });
 }

@@ -98,6 +98,7 @@ import {
   propertyKeyName,
   pruneEmptiedHopProps,
   relocatedCatchPropUnobservable,
+  withCanonQuestion,
   resolveFallbackReceiverPath,
   statementListOf,
   subtreeContainsNode,
@@ -828,6 +829,7 @@ export default function createDestructureEmitter({
   destructureProbeNode = null,
   prepareDestructureProbe,
   collapseKeptNavValueNode = null,
+  consumeDestructureQuestion = null,
 }) {
   const checkedSeqComments = new WeakSet();
 
@@ -2486,18 +2488,23 @@ export default function createDestructureEmitter({
   // leg renders. babel's resolvePure already carries the mutated-static and disable
   // gates, so plan resolution matches the per-leaf detection pipeline. `declaratorNode` is
   // a real VariableDeclarator or the cascade's synthetic `{ id, init }` assignment host
-  function buildFlattenPlan({ declaratorNode, scope, path }) {
+  function buildFlattenPlan({ declaratorNode, scope, path, questionScope = null }) {
     // walked only where the plan is built: every claim on a host asks for it, and a cached plan answers without it
     let spent = null;
-    const plan = buildNestedDestructurePlan({
-      declarator: declaratorNode,
-      scope,
-      adapter,
-      path,
-      resolvePure: (meta, at = path) => resolvePure(meta, at),
-      resolveGlobalPolyfill: resolveGlobalPure,
-      isDisabledProp: node => isDisabled(node) || (spent ??= spentSentinelProps(path)).has(node),
-    });
+    function build() {
+      return buildNestedDestructurePlan({
+        declarator: declaratorNode,
+        scope,
+        adapter,
+        path,
+        resolvePure: (meta, at = path) => resolvePure(meta, at),
+        resolveGlobalPolyfill: resolveGlobalPure,
+        isDisabledProp: node => isDisabled(node)
+          || node?.value?.type === 'Identifier' && injector.isAdoptedUnusedName(node.value.name)
+            && (spent ??= spentSentinelProps(path)).has(node),
+      });
+    }
+    const plan = questionScope ? withCanonQuestion(build, questionScope) : build();
     // ctor-alias extractions register through the checked trust path here (a refused registration
     // only withholds the member-narrow hint; the value swap stays - see the helper docstring)
     return registerCtorAliasExtractions({
@@ -5343,6 +5350,18 @@ export default function createDestructureEmitter({
     // consumed key renames to `_unused` (a named export, as the nested path also emits) and the
     // extracted static binds via the new `const <local> = _Polyfill`. skipping here would leave
     // the static native and undefined on engines without it ("polyfill always wins")
+    let skipFlatPlan = false;
+    if (kind === 'static' && !meta?.selectedWriter) {
+      const questionScope = consumeDestructureQuestion?.(prop.node) ?? null;
+      if (questionScope) {
+        if (tryRouteFlatStaticToPlan(prop, questionScope)) {
+          skippedNodes.add(prop.node);
+          skipEmptyPatternInit(prop);
+          return;
+        }
+        skipFlatPlan = true;
+      }
+    }
     let value;
     if (kind === 'instance') {
       // a hop pattern holding a leaf with a claim of its own stays native, bar the composed sole leaf
@@ -5406,7 +5425,7 @@ export default function createDestructureEmitter({
     }
     // mark property as handled - rest-rename triggers re-traversal which must be skipped
     skippedNodes.add(prop.node);
-    handleDestructuredProperty(prop, value, kind);
+    handleDestructuredProperty(prop, value, kind, skipFlatPlan);
     skipEmptyPatternInit(prop);
   }
 
@@ -5940,7 +5959,7 @@ export default function createDestructureEmitter({
   //     (`globalThis['self'].Array` -> `_globalThis.Array`) and SE-discard the flat-residual
   //     plan path doesn't reproduce
   // those canon merges are separate increments. an AssignmentExpression host has no plan-render here
-  function tryRouteFlatStaticToPlan(prop) {
+  function tryRouteFlatStaticToPlan(prop, questionScope = null) {
     const objectPattern = prop.parentPath;
     if (!objectPattern.isObjectPattern()) return false;
     const declarator = objectPattern.parentPath;
@@ -5959,7 +5978,7 @@ export default function createDestructureEmitter({
     // flat pattern that residual never re-enters the per-prop channel - an INSTANCE prop read off
     // the constructor (`{ of, name } = Array`) has its ponyfill built and then discarded. hand any
     // unconsumed prop back to the per-prop path, which emits the two kinds side by side
-    const plan = buildFlattenPlan({ declaratorNode: declarator.node, scope: declarator.scope, path: declarator });
+    const plan = buildFlattenPlan({ declaratorNode: declarator.node, scope: declarator.scope, path: declarator, questionScope });
     if (plan?.outerProps?.some(outer => outer.kind === 'verbatim')) {
       // Per-property emission will change the pattern this speculative plan described.
       forgetDestructurePlan(adapter, declarator.node);
@@ -5972,9 +5991,9 @@ export default function createDestructureEmitter({
   // Handle defaults, then remove the source property or retain its rest exclusion sentinel.
   // Flat statics first try the shared nested-plan renderer. A computed key that runs code takes
   // its own route ahead of this one, which keeps the key in place (`handleSideEffectComputedKey`).
-  function handleDestructuredProperty(prop, value, kind) {
+  function handleDestructuredProperty(prop, value, kind, skipFlatPlan = false) {
     // flat STATIC shapes render through the shared-plan renderer (see `tryRouteFlatStaticToPlan`)
-    if (tryRouteFlatStaticToPlan(prop)) return;
+    if (!skipFlatPlan && tryRouteFlatStaticToPlan(prop)) return;
     if (!canExtractDestructureExport(prop, aliasCtxFromPath(prop))) return;
     const { node: sourceProp, parentPath: objectPattern } = prop;
     const propValue = sourceProp.value;

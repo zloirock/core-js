@@ -2,10 +2,12 @@
 // The full closure index completes the same census, and reset renews its scope context.
 import { adapters, createChecker } from './harness.mjs';
 import { createBindingAnalysis } from '../../packages/core-js-polyfill-provider/resolve-node-type/binding-analysis.js';
+import { collectFileCensus } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { escapedCtorReferencesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
 const { check, checkDeep, checkTruthy, finish } = createChecker('binding-reference-index');
 
-function analysisFor(program) {
+function analysisFor(program, extra = {}) {
   const lookups = new Map();
   const analysis = createBindingAnalysis({
     KNOWN_STATIC_METHOD_RETURN_TYPES: {},
@@ -18,6 +20,7 @@ function analysisFor(program) {
       return cache.get(key);
     },
     findProgramPath() { return program; },
+    ...extra,
   });
   return { analysis, lookups };
 }
@@ -92,6 +95,80 @@ for (const parser of adapters) {
   checkTruthy(`${ parser.name }/reset replaces the index`, rebuilt !== initial);
   check(`${ parser.name }/reset resolves both live references`, rebuilt.identifierByBinding.get(program.scope.getBinding('first'))?.length, 2);
   checkTruthy(`${ parser.name }/reset repeats required scope work`, lookups.get('first') > 1);
+}
+
+// Lazy census-backed ESTree reference lookup matches the full census on plain JS (including
+// parenthesized writes, static blocks and export specifiers) and falls back on TS/JSX or reset.
+{
+  const estree = adapters.find(each => each.name !== 'babel');
+  const plain = 'const p = ["a", "b"]; (p)[0] = [1]; class C { static { void p; } } export { p };';
+  const program = estree.parseAndScope(plain);
+  const { referenceNodesByName } = collectFileCensus(program.node, [
+    escapedCtorReferencesReducer({ collectReferenceNodes: true, publishBindingFacts: false }),
+  ], { isolated: true });
+  checkTruthy('estree/census reference table built for plain JS', Array.isArray(referenceNodesByName?.p));
+  let censusMapCalls = 0;
+  const { analysis: lazy } = analysisFor(program, {
+    getCensusReferenceNodes() {
+      censusMapCalls++;
+      return referenceNodesByName;
+    },
+  });
+  const { analysis: full } = analysisFor(program);
+  const binding = program.scope.getBinding('p');
+  const lazyRefs = lazy.collectBindingReferences(binding, program);
+  const fullRefs = full.collectBindingReferences(binding, program);
+  checkTruthy('estree/lazy census map consulted', censusMapCalls > 0);
+  checkDeep(
+    'estree/lazy census references match full index',
+    lazyRefs.map(p => p.node.start).sort((a, b) => a - b),
+    fullRefs.map(p => p.node.start).sort((a, b) => a - b),
+  );
+  lazy.reset({ currentTreeReferences: true });
+  full.reset({ currentTreeReferences: true });
+  const beforeResetCall = censusMapCalls;
+  checkDeep(
+    'estree/currentTreeReferences bypasses lazy census map',
+    lazy.collectBindingReferences(binding, program).map(p => p.node.start),
+    full.collectBindingReferences(binding, program).map(p => p.node.start),
+  );
+  check('estree/currentTreeReferences does not read census map', censusMapCalls, beforeResetCall);
+  const tsProg = estree.parseAndScope('const p: unknown[] = ["a"]; void (p as unknown); export { p };');
+  const tsCensus = collectFileCensus(tsProg.node, [
+    escapedCtorReferencesReducer({ collectReferenceNodes: true, publishBindingFacts: false }),
+  ], { isolated: true });
+  check('estree/TS disables lazy census reference map', tsCensus.referenceNodesByName, null);
+
+  // Lazy census lookup uses the per-name table up to 64 nodes and falls back to the full index
+  // at 65+ nodes without reading `rawNodes` elements, keeping exact reference parity.
+  for (const totalNodes of [64, 65]) {
+    const uses = Array.from({ length: totalNodes }, () => 'void x;').join(' ');
+    const boundaryProg = estree.parseAndScope(`const x = [1]; ${ uses }`);
+    const { referenceNodesByName: table } = collectFileCensus(boundaryProg.node, [
+      escapedCtorReferencesReducer({ collectReferenceNodes: true, publishBindingFacts: false }),
+    ], { isolated: true });
+    const raw = table?.x;
+    check(`estree/boundary-${ totalNodes }/raw-count`, raw?.length, totalNodes);
+    const [firstNode] = raw;
+    let elemReads = 0;
+    Object.defineProperty(raw, 0, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        elemReads++;
+        return firstNode;
+      },
+    });
+    const { analysis: lazyBoundary } = analysisFor(boundaryProg, {
+      getCensusReferenceNodes: () => table,
+    });
+    const { analysis: fullBoundary } = analysisFor(boundaryProg);
+    const xBinding = boundaryProg.scope.getBinding('x');
+    const gotLazy = lazyBoundary.collectBindingReferences(xBinding, boundaryProg).map(p => p.node.start).sort((a, b) => a - b);
+    const gotFull = fullBoundary.collectBindingReferences(xBinding, boundaryProg).map(p => p.node.start).sort((a, b) => a - b);
+    checkDeep(`estree/boundary-${ totalNodes }/refs-match`, gotLazy, gotFull);
+    check(`estree/boundary-${ totalNodes }/elem-reads`, elemReads > 0, totalNodes <= 64);
+  }
 }
 
 finish();

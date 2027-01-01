@@ -299,4 +299,105 @@ for (const adapter of adapters) for (const size of [16, 64]) {
   check(`${ label } cached RHS work`, reads - coldReads, 0);
 }
 
+// Large class bodies preserve static, computed, and BigInt member resolution across resets,
+// and every write form that can replace a class method slot invalidates method return narrowing.
+{
+  const methods = Array.from({ length: 18 }, (_, i) => `m${ i }() { return [${ i }]; }`).join('\n');
+  const code = `const dyn = 'dyn';
+    class Big {
+      '1'() { return [1]; }
+      1n() { return 'b'; }
+      ${ methods }
+      [dyn]() { return 's'; }
+      ['lit']() { return 'l'; }
+    }
+    const b = new Big();
+    b.m0().at(0); b.m1().at(0); b.m17().at(0); b[dyn]().at(0); b.lit().at(0); b['1']().at(0);`;
+  runBoth('large class member index', code, (adapter, program, label) => {
+    const members = adapter.collectPaths(program, 'MemberExpression', p => p.node.property?.name === 'at');
+    const resolver = adapter.makeResolver();
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass === 1) resolver.reset();
+      const families = members.map(m => {
+        const type = resolver.resolveNodeType(m.get('object'));
+        return type?.primitive ? type.type : type?.constructor ?? null;
+      });
+      check(`${ label }/pass ${ pass }`, families.join(','), 'Array,Array,Array,string,string,');
+    }
+  });
+
+  const writeForms = [
+    ['clean', 'class C { m() { return [1]; } z() {} } const c = new C(); c.z(); c.m().at(0);', 'Array'],
+    ['this.m write', 'class C { m() { return [1]; } z() { this.m = () => "x"; } } const c = new C(); c.z(); c.m().at(0);', null],
+    ['this[k] write', 'class C { m() { return [1]; } z(k) { this[k] = () => "x"; } } const c = new C(); c.z("m"); c.m().at(0);', null],
+    ['pattern write', 'class C { m() { return [1]; } z(o) { [this.m] = o; } } const c = new C(); c.z([() => "x"]); c.m().at(0);', null],
+    ['for-of write', 'class C { m() { return [1]; } z(xs) { for (this.m of xs) {} } } const c = new C(); c.z([() => "x"]); c.m().at(0);', null],
+    ['Object.assign', 'class C { m() { return [1]; } } const c = new C(); Object.assign(c, { m: () => "x" }); c.m().at(0);', null],
+    ['Object.defineProperty', 'class C { m() { return [1]; } } const c = new C(); Object.defineProperty(c, "m", { value: () => "x" }); c.m().at(0);', null],
+    ['Reflect.defineProperty', 'class C { m() { return [1]; } } const c = new C(); Reflect.defineProperty(c, "m", { value: () => "x" }); c.m().at(0);', null],
+  ];
+  for (const [name, src, expectedType] of writeForms) {
+    runBoth(`class-method-write/${ name }`, src, (adapter, program, label) => {
+      const member = adapter.pickPath(program, 'MemberExpression', p => p.node.property?.name === 'at');
+      const resolver = adapter.makeResolver();
+      const type = resolver.resolveNodeType(member.get('object'));
+      check(`${ label }/resolved`, type?.primitive ? type.type : type?.constructor ?? null, expectedType);
+    });
+  }
+
+  // Re-crawling any scope along the class scope chain (root, intermediate wrapper, or class)
+  // without `resolver.reset()` must see newly renamed methods on both Babel and oxc.
+  {
+    const body = Array.from({ length: 16 }, (_, i) => `m${ i }() { return ${ i === 5 ? '"s"' : `[${ i }]` }; }`).join(' ');
+    const topSrc = `class Base { zz() { return [1]; } }
+      class C extends Base { ${ body } }
+      const c = new C();
+      c.m0().at(0); c.m1().at(0); c.zz().at(0);`;
+    const nestedSrc = `function wrap() {
+      class Base { zz() { return [1]; } }
+      class C extends Base { ${ body } }
+      const c = new C();
+      c.m0().at(0); c.m1().at(0); c.zz().at(0);
+    }`;
+    for (const [layout, src, crawlKinds] of [
+      ['top-level', topSrc, ['root', 'class']],
+      ['nested', nestedSrc, ['root', 'intermediate', 'class']],
+    ]) {
+      for (const crawlKind of crawlKinds) {
+        runBoth(`class-index-recrawl/${ layout }/${ crawlKind }`, src, (adapter, program, label) => {
+          const resolver = adapter.makeResolver();
+          function findAtReads() {
+            const found = [];
+            program.traverse({
+              MemberExpression(p) {
+                if (p.node.property?.name === 'at') found.push(p);
+              },
+            });
+            return found;
+          }
+          const initial = findAtReads();
+          resolver.resolveNodeType(initial[0].get('object'));
+          resolver.resolveNodeType(initial[1].get('object'));
+          const clsPath = initial[0].scope.getBinding('C').path;
+          clsPath.node.body.body[5].key.name = 'zz';
+          if (crawlKind === 'class') {
+            clsPath.scope.crawl();
+          } else if (crawlKind === 'intermediate') {
+            program.get('body')[0].scope.crawl();
+          } else if (layout === 'top-level') {
+            program.scope.crawl();
+          } else {
+            let root = initial[0].scope;
+            while (root.parent) root = root.parent;
+            root.crawl();
+          }
+          const after = findAtReads();
+          const type = resolver.resolveNodeType(after[2].get('object'));
+          check(`${ label }/post-crawl-type`, type?.primitive ? type.type : type?.constructor ?? null, 'string');
+        });
+      }
+    }
+  }
+}
+
 finish();

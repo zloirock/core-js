@@ -290,4 +290,36 @@ for (const pkg of ['core-js', 'core-js-pure', '@core-js/pure', 'my-pure', '@vend
   check(`cache package boundary/${ pkg }`, isCoreJSFile(`/app/${ pkg }@local/internals/check.js`, packages), false);
 }
 
+// `importedStaticReadMeta` fast-exits constructorless static owners when no imported slot write
+// targets that key, while still consulting `isWrittenImportedSlot` when written or on partial adapters.
+for (const [label, hasWritten, expectedCalls] of [
+  ['unwritten static owner skips walk', () => false, 0],
+  ['written static owner checks slot', () => true, 1],
+  ['partial adapter without fast check still checks slot', undefined, 1],
+]) {
+  runBoth(`imported static fast-exit/${ label }`, 'import O from "@core-js/pure/actual/object"; O;', (parser, program, name) => {
+    const statement = program.get('body').at(-1);
+    const baseAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+    let slotCalls = 0;
+    const adapter = {
+      ...baseAdapter,
+      hasWrittenImportedSlot: hasWritten,
+      isWrittenImportedSlot() {
+        slotCalls++;
+        return true;
+      },
+    };
+    const meta = { kind: 'property', object: 'Object', key: 'fromEntries', placement: 'static' };
+    const result = importedStaticReadMeta({
+      node: statement.node.expression,
+      scope: statement.scope,
+      adapter,
+      path: statement,
+      meta,
+    });
+    check(`${ name }/slot checks`, slotCalls, expectedCalls);
+    check(`${ name }/result`, result === null, expectedCalls > 0);
+  });
+}
+
 finish();

@@ -59,6 +59,8 @@ import {
   isMemberAccessNode,
   spelledWriteSlot,
   POSSIBLE_GLOBAL_OBJECTS,
+  clearProgramBindingFacts,
+  currentBindingLookupGeneration,
   nodePositionKey,
   propBindingIdentifier,
   patternSlotTarget,
@@ -685,6 +687,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
   // late-bound like `currentSynthSwap`: the usage visitors exist only inside the program visit,
   // and the emitters reach their handled-marks release through here
   let currentUsageVisitors = null;
+  // Three states: `false` disables handoff (multi-plugin/preset pass or after `preTraverse`),
+  // `null` enables handoff with no active question, object holds the live destructure question.
+  let pendingDestructureQuestion = null;
 
   // `getPolyfillBindingEntry` / `getPolyfillBindingHint` read `injector` lazily (assigned in
   // Program enter, declared below) - same late-binding closure pattern as `createASTHelpers`
@@ -814,7 +819,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       lateEscapeProgram = null;
       const source = escapedCtorNames;
       const late = collectFileCensus(program, [
-        escapedCtorReferencesReducer({ packages, isOptedOut: currentIsDisabled, selectedInits }),
+        escapedCtorReferencesReducer({
+          packages,
+          isOptedOut: currentIsDisabled,
+          selectedInits,
+          publishBindingFacts: false,
+        }),
       ], { isolated: true }).escapedCtorNames;
       escapedCtorNames = {
         has: (name, held, own) => source?.has(name, held, own) === true || late.has(name, held, own),
@@ -2362,6 +2372,20 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // detection names a computed member key through the TYPE layer's resolver rather than a
         // copy of its enum fold - one name, one resolver
         resolveStaticKey: (node, scope, path) => resolveClaimableComputedKeyName(node, scope, path),
+        withDestructureQuestion(propNode, scope, run) {
+          if (pendingDestructureQuestion === false) return run();
+          const previous = pendingDestructureQuestion;
+          pendingDestructureQuestion = {
+            prop: propNode,
+            scope,
+            generation: currentBindingLookupGeneration(),
+          };
+          try {
+            return run();
+          } finally {
+            pendingDestructureQuestion = previous;
+          }
+        },
       };
       // hops the detector suppressed while the meta KEEPS its receiver path: they survive into the
       // output, so this emitter still renders them (the marking only guards the unplugin emitter)
@@ -2473,7 +2497,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           && foldInstantiationsPass(path, legacyParens, traverse.cheap, adapter.parameterPropertyVisitors);
       }
 
-      function initFile(path) {
+      function initFile(path, file) {
         const isInternalCoreJS = !!path.hub.file.opts.filename && isCoreJSFile(path.hub.file.opts.filename, packages);
         const { comments } = path.hub.file.ast;
         // babel lifts directives into Program.directives, so body[0] is already post-prologue.
@@ -2525,6 +2549,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         function publishFormat(moduleFormat) {
           format = resolveModuleFormat({ ...formatOptions, moduleFormat });
         }
+        const singlePluginPass = file.opts.plugins.length <= 1 && !file.opts.presets?.length;
+        if (!singlePluginPass || !methodReadsUsageCensus(method)) clearProgramBindingFacts(path.node, true);
         const plainEntry = method === 'entry-global' && collectPlainEntryCensus(path.node, publishFormat);
         fileCensus = plainEntry || collectFileCensus(path.node, [
           {
@@ -2537,7 +2563,15 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             memberKeyNamesReducer(),
             ctorAliasShapesReducer(),
             mutationShapesReducer(packages, isPure),
-            escapedCtorReferencesReducer({ packages, isOptedOut: disabledLines?.size ? isDisabled : null, preserveRealmReads: isPure }),
+            escapedCtorReferencesReducer({
+              packages,
+              isOptedOut: disabledLines?.size ? isDisabled : null,
+              preserveRealmReads: isPure,
+              // Babel ASTs can be mutated and re-transformed (`cloneInputAst: false`), so keep
+              // the regular binding-write scan instead of skipping it from first-pass facts.
+              publishWriteFacts: false,
+              publishNoTSParamProps: singlePluginPass,
+            }),
             restSentinelNamesReducer(),
             proxyWriteOriginsReducer(),
             nestedTSRuntimeDeclarationsReducer(),
@@ -2553,6 +2587,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // exclusion below)
         if (!skipFile) splitMinifierSequence(path, t, fileCensus);
         nestedTSRuntimeDeclarations = fileCensus.nestedTSRuntimeDeclarations ?? null;
+        pendingDestructureQuestion = singlePluginPass ? null : false;
         // pre-walk for monkey-patches, consulted by `usagePureCallback` before substituting
         // `Object.key` reads - so the INJECTION-policy slot stays usage-pure only, exactly as
         // before: a global-flavor bail there would drop an import instead of adding one.
@@ -2650,6 +2685,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           t,
           resolvedType,
           markThrowingExtraction,
+          consumeDestructureQuestion(propNode) {
+            if (!pendingDestructureQuestion || pendingDestructureQuestion.prop !== propNode) return null;
+            const { scope, generation } = pendingDestructureQuestion;
+            pendingDestructureQuestion = null;
+            return generation === currentBindingLookupGeneration() ? scope : null;
+          },
           destructureProbeNode,
           prepareDestructureProbe,
           collapseKeptNavValueNode,
@@ -2847,10 +2888,10 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       // files (see `resetPerFilePrimitives` docstring for the full rationale). returns whether the
       // file was INITIALIZED - callers read `skipFile` themselves, because a skipped file still has
       // its own fresh injector while an uninitialized one would leave the PREVIOUS file's in place
-      function beginFile(path) {
+      function beginFile(path, file) {
         resetPerFilePrimitives();
         if (!path?.node) return false;
-        initFile(path);
+        initFile(path, file);
         // the body-resident prologue AS THE SOURCE WROTE IT, before any entry replacement or head
         // insertion of ours: a `'use client'` a sibling transform re-emitted as a raw statement is a
         // directive here and must stay first, while a same-valued string BELOW an import never was
@@ -2859,8 +2900,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         return true;
       }
 
-      function preTraverse(path) {
-        if (!beginFile(path) || skipFile) return;
+      function preTraverse(path, file) {
+        if (!beginFile(path, file) || skipFile) return;
         // the HOST rewrite, ahead of detection: a realm-selecting destructure init names ONE object,
         // so every meta below resolves against that object instead of against a branch of it, and no
         // route has to unpick a selection the plan has already declared dead
@@ -2918,6 +2959,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // etc.) that were spliced after our pre-pass. snapshotting before flush would
         // re-traverse our own injected imports redundantly
         originalBodyNodes = new WeakSet(path.node.body);
+        clearProgramBindingFacts(path.node, true);
+        pendingDestructureQuestion = false;
       }
 
       // --- Program.exit ---
@@ -3352,6 +3395,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // and a selection without a source span is keyed by the node itself.
         lateEscapeProgram = sourceGlobalUses = null;
         hasSiblingPlugins = false;
+        pendingDestructureQuestion = null;
         prePassSites = fileCensus = escapedCtorNames = mutatedStatics = mutationRoots = null;
         writtenContainerSlots = containerSlotIndex = memberKeyNames = format = disabledLines = null;
         entryDirectiveCandidates.length = 0;
@@ -3368,6 +3412,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         fileCensus = null;
         disabledLines = null;
         entryModulesInjected = 0;
+        pendingDestructureQuestion = null;
         entryDirectiveCandidates = [];
         importStyle = format = null;
         originalBodyNodes = null;
@@ -3432,7 +3477,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           pre: withBrand(function entryGlobalPre() {
             // an uninitialized file must not reach the flush below: the injector would still be the
             // PREVIOUS file's, and flushing it emits into a program it does not belong to
-            if (!beginFile(this.file.path)) return;
+            if (!beginFile(this.file.path, this.file)) return;
             if (!skipFile) {
               const paths = this.file.path.get('body');
               scanEntryLoads(
@@ -3496,7 +3541,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
 
       return {
         pre: withBrand(function usagePre() {
-          preTraverse(this.file.path);
+          preTraverse(this.file.path, this.file);
         }),
         visitor: { Program: { exit: withBrand(programExit) } },
         post: withBrand(postHook),

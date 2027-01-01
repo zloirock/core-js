@@ -1,15 +1,22 @@
 // Enriched bindings are answers for one unchanged query, not facts that survive a rewrite.
 import {
+  clearProgramBindingFacts,
+  collectFileCensus,
+  currentBindingLookupGeneration,
   cycleGuardHas,
+  getProgramBindingFacts,
+  invalidateScopeVarIndex,
+  publishProgramBindingFacts,
   withCanonQuestion,
   withPresenceReadQuestion,
   withReentrantQuestion,
   withTraversalCaches,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { createDetectionAdapter } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
+import { createDetectionAdapter, escapedCtorReferencesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
+import ImportInjectorState from '../../packages/core-js-polyfill-provider/injector-base.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
-import { createChecker } from './harness.mjs';
+import { adapters, createChecker } from './harness.mjs';
 
 const { check, checkTruthy, runBoth, finish } = createChecker('binding-query-cache');
 
@@ -257,5 +264,89 @@ withCanonQuestion(() => {
   check('complete presence proof is reused', presence.hasBinding(ask), true);
   check('only complete presence proof cached', presenceReads, 3);
 });
+
+// Program binding facts lifecycle, generation invalidation, injector tracking and ESTree
+// read-only scope binding cache across lexical, ambient, switch, loop, catch and static-block scopes.
+{
+  const estree = adapters.find(each => each.name !== 'babel');
+  const injector = new ImportInjectorState({ pkg: 'core-js', packages: ['core-js'], mode: 'actual', importStyle: 'esm' });
+  check('injector/untracked binding name', injector.hasTrackedBindingName('Map'), false);
+  injector.registerGlobalAlias('Map', 'Map');
+  check('injector/tracked global alias name', injector.hasTrackedBindingName('Map'), true);
+
+  const prog = estree.parseAndScope('const x = [1]; x.at(0);');
+  const beforeGen = currentBindingLookupGeneration();
+  publishProgramBindingFacts(prog.node, {
+    nonDeclWrittenNames: new Set(['y']),
+    hoistedDeclNames: new Set(['v']),
+    noTSParamProps: true,
+  });
+  checkTruthy('facts/published', getProgramBindingFacts(prog.node)?.noTSParamProps === true);
+  clearProgramBindingFacts(prog.node, false);
+  check('facts/soft clear drops write facts', getProgramBindingFacts(prog.node)?.nonDeclWrittenNames, null);
+  check('facts/soft clear preserves noTSParamProps', getProgramBindingFacts(prog.node)?.noTSParamProps, true);
+  publishProgramBindingFacts(prog.node, {
+    nonDeclWrittenNames: new Set(['y']),
+    hoistedDeclNames: null,
+    noTSParamProps: false,
+  });
+  clearProgramBindingFacts(prog.node, false);
+  check('facts/soft clear deletes entry when noTSParamProps is false', getProgramBindingFacts(prog.node), null);
+  publishProgramBindingFacts(prog.node, {
+    nonDeclWrittenNames: null,
+    hoistedDeclNames: null,
+    noTSParamProps: true,
+  });
+  invalidateScopeVarIndex(prog.get('body.0'), new WeakSet());
+  check('facts/hard invalidate clears entry', getProgramBindingFacts(prog.node), null);
+  checkTruthy('generation/bumped on invalidate', currentBindingLookupGeneration() > beforeGen);
+
+  const cases = [
+    'const x = [1]; x.at(0); x.includes(1);',
+    'let x = [1]; x = "ab"; x.at(0);',
+    'class C { static { const x = [1]; x.at(0); } }',
+    'switch (0) { case 0: { const x = [1]; x.at(0); } break; }',
+    'for (let x of [[1]]) { x.at(0); }',
+    'try { throw [1]; } catch (e) { e.at(0); }',
+    'try { throw { e: [1] }; } catch ({ e }) { e.at(0); }',
+    'declare function Map(): void; namespace Map { export const x = 1; } Map.x; export {};',
+    'enum E { a = 1 } E.a;',
+  ];
+  for (const source of cases) {
+    const parsed = estree.parseAndScope(source);
+    collectFileCensus(parsed.node, [
+      escapedCtorReferencesReducer({ publishWriteFacts: true, publishNoTSParamProps: true }),
+    ]);
+    const host = createEstreeAdapter({
+      method: 'usage-global',
+      nestedTSRuntimeDeclarations: () => false,
+    });
+    const members = estree.collectPaths(parsed, 'MemberExpression');
+    const fresh = members.map(p => {
+      const { name } = p.node.object;
+      const query = { scope: p.scope, name, path: p, read: p.node.object };
+      return {
+        has: host.hasBinding(query),
+        binding: host.getBinding(query),
+        pathlessHas: host.hasBinding({ scope: p.scope, name }),
+        pathless: host.getBinding({ scope: p.scope, name }),
+      };
+    });
+    withTraversalCaches(true, () => {
+      for (let pass = 0; pass < 2; pass++) {
+        members.forEach((p, idx) => {
+          const { name } = p.node.object;
+          const query = { scope: p.scope, name, path: p, read: p.node.object };
+          check(`estree-cache/${ source }/p${ pass }/has`, host.hasBinding(query), fresh[idx].has);
+          const got = host.getBinding(query);
+          check(`estree-cache/${ source }/p${ pass }/node`, got?.node ?? null, fresh[idx].binding?.node ?? null);
+          check(`estree-cache/${ source }/p${ pass }/writes`, got?.constantViolations?.length ?? -1, fresh[idx].binding?.constantViolations?.length ?? -1);
+          check(`estree-cache/${ source }/p${ pass }/pathless-has`, host.hasBinding({ scope: p.scope, name }), fresh[idx].pathlessHas);
+          check(`estree-cache/${ source }/p${ pass }/pathless-node`, host.getBinding({ scope: p.scope, name })?.node ?? null, fresh[idx].pathless?.node ?? null);
+        });
+      }
+    });
+  }
+}
 
 finish();

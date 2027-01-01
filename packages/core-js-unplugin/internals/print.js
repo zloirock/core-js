@@ -571,6 +571,7 @@ function synthesizeLocs(program, comments, source) {
   }
   const blankBefore = directives.some(comment => isNextLineDisableDirective(comment.value)) ? new WeakSet() : null;
   const sourceStarts = program.defaultCommentSpans?.length ? [] : null;
+  // eslint-disable-next-line max-statements -- single-pass location synthesis with fast leaf exit
   (function walk(node, anchor, blockStart) {
     if (Array.isArray(node)) {
       for (const item of node) walk(item, anchor, blockStart);
@@ -633,6 +634,8 @@ function synthesizeLocs(program, comments, source) {
         node.loc = { start: anchor.loc.start, end: anchor.loc.start };
       }
     }
+    if (node.type === 'Literal' || node.type === 'ThisExpression' || node.type === 'Super'
+      || (node.type === 'Identifier' && !node.decorators && !node.typeAnnotation)) return;
     wrapCommentedPostfixUpdate(node);
     const directiveSlots = directives.length && DIRECTIVE_VALUE_SLOTS[node.type];
     // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects

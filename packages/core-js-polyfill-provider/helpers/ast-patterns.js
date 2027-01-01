@@ -2364,11 +2364,26 @@ export function writeRunsPastRanked(write, ranked, usagePath) {
   return at < useAt || (at === useAt && node.start < usagePath.node.start);
 }
 
+const DECLARING_NODE_TYPES = new Set([
+  'VariableDeclarator',
+  'CatchClause',
+  'ClassDeclaration',
+  'ClassExpression',
+  'TSEnumDeclaration',
+  'TSModuleDeclaration',
+  'TSImportEqualsDeclaration',
+  'ImportSpecifier',
+  'ImportDefaultSpecifier',
+  'ImportNamespaceSpecifier',
+  ...FUNCTION_LIKE_NODE_TYPES,
+]);
+
 // the identifiers a construct DECLARES - the leaves of its binding patterns, its own name, an
 // import's local - as node identities: the reference walk skips exactly those nodes, so a
 // same-named declaration in the subtree does not read as a read. An optional selector keeps only
 // relevant identifiers before allocating their set; null when no selected declaration remains.
 export function declaredIdentifierNodes(node, select = null) {
+  if (!DECLARING_NODE_TYPES.has(node.type)) return null;
   let out = null;
   function add(id) {
     if (!select || select(id)) (out ??= new Set()).add(id);
@@ -2629,7 +2644,12 @@ export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, 
   renderedMethodCallReceivers = readOnly ? null : new WeakMap();
   scopeDirectFunctions = new WeakMap();
   spanCaches = createSpanCaches(readOnly);
-  canonAnswers = readOnly ? { tables: new Map(), spineRoots: new WeakMap(), cuts: 0 } : null;
+  canonAnswers = readOnly ? {
+    tables: new Map(),
+    spineRoots: new WeakMap(),
+    cuts: 0,
+    readOnlyScopeBindings: new WeakMap(),
+  } : null;
   objectPropertyKeys = readOnly ? new WeakMap() : null;
   try {
     return !readOnly && pathsKeepParent ? withVarScopeOwners(visit) : visit();
@@ -2766,6 +2786,11 @@ export function canonAnswerTable(kind, context, readScope = null) {
   if (!canonAnswers || reentrantQuestions !== (readScope?.depth ?? 0)) return null;
   const tables = (readScope ?? canonAnswers).tables ??= new Map();
   return contextAnswerTable(tables, kind, context);
+}
+
+// Per-scope read-only binding cache active only inside a non-reentrant read-only traversal.
+export function readOnlyScopeBindings() {
+  return canonAnswers && reentrantQuestions === 0 ? canonAnswers.readOnlyScopeBindings ?? null : null;
 }
 
 // Store an unbranched suffix as an array, not a Map per input: receiver contexts include whole
@@ -2981,6 +3006,21 @@ export function findNearestVarScopeOwner(path) {
   }
   if (path) varScopeOwners?.set(path, owner);
   return owner;
+}
+
+// Climb to the Program node through the cached var-scope chain rather than walking raw
+// parentPath pointers through deep member chains or nested blocks.
+function varScopeProgramOf(path) {
+  let cur = findNearestVarScopeOwner(path);
+  while (cur?.node && cur.node.type !== 'Program') cur = findNearestVarScopeOwner(cur.parentPath);
+  return cur?.node ?? null;
+}
+
+// Climb from a scope object to its Program node, falling back to `rootProgramOf(path)`.
+export function rootScopeProgramOf(scope, path = null) {
+  let rootScope = scope;
+  while (rootScope?.parent) rootScope = rootScope.parent;
+  return rootScope?.path?.node ?? rootScope?.block ?? (path ? rootProgramOf(path) : null);
 }
 
 // shared var-scope body walk: descend `scopeNode`'s body through arbitrary non-boundary node
@@ -3402,7 +3442,14 @@ export function invalidateScopeVarIndex(path, rewrittenAncestors = null) {
       }
     }
   }
+  const program = rootProgramOf(path);
+  if (program) clearProgramBindingFacts(program, !!rewrittenAncestors);
   bindingLookupGeneration += 1;
+}
+
+// Current monotonic binding-lookup generation bumped whenever `invalidateScopeVarIndex` runs.
+export function currentBindingLookupGeneration() {
+  return bindingLookupGeneration;
 }
 
 // the closest-binding answer for one (scope, name, use node), kept across the consumers that ask it
@@ -3968,6 +4015,8 @@ export function isSloppyAtPath(path, allowUnmarkedScript = false) {
 // alias walk asks in the alias's declaration scope while it keeps the deeper consumer's path
 export function hoistedDeclarationInScope(scope, anchor, name) {
   if (!anchor) return null;
+  const hoisted = getProgramBindingFacts(varScopeProgramOf(anchor))?.hoistedDeclNames;
+  if (hoisted && !hoisted.has(name)) return null;
   const found = findVarOwnerDeclaring(anchor, name)
     ?? (anySloppyOwnerAbove(anchor) ? findSloppyBlockFunctionInPath(anchor, name) : null);
   return found && scope && synthOwnerStrictlyInsideScope(scope, { ownerScope: found.owner.scope }) ? null : found;
@@ -4401,6 +4450,44 @@ export function writesPastCeiling(writes) {
 // The file census marks only wrapped identifiers, including individual pattern leaves.
 // A plain loop target must not trigger scans of unrelated scopes with the same name.
 export const WRAPPED_WRITE_NAMES = new WeakMap();
+const programBindingFacts = new WeakMap();
+
+// Read per-program write and TS parameter-property facts published by the completed main census.
+export function getProgramBindingFacts(program) {
+  return program ? programBindingFacts.get(program) ?? null : null;
+}
+
+// Publish (or replace) per-program binding facts for `program` after `finalize()` completes.
+export function publishProgramBindingFacts(program, facts) {
+  if (program) programBindingFacts.set(program, facts);
+}
+
+// Invalidate published per-program binding facts. Preserve `noTSParamProps` across internal
+// pure var mints (which never introduce TSParameterProperty) unless `clearNoTSParamProps` is set.
+export function clearProgramBindingFacts(program, clearNoTSParamProps = false) {
+  if (!program) return;
+  if (clearNoTSParamProps) {
+    programBindingFacts.delete(program);
+    return;
+  }
+  const existing = programBindingFacts.get(program);
+  if (!existing) return;
+  if (existing.noTSParamProps) {
+    programBindingFacts.set(program, {
+      nonDeclWrittenNames: null,
+      hoistedDeclNames: null,
+      noTSParamProps: true,
+    });
+  } else {
+    programBindingFacts.delete(program);
+  }
+}
+
+// True when `bindingPath` has no enclosing loop/switch/catch/default head that could anchor
+// position-sensitive lexical lookup rules for the same scope.
+export function isBindingAncestryHeadless(bindingPath) {
+  return !bindingPath?.node || bindingAncestryFacts(bindingPath).heads.length === 0;
+}
 
 // Once a scope has been scanned, recover a live path for an indirect write
 // missing from the native list, including writes inside patterns and loop heads.
@@ -4446,6 +4533,9 @@ export function withCanonicalViolations(binding, name) {
     if (!canonical.some(isIndirectWrite)) return binding;
   } else {
     if (kind !== 'var' && kind !== 'let' && kind !== 'const') return binding;
+    const program = binding.scope?.path?.node?.type === 'Program' ? binding.scope.path.node : varScopeProgramOf(binding.path);
+    const facts = getProgramBindingFacts(program);
+    if (facts?.nonDeclWrittenNames && !facts.nonDeclWrittenNames.has(name)) return binding;
     canonical = scannedWrites(writeScanOwner({ kind, bindingPath: binding.path, anchorPath: binding.path, name }), name);
   }
   if (!canonical.length) return binding;
@@ -4582,6 +4672,7 @@ function withoutPhantomWrites(binding) {
 function parameterPropertyTwin(synthCache, path, name, native = null, lookupScope = null) {
   // A binding already owned by the lookup scope cannot have a closer synthetic twin.
   if (!path || lookupScope && native?.scope === lookupScope) return null;
+  if (getProgramBindingFacts(varScopeProgramOf(path))?.noTSParamProps) return null;
   let definitionTimeFrames;
   for (let cur = findNearestVarScopeOwner(path); cur?.node; cur = findNearestVarScopeOwner(cur.parentPath)) {
     const { node, scope } = cur;
@@ -4756,7 +4847,8 @@ export function catchParameterOwnBinding(lookup, scope, name) {
 // own, or the one a closure written in the pattern hangs off - or null. a fact of the scope, kept per
 // scope object while its pattern still stands in the clause's parameter slot
 const catchPatternScopes = new WeakMap();
-function catchPatternScopeOf(scope) {
+// Return the catch clause pattern node when `scope` is a catch-pattern scope, or null.
+export function catchPatternScopeOf(scope) {
   if (!scope) return null;
   let pattern = catchPatternScopes.get(scope);
   if (pattern === undefined) {
@@ -9719,6 +9811,13 @@ export function hopAnchorStart({ node = null, ctx = null }) {
 // lookup (no use anchor) and a kind outside the recompute keep the tracker's raw list
 export function recomputedBindingWrites({ kind, bindingPath, usePath, name, fallback }) {
   const scanned = usePath && (kind === 'var' || kind === 'let' || kind === 'const');
+  if (scanned && (kind === 'let' || kind === 'const')) {
+    const facts = getProgramBindingFacts(varScopeProgramOf(bindingPath ?? usePath));
+    if (facts?.nonDeclWrittenNames && facts.hoistedDeclNames && !facts.hoistedDeclNames.has(name)
+      && !facts.nonDeclWrittenNames.has(name)) {
+      return EMPTY_REASSIGNMENTS;
+    }
+  }
   return withoutFunctionSelfRecord(withoutValuelessDeclarationViolations(scanned
     ? scannedWrites(writeScanOwner({ kind, bindingPath, anchorPath: usePath, name }), name) : fallback), bindingPath?.node);
 }
@@ -12646,9 +12745,14 @@ export function createDeclaredNameIndex(names = null) {
     // An already-classified binding, for censuses that also record synthetic declarations.
     recordName(name, scope) {
       if (names && !names.has(name)) return;
-      let scopes = declaredIn.get(name);
-      if (!scopes) declaredIn.set(name, scopes = new Set());
-      scopes.add(scope);
+      const existing = declaredIn.get(name);
+      if (existing === undefined) {
+        declaredIn.set(name, scope);
+      } else if (existing instanceof Set) {
+        existing.add(scope);
+      } else if (existing !== scope) {
+        declaredIn.set(name, new Set([existing, scope]));
+      }
     },
     // one visited node's declarations, taken from the census walk that visits it. `select(id, node)`
     // narrows what is taken - a reducer indexing one PROPERTY of a binding rather than the whole
@@ -12667,7 +12771,11 @@ export function createDeclaredNameIndex(names = null) {
     // root; `undefined` means the chain reaches no declaration in this file.
     resolve(name, scopes) {
       const declaring = declaredIn.get(name);
-      if (!declaring) return undefined;
+      if (declaring === undefined) return undefined;
+      if (!(declaring instanceof Set)) {
+        for (let index = scopes.length - 1; index >= 0; index--) if (scopes[index] === declaring) return declaring;
+        return declaring === null ? null : undefined;
+      }
       for (let index = scopes.length - 1; index >= 0; index--) if (declaring.has(scopes[index])) return scopes[index];
       return declaring.has(null) ? null : undefined;
     },
@@ -13472,6 +13580,13 @@ export function nestedTSRuntimeDeclarationsReducer() {
   let nested = false;
   const topLevelExports = new WeakSet();
   return {
+    types: [
+      'ExportNamedDeclaration',
+      'ExportDefaultDeclaration',
+      'TSEnumDeclaration',
+      'TSModuleDeclaration',
+      'TSImportEqualsDeclaration',
+    ],
     visit(node, { parentNode }) {
       if (nested) return;
       if (parentNode?.type === 'Program') {
@@ -16988,7 +17103,7 @@ export function moduleFormatReducer(onResult = null) {
   // a site whose meaning depends on one of the wrapper's free names being the HOST's, as that name -
   // else null. `import.meta` and a live `import` / `export` are the other side and are proof, not
   // evidence, so they never reach here
-  function commonJSEvidenceName(node, frame) {
+  function commonJSEvidenceName(node) {
     switch (node.type) {
       // `export = x` is tsc's CommonJS-only export form
       case 'TSExportAssignment': return 'exports';
@@ -16997,9 +17112,6 @@ export function moduleFormatReducer(onResult = null) {
         return node.moduleReference?.type === 'TSExternalModuleReference' && !isTypeOnlyImportEquals(node)
           ? 'require' : null;
       case 'AssignmentExpression': return commonJSAssignRootName(node.left);
-      case 'Identifier':
-        return (node.name === '__dirname' || node.name === '__filename')
-          && !isNonReferencePosition(frame.parentNode, node) ? node.name : null;
       // The walk visits the call inside a member tail or transparent wrapper in the same scope.
       case 'CallExpression': case 'OptionalCallExpression':
         return isRequireCall(node) ? 'require' : definePropertyOnExportsRootName(node);
@@ -17023,9 +17135,29 @@ export function moduleFormatReducer(onResult = null) {
   }
 
   return {
+    types: [
+      'Identifier',
+      'AssignmentExpression',
+      'CallExpression',
+      'OptionalCallExpression',
+      'MemberExpression',
+      'OptionalMemberExpression',
+      'MetaProperty',
+      'AwaitExpression',
+      'ForOfStatement',
+      'ExpressionStatement',
+      'TSExportAssignment',
+      ...ESM_MARKER_TYPES,
+      ...DECLARING_NODE_TYPES,
+    ],
     visit(node, frame) {
+      if (node.type === 'Identifier') {
+        if ((node.name === '__dirname' || node.name === '__filename')
+          && !isNonReferencePosition(frame.parentNode, node)) evidence.push({ name: node.name, frame });
+        return;
+      }
       // Bindings are recorded on the declaring construct. Its identifier and literals declare nothing.
-      if (node.type !== 'Identifier' && !PRIMITIVE_LITERAL_TYPES.has(node.type)) declarations.record(node, frame);
+      if (DECLARING_NODE_TYPES.has(node.type)) declarations.record(node, frame);
       // `import.meta` has no erasable spelling, so it proves the Module goal from any depth
       if (isLiveESMDeclaration(node) || (node.type === 'MetaProperty' && node.meta?.name === 'import')) {
         esm = true;
@@ -17046,7 +17178,7 @@ export function moduleFormatReducer(onResult = null) {
           ? commonJSAssignRootName(expr.left) : definePropertyOnExportsRootName(expr, true);
         if (name) (requiredExports ??= new Map()).set(name, frame.scopes);
       }
-      const name = commonJSEvidenceName(node, frame);
+      const name = commonJSEvidenceName(node);
       if (name) evidence.push({ name, frame });
     },
     // The mutation census needs the host receiver while it prepares its own result.

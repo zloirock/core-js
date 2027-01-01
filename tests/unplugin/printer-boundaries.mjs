@@ -792,6 +792,36 @@ try {
     const second = createPlugin({ ...options, method: 'usage-pure' }).transform(out, '/paren-tail-pure.ts')?.code ?? out;
     check(`paren-tail-pure/${ label }/idempotent`, second, out);
   }
+
+  // `synthesizeLocs` leaf fast-exit preserves source maps, decorators, TS annotations and CRLF endings.
+  for (const [label, source] of [
+    ['ts-annotated-leaves', 'export function f(x: number, y: string): number {\r\n  return x + y.length + [1].at(0);\r\n}\r\n'],
+    ['decorated-class-crlf', 'class Box {\r\n  @dec value: number = 1;\r\n  read() { return this.value + [1].at(0); }\r\n}\r\nexport { Box };\r\n'],
+  ]) {
+    const plugin = createPlugin({ ...options, method: 'usage-global' });
+    const first = plugin.transform(source, '/leaves.ts');
+    checkTruthy(`leaf-locs/${ label }/map`, !!first?.map);
+    const second = plugin.transform(first.code, '/leaves.ts')?.code ?? first.code;
+    check(`leaf-locs/${ label }/idempotent`, second, first.code);
+  }
+
+  // Unplugin preserves `TSParameterProperty` bindings when `neutralizeUnwalkedParamPatterns` unwraps defaults,
+  // prunes dead `void Promise` conditionals, and keeps leaked disabled `[Map]` polyfills.
+  {
+    const purePlugin = createPlugin({ ...options, method: 'usage-pure' });
+    const paramOut = purePlugin.transform('class C { constructor(public a: string = "x") { a.at(0); } }', '/param.ts')?.code ?? '';
+    check('unwrapped-ts-param-prop/string-at', paramOut.includes('string/instance/at'), true);
+    const globalPlugin = createPlugin({ ...options, method: 'usage-global' });
+    const voidOut = globalPlugin.transform('const a = Array.from ? 0 : void Promise;', '/void.mjs')?.code ?? '';
+    check('dead-conditional/void-promise', voidOut.includes('es.promise.constructor'), false);
+    for (const [label, src] of [
+      ['leaked-array', '// core-js-disable-next-line\nconst M = [Map];\nuse(M);\nnew M[0]();'],
+      ['exported-array', '// core-js-disable-next-line\nconst M = [Map];\nexport { M };\nnew M[0]();'],
+    ]) {
+      const arrOut = globalPlugin.transform(src, '/arr.mjs')?.code ?? '';
+      check(`numeric-disabled-array/${ label }`, arrOut.includes('es.map.constructor'), true);
+    }
+  }
 } finally {
   try {
     await fs.remove(directory);

@@ -297,6 +297,67 @@ for (const parser of adapters) for (const count of [64, 65]) {
   );
 }
 
+// Different keys on the same variable build a different path on every descent.
+// Even two calls used to exceed 150000 lookups. A repeated call can also occur
+// in a selection or on either side of an unrelated element.
+for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) {
+  const readers = `function pickLeft({ left }) { return left; }
+function pickRight({ right }) { return right; }`;
+  const defaults = `function left({ left } = row) { return left; }
+function right({ right } = row) { return right; }`;
+  const wrappers = `${ readers }
+function left() { return pickLeft(row); }
+function right() { return pickRight(row); }`;
+  const choice = 'mode === 0 ? left() : right()';
+  const cursor = `const values = [];
+for (const mode of moves) {
+  var { value: row } = row ? (${ choice }) : root;
+  values.push(row.items.at(0));
+}
+return values;`;
+  const read = 'function read({ value }) { return value; }';
+  const choices = selection(12, () => 'read(row)');
+  const separated = Array(12).fill('read(row)').join(', seed, ');
+  for (const [name, source, budget] of [
+    ['two keys', `${ readers } for (var { value: row } of [pickLeft(row), pickRight(row)]) row.at(0);`, 12000],
+    ['defaults', `${ defaults } var { value: row } = ${ choice }; row.at(0);`, 35000],
+    ['wrappers', `${ wrappers } var { value: row } = ${ choice }; row.at(0);`, 23000],
+    ['cursor with defaults', `function walk(root, moves) { ${ defaults }\n${ cursor } }`, 60000],
+    ['cursor with wrappers', `function walk(root, moves) { ${ wrappers }\n${ cursor } }`, 100000],
+    ['one selection', `${ read } for (var { value: row } of [${ choices }]) row.at(0);`, 3000],
+    ['separated calls', `${ read } for (var { value: row } of [${ separated }]) row.at(0);`, 1000],
+  ]) {
+    const result = detect({ parser, method, source, budget, match: meta => meta.key === 'at' });
+    checkTruthy(
+      `${ parser.name }/${ method }/${ name } keeps the at claim within budget`,
+      result.lookups !== null && result.claims > 0,
+      `${ result.lookups ?? `past ${ budget }` } lookups, ${ result.claims } claims`,
+    );
+  }
+  if (method === 'usage-global') {
+    // A second visit through a different key can still lead to Math.
+    const follow = `for (let i = 0; i < 3; i++) {
+  const mode = i - 1;
+  var { value: row } = i ? ${ choice } : { value: { left: { value: { right: { value: Math } } } } };
+}`;
+    for (const [name, source] of [
+      ['default chain', `${ defaults } ${ follow }`],
+      ['wrapper chain', `${ wrappers } ${ follow }`],
+      ['late source', `${ read } for (var { value: row } of [${ separated }, { value: Math }]) {}`],
+      ['late getter', `${ read } for (var { value: row } of [${ choices }, { get value() { return Math; } }]) {}`],
+    ]) {
+      const result = detect({
+        parser,
+        method,
+        source: `${ source }\nuse(row.fround(1.25));`,
+        budget: 1.5e5,
+        match: meta => meta.placement === 'static' && meta.object === 'Math' && meta.key === 'fround',
+      });
+      checkTruthy(`${ parser.name }/keeps Math through ${ name }`, result.lookups !== null && result.claims > 0);
+    }
+  }
+}
+
 // A slot of the same variable can be read twice on the way to Math. Stopping at the
 // first repetition loses the static method, even if a generic property claim survives.
 for (const parser of adapters) for (const [name, functions, call] of [

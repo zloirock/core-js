@@ -1035,6 +1035,11 @@ export default class ImportInjectorState {
     return hints;
   }
 
+  // Fast check whether any import or alias registry holds a record for `name`.
+  hasTrackedBindingName(name) {
+    return this.#importInfoByName.has(name) || this.#globalAliases.has(name) || this.#aliasEntriesByName.has(name);
+  }
+
   getBindingAliasInfo(bindingNode, name = null) {
     const perNode = bindingNode ? this.#bindingAliases.get(bindingNode) : null;
     const alias = !perNode ? null

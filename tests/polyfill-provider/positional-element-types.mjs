@@ -11,6 +11,91 @@ import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js
 const { checkDeep, finish, runBoth } = createChecker('positional-element-types');
 const rows = [
   ...[
+    ['named replacement', 'function patch(a) { a.slice = () => "xy"; } format(patch);', null],
+    ['named function', 'function fake() { return "xy"; } format(a => { a.slice = fake; });', null],
+    ['function under a computed key', 'function fake() { return "xy"; } format(a => { const k = ["slice"][0]; a[k] = fake; });', null],
+    ['directives', 'function patch(a) { "use client"; "use strict"; a.slice = () => "xy"; } format(patch);', null],
+    ['typed receiver', 'format(a => { (a.slice as any) = () => "xy"; });', null],
+    ['typed this', 'function patch(this: unknown, a) { a.slice = () => "xy"; } format(patch);', null],
+    ['computed in a callback', 'format(a => { ["slice"].forEach(k => { a[k] = () => "xy"; }); });', null],
+    ['conditional replacement', 'format(a => { if (a.length) a[Object.keys({ slice: 1 })[0]] = () => "xy"; });', null],
+    ['computed after a read', 'format(a => { const k = ["slice"][0]; const orig = a[k]; a[k] = () => "xy"; });', null],
+    ['computed function result', 'function make() { return () => "xy"; } format(a => { a[["slice"][0]] = make(); });', null],
+    ['different methods', 'format(a => { a.slice = () => "xy"; a.join = () => [7]; });', null],
+    ['named function before a flag', 'function fake() { return "xy"; } format(a => { a.slice = fake; a.patched = true; });', null],
+    ['named function after a flag', 'function fake() { return "xy"; } format(a => { a.patched = true; a.slice = fake; });', null],
+    ['computed flag first', 'format(a => { a[Object.keys({ note: 1 })[0]] = 1; a.slice = () => "xy"; });', null],
+    ['iterator first', 'format(a => { a[Symbol.iterator] = () => 1; a.slice = () => "xy"; });', null],
+    ['conditional flag first', 'format(a => { a.note ??= () => 1; a.slice = () => "xy"; });', null],
+    ['second replacement', 'format(a => { a.note = () => 1; a.slice = () => "xy"; });', null],
+    ['computed between flags', 'format(a => { a.title = 1; a[Object.keys({ slice: 1 })[0]] = () => "xy"; a.time = 2; });', null],
+    ...[
+      ['flag last', 'a.note = () => 1; a.time = 0;'],
+      ['flag first', 'a.time = 0; a.note = () => 1;'],
+      ['same property', 'a.note = () => 1; a.note = () => 2;'],
+      ['other function', 'a.one = 1; a.two = 2; a.three = 3;', 'function other(a, k) { a[k] = 1; }'],
+      ['outer variable', 'a.one = 1; a.two = 2; a.three = 3;', 'const a = {}; a[Object.keys({ note: 1 })[0]] = 1;'],
+      ['inner variable', 'a.one = 1; a.two = 2; { const a = {}; a[Object.keys({ note: 1 })[0]] = 1; } a.three = 3;'],
+    ].map(([label, writes, setup = '']) => [
+      label,
+      `function patch(a) { a.slice = () => "xy"; } ${ setup } format(a => { ${ writes } return a.length; });`,
+      'Array',
+    ]),
+    ['wrapped other key', 'format(a => { const k = ("note"); a[k] = () => "xy"; });', 'Array'],
+    ['symbol key', 'format(a => { a[Symbol.iterator] = () => 1; });', 'Array'],
+    ['same value', 'format(a => { a.slice = a.slice; });', 'Array'],
+    ['present method', 'format(a => { a.slice ??= () => "xy"; });', 'Array'],
+    ['wrapped receiver', 'format(a => { (a).slice = () => "xy"; });', null],
+    ['computed replacement', 'format(a => { const k = Object.keys({ slice: 1 })[0]; a[k] = () => "xy"; });', null],
+    ['other method', 'format(a => { a.join = () => [7]; });', 'Array'],
+    ['constant unrelated key', 'format(a => { const k = "note"; a[k] = () => "xy"; });', 'Array'],
+    ['read only', 'function patch(a) { a.slice = () => "xy"; } format(a => a.length);', 'Array'],
+    ['different writes', 'format(a => { a.join = () => [7]; }); format(a => { a.slice = () => "xy"; });', null],
+  ].map(([label, calls, expected]) => [
+    `callback on an array before a method call: ${ label }`,
+    `function format(change) {
+       const keys = Object.keys({ p: 1 });
+       keys.slice(0, 3).at(0);
+       change(keys);
+       keys.slice(0, 3).at(0);
+     }
+     ${ calls }`,
+    ['Array', expected],
+  ]),
+  ...[
+    ['wrapped argument', 'change((keys))', null],
+    ['wrapped callee', '(change)(keys)', null],
+    ['asserted argument', 'change(keys as string[])', null],
+    ['asserted callee', '(change as any)(keys)', null],
+    ['second argument', 'change({}, keys)', 'Array'],
+    ['reassigned parameter', 'change = a => a.length; change(keys)', 'Array'],
+  ].map(([label, call, expected]) => [
+    `callback binding before a method call: ${ label }`,
+    `function format(change) {
+       const keys = Object.keys({ p: 1 });
+       ${ call };
+       keys.slice(0, 3).at(0);
+     }
+     format(a => { a.slice = () => "xy"; });`,
+    [expected],
+  ]),
+  [
+    'an invoked callback result can install a method on the original parameter',
+    'function format(change) { const keys = Object.keys({ p: 1 }); change(keys)(); keys.slice(0).at(0); } '
+      + 'format(a => () => { a.slice = () => "xy"; });',
+    [null],
+  ],
+  [
+    'a callback can replace a method on a regular expression',
+    'function match(change) { const re = new RegExp("a"); change(re); re.exec("a").at(0); } match(re => { re.exec = () => "xy"; });',
+    [null],
+  ],
+  [
+    'a callback can make join return an array',
+    'function format(change) { const keys = Object.keys({ p: 1 }); change(keys); keys.join("/").at(0); } format(a => { a.join = () => [7]; });',
+    [null],
+  ],
+  ...[
     ['"def"', ['row[0] = [7]', '(row as any)[0] = [7]', 'row.reverse()', 'row[`0`] = [7]']],
     ['[7]', ['row[0] = [7]', '(row as any)[0] = [7]', 'row.reverse()', 'row[k] = [7]']],
   ].flatMap(([second, changes]) => changes.map(write => [

@@ -7,6 +7,7 @@ import {
   SINGLE_STATEMENT_SLOTS,
   SKIPPABLE_WRAPPER_TYPES,
   chainValueSlot,
+  clearProgramBindingFacts,
   collectFileCensus,
   collectPlainEntryCensus,
   createTypeAnnotationChecker,
@@ -523,6 +524,7 @@ export default function createPlugin(options) {
     getDecisionAdapter: () => estreeAdapter,
     spellsMemberKey: key => currentMemberKeyNames?.has(key) ?? true,
     nestedTSRuntimeDeclarations: () => currentNestedTSRuntimeDeclarations ?? true,
+    getCensusReferenceNodes: () => currentReferenceNodesByName,
     // estree-toolkit OVER-HOISTS `namespace N { export var x }` bindings to the enclosing
     // program / function scope and files a class static block's on the class scope - a raw
     // lookup surfaced the block's twin for a use OUTSIDE the block and narrowed the outer
@@ -575,6 +577,8 @@ export default function createPlugin(options) {
     isEscapedCtor: (name, heldInSlot, own) => currentEscapedCtorNames?.has(name, heldInSlot, own) === true,
     handsOutCtor: (name, cls) => currentEscapedCtorNames?.handsOut(name, cls) === true,
     readsUnnamedStatic: name => currentEscapedCtorNames?.readsUnnamedStatic(name) === true,
+    isGlobalInjected: providerOptions.method === 'usage-global' && !providerOptions.shouldInjectPolyfill
+      && !providerOptions.include && !providerOptions.exclude ? name => currentInjector?.globalImports.has(name) === true : null,
     astPredicates: {
       isMemberLike: path => path.node?.type === 'MemberExpression',
       isSpreadElement: node => node?.type === 'SpreadElement',
@@ -615,6 +619,7 @@ export default function createPlugin(options) {
   // does the file declare a TS runtime binding below its top level (the census's
   // `nestedTSRuntimeDeclarations`)? gates every binding lookup's climb for one
   let currentNestedTSRuntimeDeclarations = null;
+  let currentReferenceNodesByName = null;
   // a static the user monkey-patches must never bind to the frozen receiver-less import:
   // every pipeline (member emission, destructure props, param synth) resolves through this
   // filter, so the read keeps flowing through the substituted constructor instead - save a read
@@ -825,6 +830,7 @@ export default function createPlugin(options) {
       ast.sourceType = format.sourceType;
     }
     const plainEntry = !readsCensus && collectPlainEntryCensus(ast, publishFormat);
+    if (!readsCensus) clearProgramBindingFacts(ast, true);
     const fileCensus = plainEntry || collectFileCensus(ast, [
       moduleFormatReducer(publishFormat),
       minifierSequenceReducer(),
@@ -853,6 +859,9 @@ export default function createPlugin(options) {
           packages,
           isOptedOut: disabledLines?.size ? isDisabled : null,
           preserveRealmReads: method === 'usage-pure',
+          collectReferenceNodes: method === 'usage-global',
+          publishWriteFacts: method === 'usage-global',
+          publishNoTSParamProps: !patternRestorations?.undo.length,
         }),
         restSentinelNamesReducer(),
         memberKeyNamesReducer(),
@@ -975,6 +984,7 @@ export default function createPlugin(options) {
     const previousContainerSlotIndex = currentContainerSlotIndex;
     const previousMemberKeyNames = currentMemberKeyNames;
     const previousNestedTSRuntimeDeclarations = currentNestedTSRuntimeDeclarations;
+    const previousReferenceNodesByName = currentReferenceNodesByName;
     const previousClassStaticHost = estreeAdapter.resolveClassStaticHost;
     currentInjector = injector;
     currentReadPolicy = readPolicy;
@@ -985,6 +995,8 @@ export default function createPlugin(options) {
     currentContainerSlotIndex = fileCensus.containerSlotIndex ?? null;
     currentMemberKeyNames = fileCensus.memberKeyNames ?? null;
     currentNestedTSRuntimeDeclarations = fileCensus.nestedTSRuntimeDeclarations ?? null;
+    currentReferenceNodesByName = method === 'usage-global' && !splitChanged && !listEdits.size
+      ? fileCensus.referenceNodesByName ?? null : null;
     try {
       // The source census reserves bindings and references at every nesting level,
       // including names declared by an earlier pass.
@@ -1835,6 +1847,7 @@ export default function createPlugin(options) {
       currentContainerSlotIndex = previousContainerSlotIndex;
       currentMemberKeyNames = previousMemberKeyNames;
       currentNestedTSRuntimeDeclarations = previousNestedTSRuntimeDeclarations;
+      currentReferenceNodesByName = previousReferenceNodesByName;
       estreeAdapter.resolveClassStaticHost = previousClassStaticHost;
     }
   }

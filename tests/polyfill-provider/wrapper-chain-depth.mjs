@@ -217,6 +217,34 @@ for (const depth of [3, 6]) {
   }
 }
 
+// A cursor can advance on its own or take the other cursor's position.
+for (const [label, setup, lo, hi, advance] of [
+  ['two fields', 'const c0 = { lo: a, hi: b };', 'c0.lo', 'c0.hi'],
+  ['two objects', 'const c0 = { node: a }, c1 = { node: b };', 'c0.node', 'c1.node'],
+  ['one root in two fields', 'const c0 = { lo: a, hi: a };', 'c0.lo', 'c0.hi', 'c0.lo = c0.lo.right; c0.hi = c0.hi.left;'],
+  ['one root in two objects', 'const c0 = { x: a }, c1 = { y: a };', 'c0.x', 'c1.y', 'c0.x = c1.y.left; c1.y = c0.x.right;'],
+]) {
+  const steps = [0, 1, 2].map(i => advance ? `${ advance } ${ lo } = ${ hi }; ${ hi } = ${ lo };` : `
+    if (left[${ i }]) ${ lo } = ${ lo }.right; else ${ lo } = ${ hi };
+    if (right[${ i }]) ${ hi } = ${ hi }.left; else ${ hi } = ${ lo };
+  `);
+  for (const depth of [2, 3]) {
+    const source = `export function walk(a, b, left, right) { ${ setup } ${ steps.slice(0, depth).join(' ') } return ${ advance ? lo : hi }.v.at(0); }`;
+    for (const emitter of ['babel', 'unplugin']) {
+      const lookups = slotLookups(source, 'chain.mjs', emitter);
+      check(`${ emitter }: linked cursors on ${ label } at ${ depth } steps (${ lookups })`, lookups > 0 && lookups < 10_000, true);
+    }
+    if (depth === 3) {
+      const global = await transformBoth(source, 'usage-global');
+      const pure = await transformBoth(source, 'usage-pure');
+      for (const emitter of ['babel', 'unplugin']) {
+        check(`${ emitter }: ${ label } keep Array#at`, global[emitter].includes('core-js/modules/es.array.at'), true);
+        check(`${ emitter }: ${ label } keep the pure at helper`, pure[emitter].includes('@core-js/pure/actual/instance/at'), true);
+      }
+    }
+  }
+}
+
 // Distinct live steps can reach every shorter chain, but a chained store uses one navigation.
 for (const [label, depth, steps, expected] of [
   ['deep literal', 8, 8, true],
@@ -1699,9 +1727,70 @@ for (const [label, setup, save, filename] of [
   }
 }
 
+// An extra source can supply a constructor even when all other writes just move the two cursors.
+for (const [label, first, before, after] of [
+  ['a parameter default', 'a = { v: Map }', '', ''],
+  ['an arguments write', 'a', 'arguments[1].v = Map;', ''],
+  ['a nested write', 'a', '', 'if (path[3]) r.lo = { left: { v: Map } }; if (path[4]) r.lo = r.lo.left;'],
+  ['a getter', 'a', '', 'if (path[3]) r.lo = { get v() { return Map; } };'],
+  ['a write after a guard', 'a', 'if (!a) return;', 'if (path[3]) r.lo = { v: Map };'],
+]) {
+  const outputs = await transformBoth(`
+    export function walk(${ first }, b, path) {
+      ${ before }
+      const r = { lo: a, hi: b };
+      if (path[0]) r.lo = r.lo.right;
+      if (path[1]) r.lo = r.hi;
+      if (path[2]) r.hi = r.hi.left; else r.hi = r.lo;
+      ${ after }
+      r.hi = r.lo;
+      return r.hi.v.groupBy([42], String);
+    }
+  `, 'usage-global');
+  for (const [emitter, code] of Object.entries(outputs)) {
+    check(`${ emitter }: ${ label } supplies Map through a linked cursor`, code.includes('core-js/modules/es.map.group-by'), true);
+  }
+}
+
 // Reusing a cut branch must not drop reachable constructors in either write order, nor collapse
 // private static fields with same-named string keys or blur the 64-step receiver walk ceiling.
 for (const [label, source, expected, forbidden = []] of [
+  [
+    'a later assignment supplies a constructor through the other cursor',
+    `export function walk(a, b, path) {
+       const r = { lo: a, hi: b };
+       if (path[0]) r.lo = r.lo.right; else r.lo = r.hi;
+       if (path[1]) r.hi = r.hi.left; else r.hi = r.lo;
+       if (path[2]) r.lo = { v: Map };
+       r.hi = r.lo;
+       return r.hi.v.groupBy([42], String);
+     }`,
+    ['es.map.group-by'],
+  ],
+  [
+    'a cursor can read a constructor from a getter on the other field',
+    `export function walk(b, path) {
+       const r = { get lo() { return { v: Map }; }, hi: b };
+       if (path[0]) r.hi = r.hi.left;
+       if (path[1]) r.hi = r.hi.right;
+       r.hi = r.lo;
+       return r.hi.v.groupBy([42], String);
+     }`,
+    ['es.map.group-by'],
+  ],
+  [
+    'duplicate targets cannot stand in for a rest assignment',
+    `export function walk(a, b, path) {
+       const lo = { node: a }, hi = { node: b };
+       if (path[0]) lo.node = lo.node.right; else lo.node = hi.node;
+       if (path[1]) hi.node = hi.node.left; else hi.node = lo.node;
+       (path[2] ? lo : lo).node = hi.node;
+       ({ ...lo.node } = { v: Map });
+       hi.node = lo.node;
+       return hi.node.v.groupBy([42], String);
+     }`,
+    ['es.map.group-by'],
+  ],
   [
     'a cursor can enter a sibling with its own child write',
     `export function walk(path) {

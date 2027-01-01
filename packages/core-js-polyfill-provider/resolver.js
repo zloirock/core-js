@@ -168,6 +168,7 @@ export function createPolyfillResolver(options, {
   isEscapedCtor = null,
   handsOutCtor = null,
   readsUnnamedStatic = null,
+  isGlobalInjected = null,
 } = {}) {
   const { resolvePropertyObjectType, resolveGuardHints, resolvePropertyUnionHints, toHint, isString, isObject } = typeResolvers;
   const { isMemberLike, isSpreadElement } = astPredicates;
@@ -309,6 +310,14 @@ export function createPolyfillResolver(options, {
       return staticGlobalDependencies(meta.unnamedStaticOwner ?? meta.object).filter(ctx.isEntryNeeded);
     }
     if (kind === 'instance') {
+      // A prototype read owes no base constructor. Once the file has every
+      // possible module for this key, narrowing the receiver cannot add one.
+      if (isGlobalInjected && method === 'usage-global' && meta.kind === 'property'
+        && meta.placement === 'prototype' && !meta.parameterStaticCandidate) {
+        const variants = Object.values(desc);
+        if (variants.length && variants.every(variant => getDependencies(variant)?.every(entry => typeof entry === 'string'
+          && ctx.getModulesForEntry(`${ ctx.mode }/${ entry }`).every(isGlobalInjected)))) return null;
+      }
       const enhanced = enhanceMeta(meta, path, desc);
       if (!enhanced) return null;
       desc = resolveHint(desc, enhanced);

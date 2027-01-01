@@ -299,6 +299,7 @@ function createResolveNodeType(babelNodeType, t, {
   // does this file declare a TS runtime binding below its top level (the census's
   // `nestedTSRuntimeDeclarations`)? the default, for a resolver no census feeds, answers yes
   nestedTSRuntimeDeclarations = () => true,
+  getCensusReferenceNodes = () => null,
   // scope-binding lookup hook: the estree caller filters bindings its tracker OVER-HOISTS out
   // of `namespace N { ... }` bodies (a raw `scope.getBinding` surfaced the namespace twin for
   // a use OUTSIDE the block and narrowed to the WRONG flavor); babel scopes namespaces
@@ -2370,6 +2371,7 @@ function createResolveNodeType(babelNodeType, t, {
     // (Identifier / NewExpression here vs class / assignment / update / for-x there)
     extraProgramCensusCollectors: () => [closureAnalysisCluster.moduleFieldCensusCollector()],
     forwardedObjectClosure: (...args) => closureAnalysisCluster.anonymousObjectClosure(...args),
+    getCensusReferenceNodes,
   });
   const {
     buildProgramIndex,

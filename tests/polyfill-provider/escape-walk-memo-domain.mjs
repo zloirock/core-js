@@ -242,4 +242,31 @@ for (const row of [
   });
 }
 
+// Single-key slot memo paths must terminate their key so a user key containing `:start:end`
+// or `\x01` cannot collide with a static-initializer region suffix appended to another key.
+for (const row of [
+  {
+    name: 'static initializer region suffix does not collide with colon-suffixed class slot',
+    code: 'class A { static x=Array; static y=sink(A.x); static ["x:35:"]=Promise; } sink(A["x:35:"]);',
+    names: ['Array', 'Promise'],
+  },
+  {
+    name: 'static block region suffix does not collide with colon-suffixed object slot',
+    code: 'const o = { foo: 1, "foo:49:0": Map }; class C { static { leak(o.foo); } } leak(o["foo:49:0"]); new o["foo:49:0"]();',
+    names: ['Map'],
+  },
+  {
+    name: 'control-byte key falls back cleanly without colliding with region suffix',
+    code: 'const o = { foo: 1, "foo\\x01:49:0": Map }; class C { static { leak(o.foo); } } leak(o["foo\\x01:49:0"]);',
+    names: ['Map'],
+  },
+]) {
+  runBoth(row.name, row.code, (adapter, programPath, label) => {
+    const { escapedCtorNames } = collectFileCensus(programPath.node, [escapedCtorReferencesReducer()]);
+    for (const name of row.names) for (const pure of [false, true]) {
+      check(`${ label }: ${ name }/${ pure ? 'pure' : 'global' } escapes`, escapedCtorNames.has(name, pure), true);
+    }
+  });
+}
+
 finish();

@@ -105,6 +105,7 @@ import {
   unwrapRuntimeExpr,
   isUndefinedNode,
   invocationNode,
+  withCanonQuestion,
 } from '../helpers/ast-patterns.js';
 import {
   callExpression,
@@ -3619,7 +3620,8 @@ export function buildNestedDestructurePlan({
   let writtenLiteral = false;
 
   const pattern = declarator.id;
-  if (pattern?.type === 'ObjectPattern' && pattern.properties.length) {
+  let retiredDefaultRight = null;
+  if (pattern?.type === 'ObjectPattern' && pattern.properties.length) withCanonQuestion(() => {
     // peel parens / chain / TS wrappers AND SE tail to a fixpoint so `(se(), R) as any`
     // (and nested forms like `(se(), (R as any))`) reach the receiver. without this,
     // TS-wrapped destructure inits bail the flatten path and the SE prefix never lifts
@@ -3796,9 +3798,12 @@ export function buildNestedDestructurePlan({
         // ... and a residual leaf the MIRROR can spell with the member's own ponyfill declines the anchor
         if (anchorPure && !restPure && outerProps.some(p => p.kind === 'verbatim'
           && residualLeafBelongsToMirror(p.prop, key))) return null;
-        // the level's dead default leaves with the pattern the anchored render replaces, the writes in it too
-        if (prop.value.type === 'AssignmentPattern' && !anchor.defaultValue) noteRenderRetiredWrites(prop.value.right);
-        const receiverBase = resolveNestedReceiverBase({
+        // the level's dead default leaves with the pattern the anchored render replaces, the writes in it too;
+        // defer the write-epoch mutation and receiver-base lookup until after `withCanonQuestion` exits
+        if (prop.value.type === 'AssignmentPattern' && !anchor.defaultValue) {
+          retiredDefaultRight = prop.value.right;
+        }
+        const receiverBase = retiredDefaultRight ? null : resolveNestedReceiverBase({
           rootName: receiver,
           keys: [],
           adapter,
@@ -3917,6 +3922,20 @@ export function buildNestedDestructurePlan({
           ? outer : planOuterPropStatic(outer.prop, init, [], false));
         plan = { receiver: null, probedNav, probedNavNode, outerProps, pattern, discardSe };
       }
+    }
+  });
+  if (retiredDefaultRight) {
+    noteRenderRetiredWrites(retiredDefaultRight);
+    if (plan) {
+      const receiverBase = resolveNestedReceiverBase({
+        rootName: plan.receiver,
+        keys: [],
+        adapter,
+        resolveGlobalPolyfill,
+        read: { node: unwrapExpressionChain(declarator.init), path, scope },
+      });
+      plan.receiverPure = receiverBase?.pure;
+      plan.receiverNode = receiverBase?.name ? identifier(receiverBase.name) : null;
     }
   }
   if (plan && hostLevelSurvives(declarator, { askPairing: false, ctx: { scope, adapter, path } })) {

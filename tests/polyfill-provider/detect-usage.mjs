@@ -237,13 +237,17 @@ for (const method of ['usage-global', 'usage-pure']) {
       static #method = (function () { return () => this.functionSlot; }) as () => unknown;
       static nested() { return function () { return this.localSlot; }; }
     }
+    const heldPoint = new Points();
+    heldPoint.fieldSlot;
     this.realmSlot;
   `, (parser, program, label) => {
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
     const { getBinding } = adapter;
     let pointLookups = 0;
+    let heldLookups = 0;
     adapter.getBinding = query => {
       if (query.name === 'point') pointLookups++;
+      else if (query.name === 'heldPoint') heldLookups++;
       return getBinding(query);
     };
     const emitted = [];
@@ -252,6 +256,7 @@ for (const method of ['usage-global', 'usage-pure']) {
     for (const member of members) core.emitMemberUsage(member);
     checkDeep(`${ label } receiver and key`, emitted, ['values', 'dataSlot', 'blockSlot', 'defaultSlot', 'staticSlot', 'functionSlot', 'realmSlot']);
     check(`${ label } one binding lookup for the ordinary parameter`, pointLookups, 1);
+    check(`${ label } one lookup for the constructed receiver`, heldLookups, 1);
     const [parameter] = program.node.body[0].params;
     adapter.parameterStaticSources.set(parameter, 'Map');
     core.emitMemberUsage(members.find(path => path.node.property.name === 'argumentSlot'));
