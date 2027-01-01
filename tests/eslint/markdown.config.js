@@ -61,10 +61,18 @@ const markdownContent = {
     ERROR,
     { ignore: ['http://zloirock.github.io/core-js/master/compat', 'http://zloirock.github.io/core-js/master/compat/'] },
   ],
-  // check repository paths, excluding routes resolved by the website build
-  'unicorn/no-missing-local-resource': [ERROR, { ignore: ['docs/web/docs/**/{docs-version}/**', 'docs/web/docs/contributing'] }],
+  // check links to local files
+  'unicorn/no-missing-local-resource': ERROR,
   // prefer named HTML character references over numeric ones
   'unicorn/prefer-named-character-references': ERROR,
+};
+
+// The website build resolves these routes from the site root and checks the rendered links.
+const siteContent = {
+  'unicorn/no-missing-local-resource': [ERROR, { ignore: [
+    'docs/web/**/{docs-version}/{docs,docs/**,playground}',
+    'docs/web/**/@(blog|changelog|contributing|security)',
+  ] }],
 };
 
 // Keep the original heading levels and URLs in historical documents.
@@ -93,6 +101,7 @@ export default [
     language: 'markdown/gfm',
     rules: markdownContent,
   },
+  { files: ['docs/web/**/*.md'], rules: siteContent },
   { files: ['CHANGELOG.md'], rules: historicalContent },
   { files: blogPosts, rules: blogContent },
 ];
