@@ -36,6 +36,7 @@ class Iterator {
   toArray(): Array<any>;
   windows(windowSize: number, undersized?: 'only-full' | 'allow-partial' = 'only-full'): Iterator<Array<any>>;
   @@dispose(): undefined;
+  @@iterator(): this;
   @@toStringTag: 'Iterator';
 }
 ```

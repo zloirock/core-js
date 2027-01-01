@@ -22,6 +22,7 @@ class Map {
   entries(): Iterator<[key, value]>;
   @@iterator(): Iterator<[key, value]>;
   readonly attribute size: number;
+  @@toStringTag: 'Map';
   static groupBy(items: Iterable, callbackfn: (value: any, index: number) => key): Map<key, Array<mixed>>;
   static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
@@ -110,6 +111,7 @@ class Set {
   union(other: SetLike<mixed>): Set;
   @@iterator(): Iterator<value>;
   readonly attribute size: number;
+  @@toStringTag: 'Set';
   static readonly attribute @@species: this; // the polyfill requires property descriptors
 }
 ```
@@ -174,6 +176,7 @@ class WeakMap {
   getOrInsertComputed(key: object | nonRegisteredSymbol, callbackfn: (key: any) => any): any;
   has(key: any): boolean;
   set(key: object | nonRegisteredSymbol, val: any): this;
+  @@toStringTag: 'WeakMap';
 }
 ```
 ### [Entry points]({docs-version}/docs/usage#entry-points)
@@ -225,6 +228,7 @@ class WeakSet {
   add(key: object | nonRegisteredSymbol): this;
   delete(key: any): boolean;
   has(key: any): boolean;
+  @@toStringTag: 'WeakSet';
 }
 ```
 
