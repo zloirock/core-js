@@ -2957,6 +2957,15 @@ const globalsESNext = {
   compositeSymbol: READONLY,
 };
 
+// ES modules do not get Node's CommonJS wrapper parameters.
+const globalsNoCommonJS = {
+  __dirname: OFF,
+  __filename: OFF,
+  exports: OFF,
+  module: OFF,
+  require: OFF,
+};
+
 const globalsZX = {
   $: READONLY,
   __dirname: READONLY,
@@ -3008,6 +3017,7 @@ const jsInModulePackages = [
   'website/*.js',
   'website/!(src)/**/*.js',
 ];
+const esModuleFiles = ['**/*.mjs', ...jsInModulePackages];
 
 const scriptFiles = [
   `packages/core-js-compat/src/**/${ jsFile }`,
@@ -3072,9 +3082,16 @@ export default [
     },
   },
   {
-    files: ['**/*.mjs', ...jsInModulePackages],
+    files: esModuleFiles,
     languageOptions: {
       sourceType: 'module',
+    },
+  },
+  {
+    files: esModuleFiles,
+    ignores: ['**/*.md/**'],
+    languageOptions: {
+      globals: globalsNoCommonJS,
     },
   },
   {
@@ -3299,6 +3316,13 @@ export default [
       globals: globalsZX,
     },
     rules: zxScripts,
+  },
+  {
+    // The abort test also loads these with `node --import zx/globals`, without the zx CLI.
+    files: ['tests/saucelabs/helpers.mjs', 'tests/saucelabs/tests/abort.mjs'],
+    languageOptions: {
+      globals: globalsNoCommonJS,
+    },
   },
   {
     files: [
