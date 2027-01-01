@@ -865,6 +865,8 @@ const base = {
   'unicorn/prefer-aggregate-error': ERROR,
   // prefer `.find()` over the first element from `.filter()`
   'unicorn/prefer-array-find': [ERROR, { checkFromLast: true }],
+  // use `.flat()` to flatten an array of arrays
+  'unicorn/prefer-array-flat': ERROR,
   // use `.flatMap()` to map and then flatten an array instead of using `.map().flat()`
   'unicorn/prefer-array-flat-map': ERROR,
   // prefer `Array.fromAsync()` over for await-of array accumulation
@@ -1156,6 +1158,8 @@ const base = {
   'math/prefer-number-is-finite': ERROR,
   // enforce the use of `Number.isInteger()` instead of other checking ways
   'math/prefer-number-is-integer': ERROR,
+  // enforce the use of `Number.isNaN()` instead of other checking ways
+  'math/prefer-number-is-nan': ERROR,
   // enforce the use of `Number.isSafeInteger()` instead of other checking ways
   'math/prefer-number-is-safe-integer': ERROR,
   // enforce the use of `Number.MAX_SAFE_INTEGER` instead of other ways
@@ -1845,6 +1849,8 @@ const forbidES2015BuiltIns = {
   'math/prefer-number-is-finite': OFF,
   // enforce the use of `Number.isInteger()` instead of other checking ways
   'math/prefer-number-is-integer': OFF,
+  // enforce the use of `Number.isNaN()` instead of other checking ways
+  'math/prefer-number-is-nan': OFF,
   // enforce the use of `Number.isSafeInteger()` instead of other checking ways
   'math/prefer-number-is-safe-integer': OFF,
   // enforce the use of `Number.MAX_SAFE_INTEGER` instead of other ways
@@ -1900,7 +1906,8 @@ const forbidES2019BuiltIns = {
   'es/no-symbol-prototype-description': ERROR,
   // disallow `String#trim()` before `String#startsWith()` or `String#endsWith()`
   'unicorn/no-unnecessary-string-trim': OFF,
-  // avoid introducing `.flatMap()`
+  // avoid introducing `.flat()` or `.flatMap()`
+  'unicorn/prefer-array-flat': OFF,
   'unicorn/prefer-array-flat-map': OFF,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object
   'unicorn/prefer-object-from-entries': OFF,
@@ -2541,6 +2548,7 @@ const globalTests = {
   'unicorn/prefer-string-match-all': OFF,
   // Keep the method under test, including how it handles holes.
   'unicorn/prefer-array-find': OFF,
+  'unicorn/prefer-array-flat': OFF,
   'unicorn/prefer-array-index-of': OFF,
   'unicorn/prefer-array-some': OFF,
 };
