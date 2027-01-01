@@ -3012,7 +3012,8 @@ const jsInModulePackages = [
 const scriptFiles = [
   `packages/core-js-compat/src/**/${ jsFile }`,
   'tests/**/*.mjs',
-  'website/**.mjs',
+  'website/*.mjs',
+  'website/config/config.mjs',
 ];
 
 const nodeDevIgnores = [
