@@ -2382,7 +2382,15 @@ const nodeDev = {
   'unicorn/prefer-iterator-to-array-at-end': ERROR,
   // prefer `Set` methods for `Set` operations
   'unicorn/prefer-set-methods': ERROR,
+  // Keep `Array.fromAsync` disabled because V8 closes the iterator when `next` throws.
+  // https://issues.chromium.org/issues/511947515
   ...forbidES2026BuiltIns,
+  // Node 22 supports raw JSON, reviver context and disposal symbols.
+  'es/no-json-israwjson': OFF,
+  'es/no-json-parse-reviver-context-parameter': OFF,
+  'es/no-json-rawjson': OFF,
+  'es/no-symbol-asyncdispose': OFF,
+  'es/no-symbol-dispose': OFF,
   ...forbidES2027BuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
