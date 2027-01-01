@@ -2609,8 +2609,7 @@ const playwright = {
 
 const ts = {
   // Reuse JavaScript formatting rules for declarations and type tests.
-  ...reset(base, {}),
-  'unicorn/prefer-json-import': OFF,
+  ...reset(baseRules, {}),
   ...Object.fromEntries(Object.entries(base).filter(([name]) => name.startsWith('@stylistic/'))),
   '@stylistic/max-len': OFF,
   'unicode-bom': base['unicode-bom'],
@@ -2647,7 +2646,6 @@ const ts = {
 };
 
 const typeDefinitionsTests = {
-  ...reset(forbidNonStandardBuiltIns, {}),
   // Prefer interfaces only in tests. Public type aliases must retain their implicit index signatures.
   '@typescript-eslint/consistent-type-definitions': [ERROR, 'interface'],
 };
@@ -3129,11 +3127,27 @@ export default [
     },
   },
   {
+    // Reset JavaScript rules before applying the test rules to TypeScript tests.
+    files: tsFiles,
+    languageOptions: {
+      parser: parserTypeScript,
+    },
+    plugins: {
+      '@typescript-eslint': pluginTypeScript,
+      tsdoc: pluginTSDoc,
+    },
+    rules: ts,
+  },
+  {
     files: [
       `tests/**/${ jsFile }`,
       typeDefinitionsTestsFiles,
     ],
     rules: tests,
+  },
+  {
+    files: [typeDefinitionsTestsFiles],
+    rules: typeDefinitionsTests,
   },
   {
     files: [
@@ -3155,7 +3169,7 @@ export default [
     rules: pureTests,
   },
   {
-    files: ['tests/compat/tests.js', `tests/unit-global/**/${ jsFile }`, typeDefinitionsTestsFiles],
+    files: ['tests/compat/tests.js', `tests/unit-global/**/${ jsFile }`],
     // These tests exercise Annex B built-ins directly.
     rules: reset(forbidESAnnexBBuiltIns, {}),
   },
@@ -3296,21 +3310,6 @@ export default [
       // import used for tasks
       'import/first': OFF,
     },
-  },
-  {
-    files: tsFiles,
-    languageOptions: {
-      parser: parserTypeScript,
-    },
-    plugins: {
-      '@typescript-eslint': pluginTypeScript,
-      tsdoc: pluginTSDoc,
-    },
-    rules: ts,
-  },
-  {
-    files: [typeDefinitionsTestsFiles],
-    rules: typeDefinitionsTests,
   },
   {
     files: ['**/*.{yaml,yml}'],
