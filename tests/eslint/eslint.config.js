@@ -865,8 +865,6 @@ const base = {
   'unicorn/prefer-aggregate-error': ERROR,
   // prefer `.find()` over the first element from `.filter()`
   'unicorn/prefer-array-find': [ERROR, { checkFromLast: true }],
-  // use `.flat()` to flatten an array of arrays
-  'unicorn/prefer-array-flat': ERROR,
   // use `.flatMap()` to map and then flatten an array instead of using `.map().flat()`
   'unicorn/prefer-array-flat-map': ERROR,
   // prefer `Array.fromAsync()` over for await-of array accumulation
@@ -1902,8 +1900,7 @@ const forbidES2019BuiltIns = {
   'es/no-symbol-prototype-description': ERROR,
   // disallow `String#trim()` before `String#startsWith()` or `String#endsWith()`
   'unicorn/no-unnecessary-string-trim': OFF,
-  // avoid introducing `.flat()` or `.flatMap()`
-  'unicorn/prefer-array-flat': OFF,
+  // avoid introducing `.flatMap()`
   'unicorn/prefer-array-flat-map': OFF,
   // prefer using `Object.fromEntries()` to transform a list of key-value pairs into an object
   'unicorn/prefer-object-from-entries': OFF,
@@ -2542,6 +2539,10 @@ const globalTests = {
   'unicorn/prefer-map-from-entries': OFF,
   'unicorn/prefer-set-has': OFF,
   'unicorn/prefer-string-match-all': OFF,
+  // Keep the method under test, including how it handles holes.
+  'unicorn/prefer-array-find': OFF,
+  'unicorn/prefer-array-index-of': OFF,
+  'unicorn/prefer-array-some': OFF,
 };
 
 const pureTests = {
@@ -3492,6 +3493,8 @@ export default [
         ...transpiledAndPolyfilled['no-restricted-syntax'].slice(1),
       ],
       'no-restricted-globals': OFF,
+      // DOM collections such as `element.children` have no `.at()`.
+      'unicorn/prefer-at': OFF,
       'unicorn/prefer-global-this': OFF,
       // IE11 and Firefox 15 take only one argument to classList.add and classList.remove
       'unicorn/prefer-single-call': OFF,

@@ -22,9 +22,7 @@ QUnit.test('Array#findIndex', assert => {
   let count = 0;
   assert.same([1, 2, 3].findIndex(() => ++count === 1), 0);
   assert.same(count, 1, 'stops after the first match');
-  // eslint-disable-next-line unicorn/prefer-array-index-of -- ignore
   assert.same([1, 3, NaN, 42, {}].findIndex(it => it === 42), 3);
-  // eslint-disable-next-line unicorn/prefer-array-index-of -- ignore
   assert.same([1, 3, NaN, 42, {}].findIndex(it => it === 43), -1);
   assert.throws(() => findIndex.call([], 0), TypeError);
   if (STRICT) {

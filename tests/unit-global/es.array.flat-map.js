@@ -1,4 +1,3 @@
-/* eslint-disable unicorn/prefer-array-flat -- required for testing */
 import { DESCRIPTORS, FIREFOX_FLAT_MAP_BUG, HAS_FALSY_CALLABLE, PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
