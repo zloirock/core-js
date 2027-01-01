@@ -1120,14 +1120,14 @@ const base = {
   'math/no-static-infinity-calculations': ERROR,
   // disallow static calculations that go to `NaN`
   'math/no-static-nan-calculations': ERROR,
-  // enforce the use of exponentiation (`**`) operator instead of other calculations
-  'math/prefer-exponentiation-operator': ERROR,
+  // Fractional exponents can crash the rule, and it adds the right exponent twice.
+  'math/prefer-exponentiation-operator': OFF,
   // enforce the use of `Math.cbrt()` instead of other cube root calculations
   'math/prefer-math-cbrt': ERROR,
   // enforce the use of `Math.E` instead of other ways
   'math/prefer-math-e': ERROR,
-  // enforce the use of `Math.hypot()` instead of other hypotenuse calculations
-  'math/prefer-math-hypot': ERROR,
+  // The same exponent calculation can mistake a product for a square.
+  'math/prefer-math-hypot': OFF,
   // enforce the use of `Math.LN10` instead of other ways
   'math/prefer-math-ln10': ERROR,
   // enforce the use of `Math.LN2` instead of other ways
