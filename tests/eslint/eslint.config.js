@@ -1911,7 +1911,17 @@ const forbidES2019BuiltIns = {
   'unicorn/prefer-string-trim-start-end': OFF,
 };
 
+// es/no-bigint does not cover DataView methods.
+const restrictedDataViewProperties = [
+  ERROR,
+  { property: 'getBigInt64' },
+  { property: 'getBigUint64' },
+  { property: 'setBigInt64' },
+  { property: 'setBigUint64' },
+];
+
 const forbidES2020BuiltIns = {
+  'no-restricted-properties': restrictedDataViewProperties,
   'es/no-bigint': ERROR,
   'es/no-global-this': ERROR,
   'es/no-promise-all-settled': ERROR,
@@ -2116,6 +2126,18 @@ const forbidES2026IntlBuiltIns = {
   'es/no-intl-locale-prototype-getweekinfo': ERROR,
 };
 
+const forbidIntlBuiltIns = {
+  ...forbidES2016IntlBuiltIns,
+  ...forbidES2017IntlBuiltIns,
+  ...forbidES2018IntlBuiltIns,
+  ...forbidES2020IntlBuiltIns,
+  ...forbidES2021IntlBuiltIns,
+  ...forbidES2022IntlBuiltIns,
+  ...forbidES2023IntlBuiltIns,
+  ...forbidES2025IntlBuiltIns,
+  ...forbidES2026IntlBuiltIns,
+};
+
 const forbidJSONImports = {
   'es/no-import-attributes': ERROR,
   'es/no-dynamic-import-options': ERROR,
@@ -2147,15 +2169,9 @@ const forbidModernBuiltIns = {
   ...forbidES2025BuiltIns,
   ...forbidES2026BuiltIns,
   ...forbidES2027BuiltIns,
-  ...forbidES2016IntlBuiltIns,
-  ...forbidES2017IntlBuiltIns,
-  ...forbidES2018IntlBuiltIns,
-  ...forbidES2020IntlBuiltIns,
-  ...forbidES2021IntlBuiltIns,
-  ...forbidES2022IntlBuiltIns,
-  ...forbidES2023IntlBuiltIns,
-  ...forbidES2025IntlBuiltIns,
-  ...forbidES2026IntlBuiltIns,
+  ...forbidIntlBuiltIns,
+  // es/no-typed-arrays does not cover ArrayBuffer.isView.
+  'no-restricted-properties': [...restrictedDataViewProperties, { object: 'ArrayBuffer', property: 'isView' }],
   // Older browsers need FileReader to read blobs.
   'unicorn/prefer-blob-reading-methods': OFF,
   // prefer using `structuredClone` to create a deep clone
@@ -2273,8 +2289,16 @@ const transpiledAndPolyfilled = {
   'es/no-shared-array-buffer': ERROR,
   // unpolyfillable es2020 builtins
   'es/no-bigint': ERROR,
+  'no-restricted-properties': restrictedDataViewProperties,
   // unpolyfillable es2021 builtins
   'es/no-weakrefs': ERROR,
+  // unpolyfillable es2025 builtins
+  'es/no-float16array': ERROR,
+  // unpolyfillable es2027 builtins
+  'es/no-date-prototype-totemporalinstant': ERROR,
+  'es/no-temporal': ERROR,
+  // core-js does not polyfill Intl.
+  ...forbidIntlBuiltIns,
   // prefer `BigInt` literals over the constructor
   'unicorn/prefer-bigint-literals': OFF,
   ...forbidCompletelyNonExistentBuiltIns,
@@ -2503,6 +2527,16 @@ const tests = {
   'unicorn/prefer-url-can-parse': OFF,
   // ReDoS vulnerability check
   'redos/no-vulnerable': OFF,
+};
+
+const globalTests = {
+  ...transpiledAndPolyfilled,
+  // Babel's iterableIsArray assumes arrays in spread and for-of, even after lint fixes.
+  'unicorn/no-useless-iterator-to-array': OFF,
+  'unicorn/prefer-iterator-zip': OFF,
+  'unicorn/prefer-map-from-entries': OFF,
+  'unicorn/prefer-set-has': OFF,
+  'unicorn/prefer-string-match-all': OFF,
 };
 
 const pureTests = {
@@ -3137,7 +3171,9 @@ export default [
     ],
     rules: {
       // Instance entries read the very methods they expose, including Annex B methods.
-      ...reset(forbidModernBuiltIns, {}),
+      ...Object.fromEntries(Object.keys(forbidModernBuiltIns)
+        .filter(key => key.startsWith('es/') && key.includes('-prototype-'))
+        .map(key => [key, OFF])),
       ...forbidCompletelyNonExistentBuiltIns,
     },
   },
@@ -3173,7 +3209,7 @@ export default [
     languageOptions: {
       sourceType: 'module',
     },
-    rules: transpiledAndPolyfilled,
+    rules: globalTests,
   },
   {
     files: [
@@ -3285,7 +3321,8 @@ export default [
   },
   {
     files: [
-      `tests/@(compat|unit-global)/**/${ jsFile }`,
+      'tests/compat/tests.js',
+      `tests/unit-global/**/${ jsFile }`,
     ],
     ignores: [markdownJSFiles],
     languageOptions: {
@@ -3437,6 +3474,8 @@ export default [
     ignores: [markdownJSFiles],
     languageOptions: {
       sourceType: 'module',
+      // The v4 playground bundle omits compositeKey and compositeSymbol.
+      globals: { AsyncIterator: READONLY },
     },
     rules: {
       ...transpiledAndPolyfilled,

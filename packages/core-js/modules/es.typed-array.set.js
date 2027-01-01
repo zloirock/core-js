@@ -39,6 +39,7 @@ var Uint16Array = globalThis.Uint16Array;
 var Uint32Array = globalThis.Uint32Array;
 var Float32Array = globalThis.Float32Array;
 var Float64Array = globalThis.Float64Array;
+// eslint-disable-next-line no-restricted-properties -- guarded lookup of the native method
 var isView = ArrayBuffer && ArrayBuffer.isView;
 var Int8ArrayPrototype = Int8Array && Int8Array.prototype;
 var $set = Int8ArrayPrototype && Int8ArrayPrototype.set;
