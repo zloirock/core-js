@@ -1,3 +1,4 @@
+import pluginESlintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import pluginMarkdown from '@eslint/markdown';
 import pluginStylistic from '@stylistic/eslint-plugin';
 import pluginUnicorn from 'eslint-plugin-unicorn';
@@ -46,7 +47,8 @@ const markdownContent = {
   }],
   // reject extra cells that GFM drops when rendering a table
   'markdown/table-column-count': ERROR,
-  // require explicit rule names in HTML directives for code examples
+  // The code block processor drops rule reports on HTML directives.
+  'eslint-comments/require-description': ERROR,
   'unicorn/no-abusive-eslint-disable': ERROR,
   // disallow empty documents and leading blank lines
   'unicorn/no-empty-file': ERROR,
@@ -84,6 +86,7 @@ export default [
     files: ['**/*.md'],
     plugins: {
       '@stylistic': pluginStylistic,
+      'eslint-comments': pluginESlintComments,
       markdown: pluginMarkdown,
       unicorn: pluginUnicorn,
     },
