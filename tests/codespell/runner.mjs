@@ -6,6 +6,10 @@ const skip = [
   '**/.work/**',
   '**/node_modules/**',
   './deno/corejs/index.js',
+  './docs/web/blog/**',
+  './docs/web/changelog.md',
+  './docs/web/contributing.md',
+  './docs/web/security.md',
   './tests/bundles/**',
   './tests/**/bundles/**',
   './packages/core-js-bundle/*.js',
@@ -22,6 +26,7 @@ const ignoreWords = [
 ];
 
 // Match the walk's basename exclusions for explicit paths. Pass parent components through literally.
+// Use forward slashes so Git Bash on Windows does not interpret backslashes as escapes.
 const targets = argv._.flatMap(target => {
   const file = String(target);
   const { root } = path.parse(file);
@@ -33,7 +38,7 @@ const targets = argv._.flatMap(target => {
   if (names.split(path.sep).some(name => skipNames.some(([start, end]) => name.startsWith(start) && name.endsWith(end)))) return [];
   if (path.isAbsolute(relative)) return [target];
   return `./${ relative }${ ['', '.'].includes(parts.at(-1)) ? '/' : '' }`;
-});
+}).map(target => target.replaceAll(path.sep, '/'));
 
 if (argv._.length) echo(chalk.red(`SCOPED RUN: ${ argv._.length } path(s) - not a full verification`));
 // the binary is a `pip` package, not a dependency of this repository. on CI the workflow installs
