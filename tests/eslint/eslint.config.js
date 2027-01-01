@@ -1,7 +1,6 @@
 import globals from 'globals';
 import confusingBrowserGlobals from 'confusing-browser-globals';
 import parserTypeScript from '@typescript-eslint/parser';
-import pluginArrayFunc from 'eslint-plugin-array-func';
 import pluginASCII from 'eslint-plugin-ascii';
 import pluginDepend from 'eslint-plugin-depend';
 import pluginESX from 'eslint-plugin-es-x';
@@ -540,12 +539,6 @@ const base = {
   'node/prefer-promises/fs': ERROR,
   // require a timeout or an AbortSignal for child processes
   'node/require-child-process-timeout': ERROR,
-
-  // array-func:
-  // prefer using the `mapFn` callback of `Array.from` over an immediate `.map()` call on the `Array.from` result
-  'array-func/from-map': ERROR,
-  // avoid the `this` parameter when providing arrow function as callback in array functions
-  'array-func/no-unnecessary-this-arg': ERROR,
 
   // promise:
   // enforces the use of `catch()` on un-returned promises
@@ -1403,8 +1396,6 @@ const useES3Syntax = {
   '@stylistic/comma-dangle': [ERROR, NEVER],
   // require or disallow use of quotes around object literal property names
   '@stylistic/quote-props': [ERROR, 'as-needed', { keywords: true }],
-  // Merging two mapping callbacks can introduce an arrow function.
-  'array-func/from-map': OFF,
   // legacy scripts cannot start with a hashbang
   'es/no-hashbang': ERROR,
   // enforce the use of exponentiation (`**`) operator instead of other calculations
@@ -3062,7 +3053,6 @@ export default [
     },
     plugins: {
       '@stylistic': pluginStylistic,
-      'array-func': pluginArrayFunc,
       ascii: pluginASCII,
       depend: pluginDepend,
       es: pluginESX,
