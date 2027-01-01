@@ -153,6 +153,7 @@ export default {
   // https://github.com/electron/releases/blob/master/lite.json
   // releases.electronjs.org and electron-to-chromium give some releases before 2.0 a later Chromium than they had,
   // so the early rows follow Electron release notes
+  // https://github.com/electron/release-status/issues/349
   ChromeToElectron: [
     [39, '0.20'],
     [40, '0.21'],
