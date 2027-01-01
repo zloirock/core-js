@@ -965,8 +965,6 @@ const base = {
   'unicorn/prefer-promise-with-resolvers': ERROR,
   // prefer `RegExp.escape()` for escaping strings to use in regular expressions
   'unicorn/prefer-regexp-escape': ERROR,
-  // prefer `Response.json()` over `new Response(JSON.stringify())`
-  'unicorn/prefer-response-static-json': ERROR,
   // prefer `Set#has()` over `Array#includes()` when checking for existence or non-existence
   'unicorn/prefer-set-has': ERROR,
   // prefer `Set` methods for `Set` operations
@@ -2163,6 +2161,8 @@ const forbidModernBuiltIns = {
   ...forbidES2023IntlBuiltIns,
   ...forbidES2025IntlBuiltIns,
   ...forbidES2026IntlBuiltIns,
+  // Older browsers need FileReader to read blobs.
+  'unicorn/prefer-blob-reading-methods': OFF,
   // prefer using `structuredClone` to create a deep clone
   'unicorn/prefer-structured-clone': OFF,
   // Legacy hosts may lack a global URLSearchParams.
@@ -2262,6 +2262,8 @@ const transpiled = {
   'regexp/unicode-property': OFF,
   // cloning a Date directly can lose milliseconds on older engines
   'unicorn/consistent-date-clone': OFF,
+  // Babel does not provide Blob.prototype.text or Blob.prototype.arrayBuffer.
+  'unicorn/prefer-blob-reading-methods': OFF,
 };
 
 const transpiledAndPolyfilled = {

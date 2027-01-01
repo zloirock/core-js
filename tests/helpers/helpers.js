@@ -942,7 +942,6 @@ export function readBlob(blob) {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(reader.error);
-    // eslint-disable-next-line unicorn/prefer-blob-reading-methods -- missing in old browsers
     reader.readAsText(blob);
   });
 }
