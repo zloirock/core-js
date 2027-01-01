@@ -2125,15 +2125,19 @@ const forbidES2026IntlBuiltIns = {
   'es/no-intl-locale-prototype-getweekinfo': ERROR,
 };
 
-const forbidSomeES2025Syntax = {
-  'es/no-regexp-duplicate-named-capturing-groups': ERROR,
-  'es/no-regexp-modifiers': ERROR,
+const forbidJSONImports = {
   'es/no-import-attributes': ERROR,
   'es/no-dynamic-import-options': ERROR,
-  'es/no-trailing-dynamic-import-commas': ERROR,
   'es/no-json-modules': ERROR,
   // prefer JSON imports over reading and parsing JSON files
   'unicorn/prefer-json-import': OFF,
+};
+
+const forbidSomeES2025Syntax = {
+  'es/no-regexp-duplicate-named-capturing-groups': ERROR,
+  'es/no-regexp-modifiers': ERROR,
+  'es/no-trailing-dynamic-import-commas': ERROR,
+  ...forbidJSONImports,
 };
 
 const forbidModernBuiltIns = {
@@ -3009,6 +3013,7 @@ const jsFile = '*.{cjs,js,mjs,md}';
 const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
 const tsFiles = ['packages/core-js-@(builder|compat)/**/*.d.ts', typeDefinitionsTestsFiles];
 const nodePackageFiles = `packages/core-js-@(builder|compat)/**/${ jsFile }`;
+const markdownJSFiles = '**/*.md/*.js';
 const namedFile = '*.{cjs,js,mjs,json,md}';
 
 // These packages declare "type": "module". The website's browser sources have their own profile.
@@ -3114,12 +3119,14 @@ export default [
       'tests/unit-browser/*.js',
       'tests/unit-karma/qunit-errors.js',
     ],
+    ignores: [markdownJSFiles],
     rules: forbidModernBuiltIns,
   },
   {
     files: [
       `packages/core-js?(-pure)/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     rules: polyfills,
   },
   {
@@ -3161,6 +3168,7 @@ export default [
       `tests/**/${ jsFile }`,
       typeDefinitionsTestsFiles,
     ],
+    ignores: [markdownJSFiles],
     rules: tests,
   },
   {
@@ -3171,6 +3179,7 @@ export default [
     files: [
       `tests/unit-global/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     languageOptions: {
       sourceType: 'module',
     },
@@ -3207,6 +3216,7 @@ export default [
     files: [
       `tests/@(helpers|unit-@(global|pure))/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     languageOptions: {
       globals: globals.qunit,
     },
@@ -3216,6 +3226,7 @@ export default [
     files: [
       `scripts/usage/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     rules: playwright,
   },
   {
@@ -3235,12 +3246,12 @@ export default [
   },
   {
     files: [nodePackageFiles],
-    ignores: ['packages/core-js-compat/src/**'],
+    ignores: [markdownJSFiles, 'packages/core-js-compat/src/**'],
     rules: nodePackages,
   },
   {
     files: [`packages/core-js-compat/**/${ jsFile }`],
-    ignores: ['packages/core-js-compat/src/**'],
+    ignores: [markdownJSFiles, 'packages/core-js-compat/src/**'],
     rules: {
       ...noAsyncAwait,
       ...forbidES2017BuiltIns,
@@ -3286,6 +3297,7 @@ export default [
     files: [
       `tests/@(compat|unit-global)/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     languageOptions: {
       globals: globalsESNext,
     },
@@ -3294,6 +3306,7 @@ export default [
     files: [
       `@(scripts|tests)/*/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     rules: {
       // disable this rule for lazily installed dependencies and for test bundles, which are built before the tests
       'import/no-unresolved': [ERROR, { commonjs: true, ignore: ['^[^.]', '/bundles/'] }],
@@ -3396,7 +3409,13 @@ export default [
     processor: 'markdown/markdown',
   },
   {
-    files: ['**/*.md/*.js'],
+    // Examples in published Node packages keep their JSON import restrictions.
+    files: [`packages/core-js-@(builder|compat)/${ markdownJSFiles }`],
+    ignores: ['packages/core-js-compat/src/**'],
+    rules: forbidJSONImports,
+  },
+  {
+    files: [markdownJSFiles],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -3425,6 +3444,7 @@ export default [
     files: [
       `website/src/js/**/${ jsFile }`,
     ],
+    ignores: [markdownJSFiles],
     languageOptions: {
       sourceType: 'module',
     },
