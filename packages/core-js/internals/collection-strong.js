@@ -5,11 +5,13 @@ var defineBuiltIns = require('../internals/define-built-ins');
 var bind = require('../internals/function-bind-context');
 var anInstance = require('../internals/an-instance');
 var isNullOrUndefined = require('../internals/is-null-or-undefined');
+var isObject = require('../internals/is-object');
 var iterate = require('../internals/iterate');
 var normalizeIteratorMethod = require('../internals/iterator-normalize-method');
 var createIteratorConstructor = require('../internals/iterator-create-constructor');
 var createIterResultObject = require('../internals/create-iter-result-object');
 var MapNativeModule = require('../internals/map-native');
+var WeakMapNativeModule = require('../internals/weak-map-native');
 var setInternalState = require('../internals/internal-state').set;
 var internalStateGetterFor = require('../internals/internal-state-getter-for');
 var wellKnownSymbol = require('../internals/well-known-symbol');
@@ -18,9 +20,7 @@ var IS_PURE = require('../internals/is-pure');
 var ITERATOR = wellKnownSymbol('iterator');
 
 var Map = MapNativeModule.Map;
-var mapGet = MapNativeModule.get;
-var mapSet = MapNativeModule.set;
-var mapDelete = MapNativeModule.remove;
+var WeakMap = WeakMapNativeModule.WeakMap;
 
 // Old V8 and Safari hash NaN bits. SWC folds `NaN` to `0 / 0`, a negative NaN on x86.
 // eslint-disable-next-line math/no-static-nan-calculations -- canonical NaN
@@ -33,11 +33,32 @@ var normalizeKey = function (key) {
 
 module.exports = {
   getConstructor: function (wrapper, CONSTRUCTOR_NAME, IS_MAP, ADDER) {
+    // Safari 7.1 - early 8 loses positions of object keys when `Map` is packed after a deletion
+    // https://bugs.webkit.org/show_bug.cgi?id=140279
+    // `Map` iterators got `next` only after that fix; a weak index is safe because entries hold keys
+    var BUGGY_OBJECT_KEYS;
+    try {
+      BUGGY_OBJECT_KEYS = Map.prototype.keys && !new Map().keys().next;
+    } catch (error) { /* empty */ }
+    var MapIndex = BUGGY_OBJECT_KEYS ? function () {
+      return [new Map(), new WeakMap()];
+    } : Map;
+    var indexMethod = function (name) {
+      var method = MapNativeModule[name];
+      var weak = BUGGY_OBJECT_KEYS && WeakMapNativeModule[name];
+      return weak ? function (index, key, value) {
+        return isObject(key) ? weak(index[1], key, value) : method(index[0], key, value);
+      } : method;
+    };
+    var mapGet = indexMethod('get');
+    var mapSet = indexMethod('set');
+    var mapDelete = indexMethod('remove');
+
     var Constructor = wrapper(function (that, iterable) {
       anInstance(that, Prototype);
       setInternalState(that, {
         type: CONSTRUCTOR_NAME,
-        index: new Map(),
+        index: new MapIndex(),
         first: null,
         last: null,
         size: 0,
@@ -130,7 +151,7 @@ module.exports = {
           entry = entry.next;
         }
         state.first = state.last = null;
-        state.index = new Map();
+        state.index = new MapIndex();
         state.size = 0;
       },
       // `{ Map, Set }.prototype.delete(key)` methods

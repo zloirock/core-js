@@ -115,6 +115,37 @@ QUnit.test('Map#delete', assert => {
   assert.same(map.size, 4);
   map.delete(frozen);
   assert.same(map.size, 3);
+
+  // Safari 7.1 - early 8 native Map loses object-key positions on pack after deletion
+  const objects = [];
+  const grown = new Map();
+  for (let i = 0; i < 9; i++) objects.push({ id: i });
+  for (let i = 0; i < 8; i++) grown.set(objects[i], i);
+  assert.true(grown.delete(objects[0]));
+  grown.set(objects[8], 8);
+  for (let i = 1; i < 9; i++) assert.same(grown.get(objects[i]), i);
+  assert.true(grown.delete(objects[3]));
+  assert.false(grown.has(objects[3]));
+  const remaining = [];
+  grown.forEach((value, key) => remaining.push(key === objects[value] ? value : -1));
+  assert.deepEqual(remaining, [1, 2, 4, 5, 6, 7, 8]);
+
+  const frozenKey = freeze({ id: 'frozen' });
+  const mixed = new Map([[0, 'zero'], [frozenKey, 'live']]);
+  assert.true(mixed.delete(0));
+  for (let i = 1; i <= 7; i++) mixed.set(i, i);
+  assert.same(mixed.get(frozenKey), 'live');
+  mixed.set(frozenKey, 'updated');
+  const mixedValues = [];
+  mixed.forEach((value, key) => mixedValues.push(key === frozenKey || key === value ? value : -1));
+  assert.deepEqual(mixedValues, ['updated', 1, 2, 3, 4, 5, 6, 7]);
+  assert.true(mixed.delete(frozenKey));
+  assert.false(mixed.has(frozenKey));
+  mixed.clear();
+  assert.false(mixed.has(1));
+  mixed.set(frozenKey, 'reused');
+  assert.same(mixed.get(frozenKey), 'reused');
+  assert.same(mixed.size, 1);
 });
 
 QUnit.test('Map#forEach', assert => {
