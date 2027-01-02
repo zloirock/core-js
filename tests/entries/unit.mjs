@@ -854,6 +854,11 @@ for (PATH of ['core-js-pure', 'core-js']) {
     ok(load(NS, 'queue-microtask')(() => { microtaskCalled = true; }) === undefined);
     await Promise.resolve();
     ok(microtaskCalled);
+    const requestAnimationFrame = load(NS, 'request-animation-frame');
+    let frameCalled = false;
+    load(NS, 'cancel-animation-frame')(requestAnimationFrame(() => { frameCalled = true; }));
+    ok(typeof await new Promise(resolve => { requestAnimationFrame(resolve); }) == 'number');
+    ok(frameCalled === false);
     ok(new (load(NS, 'url'))('/b', 'https://example.com/a').href === 'https://example.com/b');
     ok(load(NS, 'url/can-parse')('a:b') === true);
     ok(load(NS, 'url/parse')('a:b').href === 'a:b');

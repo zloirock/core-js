@@ -3761,6 +3761,14 @@ export const data = {
     phantom: '2.0',
     safari: '7.1', // '3.0',
   },
+  'web.cancel-animation-frame': {
+    chrome: '24',
+    firefox: '23',
+    ie: '10',
+    ios: '7.0',
+    ladybird: '2026.47.7',
+    safari: '7.0',
+  },
   'web.clear-immediate': {
     bun: '0.1.7',
     cloudflare: '2026.8.4',
@@ -3854,6 +3862,14 @@ export const data = {
     // Node.js 11 shows ExperimentalWarning on getting `queueMicrotask`
     node: '12.0', // '11.0',
     safari: '12.1',
+  },
+  'web.request-animation-frame': {
+    chrome: '24',
+    firefox: '23',
+    ie: '10',
+    ios: '7.0',
+    ladybird: '2026.47.7',
+    safari: '7.0',
   },
   'web.self': {
     // Bun and Deno getters accept invalid receivers

@@ -687,6 +687,10 @@ function NATIVE_RAW_JSON() {
   return JSON.isRawJSON(raw) && JSON.stringify(raw) === unsafeInt;
 }
 
+function ANIMATION_FRAME() {
+  return requestAnimationFrame && cancelAnimationFrame;
+}
+
 function IMMEDIATE() {
   return setImmediate && clearImmediate && !(IS_BUN && (function () {
     var version = BUN_VERSION.split('.');
@@ -3313,6 +3317,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       }
     }
   },
+  'web.cancel-animation-frame': ANIMATION_FRAME,
   'web.clear-immediate': function () {
     return setImmediate && clearImmediate;
   },
@@ -3392,6 +3397,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'web.queue-microtask': function () {
     return Object.getOwnPropertyDescriptor(GLOBAL, 'queueMicrotask').value.length === 1;
   },
+  'web.request-animation-frame': ANIMATION_FRAME,
   'web.self': function () {
     // eslint-disable-next-line no-restricted-globals -- safe
     if (self !== GLOBAL) return false;
