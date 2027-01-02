@@ -66,8 +66,8 @@ async function waitForKarma(command, timeout) {
       throw new Error(`Karma timed out after ${ timeout }ms and its process tree could not be stopped`, { cause: error });
     }
   }
-  const { exitCode, signal, stdout, stderr } = output;
-  return { exitCode, signal, stdout, stderr, timedOut };
+  const { exitCode, stdout, stderr } = output;
+  return { exitCode, stdout, stderr, timedOut };
 }
 
 // runs one bundle set, repeating it while the browsers rather than the tests are what failed: a red
@@ -99,17 +99,18 @@ export async function start(files, { config, env, hasTestFailure, timeout } = {}
     }
 
     const command = $({ nothrow: true, env: karmaEnv })`karma start ${ config ?? [] } -f=${ target }`;
-    const { exitCode, signal, stdout, stderr, timedOut } = await waitForKarma(command, timeout);
+    const { exitCode, stdout, stderr, timedOut } = await waitForKarma(command, timeout);
 
     if (exitCode === 0 && !timedOut) return;
 
     const output = stdout + stderr;
 
-    // a signal leaves `exitCode` null and means something outside stopped the run - neither a pass
-    // nor a browser that deserves another chance
-    if ((signal && !timedOut) || attempt === ATTEMPTS || !await shouldRetryKarma(output, hasTestFailure, timedOut)) {
+    // Karma reports a browser failure with 1. Another code, or none at all, means that it did not
+    // start, crashed or was stopped from outside - neither a pass nor a browser that deserves another
+    // chance. Our own timeout stops it too, but such a run can be repeated
+    if ((exitCode !== 1 && !timedOut) || attempt === ATTEMPTS || !await shouldRetryKarma(output, hasTestFailure, timedOut)) {
       const error = new Error(`${ target } ${ timedOut ? `timed out after ${ timeout }ms` : 'failed' }`);
-      // Karma reports failed tests with 1. A shell can turn a signal into 128 + the signal number.
+      // Karma reports failed tests with 1
       if (exitCode === 1 && !timedOut && !hasTestFailure) {
         const text = stripVTControlCharacters(output);
         error.testFailure = !BINARY_FAILURE.test(text) && TEST_FAILURE.test(text);

@@ -186,6 +186,7 @@ try {
   }
 
   const fail = { exitCode: 1, stdout: 'Firefox: Executed 1 of 3 (1 FAILED) DISCONNECTED', stderr: '' };
+  const drop = { ...fail, stdout: disconnect };
   const all = ['../../first.js', '../../second.js', '../../third.js'];
   for (const [runs, expected, error] of [
     [[fail, pass, pass], all, /first\.js failed/],
@@ -195,7 +196,10 @@ try {
     [[{ ...fail, exitCode: null, signal: 'SIGTERM' }], [all[0]], /first\.js failed/],
     [[{ ...fail, exitCode: 137 }], [all[0]], /first\.js failed/],
     [[{ ...fail, stderr: missing }], [all[0]], /first\.js failed/],
-    [Array(3).fill({ ...fail, stdout: disconnect }), Array(3).fill(all[0]), /first\.js failed/],
+    [Array(3).fill(drop), Array(3).fill(all[0]), /first\.js failed/],
+    [[drop, pass, pass, pass], [all[0], ...all]],
+    // Killed shell, crash, abort and SIGKILL: only Karma's own code allows a retry.
+    ...[null, 3, 134, 137].map(exitCode => [[{ ...drop, exitCode }, pass, pass, pass], [all[0]], /first\.js failed/]),
     [[pass, pass, pass], all],
   ]) {
     targets.length = 0;
@@ -204,6 +208,14 @@ try {
     await (error ? rejects(result, error) : result);
     deepEqual(targets, expected);
   }
+
+  // The watchdog kills a hung run itself, so its code does not prevent a retry.
+  const { promise, resolve } = Promise.withResolvers();
+  const hung = Object.assign(promise, { kill: () => resolve({ exitCode: 137, stdout: '', stderr: '' }) });
+  targets.length = 0;
+  run = [hung, pass];
+  await start(['probe'], { env: { CI: 'false', IE_BIN: '' }, timeout: 10 });
+  deepEqual(targets, ['../../probe.js', '../../probe.js']);
 } finally {
   shell.mock.restore();
   warn.mock.restore();
