@@ -42,7 +42,7 @@ Type definitions come from that same directory (`npm run build-types`), but not 
 Use the npm commands below. Script names can differ from file names.
 
 - `zxi.mjs` (`npm run zxi`) - the bootstrap described above
-- `assert-es5.mjs` - the ES5 parse gate, shared by `bundle-tests/` and `tests/e2e-libs`: both ship what they build to real IE11, and both are otherwise only ever checked in a modern realm
+- `assert-es5.mjs` - the ES5 parse gate for bundles that target old engines, shared by `bundle-tests/`, `tests/builder/` and `tests/e2e-libs`
 - `prepare-monorepo.mjs` (`npm run prepare-monorepo`, alias `p`) - the dependency side: wipes `node_modules`, copies `package.tpl.json` to `package.json`, installs
 - `bundle-package/` (`npm run bundle-package`) - generates `packages/core-js-bundle/index.js` and `minified.js` (overridable with `bundled-name <name>` and `minified-name <name>`). Adding `esmodules` builds the modern variant (`targets: { esmodules: true }`) into the same default filenames, so pass distinct `bundled-name` and `minified-name` values when keeping both plain and minified variants side by side (the `Build bundles` job in `.github/workflows/website.yml` keeps only the minified pair side by side, so it passes just `minified-name`)
 - `bundle-tests/` (`npm run bundle-tests`, or `bundle-tests-unit` and `bundle-e2e-usage-pure` separately) - the QUnit and e2e bundles under `tests/bundles/`, and the index files that list what goes into them. `npm run bundle` is this plus `bundle-package`

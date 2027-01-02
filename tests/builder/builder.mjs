@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { createContext, runInContext, runInNewContext } from 'node:vm';
 import builder from '@core-js/builder';
 import { banner, getRolldownOptions } from '@core-js/builder/config.js';
+import { assertES5 } from '../../scripts/assert-es5.mjs';
 
 const { tmpdir } = os;
 const { join } = path;
@@ -249,6 +250,11 @@ for (const minify of [true, false]) for (const [targets, expected] of [
   const label = `for ${ JSON.stringify(targets) }, minify: ${ minify }`;
   strictEqual(code.includes('\\u{'), expected, `code point escapes ${ label }`);
   strictEqual(Buffer.byteLength(body), body.length, `ASCII body ${ label }`);
+}
+
+// Rolldown and SWC can emit syntax outside `ModernSyntax`, and IE 11 in CI accepts some of it, like `const`
+for (const minify of [true, false]) {
+  assertES5(await build({ modules: 'full', targets: { ie: 11 }, minify }), `full bundle for ie 11, minify: ${ minify }`);
 }
 
 const context = createContext({});
