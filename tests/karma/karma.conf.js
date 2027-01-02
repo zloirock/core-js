@@ -71,7 +71,7 @@ module.exports = config => {
     ],
     files: [
       '../unit-browser/qunit-dump.js',
-      // Subscribe before loading the bundles. QUnit replays only the last error to late listeners.
+      // Wrap karma.error before the bundles can fail.
       'qunit-errors.js',
       ...target.slice(3).split(','),
     ],

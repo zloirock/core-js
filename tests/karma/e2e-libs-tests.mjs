@@ -69,11 +69,11 @@ const karma = {
   info(data) { onlyIE.onBrowserInfo(ieBrowser, data); },
   result() { /* buffered */ },
 };
-const QUnit = { begin() { /* empty */ }, on() { /* empty */ } };
+const QUnit = { begin() { /* empty */ } };
 const source = await fs.readFile(new URL('./qunit-errors.js', import.meta.url), 'utf8');
 runInNewContext(source, { window: { QUnit, __karma__: karma, E2E_FRAMES: [{ label }] } });
-onlyIE.onBrowserInfo(ieBrowser, { coreJsResult: { description: 'Global failure', success: false, log: ['outside test'] } });
 onlyIE.onBrowserStart(ieBrowser);
+onlyIE.onBrowserInfo(ieBrowser, { coreJsResult: { description: label, success: false, log: ['different failure'] } });
 onlyIE.onRunComplete([ieBrowser], { exitCode: 1 });
 deepEqual(hasUnexpectedBrowserFailure(report), true);
 onlyIE.onBrowserStart(ieBrowser);

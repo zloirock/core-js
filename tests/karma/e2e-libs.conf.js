@@ -40,8 +40,8 @@ function resultsReporter(save) {
         checkpoint();
       }
     };
-    // A global QUnit error can arrive before browser_start. Keep the first unexpected
-    // failure per browser separate from the results counted by browserOutcome.
+    // Failures arrive here before Karma flushes its buffered results. Keep the first unexpected
+    // one per browser separate from the results counted by browserOutcome.
     this.onBrowserInfo = (browser, { coreJsResult: result }) => {
       if (!result || early.has(browser.id)) return;
       const entry = { browser: browser.name, label: result.description, log: result.log };

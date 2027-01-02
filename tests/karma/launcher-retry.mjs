@@ -45,14 +45,10 @@ equal(await shouldRetryKarma(`Firefox ERROR\n  Uncaught Error: bundle\n${ discon
 equal(await shouldRetryKarma(`\u001B[31mFirefox ERROR\u001B[39m\r\n  Uncaught Error: bundle\r\n${ disconnect }`), false);
 equal(await shouldRetryKarma('Firefox ERROR\r\n  Disconnected , because no message in 120000 ms.'), true);
 
-// Disconnect before the buffered results or the global error reach karma.complete.
+// Disconnect before the buffered results reach karma.complete.
 const source = await fs.readFile(new URL('./qunit-errors.js', import.meta.url), 'utf8');
-const listeners = {};
-const QUnit = {
-  begin(fn) { fn({ totalTests: 3 }); },
-  on(event, fn) { listeners[event] = fn; },
-  dump: { parse: String },
-};
+let begin;
+const QUnit = { begin(fn) { begin = fn; } };
 const logs = [];
 const results = [];
 const karma = {
@@ -61,20 +57,21 @@ const karma = {
     logs.push(log ?? total);
   },
   result(entry) { results.push(entry.description); },
-  complete() { /* empty */ },
+  error(message) { logs.push(message); },
 };
 runInNewContext(source, { window: { QUnit, __karma__: karma } });
+// Karma starts the run on the first defined total. A start after the error would reset it.
+karma.error('load');
+deepEqual(logs.splice(0), [0, 'load']);
+begin({ totalTests: 3 });
 karma.result({ description: 'pass', success: true });
 karma.result({ description: 'skip', skipped: true, success: true });
 deepEqual(logs, []);
 karma.result({ description: 'fail', success: false });
 equal(await shouldRetryKarma(`${ logs.pop() }\n${ disconnect }`), false);
-listeners.error(new Error('outside test'));
-equal(await shouldRetryKarma(`${ logs.pop() }\n${ disconnect }`), false);
 deepEqual(results, ['pass', 'skip', 'fail']);
-karma.complete();
-deepEqual(results, ['pass', 'skip', 'fail', 'Global failure']);
-deepEqual(logs, [4]);
+karma.error('between tests');
+deepEqual(logs, [3, 'between tests']);
 
 const commands = [];
 const warnings = [];

@@ -3,7 +3,7 @@
   "devDependencies": {
     "karma": "^6.4.4",
     "karma-ie-launcher": "^1.0.0",
-    "karma-qunit": "^4.2.3",
+    "karma-qunit": "^4.2.6",
     "playwright": "^1.66.1",
     "qunit": "^3.0.0",
     "which": "^7.0.0"
