@@ -3360,11 +3360,12 @@ export default [
   {
     files: [
       `@(scripts|tests)/*/**/${ jsFile }`,
+      `website/**/${ jsFile }`,
     ],
     ignores: [markdownJSFiles],
     rules: {
-      // disable this rule for lazily installed dependencies and for test bundles, which are built before the tests
-      'import/no-unresolved': [ERROR, { commonjs: true, ignore: ['^[^.]', '/bundles/'] }],
+      // Skip lazily installed dependencies and bundles built after linting. Check own packages and Node built-ins.
+      'import/no-unresolved': [ERROR, { commonjs: true, ignore: ['^(?!core-js|node:)[^.]', '/bundles/'] }],
     },
   },
   {
@@ -3519,14 +3520,6 @@ export default [
       // IE11 and Firefox 15 take only one argument to classList.add and classList.remove
       'unicorn/prefer-single-call': OFF,
       '@stylistic/quotes': [ERROR, 'single', { allowTemplateLiterals: ALWAYS }],
-    },
-  },
-  {
-    files: [
-      `website/**/${ jsFile }`,
-    ],
-    rules: {
-      'import/no-unresolved': OFF,
     },
   },
 ];
