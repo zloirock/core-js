@@ -13,9 +13,11 @@ class Date {
 
 ## [Entry points]({docs-version}/docs/usage#entry-points)
 ```plaintext
-core-js/es|stable|actual|full/date
+{ core-js, @core-js/pure }/es|stable|actual|full/date
 { core-js, @core-js/pure }/es|stable|actual|full/date(/prototype)/to-json
 ```
+
+In `@core-js/pure`, the `date` entry exports an object with a method you can call as `dates.toJSON(date)`.
 
 ## Examples
 ```js

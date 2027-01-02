@@ -80,7 +80,7 @@ Use `browsers` inside the object to combine a query, an array of queries or anot
 
 Engine names are case-insensitive. Aliases such as `ff` for `firefox` and `ios_saf` for `ios` also work. `compat` ignores engines it does not track.
 
-Use numbers or strings for versions. Quote versions with more than one dot or significant trailing zeros, such as `'10.10'`. Use `'latest'` for the latest version or `'tp'` for Safari Technology Preview. All fields are optional.
+Use numbers or strings for versions. Quote versions with more than one dot or significant trailing zeros, such as `'10.10'`. `compat` treats `'latest'` and `'tp'` (Safari Technology Preview) as newer than all numeric versions in its compatibility data, including unreleased versions. To target a released version, specify its version number. All fields are optional.
 
 ```ts
 ({
