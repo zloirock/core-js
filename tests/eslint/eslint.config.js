@@ -2538,6 +2538,8 @@ const tests = {
 
 const globalTests = {
   ...transpiledAndPolyfilled,
+  // Test bundles target Node and load `import()` chunks with `require`, which browsers lack.
+  'es/no-dynamic-import': ERROR,
   // Babel needs a separate transform for `export * as`.
   'es/no-export-ns-from': ERROR,
   // es/no-top-level-await misses `await using`, which leaves async syntax in the test bundle.
@@ -2561,6 +2563,8 @@ const globalTests = {
 const pureTests = {
   ...transpiled,
   ...forbidModernBuiltIns,
+  // Test bundles load `import()` chunks with `require`, which browsers lack, and rely on global Promise.
+  'es/no-dynamic-import': ERROR,
   // Babel needs a separate transform for `export * as`.
   'es/no-export-ns-from': ERROR,
   // Babel's helper for `using` relies on global Symbol.dispose and SuppressedError.
