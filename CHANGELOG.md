@@ -105,6 +105,7 @@
   - `document.all` was ignored as a callback and as a `then` method
 - Fixed handling of native promises, like results of async functions, when the global `Promise` is replaced with the polyfill, except V8 < 4.9: their callbacks ran one microtask late and got a wrong value if a `then` method was added to it after the fulfillment
 - Fixed `then` of native promises in Hermes and of promises from some third-party polyfills, like `promise`, `promise-polyfill` and `lie`, when the global `Promise` is replaced with the polyfill: it recursed until a stack overflow, threw errors or skipped callbacks, a regression since 3.11.1
+- Fixed the `URLSearchParams` polyfill breaking preinstalled `XMLHttpRequest.prototype.{ open, setRequestHeader }` implementations and wrappers by passing objects instead of strings, a regression since 3.52.0, [#1595](https://github.com/zloirock/core-js/issues/1595), [#1596](https://github.com/zloirock/core-js/pull/1596), thanks [**@FOGEAV**](https://github.com/FOGEAV)
 - Fixed `core-js-pure` adding `isError` to the global `Error` constructor or losing the method when it was imported first
 - Fixed `AggregateError` and `SuppressedError` missing inherited `Error.isError`. The `Promise` and `Promise.any` entries now load the `Error` constructor with `cause` support before `AggregateError`
 - Fixed error stacks and source locations pointing to the constructor wrapper instead of the caller in JavaScriptCore (Safari 10+)

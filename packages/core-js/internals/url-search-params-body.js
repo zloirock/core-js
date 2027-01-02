@@ -213,41 +213,36 @@ var patchXMLHttpRequest = function () {
   var XMLHttpRequest = getBuiltIn('XMLHttpRequest');
   var XHRPrototype = XMLHttpRequest && XMLHttpRequest.prototype;
   var toLowerCase = uncurryThis(''.toLowerCase);
+  var charCodeAt = uncurryThis(''.charCodeAt);
+  var $TypeError = TypeError;
 
   if (XHRPrototype && isCallable(XHRPrototype.send)) {
     var nativeOpen = XHRPrototype.open;
     var nativeSetRequestHeader = XHRPrototype.setRequestHeader;
     var nativeSend = XHRPrototype.send;
+    var getReadyState = uncurryThisAccessor(XHRPrototype, 'readyState', 'get');
     var enforceState = InternalStateModule.enforce;
 
     $({ target: 'XMLHttpRequest', proto: true, enumerable: true, forced: true }, {
       open: function open(method, url) {
-        var state = enforceState(this);
-        var previous;
-        var xhr = {};
-        var args = arguments.length > 1 ? [method, url] : arguments.length ? [method] : [];
-        for (var i = 2; i < arguments.length; i++) push(args, arguments[i]);
-        if (args.length) args[0] = {
-          toString: function () {
-            var string = $toString(method);
-            xhr.method = toLowerCase(string);
-            return string;
-          }
-        };
-        if (args.length > 1) {
-          var index = args.length > 4 && args[4] !== undefined && args[4] !== null ? 4
-            : args.length > 3 && args[3] !== undefined && args[3] !== null ? 3 : 1;
-          var value = args[index];
-          args[index] = {
-            toString: function () {
-              var string = toUSVString(value);
-              // Argument conversions can still access the previous request.
-              previous = state.xhr;
-              state.xhr = xhr;
-              return string;
-            }
-          };
+        var length = arguments.length;
+        if (length < 2 || !isObject(this)) return apply(nativeOpen, this, arguments);
+        // Validate the native receiver before observable argument conversions.
+        if (getReadyState) getReadyState(this);
+        method = $toString(method);
+        // Reject non-ByteString methods before converting the URL and credentials.
+        for (var i = 0; i < method.length; i++) {
+          if (charCodeAt(method, i) > 0xFF) throw new $TypeError('Invalid ByteString');
         }
+        // Preinstalled wrappers can expect strings. Argument conversions can still access the previous request.
+        var args = [method, toUSVString(url)];
+        for (var j = 2; j < length; j++) {
+          var arg = arguments[j];
+          push(args, j === 2 || j > 4 || arg === undefined || arg === null ? arg : toUSVString(arg));
+        }
+        var state = enforceState(this);
+        var previous = state.xhr;
+        var xhr = state.xhr = { method: toLowerCase(method) };
         // `open` can synchronously dispatch readystatechange, including author header changes.
         try {
           return apply(nativeOpen, this, args);
@@ -257,12 +252,10 @@ var patchXMLHttpRequest = function () {
         }
       },
       setRequestHeader: function setRequestHeader(name, value) {
-        if (arguments.length < 2) return apply(nativeSetRequestHeader, this, arguments);
-        var header;
-        // Convert the name once, at the native method's normal Web IDL conversion step.
-        var result = call(nativeSetRequestHeader, this, {
-          toString: function () { return header = $toString(name); }
-        }, value);
+        if (arguments.length < 2 || !isObject(this)) return apply(nativeSetRequestHeader, this, arguments);
+        if (getReadyState) getReadyState(this);
+        var header = $toString(name);
+        var result = call(nativeSetRequestHeader, this, header, value);
         if (toLowerCase(header) === 'content-type') {
           var state = enforceState(this);
           (state.xhr || (state.xhr = {})).contentType = true;

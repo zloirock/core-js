@@ -1,3 +1,4 @@
+import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
 import {
   GLOBAL,
   DESCRIPTORS,
@@ -2446,6 +2447,264 @@ if (GLOBAL.navigator?.sendBeacon) QUnit.test('URLSearchParams with sendBeacon, r
   }
 });
 
+if (typeof XMLHttpRequest == 'function') QUnit.test('URLSearchParams with XMLHttpRequest, receiver and argument validation', assert => {
+  const xhr = new XMLHttpRequest();
+  let conversions = 0;
+  const counted = { toString() {
+    conversions++;
+    return 'GET';
+  } };
+  // Without an own readyState getter on the prototype, the receiver cannot be validated before conversion.
+  if (DESCRIPTORS && getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'readyState')?.get) {
+    for (const receiver of [{}, create(XMLHttpRequest.prototype), null]) {
+      assert.throws(() => XMLHttpRequest.prototype.open.call(receiver, counted, '/'));
+      assert.throws(() => XMLHttpRequest.prototype.setRequestHeader.call(receiver, counted, '1'));
+    }
+    assert.same(conversions, 0, 'validates receiver before converting arguments');
+  }
+  assert.throws(() => xhr.open(counted));
+  assert.throws(() => xhr.setRequestHeader(counted));
+  assert.same(conversions, 0, 'checks required arguments before converting them');
+  assert.throws(() => xhr.open('\u0100', counted), TypeError);
+  assert.same(conversions, 0, 'rejects non-ByteString methods before converting URL');
+});
+
+const nodeFS = NODE && !DENO && getBuiltInNodeModule('fs');
+const nodeVM = NODE && !DENO && getBuiltInNodeModule('vm');
+if (nodeFS && nodeVM) QUnit.test('URLSearchParams with preinstalled XMLHttpRequest wrappers', assert => {
+  // eslint-disable-next-line node/no-sync -- a synchronous API keeps the test synchronous
+  const bundle = nodeFS.readFileSync('packages/core-js-bundle/index.js', 'utf8');
+  function runWithXHR(XMLHttpRequest) {
+    const context = nodeVM.createContext({ XMLHttpRequest });
+    nodeVM.runInContext(bundle, context);
+    return nodeVM.runInContext('globalThis', context);
+  }
+
+  // React Native / WebView bridge style: expects strings, stores URL without converting in open, ignores credentials.
+  {
+    const calls = [];
+    function MockXHR() {
+      this.method = null;
+      this.url = null;
+      this.readyState = 0;
+      this.onreadystatechange = null;
+    }
+    MockXHR.prototype.open = function open(method, url, ...rest) {
+      if (!this || typeof this != 'object') throw new TypeError('Illegal invocation');
+      this.method = method.toUpperCase();
+      this.url = url;
+      this.readyState = 1;
+      calls.push(['open', this.method, typeof url, JSON.stringify(url), rest.length ? rest[0] : undefined]);
+      if (typeof this.onreadystatechange == 'function') this.onreadystatechange();
+    };
+    MockXHR.prototype.setRequestHeader = function setRequestHeader(name, value) {
+      if (!this || typeof this != 'object') throw new TypeError('Illegal invocation');
+      const lower = name.toLowerCase();
+      const stringValue = String(value);
+      calls.push(['header', lower, stringValue]);
+    };
+    MockXHR.prototype.send = function send(data) {
+      calls.push(['send', this.method, this.url, data]);
+    };
+
+    const g = runWithXHR(MockXHR);
+    const xhr = new g.XMLHttpRequest();
+    const body = new g.URLSearchParams('a=1');
+
+    xhr.open('GET', '/', true, 'user', 'pass');
+    xhr.send(body);
+    xhr.open('gEt', new g.URL('https://example.com/a'));
+    xhr.send(body);
+    xhr.open('hEaD', '/', true, 7, { toString() { return 'pw'; } });
+    xhr.send(body);
+
+    xhr.open('PUT', '/put');
+    xhr.send(body);
+
+    xhr.open('POST', '/custom');
+    xhr.setRequestHeader('Content-Type', 'application/custom');
+    xhr.open({ toString() {
+      xhr.send(body);
+      return 'POST';
+    } }, new g.URL('https://example.com/next'), true, 1, 2);
+    xhr.send(body);
+
+    xhr.open('POST', '/nonstring-header');
+    xhr.setRequestHeader({ toString() { return 'Content-Type'; } }, 'application/from-object');
+    xhr.send(body);
+
+    xhr.open('POST', '/throwing-value');
+    assert.throws(() => xhr.setRequestHeader('Content-Type', { toString() { throw new Error('value'); } }));
+    xhr.send(body);
+
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState === 1) {
+        xhr.onreadystatechange = null;
+        xhr.setRequestHeader('Content-Type', 'application/reentrant');
+      }
+    };
+    xhr.open('POST', '/reentrant');
+    xhr.send(body);
+
+    xhr.open('GET', 'a\uD800b');
+
+    let primitiveReceiverConversions = 0;
+    const primitiveBomb = { toString() {
+      primitiveReceiverConversions++;
+      throw new RangeError('should not run');
+    } };
+    for (const receiver of [null, undefined]) {
+      assert.throws(() => g.XMLHttpRequest.prototype.open.call(receiver, primitiveBomb, '/'), TypeError);
+      assert.throws(() => g.XMLHttpRequest.prototype.setRequestHeader.call(receiver, primitiveBomb, '1'), TypeError);
+    }
+    assert.same(primitiveReceiverConversions, 0, 'rejects primitive receiver before conversion even without readyState getter');
+
+    assert.deepEqual(calls, [
+      ['open', 'GET', 'string', '"/"', true],
+      ['send', 'GET', '/', 'a=1'],
+      ['open', 'GET', 'string', '"https://example.com/a"', undefined],
+      ['send', 'GET', 'https://example.com/a', 'a=1'],
+      ['open', 'HEAD', 'string', '"/"', true],
+      ['send', 'HEAD', '/', 'a=1'],
+      ['open', 'PUT', 'string', '"/put"', undefined],
+      ['header', 'content-type', 'application/x-www-form-urlencoded;charset=UTF-8'],
+      ['send', 'PUT', '/put', 'a=1'],
+      ['open', 'POST', 'string', '"/custom"', undefined],
+      ['header', 'content-type', 'application/custom'],
+      ['send', 'POST', '/custom', 'a=1'],
+      ['open', 'POST', 'string', '"https://example.com/next"', true],
+      ['header', 'content-type', 'application/x-www-form-urlencoded;charset=UTF-8'],
+      ['send', 'POST', 'https://example.com/next', 'a=1'],
+      ['open', 'POST', 'string', '"/nonstring-header"', undefined],
+      ['header', 'content-type', 'application/from-object'],
+      ['send', 'POST', '/nonstring-header', 'a=1'],
+      ['open', 'POST', 'string', '"/throwing-value"', undefined],
+      ['header', 'content-type', 'application/x-www-form-urlencoded;charset=UTF-8'],
+      ['send', 'POST', '/throwing-value', 'a=1'],
+      ['open', 'POST', 'string', '"/reentrant"', undefined],
+      ['header', 'content-type', 'application/reentrant'],
+      ['send', 'POST', '/reentrant', 'a=1'],
+      ['open', 'GET', 'string', '"a\uFFFDb"', undefined],
+    ], 'preserves string arguments and tracks state across JS XHR bridge calls');
+  }
+
+  // Sentry-style wrapper reading URL before delegating, plus receiver/arity/ByteString validation and filtering.
+  {
+    const headers = [];
+    const brands = new WeakSet();
+    function WrappedXHR() {
+      brands.add(this);
+      this.headers = [];
+    }
+    defineProperty(WrappedXHR.prototype, 'readyState', {
+      configurable: true,
+      get() {
+        if (!brands.has(this)) throw new TypeError('Illegal invocation');
+        return 0;
+      },
+    });
+    WrappedXHR.prototype.open = function open(...args) {
+      if (!brands.has(this)) throw new TypeError('Illegal invocation');
+      if (args.length < 2) throw new TypeError('2 arguments required');
+      const [method, url] = args;
+      const parsed = typeof url == 'string' ? url : String(url);
+      if (method === 'bad method') throw new Error('invalid method');
+      this.method = method;
+      this.url = parsed;
+      this.openArgs = args;
+      this.headers = [];
+    };
+    WrappedXHR.prototype.setRequestHeader = function setRequestHeader(name, value) {
+      if (!brands.has(this)) throw new TypeError('Illegal invocation');
+      if (arguments.length < 2) throw new TypeError('2 arguments required');
+      if (name === 'X-Drop') return;
+      this.headers.push([name.toLowerCase(), String(value)]);
+    };
+    WrappedXHR.prototype.send = function send() {
+      headers.push(this.headers.slice());
+    };
+
+    const g = runWithXHR(WrappedXHR);
+    const xhr = new g.XMLHttpRequest();
+    const body = new g.URLSearchParams('a=1');
+
+    xhr.open('POST', '/prev');
+    xhr.setRequestHeader('X-Drop', 'ignored');
+    xhr.setRequestHeader('Content-Type', 'application/custom');
+    assert.throws(() => xhr.open('bad method', new g.URL('https://example.com/'), true, 'user', 'pass'));
+    xhr.send(body);
+    assert.deepEqual(headers.pop(), [['content-type', 'application/custom']], 'failed open restores state even with URL and string credentials');
+
+    const extra = { extra: 1 };
+    xhr.open('POST', '/args', false, null, undefined, extra);
+    assert.deepEqual(xhr.openArgs, ['POST', '/args', false, null, undefined, extra], 'preserves async, nullish credentials and extra arguments');
+    xhr.open('POST', '/args', true, 7, { toString() { return 'p\uD800'; } });
+    assert.deepEqual(xhr.openArgs, ['POST', '/args', true, '7', 'p\uFFFD'], 'converts non-nullish credentials to USVString');
+    xhr.open('a\u00FF', '/max-bytestring');
+    assert.same(xhr.method, 'a\u00FF', 'allows ByteString code units up to 0xFF');
+
+    xhr.open('POST', '/reent-fail');
+    assert.throws(() => xhr.open('bad method', { toString() {
+      xhr.open('POST', '/inner');
+      xhr.setRequestHeader('Content-Type', 'application/inner');
+      return '/bad';
+    } }));
+    xhr.send(body);
+    assert.deepEqual(headers.pop(), [['content-type', 'application/inner']], 'failed open restores reentrant inner request');
+
+    let conversions = 0;
+    const bomb = { toString() {
+      conversions++;
+      throw new RangeError('should not run');
+    } };
+    for (const receiver of [{}, create(g.XMLHttpRequest.prototype), null]) {
+      assert.throws(() => g.XMLHttpRequest.prototype.open.call(receiver, bomb, '/'), TypeError);
+      assert.throws(() => g.XMLHttpRequest.prototype.setRequestHeader.call(receiver, bomb, '1'), TypeError);
+    }
+    assert.throws(() => xhr.open(bomb), TypeError);
+    assert.throws(() => xhr.setRequestHeader(bomb), TypeError);
+    g.RegExp.prototype.exec.call(/keep/, 'keep');
+    assert.throws(() => xhr.open('\u0100', bomb), g.TypeError);
+    assert.throws(() => xhr.open('a\u0100', bomb), g.TypeError);
+    assert.same(g.RegExp.lastMatch, 'keep', 'ByteString check does not clobber RegExp statics');
+    assert.same(conversions, 0, 'invalid receiver, missing arguments and non-ByteString method reject before conversion');
+
+    // Facade wrapper inheriting XHR.prototype for instanceof, delegating to an inner XHR with own instance readyState.
+    function FacadeXHR() {
+      const inner = new WrappedXHR();
+      this.inner = inner;
+      defineProperty(this, 'readyState', {
+        configurable: true,
+        get() { return inner.readyState; },
+      });
+    }
+    FacadeXHR.prototype = create(WrappedXHR.prototype);
+    FacadeXHR.prototype.constructor = FacadeXHR;
+    FacadeXHR.prototype.open = function open(...args) {
+      return this.inner.open(...args);
+    };
+    FacadeXHR.prototype.setRequestHeader = function setRequestHeader(name, value) {
+      return this.inner.setRequestHeader(name, value);
+    };
+    FacadeXHR.prototype.send = function send(data) {
+      return this.inner.send(data);
+    };
+    const gFacade = runWithXHR(FacadeXHR);
+    const facadeXhr = new gFacade.XMLHttpRequest();
+    assert.same(facadeXhr.readyState, 0, 'facade exposes own instance readyState');
+    facadeXhr.open('POST', '/facade');
+    facadeXhr.setRequestHeader('X-Facade', '1');
+    facadeXhr.send(new gFacade.URLSearchParams('a=1'));
+    assert.deepEqual(headers.pop(), [
+      ['x-facade', '1'],
+      ['content-type', 'application/x-www-form-urlencoded;charset=UTF-8'],
+    ], 'facade wrapper inheriting XHR prototype handles open, setRequestHeader and send');
+    facadeXhr.open('POST', '/facade-str');
+    facadeXhr.send('plain');
+    assert.deepEqual(headers.pop(), [], 'facade wrapper handles non-URLSearchParams body');
+  }
+});
+
 const TEST_SERVER = GLOBAL.TEST_SERVER || (karma ? '/core-js-echo' : undefined);
 if (TEST_SERVER) {
   // QUnit 3 defaults to 3 seconds; network tests need the same 10s limit as timeLimitedPromise.
@@ -2454,10 +2713,10 @@ if (TEST_SERVER) {
     return new URLSearchParams('a=1&a=2&space=hello+world&unicode=%D0%B0');
   }
   const expectedBody = 'a=1&a=2&space=hello+world&unicode=%D0%B0';
-  function checkEcho(assert, result, contentType, checkContentType = true) {
+  function checkEcho(assert, result, contentType, checkContentType = true, method = 'POST') {
     if (DENO_VERSION !== 102) assert.same(result.body, expectedBody, 'serialized body');
     if (checkContentType && (!(DENO_FETCH_LEGACY || BUN_FETCH_TYPE) || contentType === 'application/custom')) assert.same(result.contentType.toLowerCase().replaceAll(/;\s+/g, ';'), contentType, 'content type');
-    assert.same(result.method, 'POST', 'method');
+    assert.same(result.method, method, 'method');
   }
 
   if (typeof fetch == 'function') QUnit.test('URLSearchParams with fetch', assert => {
@@ -2533,19 +2792,20 @@ if (TEST_SERVER) {
     QUnit.test('URLSearchParams with XMLHttpRequest', assert => {
       assert.timeout?.(10000);
       const cases = [
-        [undefined, FORM_CONTENT_TYPE],
-        ['application/custom', 'application/custom'],
-        ['application/custom;charset=iso-8859-1', 'application/custom;charset=utf-8'],
+        ['POST', undefined, FORM_CONTENT_TYPE],
+        ['PUT', undefined, FORM_CONTENT_TYPE],
+        ['POST', 'application/custom', 'application/custom'],
+        ['POST', 'application/custom;charset=iso-8859-1', 'application/custom;charset=utf-8'],
       ];
-      return timeLimitedPromise(10000, Promise.all(cases.map(([contentType, expected]) => {
+      return timeLimitedPromise(10000, Promise.all(cases.map(([method, contentType, expected]) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', TEST_SERVER);
+        xhr.open(method, TEST_SERVER);
         if (contentType) xhr.setRequestHeader('cOnTeNt-TyPe', contentType);
         return send(xhr, body()).then(result => {
           // IE11 does not rewrite an explicit charset for string bodies.
           // https://xhr.spec.whatwg.org/#the-send()-method
           checkEcho(assert, result, expected, !(XHR_ADDED_CHARSET && contentType === 'application/custom')
-            && !(IE_XHR && contentType === 'application/custom;charset=iso-8859-1'));
+            && !(IE_XHR && contentType === 'application/custom;charset=iso-8859-1'), method);
         });
       })));
     });
@@ -2591,12 +2851,18 @@ if (TEST_SERVER) {
       const xhr = new XMLHttpRequest();
       let conversions = 0;
       xhr.open('POST', TEST_SERVER);
-      xhr.setRequestHeader({ toString() {
-        conversions++;
-        return 'Content-Type';
-      } }, 'application/custom');
-      assert.same(conversions, 1, 'converts header names once');
+      const valueError = new Error('header value');
+      assert.throws(() => xhr.setRequestHeader('Content-Type', { toString() { throw valueError; } }), valueError, 'propagates header value conversion error');
       return timeLimitedPromise(10000, send(xhr, body()).then(result => {
+        checkEcho(assert, result, FORM_CONTENT_TYPE);
+        xhr.open('POST', TEST_SERVER);
+        xhr.setRequestHeader({ toString() {
+          conversions++;
+          return 'Content-Type';
+        } }, 'application/custom');
+        assert.same(conversions, 1, 'converts header names once');
+        return send(xhr, body());
+      }).then(result => {
         checkEcho(assert, result, 'application/custom', !XHR_ADDED_CHARSET);
         xhr.open('GET', TEST_SERVER);
         return send(xhr, body());
@@ -2622,19 +2888,27 @@ if (TEST_SERVER) {
 
     QUnit.test('URLSearchParams with XMLHttpRequest, open argument conversion', assert => {
       assert.timeout?.(10000);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', TEST_SERVER);
-      xhr.setRequestHeader('Content-Type', 'application/custom');
       const error = new Error('conversion');
-      let response;
-      const method = { toString() {
-        response = send(xhr, body());
-        throw error;
-      } };
-      assert.throws(() => xhr.open(method, TEST_SERVER), error, 'propagates the conversion error');
-      return timeLimitedPromise(10000, response.then(result => {
-        checkEcho(assert, result, 'application/custom', !XHR_ADDED_CHARSET);
-      }));
+      const cases = [
+        trigger => [trigger, TEST_SERVER],
+        trigger => ['POST', trigger],
+        trigger => ['POST', TEST_SERVER, true, trigger],
+        trigger => ['POST', TEST_SERVER, true, 'user', trigger],
+      ];
+      return timeLimitedPromise(10000, Promise.all(cases.map(makeArgs => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', TEST_SERVER);
+        xhr.setRequestHeader('Content-Type', 'application/custom');
+        let response;
+        const trigger = { toString() {
+          response = send(xhr, body());
+          throw error;
+        } };
+        assert.throws(() => xhr.open(...makeArgs(trigger)), error, 'propagates the conversion error');
+        return response.then(result => {
+          checkEcho(assert, result, 'application/custom', !XHR_ADDED_CHARSET);
+        });
+      })));
     });
 
     if (GLOBAL.navigator?.sendBeacon) QUnit.test('URLSearchParams with sendBeacon', assert => {
