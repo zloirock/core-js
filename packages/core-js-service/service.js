@@ -75,34 +75,26 @@ function assembleService(config, plan, report, { loadRetained = true, onBucketFa
 
   function start(options = {}) {
     if (started) return started;
-    // An option getter can call start() again. Publish the promises before reading it.
-    const settings = Promise.withResolvers();
-    const ready = startBaseline(settings.promise);
-    const warmed = warmAndPrune(ready, settings.promise);
+    const { beforeBuckets, signal } = options;
+    // An option getter may have started the warm-up.
+    if (started) return started;
+
+    const ready = startBaseline();
+    const warmed = warmAndPrune(ready, beforeBuckets, signal);
     markHandled(ready);
     markHandled(warmed);
     started = { ready, warmed };
-    try {
-      const { beforeBuckets, signal } = options;
-      settings.resolve({ beforeBuckets, signal });
-    } catch (error) {
-      started = undefined;
-      settings.reject(error);
-      throw error;
-    }
     return started;
   }
 
-  async function startBaseline(settings) {
-    await settings;
+  async function startBaseline() {
     const built = await warm.baseline();
     await bundles.activate();
     return built;
   }
 
-  async function warmAndPrune(ready, settings) {
+  async function warmAndPrune(ready, beforeBuckets, signal) {
     await ready;
-    const { beforeBuckets, signal } = await settings;
     if (beforeBuckets) await beforeBuckets();
     const result = await warm.buckets(signal);
     if (!signal?.aborted && result.failed.length === 0) {

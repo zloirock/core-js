@@ -178,7 +178,8 @@ export interface Service {
   /**
    * Starts warm-up once. `ready` resolves to `true` if the baseline was built and `false` if reused.
    * `warmed` reports bucket builds and failures. Disk writes can fail with only a warning.
-   * Pass `beforeBuckets` on the first call to run a hook after the baseline is ready.
+   * Only the call that starts warm-up supplies the options.
+   * `beforeBuckets` runs after the baseline is ready.
    * Aborting `signal` skips pending buckets and prevents cleanup from starting.
    */
   start(options?: { beforeBuckets?: () => unknown, signal?: { readonly aborted: boolean } }):

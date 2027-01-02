@@ -160,22 +160,28 @@ strictEqual(attempts, 1, 'warm-1: a valid start still works');
 
 const reentrant = createRuntime({ scope: [] }).service;
 let nested;
-let hooks = 0;
-throws(() => reentrant.start({
+const hooks = [];
+const outer = reentrant.start({
   get signal() {
-    nested = reentrant.start();
-    throw new Error('invalid signal');
+    nested = reentrant.start({ beforeBuckets() { hooks.push('nested'); } });
   },
-}), /invalid signal/, 'warm-1: report an invalid signal immediately');
-await rejects(nested.ready, /invalid signal/, 'warm-1: reject reentrant readiness');
-await rejects(nested.warmed, /invalid signal/, 'warm-1: reject reentrant completion');
-const firstStart = reentrant.start({
-  get signal() { nested = reentrant.start(); },
-  beforeBuckets() { hooks++; },
+  beforeBuckets() { hooks.push('outer'); },
 });
-strictEqual(firstStart, nested, 'warm-1: a nested start shares the first warm-up');
-await firstStart.warmed;
-strictEqual(hooks, 1, 'warm-1: run the original hook once');
+strictEqual(outer, nested, 'warm-1: a nested start shares the same warm-up');
+await outer.warmed;
+deepStrictEqual(hooks, ['nested'], 'warm-1: only the call that started warm-up supplies the hook');
+
+const interrupted = createRuntime({ scope: [] }).service;
+let active;
+throws(() => interrupted.start({
+  get beforeBuckets() {
+    active = interrupted.start();
+    throw new Error('invalid hook');
+  },
+}), /invalid hook/, 'warm-1: report an option error immediately');
+strictEqual(interrupted.start(), active, 'warm-1: an option error does not undo a nested start');
+await active.ready;
+await active.warmed;
 
 const stopping = fake();
 const controller = new AbortController();
