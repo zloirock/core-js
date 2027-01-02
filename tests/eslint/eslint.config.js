@@ -2957,7 +2957,7 @@ const namedFile = '*.{cjs,js,mjs,json,md}';
 // TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
 // while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
 const e2eUsagePureTSFiles = 'tests/e2e-usage-pure/**/*.ts';
-const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
+const typeDefinitionsTestsFiles = 'tests/{service/types,type-definitions}/**/*.ts';
 const toolingDeclarationFiles = `${ nodePackageDirs }/*.d.ts`;
 const tsFiles = ['packages/core-js-types/src/**/*.d.ts', toolingDeclarationFiles, typeDefinitionsTestsFiles];
 

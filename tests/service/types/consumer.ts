@@ -146,8 +146,10 @@ async function run(): Promise<void> {
   createContainerService({ scope: [] }, report) satisfies typeof service;
   createBuildPlan(service.config, () => {}) satisfies typeof service.plan;
   createServiceWithPlanner({ scope: [] }, createBuildPlan, report) satisfies Promise<typeof service>;
-  const versioned: typeof service = await createServiceWithPlanner({ scope: ['es.array.at'] },
-    async (config, warn) => createBuildPlan(config, warn));
+  const versioned: typeof service = await createServiceWithPlanner(
+    { scope: ['es.array.at'] },
+    async (config, warn) => createBuildPlan(config, warn),
+  );
   service.start({ beforeBuckets: async () => 42 });
   // @ts-expect-error The hook must be callable.
   service.start({ beforeBuckets: Promise.resolve() });
