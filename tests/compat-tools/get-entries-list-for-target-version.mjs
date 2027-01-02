@@ -34,4 +34,7 @@ const root = await import('@core-js/compat');
 strictEqual(root.getEntriesListForTargetVersion, getEntriesListForTargetVersion);
 strictEqual(root.default.getEntriesListForTargetVersion, getEntriesListForTargetVersion);
 
+const extensionless = await import('@core-js/compat/get-entries-list-for-target-version');
+strictEqual(extensionless.default, getEntriesListForTargetVersion);
+
 echo(chalk.green('get-entries-list-for-target-version tested'));

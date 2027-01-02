@@ -33,4 +33,7 @@ const root = await import('@core-js/compat');
 strictEqual(root.getModulesListForTargetVersion, getModulesListForTargetVersion);
 strictEqual(root.default.getModulesListForTargetVersion, getModulesListForTargetVersion);
 
+const extensionless = await import('@core-js/compat/get-modules-list-for-target-version');
+strictEqual(extensionless.default, getModulesListForTargetVersion);
+
 echo(chalk.green('get-modules-list-for-target-version tested'));

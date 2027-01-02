@@ -147,6 +147,16 @@ try {
   process.env.BROWSERSLIST = 'chrome 100';
   deepEqual(compat(options).list, [], 'BROWSERSLIST');
   deepEqual(compat({ ...options, ignoreBrowserslistConfig: true }).list, ['es.array.at'], 'ignore BROWSERSLIST');
+  // Empty settings still trigger lookup, an empty array explicitly selects no browsers.
+  for (const [targets, list] of [
+    [{}, []],
+    [{ browsers: '' }, []],
+    [{ esmodules: false }, []],
+    [[], ['es.array.at']],
+    [{ browsers: [] }, ['es.array.at']],
+  ]) {
+    deepEqual(compat({ modules: 'es.array.at', targets }).list, list, `BROWSERSLIST with empty targets: ${ JSON.stringify(targets) }`);
+  }
 
   delete process.env.BROWSERSLIST;
   process.env.BROWSERSLIST_CONFIG = configFile;
