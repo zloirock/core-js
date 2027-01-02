@@ -2,8 +2,9 @@ import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:
 import { spawn } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { once } from 'node:events';
-import { request } from 'node:http';
+import { Agent, request } from 'node:http';
 import { connect, createServer } from 'node:net';
+import { json } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { CHROME } from './user-agent-fixtures.mjs';
@@ -159,9 +160,26 @@ async function within(promise, label, duration = 5000) {
   }
 }
 
-async function stop(instance) {
+// A connection can fail while the test is waiting for a different socket or an IPC message.
+function observeTransport() {
+  const failure = Promise.withResolvers();
+  Promise.allSettled([failure.promise]);
+
+  function watch(stream) {
+    stream.on('error', failure.reject);
+    return stream;
+  }
+
+  function wait(promise, label) {
+    return within(Promise.race([failure.promise, promise]), label);
+  }
+
+  return { watch, wait };
+}
+
+async function stop(instance, wait = within) {
   instance.child.kill('SIGTERM');
-  return within(instance.exit, 'container shutdown');
+  return wait(instance.exit, 'container shutdown');
 }
 
 function isReady(response) {
@@ -218,7 +236,7 @@ async function checkInvalidManifest() {
   disconnected.child.stderr.destroy();
   const status = await until(port, response => JSON.parse(response.body).state === 'error', 'closed stderr', disconnected.exit);
   deepStrictEqual(JSON.parse(status.body), JSON.parse(failed.body), 'container-process-1: logging failure preserves the manifest error');
-  strictEqual((await get(port, '/polyfills.js')).status, 503, 'container-process-1: still serving after stderr closes');
+  strictEqual((await get(port, '/polyfills.js')).status, 503, 'container-http-1: return 503 before readiness after stderr closes');
   deepStrictEqual(await stop(disconnected), { code: 0, signal: null }, 'container-process-2: shutdown after stderr closes');
 }
 
@@ -432,6 +450,21 @@ async function localhostAddresses() {
   return addresses;
 }
 
+async function readStatus({ agent, host, port, watch, detach }) {
+  const probe = watch(request({ agent, host, port, path: '/status', setDefaultHeaders: false, headers: { host: 'localhost' } }));
+  probe.once('socket', watch);
+  probe.end();
+  const [response] = await once(probe, 'response');
+  const client = response.socket;
+  // The agent can hide a reset once the idle socket returns to its pool.
+  if (detach) client.emit('agentRemove');
+  const closing = /(?:^|,)\s*close\s*(?:,|$)/i.test(response.headers.connection ?? '');
+  const end = detach && new Promise(resolve => client.once(closing ? 'close' : 'end', resolve));
+  const status = await json(watch(response));
+  strictEqual(response.statusCode, 200, 'container-process-2: receive status on the accepted connection');
+  return { client, end, status, closing };
+}
+
 async function checkLocalhostBindings() {
   const unavailable = launch(validPath, await freePort(), {
     HOST: 'localhost',
@@ -450,18 +483,16 @@ async function checkLocalhostBindings() {
     const instance = launch(validPath, port, { HOST: 'localhost', CONTAINER_BIND: mode }, { script: fixtureEntry, ipc: conflict });
     if (conflict) {
       await within(once(instance.child, 'message'), 'first listener');
-      const client = connect(port, '127.0.0.1');
+      const { watch, wait } = observeTransport();
+      const agent = new Agent({ keepAlive: true });
       try {
-        client.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\n');
-        let data = '';
-        client.setEncoding('utf8');
-        client.on('data', chunk => { data += chunk; });
-        await within(once(client, 'end'), 'finish the response after the failed bind');
-        ok(data.startsWith('HTTP/1.1 200'), 'container-process-2: finish the accepted response before rolling back');
-        strictEqual(JSON.parse(data.split('\r\n\r\n', 2)[1]).baselineReady, false, 'container-process-1: no warm-up before all listeners are ready');
-        strictEqual((await within(instance.exit, 'rollback after partial bind')).code, 1, 'container-process-2: exit after the last response');
+        const options = { agent, host: '127.0.0.1', port, watch, detach: true };
+        const { status, end } = await wait(readStatus(options), 'status during bind');
+        await wait(end, 'finish the response after the failed bind');
+        strictEqual(status.baselineReady, false, 'container-process-1: no warm-up before all listeners are ready');
+        strictEqual((await wait(instance.exit, 'rollback after partial bind')).code, 1, 'container-process-2: exit after the last response');
       } finally {
-        client.destroy();
+        agent.destroy();
       }
       ok(instance.errors().includes('EADDRINUSE'), 'container-process-2: preserve the bind error');
     } else {
@@ -479,6 +510,7 @@ async function checkLinkedEntry() {
   const addresses = await localhostAddresses();
   const linkedStatus = await until(linkedPort, isReady, 'linked entry readiness', linked.exit, '/status', addresses);
   strictEqual(JSON.parse(linkedStatus.body).state, 'ready', 'container-process-2 #13');
+  const { watch, wait } = observeTransport();
   const partial = [];
   try {
     for (const address of addresses) {
@@ -496,12 +528,12 @@ async function checkLinkedEntry() {
       } finally {
         upgrade.destroy();
       }
-      const socket = connect(linkedPort, address);
+      const socket = watch(connect(linkedPort, address));
       partial.push(socket);
       socket.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\nGET /status HTTP/1.1\r\n');
-      await within(once(socket, 'data'), 'status before incomplete headers');
+      await wait(once(socket, 'data'), 'status before incomplete headers');
     }
-    deepStrictEqual(await stop(linked), { code: 0, signal: null }, 'container-process-2 #14');
+    deepStrictEqual(await stop(linked, wait), { code: 0, signal: null }, 'container-process-2 #14');
   } finally {
     for (const socket of partial) socket.destroy();
   }
@@ -609,50 +641,61 @@ async function checkShutdownWithActiveRequests() {
   const held = launch(validPath, heldPort, { HOST: 'localhost', CONTAINER_REPORT_SHUTDOWN: '1' }, { script: fixtureEntry, ipc: true });
   const addresses = await localhostAddresses();
   const { host } = await until(heldPort, response => JSON.parse(response.body).baselineReady, 'held handler readiness', held.exit, '/status', addresses);
+  const { watch, wait } = observeTransport();
   const idle = [];
-  const socket = connect({ host, port: heldPort, allowHalfOpen: true });
+  const agent = new Agent({ keepAlive: true });
+  let slow;
+  const socket = watch(connect({ host, port: heldPort, allowHalfOpen: true }));
   try {
     await once(socket, 'connect');
     let responses = '';
     socket.setEncoding('utf8').on('data', chunk => { responses += chunk; });
-    const ended = once(socket, 'end');
+    const ended = new Promise(resolve => socket.once('end', resolve));
     const paths = ['/polyfills.js?first', '/polyfills.js?second'];
     for (const path of paths) {
       const accepted = once(held.child, 'message');
       socket.write(`GET ${ path } HTTP/1.1\r\nHost: localhost\r\n\r\n`);
-      strictEqual((await within(accepted, 'accepted request'))[0], 'accepted', 'container-process-2 #2');
+      strictEqual((await wait(accepted, 'accepted request'))[0], 'accepted', 'container-process-2 #2');
     }
     // Leave a response larger than the socket buffers unread until after shutdown starts.
-    const slow = request({ host, agent: false, port: heldPort, path: '/polyfills.js?large' });
+    slow = watch(request({ host, agent: false, port: heldPort, path: '/polyfills.js?large' }));
+    slow.once('response', watch);
     slow.end();
-    const [large] = await within(once(slow, 'response'), 'large response headers');
+    const [large] = await wait(once(slow, 'response'), 'large response headers');
     for (const address of addresses) {
-      const client = connect(heldPort, address);
-      idle.push(client);
-      await within(once(client, 'connect'), 'connect before shutdown');
-      client.write('GET /status HTTP/1.1\r\nHost: localhost\r\n\r\n');
-      await within(once(client, 'data'), 'keep-alive before shutdown');
+      const options = { agent, host: address, port: heldPort, watch };
+      const first = await wait(readStatus(options), `status on ${ address }`);
+      ok(!first.closing, `container-process-2: allow a second request on ${ address }`);
+      const second = await wait(readStatus({ ...options, detach: true }), `reuse status connection on ${ address }`);
+      idle.push({ client: second.client, end: second.end, address });
+      ok(second.client === first.client, `container-process-2: reuse the same connection on ${ address }`);
+      ok(!second.closing, `container-process-2: keep the status connection open on ${ address }`);
     }
-    const closed = Promise.all(idle.map(client => once(client, 'end')));
+    for (const { client, address } of idle) {
+      strictEqual(client.readableEnded, false, `container-process-2: no EOF on ${ address } before SIGINT`);
+      strictEqual(client.destroyed, false, `container-process-2: idle connection on ${ address } before SIGINT`);
+    }
     const shuttingDown = once(held.child, 'message');
     held.child.kill('SIGINT');
-    strictEqual((await within(shuttingDown, 'shutdown signal'))[0], 'warm-up stopped', 'container-process-2 #12');
+    strictEqual((await wait(shuttingDown, 'shutdown signal'))[0], 'warm-up stopped', 'container-process-2 #12');
     held.child.kill('SIGTERM');
-    await within(closed, 'close idle listeners while requests are still active');
+    await wait(Promise.all(idle.map(({ end }) => end)), 'close idle listeners while requests are still active');
     let received = 0;
     large.on('data', chunk => { received += chunk.length; });
-    await within(once(large, 'end'), 'large response body');
+    await wait(once(large, 'end'), 'large response body');
     strictEqual(received, 8 * 1024 * 1024, 'container-process-2 #21: finish sending the entire response');
     const firstResponse = once(socket, 'data');
     held.child.send(paths[0]);
-    await within(firstResponse, 'first pipelined response');
+    await wait(firstResponse, 'first pipelined response');
     held.child.send(paths[1]);
-    await within(ended, 'last pipelined response');
+    await wait(ended, 'last pipelined response');
     strictEqual(responses.match(/HTTP\/1\.1 200 OK/g)?.length, 2, 'container-process-2 #3');
     strictEqual(responses.match(/accepted request completed/g)?.length, 2, 'container-process-2 #9');
-    deepStrictEqual(await within(held.exit, 'held container shutdown'), { code: 0, signal: null }, `container-process-2 #10: ${ held.errors() }`);
+    deepStrictEqual(await wait(held.exit, 'held container shutdown'), { code: 0, signal: null }, `container-process-2 #10: ${ held.errors() }`);
   } finally {
-    for (const client of idle) client.destroy();
+    agent.destroy();
+    slow?.destroy();
+    for (const { client } of idle) client.destroy();
     socket.destroy();
   }
 }
