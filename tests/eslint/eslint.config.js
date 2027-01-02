@@ -1121,12 +1121,15 @@ const base = {
   // disallow static calculations that go to `NaN`
   'math/no-static-nan-calculations': ERROR,
   // Fractional exponents can crash the rule, and it adds the right exponent twice.
+  // https://github.com/ota-meshi/eslint-plugin-math/issues/220
+  // https://github.com/ota-meshi/eslint-plugin-math/issues/222
   'math/prefer-exponentiation-operator': OFF,
   // enforce the use of `Math.cbrt()` instead of other cube root calculations
   'math/prefer-math-cbrt': ERROR,
   // enforce the use of `Math.E` instead of other ways
   'math/prefer-math-e': ERROR,
   // The same exponent calculation can mistake a product for a square.
+  // https://github.com/ota-meshi/eslint-plugin-math/issues/222
   'math/prefer-math-hypot': OFF,
   // enforce the use of `Math.LN10` instead of other ways
   'math/prefer-math-ln10': ERROR,
