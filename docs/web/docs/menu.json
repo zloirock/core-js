@@ -415,6 +415,10 @@
             "url": "{docs-version}/docs/features/web-standards/queue-microtask"
           },
           {
+            "title": "requestAnimationFrame",
+            "url": "{docs-version}/docs/features/web-standards/request-animation-frame"
+          },
+          {
             "title": "URL and URLSearchParams",
             "url": "{docs-version}/docs/features/web-standards/url"
           },

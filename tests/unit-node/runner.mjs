@@ -1,3 +1,4 @@
+import './animation-frame.mjs';
 import './structured-clone.mjs';
 
 await Promise.all([

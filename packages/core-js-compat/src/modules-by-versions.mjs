@@ -337,4 +337,8 @@ export default {
     'es.iterator.join',
     'es.iterator.windows',
   ],
+  3.53: [
+    'web.cancel-animation-frame',
+    'web.request-animation-frame',
+  ],
 };
