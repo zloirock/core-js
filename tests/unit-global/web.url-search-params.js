@@ -2455,7 +2455,11 @@ if (typeof XMLHttpRequest == 'function') QUnit.test('URLSearchParams with XMLHtt
     return 'GET';
   } };
   // Without an own readyState getter on the prototype, the receiver cannot be validated before conversion.
-  if (DESCRIPTORS && getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'readyState')?.get) {
+  let hasReadyStateGetter = false;
+  if (DESCRIPTORS) try {
+    hasReadyStateGetter = typeof getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'readyState')?.get == 'function';
+  } catch { /* old Firefox XPConnect WrappedNative prototypes throw on getOwnPropertyDescriptor */ }
+  if (hasReadyStateGetter) {
     for (const receiver of [{}, create(XMLHttpRequest.prototype), null]) {
       assert.throws(() => XMLHttpRequest.prototype.open.call(receiver, counted, '/'));
       assert.throws(() => XMLHttpRequest.prototype.setRequestHeader.call(receiver, counted, '1'));
