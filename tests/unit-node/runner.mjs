@@ -1,5 +1,4 @@
 import './structured-clone.mjs';
-import './url-search-params.mjs';
 
 await Promise.all([
   ['packages/core-js/index', 'tests/bundles/unit-global'],

@@ -1,6 +1,5 @@
 # Changelog
 ### Unreleased
-- Fixed a regression introduced in 3.52.0 where the `URLSearchParams` polyfill passed objects instead of strings to preinstalled `XMLHttpRequest#open` and `XMLHttpRequest#setRequestHeader` wrappers, [#1595](https://github.com/zloirock/core-js/issues/1595).
 - Added a workaround for native `JSON.parse` [corrupting memory after an error in nested JSON](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) (CVE-2026-143945) in NodeJS 26.0.0-26.15.0 and early NodeJS 27 alphas. The native method is not used in these versions, so parsing is slower. It does not replace updating NodeJS since native parsing is still available to code that bypasses the polyfill
 - `AsyncIterator` helpers and `AsyncIterator.prototype[@@asyncDispose]` are now available on native async iterators, including async generators, in [modern engines](https://core-js.io/docs/features/proposals/async-iterator-helpers#h-caveats) without extra configuration
 - Updated [`AsyncIterator` helpers](https://github.com/tc39/proposal-async-iterator-helpers) following the [July](https://github.com/tc39/notes/blob/main/meetings/2026-07/july-21.md) and [October 2026 TC39 meetings](https://github.com/tc39/notes/pull/424):
@@ -106,6 +105,7 @@
   - `document.all` was ignored as a callback and as a `then` method
 - Fixed handling of native promises, like results of async functions, when the global `Promise` is replaced with the polyfill, except V8 < 4.9: their callbacks ran one microtask late and got a wrong value if a `then` method was added to it after the fulfillment
 - Fixed `then` of native promises in Hermes and of promises from some third-party polyfills, like `promise`, `promise-polyfill` and `lie`, when the global `Promise` is replaced with the polyfill: it recursed until a stack overflow, threw errors or skipped callbacks, a regression since 3.11.1
+- Fixed the `URLSearchParams` polyfill breaking preinstalled `XMLHttpRequest.prototype.{ open, setRequestHeader }` implementations and wrappers by passing objects instead of strings, a regression since 3.52.0, [#1595](https://github.com/zloirock/core-js/issues/1595), [#1596](https://github.com/zloirock/core-js/pull/1596), thanks [**@FOGEAV**](https://github.com/FOGEAV)
 - Fixed `core-js-pure` adding `isError` to the global `Error` constructor or losing the method when it was imported first
 - Fixed `AggregateError` and `SuppressedError` missing inherited `Error.isError`. The `Promise` and `Promise.any` entries now load the `Error` constructor with `cause` support before `AggregateError`
 - Fixed error stacks and source locations pointing to the constructor wrapper instead of the caller in JavaScriptCore (Safari 10+)
