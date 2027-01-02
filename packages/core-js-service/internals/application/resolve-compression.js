@@ -1,6 +1,6 @@
 import { isAnyArrayBuffer } from 'node:util/types';
 import { constants as zlib, createBrotliCompress, createGzip } from 'node:zlib';
-import { ENCODING_PREFERENCE } from '../../config.js';
+import { ENCODING_PREFERENCE, isRecord, optionNames } from '../../config.js';
 
 const COMMON_OPTIONS = ['chunkSize', 'dictionary', 'finishFlush', 'flush', 'info', 'maxOutputLength', 'rejectGarbageAfterEnd'];
 const CODEC_OPTIONS = {
@@ -10,11 +10,7 @@ const CODEC_OPTIONS = {
 
 function snapshotOptions(encoding, settings, warn) {
   const names = CODEC_OPTIONS[encoding];
-  const keys = new Set();
-  for (let source = settings; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
-    for (const key of Object.keys(source)) keys.add(key);
-  }
-  for (const key of keys) {
+  for (const key of optionNames(settings)) {
     if (key === 'toJSON' || names.includes(key)) continue;
     const name = `compression.${ encoding }.${ key }`;
     warn(`configure:unknown:${ name }`, `\`${ name }\` is not a supported compression option, it was ignored`);
@@ -60,26 +56,24 @@ function snapshotOptions(encoding, settings, warn) {
 }
 
 export default function resolveCompression(option, warn) {
-  if (option === null || typeof option != 'object' || Array.isArray(option)) {
+  if (!isRecord(option)) {
     throw new TypeError('[core-js] `compression` has to be an object of encodings');
   }
 
-  const resolved = {};
-
-  for (const encoding of Object.keys(option)) {
+  const ownEncodings = Object.keys(option);
+  for (const encoding of ownEncodings) {
     if (!ENCODING_PREFERENCE.includes(encoding)) {
       throw new TypeError(`[core-js] \`compression.${ encoding }\` is not an encoding this serves, `
         + `expected one of ${ ENCODING_PREFERENCE.join(', ') }`);
     }
   }
 
-  for (const encoding of new Set([...Object.keys(option), ...ENCODING_PREFERENCE])) {
+  const resolved = {};
+  // Preserve the caller's order, then include inherited encodings.
+  for (const encoding of new Set([...ownEncodings, ...ENCODING_PREFERENCE])) {
     if (!(encoding in option)) continue;
     const settings = option[encoding];
-    const areSettingsAllowed = encoding !== 'identity'
-      && settings !== null && typeof settings == 'object' && !Array.isArray(settings);
-
-    if (typeof settings != 'boolean' && !areSettingsAllowed) {
+    if (typeof settings != 'boolean' && (encoding === 'identity' || !isRecord(settings))) {
       throw new TypeError(`[core-js] \`compression.${ encoding }\` has to be ${
         encoding === 'identity' ? 'a boolean' : 'a boolean or zlib options' }`);
     }

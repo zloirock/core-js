@@ -20,3 +20,20 @@ export const RETAIN_DEFAULT = 1;
 
 // Ignore oversized headers in full. Truncation can change an encoding weight or version token.
 export const HEADER_LIMIT = 1024;
+
+/** @param {unknown} value */
+export function isRecord(value) {
+  return value !== null && typeof value == 'object' && !Array.isArray(value);
+}
+
+/**
+ * Include inherited options once without invoking unknown getters.
+ * @param {object} options
+ */
+export function optionNames(options) {
+  const names = new Set();
+  for (let source = options; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
+    for (const name of Object.keys(source)) names.add(name);
+  }
+  return names;
+}

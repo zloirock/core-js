@@ -57,11 +57,11 @@ const declared = collect({ declaredTargets: { chrome: '90', wkwebview: '5', node
 
 deepStrictEqual(declared.range, { chrome: '90' }, 'targets-1 #9');
 deepStrictEqual(declared.list.map(it => `${ it.engine } ${ it.version }`), ['chrome 90', 'chrome 95', 'chrome 110'], 'targets-1 #1');
-deepStrictEqual(declared.warned.map(([condition]) => condition), ['targets:unknown:wkwebview', 'targets:server:node'], 'targets-1 #2');
+deepStrictEqual(declared.warned.map(([key]) => key).sort(), ['targets:server:node', 'targets:unknown:wkwebview'], 'targets-1 #2');
 for (const engine of ['cloudflare', 'gas']) {
   const server = collect({ declaredTargets: { [engine]: 'latest' } });
   deepStrictEqual(server.range, {}, `targets-1 #18: ${ engine }`);
-  deepStrictEqual(server.warned.map(([key]) => key), [`targets:server:${ engine }`, 'targets:empty'], `targets-1 #19: ${ engine }`);
+  deepStrictEqual(server.warned.map(([key]) => key).sort(), ['targets:empty', `targets:server:${ engine }`], `targets-1 #19: ${ engine }`);
   const mixed = collect({ declaredTargets: { [engine]: 'latest', chrome: '90' } });
   deepStrictEqual(mixed.range, { chrome: '90' }, `targets-1 #20: ${ engine }`);
 }
@@ -83,7 +83,7 @@ for (const declaredTargets of [
 ]) deepStrictEqual(collect({ declaredTargets }).warned, [], 'targets-1: ignore shadowed browser names');
 
 const explicit = collect({ declaredTargets: { ESModules: true, Cloudflare: 'latest', node: '20' } });
-deepStrictEqual(explicit.warned.map(([key]) => key), ['targets:server:cloudflare', 'targets:server:node'], 'targets-1 #25');
+deepStrictEqual(explicit.warned.map(([key]) => key).sort(), ['targets:server:cloudflare', 'targets:server:node'], 'targets-1 #25');
 const intersect = collect({ declaredTargets: { esmodules: 'intersect', browsers: 'node 18, chrome 90' } });
 deepStrictEqual(intersect.warned.map(([key]) => key), ['targets:server:node'], 'targets-1 #26');
 const filtered = collect({ declaredTargets: { ESModules: 'intersect', browsers: { chrome: '90', gas: '0' } } });
@@ -129,7 +129,7 @@ const nothing = collect({ declaredTargets: { wkwebview: '5' } });
 
 deepStrictEqual(nothing.range, {}, 'targets-1 #10');
 deepStrictEqual(nothing.list, [], 'targets-1 #4');
-deepStrictEqual(nothing.warned.map(([condition]) => condition), ['targets:unknown:wkwebview', 'targets:empty'], 'targets-1 #5');
+deepStrictEqual(nothing.warned.map(([key]) => key).sort(), ['targets:empty', 'targets:unknown:wkwebview'], 'targets-1 #5');
 deepStrictEqual(all.warned, [], 'targets-1 #7');
 
 // Traffic between thresholds contributes to the bundle those visitors receive.

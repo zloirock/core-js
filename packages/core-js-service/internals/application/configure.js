@@ -2,7 +2,15 @@ import { isAbsolute, resolve, sep } from 'node:path';
 import browserslist from 'browserslist';
 import targetsParser from '@core-js/compat/targets-parser';
 import resolveCompression from './resolve-compression.js';
-import { COMPRESSION_DEFAULT, DELIVERY_DEFAULT, DELIVERY_MODES, RETAIN_DEFAULT, ROUTE_DEFAULT } from '../../config.js';
+import {
+  COMPRESSION_DEFAULT,
+  DELIVERY_DEFAULT,
+  DELIVERY_MODES,
+  RETAIN_DEFAULT,
+  ROUTE_DEFAULT,
+  isRecord,
+  optionNames,
+} from '../../config.js';
 
 const KNOWN_OPTIONS = new Set([
   'scope',
@@ -21,6 +29,8 @@ const KNOWN_OPTIONS = new Set([
   'warn',
 ]);
 
+const BROWSERSLIST_KEYS = ['configPath', 'browserslistEnv', 'ignoreBrowserslistConfig'];
+
 function resolveDirectory(directory) {
   // On POSIX the parent of a symlink target can differ from the link's parent.
   if (sep === '/' && directory.split('/').includes('..')) {
@@ -29,66 +39,81 @@ function resolveDirectory(directory) {
   return resolve(directory);
 }
 
-// Compat keeps the last spelling of a key. Equal versions under different aliases
-// can also tie, so present the aliases in a stable order on every replica.
-function orderedTargetKeys(names) {
-  const keys = new Map();
-  for (const key of names) keys.set(key.toLowerCase(), key);
-  return keys.keys().toArray().sort().map(name => keys.get(name));
-}
-
-function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }) {
+function resolveBrowserslistOptions({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }) {
   if (ignoreBrowserslistConfig !== null && typeof ignoreBrowserslistConfig != 'boolean') {
     throw new TypeError('[core-js] `ignoreBrowserslistConfig` has to be a boolean or `null`');
   }
-  const nested = targets && typeof targets == 'object' && !Array.isArray(targets) ? targets : null;
-  const browserslistOptions = { ignoreBrowserslistConfig: ignoreBrowserslistConfig ?? false };
+  const nested = isRecord(targets) ? targets : null;
+  const options = { ignoreBrowserslistConfig: ignoreBrowserslistConfig ?? false };
   for (const [name, option] of Object.entries({ configPath, browserslistEnv })) {
     const value = option ?? nested?.[name];
     if (value === null || value === undefined) continue;
     if (typeof value != 'string') throw new TypeError(`[core-js] \`${ name }\` has to be a string or \`null\``);
-    browserslistOptions[name] = value;
+    options[name] = value;
   }
+  return options;
+}
 
-  if (typeof targets == 'string') return Object.freeze({ browsers: targets, ...browserslistOptions });
-  if (Array.isArray(targets)) {
-    const browsers = [...targets];
-    if (browsers.some(query => typeof query != 'string')) throw new TypeError('[core-js] `targets` queries have to be strings');
-    return Object.freeze({ browsers: Object.freeze(browsers), ...browserslistOptions });
+// Compat uses the last spelling. Resolve names before reading any getters.
+function indexTargetKeys(targets, excluded = []) {
+  const keys = new Map();
+  for (const name of Object.keys(targets)) {
+    if (!excluded.includes(name)) keys.set(name.toLowerCase(), name);
   }
+  return keys;
+}
 
-  if (targets !== null) {
-    if (typeof targets != 'object') throw new TypeError('[core-js] `targets` has to be a query, an object or `null`');
-    const names = Object.keys(targets).filter(name => name !== 'configPath'
-      && name !== 'browserslistEnv' && name !== 'ignoreBrowserslistConfig');
-    const keys = orderedTargetKeys(names);
-    const key = keys.find(name => name.toLowerCase() === 'browsers');
-    const engines = keys.filter(name => name !== key);
-    const declared = Object.fromEntries(engines.map(name => [name, targets[name]]));
-    const esmodules = keys.find(name => name.toLowerCase() === 'esmodules');
-    const mode = esmodules && declared[esmodules];
-    if (mode !== null && mode !== undefined && typeof mode != 'boolean' && mode !== 'intersect') {
-      throw new TypeError('[core-js] `targets.esmodules` has to be a boolean or `intersect`');
-    }
-    if (key && mode !== true) {
-      const browsers = targets[key];
-      if (Array.isArray(browsers)) {
-        const queries = [...browsers];
-        if (queries.some(query => typeof query != 'string')) throw new TypeError('[core-js] `targets.browsers` queries have to be strings');
-        declared[key] = Object.freeze(queries);
-      } else if (browsers && typeof browsers == 'object') {
-        declared[key] = Object.freeze(Object.fromEntries(orderedTargetKeys(Object.keys(browsers)).map(name => [name, browsers[name]])));
-      } else if (browsers === null || browsers === undefined || typeof browsers == 'string') declared[key] = browsers;
-      else throw new TypeError('[core-js] `targets.browsers` has to be a query or an object');
-    }
-    Object.assign(declared, browserslistOptions);
-    return Object.freeze(declared);
+// Equal versions under different aliases must break ties the same way on every replica.
+function copyOrderedTargets(targets, keys = indexTargetKeys(targets)) {
+  const names = keys.keys().toArray().sort();
+  return Object.fromEntries(names.map(name => {
+    const key = keys.get(name);
+    return [key, targets[key]];
+  }));
+}
+
+function copyQueries(value, option) {
+  const queries = [...value];
+  if (queries.some(query => typeof query != 'string')) {
+    throw new TypeError(`[core-js] \`${ option }\` queries have to be strings`);
   }
+  return Object.freeze(queries);
+}
 
-  if (ignoreBrowserslistConfig) return null;
-  const projectTargets = targetsParser(browserslistOptions);
+function resolveBrowsers(browsers) {
+  if (browsers === null || browsers === undefined || typeof browsers == 'string') return browsers;
+  if (Array.isArray(browsers)) return copyQueries(browsers, 'targets.browsers');
+  if (isRecord(browsers)) return Object.freeze(copyOrderedTargets(browsers));
+  throw new TypeError('[core-js] `targets.browsers` has to be a query or an object');
+}
+
+function resolveTargetObject(targets) {
+  const keys = indexTargetKeys(targets, BROWSERSLIST_KEYS);
+  const browsersKey = keys.get('browsers');
+  keys.delete('browsers');
+
+  const declared = copyOrderedTargets(targets, keys);
+  const esmodulesKey = keys.get('esmodules');
+  const mode = esmodulesKey && declared[esmodulesKey];
+  if (![undefined, null, true, false, 'intersect'].includes(mode)) {
+    throw new TypeError('[core-js] `targets.esmodules` has to be a boolean or `intersect`');
+  }
+  if (browsersKey && mode !== true) declared[browsersKey] = resolveBrowsers(targets[browsersKey]);
+  return declared;
+}
+
+function resolveTargets(settings) {
+  const { targets } = settings;
+  const options = resolveBrowserslistOptions(settings);
+  if (typeof targets == 'string') return Object.freeze({ browsers: targets, ...options });
+  if (Array.isArray(targets)) return Object.freeze({ browsers: copyQueries(targets, 'targets'), ...options });
+  if (isRecord(targets)) return Object.freeze({ ...resolveTargetObject(targets), ...options });
+  if (targets !== null) throw new TypeError('[core-js] `targets` has to be a query, an object or `null`');
+
+  if (options.ignoreBrowserslistConfig) return null;
+  const projectTargets = targetsParser(options);
   if (projectTargets.size) return Object.fromEntries(projectTargets);
-  const query = browserslist.loadConfig({ path: configPath || '.', env: browserslistEnv || undefined });
+  const query = browserslist.loadConfig({ path: options.configPath || '.', env: options.browserslistEnv || undefined });
   return query === undefined ? null : { browsers: {} };
 }
 
@@ -119,11 +144,7 @@ export default function configure(options, { warn, resolveVersions }) {
     delivery = DELIVERY_DEFAULT,
   } = options;
 
-  const names = new Set();
-  for (let source = options; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
-    for (const name of Object.keys(source)) names.add(name);
-  }
-  for (const name of names) {
+  for (const name of optionNames(options)) {
     if (KNOWN_OPTIONS.has(name)) continue;
     warn(`configure:unknown:${ name }`, `\`${ name }\` is not an option of the service, it was ignored`);
   }

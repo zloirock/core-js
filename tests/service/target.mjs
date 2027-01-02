@@ -1,4 +1,4 @@
-import { deepStrictEqual, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import {
   canonicalEngine,
   compareVersions,
@@ -31,7 +31,8 @@ strictEqual(toTarget('safari', 'tp'), null, 'target-1 #13');
 // gets would then be older than the one they need
 deepStrictEqual(['26.10', '26.2', '26.9'].toSorted(compareVersions), ['26.2', '26.9', '26.10'], 'target-2 #1');
 strictEqual(compareVersions('12', '12.0'), 0, 'target-2 #2');
-strictEqual(compareVersions('12.0.1', '12'), 1, 'target-2 #3');
+ok(compareVersions('12.0.1', '12') > 0, 'target-2 #3: a patch release sorts after the base version');
+ok(compareVersions('12', '12.0.1') < 0, 'target-2: the base version sorts before a patch release');
 
 // the nearest threshold not above a version, over a SORTED list. the matcher answers a request with
 // it and the traffic fold builds the warm-up order with it, so one wrong step here is either the

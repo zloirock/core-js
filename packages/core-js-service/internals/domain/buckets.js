@@ -22,18 +22,18 @@ function toGenerationId({ scope, exclude, targetRange, versions, minify, compres
   hash.update(`@core-js/builder ${ versions.builder }\nminify ${ minify }\n`);
   // Separate generations built with different bundle ID formats.
   hash.update('bundle-id-format 2\n');
-  const names = [...new Set(scope)].sort();
+  const scopeNames = [...new Set(scope)].sort();
   // A string that looks like /pattern/ matches a different set of modules than the RegExp.
   const filters = exclude.map(pattern => typeof pattern == 'string' && pattern.startsWith('/')
     ? `exclude-string ${ pattern }`
     : `exclude ${ pattern }`);
   const exclusions = [...new Set(filters)].sort();
   // Keep existing IDs unless a filter contains the line separator itself.
-  if (names.some(name => name.includes('\n')) || exclusions.some(filter => filter.includes('\n'))) {
-    hash.update(`filters ${ canonical([names, exclusions, targetRange]) }\n`);
+  if (scopeNames.some(name => name.includes('\n')) || exclusions.some(filter => filter.includes('\n'))) {
+    hash.update(`filters ${ canonical([scopeNames, exclusions, targetRange]) }\n`);
   } else {
     hash.update(`targets ${ canonical(targetRange) }\n`);
-    for (const name of names) hash.update(`${ name }\n`);
+    for (const name of scopeNames) hash.update(`${ name }\n`);
     for (const filter of exclusions) hash.update(`${ filter }\n`);
   }
   // Identity-only generations are independent of the compression options format.
@@ -109,9 +109,8 @@ function addSafariFallbacks(entries, baseline, bucketsByModules, listModules) {
     if (modules.length >= available.size || modules.some(name => !available.has(name))) continue;
     const key = serializeSortedModules(modules);
     const existing = bucketsByModules.get(key);
-    if (!existing || Object.keys(existing.targets).every(engine => !RESOLVABLE_ENGINES.has(engine))) {
-      bucketsByModules.set(key, { modules, targets, share: 0 });
-    }
+    if (existing && Object.keys(existing.targets).some(engine => RESOLVABLE_ENGINES.has(engine))) continue;
+    bucketsByModules.set(key, { modules, targets, share: 0 });
   }
 }
 
@@ -136,7 +135,8 @@ export default function buildBuckets({ targets, listModules, versions, minify, s
   const baselineModulesKey = serializeSortedModules(baseline.modules);
   const buckets = [];
   for (const [modulesKey, bucket] of bucketsByModules) {
-    if (Object.keys(bucket.targets).every(engine => !byEngine.has(engine))) continue;
+    const indexed = Object.keys(bucket.targets).some(engine => byEngine.has(engine));
+    if (!indexed) continue;
     bucket.bundleId = modulesKey === baselineModulesKey ? baseline.bundleId : toBundleId(bucket, versions, minify);
     buckets.push(bucket);
   }
