@@ -140,6 +140,7 @@
     - [`Promise.{ allKeyed, allSettledKeyed }`](https://github.com/tc39/proposal-await-dictionary) marked as [shipped](https://bun.com/blog/bun-v1.5#promise-allkeyed)
   - Updated [Electron 47](https://releases.electronjs.org/release/v47.0.0-nightly.20261221) compat data mapping
   - Updated Cloudflare Workers compat data mapping for [workerd 1.20261229.1](https://github.com/cloudflare/workerd/releases/tag/v1.20261229.1)
+  - Added [Meta Quest Browser 158](https://developers.meta.com/vr/downloads/package/browser/158.0/) compat data mapping for `Math.sumPrecise`
   - Fixed Samsung Internet 3.x compat data mapping. `Math.{ expm1, log1p, log2 }`, `Object.{ getOwnPropertyNames, keys }`, `String.{ fromCodePoint, raw }`, `String.prototype.codePointAt` and `Symbol.{ iterator, unscopables }` are marked as supported from 4.0 instead of 3.4
   - Fixed Yandex Browser for Android 19.x compat data mapping. `%TypedArray%.prototype.sort` is marked as supported from 19.6 instead of 19.5
   - `Object.is` marked as properly supported from Hermes 0.13 / React Native 0.75 and no longer marked as supported in Rhino because older Hermes and Rhino treat some equal values as different

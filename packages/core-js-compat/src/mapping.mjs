@@ -547,6 +547,7 @@ export default {
     [154, '154'],
     [156, '156'],
     [157, '157'],
+    [158, '158'],
   ],
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/firefox_android.json
   FirefoxToFirefoxAndroid(firefox) {
