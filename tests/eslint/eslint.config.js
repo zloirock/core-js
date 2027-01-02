@@ -479,7 +479,7 @@ const base = {
   'import/no-absolute-path': ERROR,
   // forbid AMD imports
   'import/no-amd': ERROR,
-  // forbid cycle dependencies
+  // forbid cycle dependencies; CommonJS-only cycles in `core-js` are checked during `npm run prepare`
   'import/no-cycle': [ERROR, { commonjs: true }],
   // disallow duplicate imports and duplicate named re-exports from the same path
   'import/no-duplicates': [ERROR, { considerReexports: true }],
