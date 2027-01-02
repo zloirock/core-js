@@ -2538,6 +2538,8 @@ const tests = {
 
 const globalTests = {
   ...transpiledAndPolyfilled,
+  // Babel needs a separate transform for `export * as`.
+  'es/no-export-ns-from': ERROR,
   // es/no-top-level-await misses `await using`, which leaves async syntax in the test bundle.
   'no-restricted-syntax': [...transpiledAndPolyfilled['no-restricted-syntax'], {
     selector: 'VariableDeclaration[kind="await using"]:not(:function *)',
@@ -2559,10 +2561,17 @@ const globalTests = {
 const pureTests = {
   ...transpiled,
   ...forbidModernBuiltIns,
+  // Babel needs a separate transform for `export * as`.
+  'es/no-export-ns-from': ERROR,
   // Babel's helper for `using` relies on global Symbol.dispose and SuppressedError.
   'es/no-using-declarations': ERROR,
   // Tests use the host timers for timeouts and scheduling.
   'no-restricted-globals': restrictedWebGlobals,
+  // Babel compiles `export *` to Object.keys(...).forEach(...).
+  'no-restricted-syntax': [...transpiled['no-restricted-syntax'], {
+    selector: 'ExportAllDeclaration[exported=null]',
+    message: 'Use named re-exports instead of `export *`',
+  }],
   // Pure tests cannot rely on Object.defineProperties.
   'unicorn/prefer-object-define-properties': OFF,
 };
