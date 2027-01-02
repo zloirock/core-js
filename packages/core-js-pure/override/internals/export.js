@@ -71,7 +71,7 @@ module.exports = function (options, source) {
   var targetPrototype = target.prototype;
 
   var FORCED, USE_NATIVE, VIRTUAL_PROTOTYPE;
-  var key, sourceProperty, targetProperty, nativeProperty, resultProperty, descriptor;
+  var key, sourceProperty, targetProperty, nativeProperty, resultProperty, descriptor, enumerableKey;
 
   for (key in source) {
     FORCED = isForced(GLOBAL ? key : TARGET + (STATIC ? '.' : '#') + key, options.forced);
@@ -103,6 +103,9 @@ module.exports = function (options, source) {
 
     if (options.constructor === true && isCallable(resultProperty) && resultProperty !== nativeProperty) {
       defineBuiltIn(resultProperty, 'prototype', resultProperty.prototype, { nonWritable: true, nonConfigurable: true });
+      // Changing `.prototype` to non-writable switches the constructor to V8 dictionary mode;
+      // enumerating an object inheriting from it restores fast properties.
+      for (enumerableKey in { __proto__: resultProperty }) if (enumerableKey) break;
     }
 
     // add a flag to not completely full polyfills without modifying natives used as is

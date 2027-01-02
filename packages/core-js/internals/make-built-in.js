@@ -40,7 +40,12 @@ var makeBuiltIn = module.exports = function (value, name, options) {
   }
   try {
     if (options && hasOwn(options, 'constructor') && options.constructor) {
-      if (DESCRIPTORS) defineProperty(value, 'prototype', { writable: false });
+      if (DESCRIPTORS) {
+        defineProperty(value, 'prototype', { writable: false });
+        // Changing `.prototype` to non-writable switches the constructor to V8 dictionary mode;
+        // enumerating an object inheriting from it restores fast properties.
+        for (var key in { __proto__: value }) if (key) break;
+      }
     // in V8 ~ Chrome 53, prototypes of some methods, like `Array.prototype.values`, are non-writable
     } else if (value.prototype) value.prototype = undefined;
   } catch (error) { /* empty */ }

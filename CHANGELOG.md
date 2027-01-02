@@ -113,6 +113,7 @@
 - Fixed the `postinstall` message not appearing on NodeJS 0.8 and early 0.9 releases, a regression since 3.3.0
 - Iterators of the `Map` and `Set` polyfills no longer keep entries deleted from the collection in memory, and finished iterators no longer keep the collection itself
 - The `JSON.parse` polyfill uses much less memory for long strings
+- Polyfilled and wrapped constructors no longer switch to the slow dictionary mode in V8
 - `core-js-compat` and `core-js-builder`
   - Engine versions set to `undefined` in `targets` and `targets.browsers` objects are now ignored instead of throwing a `RangeError`
 - Compat data improvements:
