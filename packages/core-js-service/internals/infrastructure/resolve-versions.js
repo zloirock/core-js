@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import builder from '@core-js/builder/package.json' with { type: 'json' };
 import { normalizeCoreJSVersion } from '@core-js/compat/helpers';
+import compat from '@core-js/compat/package.json' with { type: 'json' };
 
-const require = createRequire(import.meta.url);
 const requireFromBuilder = createRequire(import.meta.resolve('@core-js/builder'));
 
 export default function resolveVersions() {
@@ -11,13 +11,7 @@ export default function resolveVersions() {
   normalizeCoreJSVersion(coreJS);
   return {
     coreJS,
-    // Read each unexported manifest beside a public entry point.
-    compat: manifest('@core-js/compat/compat'),
-    builder: manifest('@core-js/builder'),
+    compat: compat.version,
+    builder: builder.version,
   };
-}
-
-function manifest(entry) {
-  // eslint-disable-next-line import/no-dynamic-require -- the manifest is found beside the entry
-  return require(join(dirname(require.resolve(entry)), 'package.json')).version;
 }

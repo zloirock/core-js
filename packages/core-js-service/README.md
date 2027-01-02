@@ -2,7 +2,7 @@
 
 Serves a core-js bundle selected for the visitor's browser. Supply the complete list of core-js modules the application may use (`scope`) **before** the application build filters modules by browser target. Unrecognized browsers receive the **baseline**, a bundle covering the declared browsers recognized by core-js compat.
 
-Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and TypeScript declarations. Install optional dependencies for your platform. Importing the service loads the native Rolldown and SWC bindings even with a warm disk cache. The service plans and builds with the version of core-js installed for `@core-js/builder`.
+Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and TypeScript declarations. Install optional dependencies for your platform. Building a non-empty bundle loads Rolldown and, when minification or syntax transforms are needed, SWC. Reusing cached bundles requires neither native binding. The service plans and builds with the version of core-js installed for `@core-js/builder`.
 
 ## Usage
 
