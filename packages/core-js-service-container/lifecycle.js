@@ -6,8 +6,10 @@ function isCancellation(error, signal) {
   return signal?.aborted && (error === signal.reason || error?.name === 'AbortError' || error === PLANNER_CLOSED);
 }
 
-function isReadError(error) {
-  return typeof error?.syscall === 'string';
+function readFailureKey(error) {
+  const errors = error instanceof AggregateError ? error.errors : [error];
+  if (!errors.length || errors.some(item => typeof item?.syscall !== 'string')) return;
+  return JSON.stringify(errors.map(({ code, syscall, path, message }) => [code, syscall, path, message]));
 }
 
 async function observe(promise) {
@@ -49,9 +51,8 @@ export default function createLifecycle({ load, createService, log, retryManifes
       modules = await load();
     } catch (error) {
       if (isCancellation(error, shutdownSignal) || isCancellation(error, withdrawalSignal)) return;
-      const errors = error instanceof AggregateError ? error.errors : [error];
-      if (retryManifestRead && errors.length && errors.every(isReadError)) {
-        const failure = JSON.stringify(errors.map(({ code, syscall, path, message }) => [code, syscall, path, message]));
+      const failure = retryManifestRead ? readFailureKey(error) : undefined;
+      if (failure !== undefined) {
         if (failure !== lastReadFailure) fail('manifest_unavailable', error);
         lastReadFailure = failure;
         return false;

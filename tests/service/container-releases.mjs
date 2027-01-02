@@ -1408,6 +1408,37 @@ try {
     }
     await registry.scan();
     strictEqual(registry.status().state, 'ready', 'container-releases-2: the directory link is readable again');
+
+    const missingLink = mock.method(fs.promises, 'lstat', async name => {
+      if (name === directoryLink) throw Object.assign(new Error('missing link'), { code: 'ENOENT' });
+      return lstat(name);
+    });
+    syncBuiltinESMExports();
+    try {
+      for (const scan of [1, 2]) {
+        await registry.scan();
+        strictEqual(registry.status().errorCode, 'releases_unavailable', `container-releases-2: report the missing link on scan ${ scan }`);
+        strictEqual(registry.get('current'), current, `container-releases-3: remember the listed directory link on scan ${ scan }`);
+      }
+    } finally {
+      missingLink.mock.restore();
+      syncBuiltinESMExports();
+    }
+    await registry.scan();
+    strictEqual(registry.status().state, 'ready', 'container-releases-2: the link is visible again');
+    strictEqual(registry.get('current'), current, 'container-releases-3: the same release remains available');
+
+    const target = join(releases, 'directory.json');
+    const hidden = join(releases, 'directory.hidden');
+    await rename(target, hidden);
+    await registry.scan();
+    strictEqual(registry.status().errorCode, 'releases_unavailable', 'container-releases-2: report the missing directory target');
+    strictEqual(registry.get('current'), undefined, 'container-releases-3: a dangling marker past its deadline blocks the release');
+    await rename(hidden, target);
+    await registry.scan();
+    strictEqual(registry.status().state, 'ready', 'container-releases-2: the directory target is visible again');
+    strictEqual(registry.get('current'), current, 'container-releases-3: restoring the target makes the release available again');
+
     const linkPath = join(releases, 'linked.json');
     const lifecycle = registry.get('linked');
     const priorIncidents = incidents.length;

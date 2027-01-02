@@ -64,14 +64,34 @@ for (const stage of ['load', 'createService']) {
     controller.abort();
     if (outcome === 'cancelled') pending.reject(stage === 'load' ? controller.signal.reason : PLANNER_CLOSED);
     else if (outcome === 'failed') pending.reject(new Error(stage));
-    else pending.resolve(stage === 'load' ? [] : {
-      ...run.service,
-      plan: { baseline: { bundleId: 'baseline' } },
-      bundles: { has() { run.calls.push('read'); } },
-    });
+    else if (stage === 'load') pending.resolve([]);
+    else {
+      const reading = deferred();
+      const discovery = deferred();
+      function readCache() {
+        reading.resolve();
+        return discovery.promise;
+      }
+
+      pending.resolve({
+        ...run.service,
+        plan: { baseline: { bundleId: 'baseline' } },
+        bundles: {
+          generation: 'current',
+          encodings: ['identity'],
+          async has() { await readCache(); return false; },
+          get: readCache,
+          modules: readCache,
+        },
+      });
+      await Promise.race([reading.promise, started]);
+      await settled();
+      const state = await Promise.race([started, Promise.resolve('pending')]);
+      discovery.resolve(null);
+      strictEqual(state, 'pending', 'container-process-2: shutdown waits for cache discovery');
+    }
     await started;
     const expected = stage === 'load' ? ['load'] : ['load', ['create', ['es.array.at']]];
-    if (outcome === 'completed' && stage === 'createService') expected.push('read');
     deepStrictEqual(run.calls, expected, `container-process-2: stop during ${ stage }`);
     if (outcome === 'failed') {
       const code = stage === 'load' ? 'manifest_invalid' : 'plan_failed';
@@ -148,15 +168,15 @@ for (const source of ['shutdown', 'shutdown with withdrawal signal', 'withdrawal
     }),
   });
   await paused.prepareBaseline(source === 'shutdown' ? undefined : removal.signal);
-  strictEqual(receivedSignal.aborted, false, 'container-process-2: the queue is initially active');
+  const rule = source === 'withdrawal' ? 'container-releases-5' : 'container-process-2';
+  strictEqual(receivedSignal.aborted, false, `${ rule }: the queue is active before ${ source }`);
   if (source === 'withdrawal') removal.abort();
   else shutdown.abort();
-  const rule = source === 'withdrawal' ? 'container-releases-5' : 'container-process-2';
   strictEqual(receivedSignal.aborted, true, `${ rule }: forward ${ source } to the bucket queue`);
   await settled();
-  strictEqual(hasResumed, true, 'container-lifecycle-1 #13: cancellation releases the parked warm-up');
+  strictEqual(hasResumed, true, `${ rule }: ${ source } releases the parked warm-up`);
   await paused.start();
-  deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, 'container-lifecycle-1 #12: a cancelled warm-up keeps the baseline available');
+  deepStrictEqual(paused.status(), { state: 'ready', baselineReady: true, fullyWarmed: false }, `container-lifecycle-1 #12: ${ source } keeps the baseline available`);
 }
 
 const withdrawn = fixture();

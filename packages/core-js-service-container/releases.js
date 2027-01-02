@@ -5,6 +5,17 @@ import report from './report.js';
 const RELEASE_FILE = /^(?<release>[0-9a-z][-0-9a-z]{0,63})\.(?:json|retired\.(?<timestamp>0|[1-9]\d{0,11}))$/;
 const POLL_INTERVAL = 1000;
 
+function sameError(previous, error) {
+  return previous && previous.code === error.code && previous.syscall === error.syscall && previous.message === error.message;
+}
+
+// A failed lstat tells us nothing new. A failed stat at least identifies a symlink.
+function keepNonFileKind(previousKind, fromLinkTarget, missing) {
+  if (previousKind === 'other') return !fromLinkTarget;
+  if (previousKind === 'link-other') return !fromLinkTarget || !missing;
+  return false;
+}
+
 function schedulePoll(poll) {
   const timer = setTimeout(poll, POLL_INTERVAL).unref();
   return () => clearTimeout(timer);
@@ -99,8 +110,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
 
   function reportFailures(failures) {
     for (const [name, error] of failures) {
-      const previous = scanFailures?.get(name);
-      if (previous && previous.code === error.code && previous.syscall === error.syscall && previous.message === error.message) continue;
+      if (sameError(scanFailures?.get(name), error)) continue;
       report(() => log('releases_unavailable', error), 'service container releases_unavailable', error);
     }
     scanFailures = failures;
@@ -184,12 +194,11 @@ export default function createReleases({ directory, retentionSeconds, createLife
     const failures = new Map();
 
     // A published name can outlive its target during a projected volume update.
-    function recordEntryError(name, release, retiredAt, error, link = false) {
+    function recordEntryError(name, release, retiredAt, error, fromLinkTarget = false) {
       const missing = error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP';
       const previousKind = knownEntries.get(name);
       // A directory name alone cannot establish a retirement deadline.
-      if ((!link && previousKind === 'other')
-        || (previousKind === 'link-other' && (!link || !missing))) {
+      if (keepNonFileKind(previousKind, fromLinkTarget, missing)) {
         seenEntries.set(name, previousKind);
         failures.set(name, error);
         return;
@@ -198,7 +207,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
       if (known) seenEntries.set(name, 'file');
 
       if (retiredAt !== Infinity) recordRetirement(unconfirmed, release, retiredAt);
-      if (link && !known && missing && !isExpired(retiredAt)) return;
+      if (fromLinkTarget && !known && missing && !isExpired(retiredAt)) return;
 
       unreadable.add(release);
       if (retiredAt === Infinity) {
