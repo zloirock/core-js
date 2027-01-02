@@ -51,7 +51,8 @@ try {
 const modern = await build({ modules, targets: { chrome: '120' } });
 const empty = await build({ modules: [], targets: { ie: '11' } });
 
-ok(empty.length, 'buckets-2 #8: an empty bucket has a bundle');
+strictEqual(typeof empty, 'string', 'buckets-2 #8: an empty bucket has a script');
+doesNotThrow(() => parse(empty, { ecmaVersion: 5 }), 'builder-2: an empty scope produces valid ES5');
 for (const [bucket, script] of [['Chrome 120', modern], ['empty scope', empty]]) {
   const context = loadBundle(script);
   ok(runInContext('Array.prototype.at === undefined && Object.groupBy === undefined', context), `builder-1 #3: ${ bucket }`);

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 import { request } from 'node:http';
 import { promisify } from 'node:util';
+import { createContext, runInContext } from 'node:vm';
 import { gunzip } from 'node:zlib';
 import fastify from 'fastify';
 import createService from '@core-js/service';
@@ -109,7 +110,7 @@ try {
   deepStrictEqual(JSON.parse((await server.get('/status')).body), status, 'container-http-1 #8');
   Object.assign(status, { state: 'error', fullyWarmed: false, errorCode: 'bundle_build_failed' });
   deepStrictEqual(JSON.parse((await server.get('/status')).body), status, 'container-http-1 #9');
-  strictEqual((await server.get('/polyfills.js')).status, 200, 'container-http-1 #10');
+  strictEqual((await server.get('/polyfills.js')).status, 200, 'container-lifecycle-2: keep serving scripts after a bucket failure');
 } finally {
   await server.app.close();
 }
@@ -335,7 +336,11 @@ try {
   ok(identity.headers.etag, 'container-http-2: the fallback has an identity ETag');
   deepStrictEqual(identity.body, await decompress(script.body), 'container-http-2: fallback representations agree');
   notStrictEqual(identity.headers.etag, script.headers.etag, 'container-http-2 #22');
-  ok(identity.body.includes(Buffer.from('core-js')), 'container-http-2 #23');
+  const context = createContext();
+  runInContext('delete Array.prototype.at; delete Object.groupBy;', context);
+  runInContext(identity.body.toString(), context);
+  strictEqual(runInContext('[1, 2].at?.(-1)', context), 2, 'container-http-2 #23: the baseline supplies Array.prototype.at');
+  strictEqual(runInContext('Object.groupBy?.([2], String)[2][0]', context), 2, 'container-http-2: the baseline supplies Object.groupBy');
   await real.start();
   const warm = await live.get('/polyfills.js', { ...headers, 'if-none-match': script.headers.etag });
   strictEqual(warm.status, 200, 'container-http-2 #26');

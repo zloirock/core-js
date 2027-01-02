@@ -89,13 +89,13 @@ function handler({ ready = ['base identity', 'base gzip', 'warm identity', 'warm
 }
 
 function answer(headers = {}, initialResponseHeaders = {}) {
-  const response = { statusCode: 0, headers: { ...initialResponseHeaders }, body: undefined };
+  const response = { statusCode: 0, headers: {}, body: undefined };
 
-  response.removeHeader = name => { delete response.headers[name]; };
-  response.getHeader = name => response.headers[name];
+  response.removeHeader = name => { delete response.headers[name.toLowerCase()]; };
+  response.getHeader = name => response.headers[name.toLowerCase()];
   response.setHeader = (name, value) => {
     strictEqual(response.ended, undefined, 'serve-1: write headers before ending the response');
-    response.headers[name] = value;
+    response.headers[name.toLowerCase()] = typeof value == 'number' ? String(value) : value;
   };
   response.end = body => {
     strictEqual(response.ended, undefined, 'serve-1: end the response once');
@@ -103,6 +103,7 @@ function answer(headers = {}, initialResponseHeaders = {}) {
     response.body = body;
   };
 
+  for (const [name, value] of Object.entries(initialResponseHeaders)) response.setHeader(name, value);
   return { request: { headers }, response };
 }
 
@@ -177,6 +178,7 @@ for (const wrap of [targets => targets, browsers => ({ browsers })]) {
 }
 
 function varyFields(response) {
+  if (!response.headers.vary) return [];
   return response.headers.vary.toLowerCase().split(',').map(field => field.trim()).sort();
 }
 
@@ -193,7 +195,7 @@ strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=ut
 strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'script responses disable MIME sniffing');
 deepStrictEqual(varyFields(ok200.response), ['accept-encoding'], 'serve-1 #25');
 strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve-2 #29');
-strictEqual(ok200.response.headers['content-length'], GZIP.length, 'Content-Length matches the response bytes');
+strictEqual(ok200.response.headers['content-length'], String(GZIP.length), 'Content-Length matches the response bytes');
 strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve-1 #26');
 
 const inheritedHeaders = { 'transfer-encoding': 'chunked', trailer: 'X-Check', 'content-type': 'text/plain', 'content-encoding': 'gzip', 'content-length': 42, etag: '"old"' };
@@ -215,15 +217,16 @@ strictEqual(revalidated.response.statusCode, 304, 'serve-1 #28');
 strictEqual(revalidated.response.headers['cache-control'], ok200.response.headers['cache-control'], 'serve-1 #40');
 strictEqual(revalidated.response.body, undefined, 'serve-1 #29');
 
-for (const name of ['content-type', 'content-length', 'content-encoding', 'transfer-encoding', 'trailer']) {
-  strictEqual(revalidated.response.headers[name], undefined, `serve-1: drop inherited ${ name } on 304`);
+const omittedOn304 = ['content-type', 'content-length', 'content-encoding', 'transfer-encoding', 'trailer', 'location'];
+for (const name of omittedOn304) {
+  strictEqual(revalidated.response.headers[name], undefined, `serve-1: omit ${ name } on 304`);
 }
 const missingHead = answer({}, inheritedHeaders);
 await serve({ ...missingHead.request, method: 'HEAD' }, missingHead.response, 'missingHead');
 strictEqual(missingHead.response.statusCode, 404, 'serve-2: HEAD reports the missing ID');
 strictEqual(missingHead.response.ended, true, 'serve-1: finish the HEAD response');
 strictEqual(missingHead.response.body, undefined, 'serve-1: no HEAD error body');
-strictEqual(missingHead.response.headers['content-length'], 0, 'serve-1: an empty HEAD error has no payload');
+strictEqual(missingHead.response.headers['content-length'], '0', 'serve-1: an empty HEAD error has no payload');
 for (const name of ['content-type', 'content-encoding', 'etag', 'transfer-encoding', 'trailer']) {
   strictEqual(missingHead.response.headers[name], undefined, `serve-1: drop inherited ${ name } on errors`);
 }
@@ -407,15 +410,18 @@ strictEqual(first.response.headers['x-content-type-options'], 'nosniff', 'serve-
 strictEqual(first.response.headers['content-encoding'], 'gzip', 'serve-4 #7');
 strictEqual(first.response.headers.etag, '"g1-warm-gzip-fixture"', 'serve-3 #1');
 
-for (const [send, get, rule] of [[serve, ok200, 'serve-1'], [script.serveScript, first, 'serve-4']]) {
+for (const [route, send, get, rule] of [
+  ['serve', serve, ok200, 'serve-1'],
+  ['serveScript', script.serveScript, first, 'serve-4'],
+]) {
   const alias = answer({ 'accept-encoding': 'x-gzip, identity;q=0' });
   delete alias.response.removeHeader;
   await send(alias.request, alias.response, 'warm');
-  strictEqual(alias.response.headers['content-encoding'], 'gzip', 'serve-2: reply to x-gzip with gzip');
+  strictEqual(alias.response.headers['content-encoding'], 'gzip', `serve-2: ${ route } replies to x-gzip with gzip`);
   for (const header of ['gzip;q=0, x-gzip, identity;q=0', 'x-gzip, gzip;q=0, identity;q=0']) {
     const conflict = answer({ 'accept-encoding': header });
     await send(conflict.request, conflict.response, 'warm');
-    strictEqual(conflict.response.statusCode, 406, 'serve-2: explicit gzip overrides its alias');
+    strictEqual(conflict.response.statusCode, 406, `serve-2: ${ route } prefers explicit gzip for ${ header }`);
   }
 
   for (const [header, expected] of [
@@ -428,9 +434,9 @@ for (const [send, get, rule] of [[serve, ok200, 'serve-1'], [script.serveScript,
   ]) {
     const { request, response } = answer({ 'accept-encoding': header });
     await send(request, response, 'warm');
-    strictEqual(response.statusCode, 200, `serve-2: accept ${ header }`);
-    strictEqual(response.headers['content-encoding'] ?? 'identity', expected, `serve-2: select by weight for ${ header }`);
-    strictEqual(Buffer.compare(response.body, expected === 'gzip' ? GZIP : IDENTITY), 0, `serve-2: send matching bytes for ${ header }`);
+    strictEqual(response.statusCode, 200, `serve-2: ${ route } accepts ${ header }`);
+    strictEqual(response.headers['content-encoding'] ?? 'identity', expected, `serve-2: ${ route } selects by weight for ${ header }`);
+    strictEqual(Buffer.compare(response.body, expected === 'gzip' ? GZIP : IDENTITY), 0, `serve-2: ${ route } sends matching bytes for ${ header }`);
   }
 
   const varied = answer(get.request.headers, { vary: ['Origin', 'X-Mode'] });
@@ -438,16 +444,16 @@ for (const [send, get, rule] of [[serve, ok200, 'serve-1'], [script.serveScript,
   deepStrictEqual(varyFields(varied.response), [...varyFields(get.response), 'origin', 'x-mode'].sort(), `${ rule }: extend an array of Vary fields`);
   const head = answer(get.request.headers);
   await send({ ...head.request, method: 'HEAD' }, head.response, 'warm');
-  strictEqual(head.response.ended, true, 'serve-1: finish HEAD');
-  strictEqual(head.response.statusCode, get.response.statusCode, 'serve-1 #4');
-  deepStrictEqual(head.response.headers, get.response.headers, 'serve-1 #5');
-  strictEqual(head.response.body, undefined, 'serve-1 #6');
+  strictEqual(head.response.ended, true, `serve-1: ${ route } finishes HEAD`);
+  strictEqual(head.response.statusCode, get.response.statusCode, `serve-1 #4: ${ route }`);
+  deepStrictEqual(head.response.headers, get.response.headers, `serve-1 #5: ${ route }`);
+  strictEqual(head.response.body, undefined, `serve-1 #6: ${ route }`);
 
   const identity = answer({ 'accept-encoding': ['gzip;q=0', 'identity'] });
   delete identity.response.removeHeader;
   await send(identity.request, identity.response, 'warm');
-  strictEqual(identity.response.statusCode, 200, 'serve-2 #11');
-  strictEqual(identity.response.headers['content-encoding'], undefined, 'serve-2 #12');
+  strictEqual(identity.response.statusCode, 200, `serve-2 #11: ${ route }`);
+  strictEqual(identity.response.headers['content-encoding'], undefined, `serve-2 #12: ${ route }`);
   const conditional = answer(Object.freeze({
     'accept-encoding': 'gzip',
     'AcCePt-EnCoDiNg': ['identity'],
@@ -455,41 +461,46 @@ for (const [send, get, rule] of [[serve, ok200, 'serve-1'], [script.serveScript,
   }));
   delete conditional.response.removeHeader;
   await send(conditional.request, conditional.response, 'warm');
-  strictEqual(conditional.response.statusCode, 304, 'serve-1 #16');
-  strictEqual(conditional.response.headers.etag, identity.response.headers.etag, 'serve-1 #17');
+  strictEqual(conditional.response.statusCode, 304, `serve-1 #16: ${ route }`);
+  strictEqual(conditional.response.headers.etag, identity.response.headers.etag, `serve-1 #17: ${ route }`);
   const refusedList = answer({ 'accept-encoding': ['*;q=0'] });
   delete refusedList.response.removeHeader;
   await send(refusedList.request, refusedList.response, 'warm');
-  strictEqual(refusedList.response.ended, true, 'serve-2: finish a 406 response');
-  strictEqual(refusedList.response.statusCode, 406, 'serve-2 #13');
+  strictEqual(refusedList.response.ended, true, `serve-2: ${ route } finishes a 406 response`);
+  strictEqual(refusedList.response.statusCode, 406, `serve-2 #13: ${ route }`);
 
   const tag = get.response.headers.etag;
   const other = `"${ 'x'.repeat(1024 - tag.length - '"", '.length) }"`;
-  for (const [method, validator, status] of [
-    ['GET', '*', 304],
-    ['HEAD', get.response.headers.etag, 304],
-    ['POST', get.response.headers.etag, 412],
-    ['PUT', '*', 412],
-    ['POST', '"stale"', 200],
-    ['GET', ['"other"', `W/${ get.response.headers.etag }`], 304],
-    ['POST', ['*'], 412],
-    ['GET', tag.padEnd(1024), 304],
-    ['GET', tag.padEnd(1025), 200],
-    ['GET', [other, tag], 304],
-    ['GET', [tag, ` ${ other }`], 200],
+  for (const [method, validator, status, variant] of [
+    ['GET', '*', 304, 'wildcard'],
+    ['HEAD', tag, 304, 'matching tag'],
+    ['POST', tag, 412, 'matching tag'],
+    ['PUT', '*', 412, 'wildcard'],
+    ['POST', '"stale"', 200, 'stale tag'],
+    ['GET', ['"other"', `W/${ tag }`], 304, 'weak match in list'],
+    ['POST', ['*'], 412, 'wildcard in list'],
+    ['GET', tag.padEnd(1024), 304, 'tag at limit'],
+    ['GET', tag.padEnd(1025), 200, 'tag over limit'],
+    ['GET', [other, tag], 304, 'list at limit'],
+    ['GET', [tag, ` ${ other }`], 200, 'list over limit'],
   ]) {
+    const context = `${ route } ${ method } ${ variant }`;
     const { request, response } = answer({ ...get.request.headers, 'if-none-match': validator });
     await send({ ...request, method }, response, 'warm');
-    strictEqual(response.statusCode, status, 'serve-1 #12');
-    if (status === 200) strictEqual(Buffer.compare(response.body, GZIP), 0, 'serve-1 #13');
-    else strictEqual(response.body, undefined, 'serve-1 #13');
-    strictEqual(response.ended, true, 'serve-1: finish conditional requests');
+    strictEqual(response.statusCode, status, `serve-1 #12: ${ context }`);
+    if (status === 200) strictEqual(Buffer.compare(response.body, GZIP), 0, `serve-1 #13: ${ context }`);
+    else strictEqual(response.body, undefined, `serve-1 #13: ${ context }`);
+    strictEqual(response.ended, true, `serve-1: finish ${ context }`);
     if (status === 304) {
-      const { etag, vary } = get.response.headers;
-      deepStrictEqual(response.headers, { etag, vary, 'cache-control': get.response.headers['cache-control'] }, 'serve-1: revalidate without representation headers');
+      strictEqual(response.headers.etag, tag, `serve-1: ${ context } keeps the ETag`);
+      deepStrictEqual(varyFields(response), varyFields(get.response), `serve-1: ${ context } keeps the Vary fields`);
+      strictEqual(response.headers['cache-control'], get.response.headers['cache-control'], `serve-2: ${ context } keeps the cache policy`);
+      for (const name of omittedOn304) {
+        strictEqual(response.headers[name], undefined, `serve-1: ${ context } omits ${ name } on 304`);
+      }
     } else if (status === 412) {
-      strictEqual(response.headers['content-encoding'], undefined, 'serve-1 #14');
-      strictEqual(response.headers['cache-control'], 'private, no-store', 'serve-2: do not cache a failed precondition');
+      strictEqual(response.headers['content-encoding'], undefined, `serve-1 #14: ${ context }`);
+      strictEqual(response.headers['cache-control'], 'private, no-store', `serve-2: do not cache ${ context }`);
     }
   }
 }

@@ -1443,8 +1443,8 @@ async function withReadFailure({ method, file, persistent = false, code = 'EIO' 
 async function checkRetainedResponse(initial, next, encoding) {
   const id = initial.plan.baseline.bundleId;
   const response = {
-    setHeader(name, value) { this[name] = value; },
-    getHeader(name) { return this[name]; },
+    setHeader(name, value) { this[name.toLowerCase()] = value; },
+    getHeader(name) { return this[name.toLowerCase()]; },
     end(body) { this.body = body; },
   };
   await next.serve({ headers: { 'accept-encoding': encoding } }, response, id);
