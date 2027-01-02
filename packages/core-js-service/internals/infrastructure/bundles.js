@@ -50,7 +50,6 @@ export default function createBundles({
   const root = directory === null ? null : cachePath(directory, 'core-js-service');
 
   const writeRetries = createRetryDelays();
-  let previousPublication;
   let activating;
   let current;
   let cleanup;
@@ -103,8 +102,8 @@ export default function createBundles({
     },
 
     async activate() {
-      if (root === null) return;
       await loaded;
+      if (!current) return;
       try {
         await ensureActivated();
       } catch (error) {
@@ -127,10 +126,9 @@ export default function createBundles({
     },
 
     async prune() {
-      if (root === null || retain === null) return [];
-
+      if (retain === null) return [];
       await loaded;
-      if (current.activationError || (!activated && !current.files?.length)) return [];
+      if (!current || current.activationError || (!activated && !current.files?.length)) return [];
       const { removed, failure } = await pruneGenerations(cleanup, writeRetries);
       if (failure) {
         warn('bundles:no-prune', `cache cleanup could not finish in ${ directory } (${ failure.message })`);
@@ -168,16 +166,18 @@ export default function createBundles({
 
   async function loadFromDisk() {
     if (root === null) return;
-    const snapshot = await discoverGenerations(root, generation, retain, readMetadata);
-    current = snapshot.current;
+    const snapshot = await discoverGenerations(root, generation, retain, hasMetadata);
     cleanup = snapshot.cleanup;
-    if (retain > 0 && cleanup.unordered.length && !current.activationError) {
+    if (retain > 0 && cleanup.unordered.length && !snapshot.current.activationError) {
       warn('bundles:no-order', `kept generations with unknown order in ${ directory }: ${ cleanup.unordered.join(', ') }`);
     }
     if (snapshot.readError) {
       warn('bundles:no-read', `a generation could not be read from ${ directory } (${ snapshot.readError.message })`);
     }
-    if (current.files) await loadGeneration(current);
+    if (!snapshot.current.listingError) {
+      current = snapshot.current;
+      if (current.files) await loadGeneration(current);
+    }
     if (loadRetained) {
       for (const previous of snapshot.retained) await loadGeneration(previous);
     }
@@ -185,8 +185,16 @@ export default function createBundles({
 
   function needsBundle(id) {
     const bundle = memory.get(id);
-    if (plannedModules.has(id) && bundle?.hasAllCurrentEncodings) return false;
-    return bundle?.representations.size !== ENCODINGS.length;
+    if (!bundle) return true;
+    if (plannedModules.has(id) && bundle.hasAllCurrentEncodings) return false;
+    return bundle.representations.size !== ENCODINGS.length;
+  }
+
+  async function hasMetadata(entry) {
+    // Resume this scan only if the selected generation is loaded into memory.
+    entry.remainingMetadata = readMetadata(entry);
+    entry.firstMetadata = (await entry.remainingMetadata.next()).value;
+    return !!entry.firstMetadata;
   }
 
   async function * readMetadata(entry) {
@@ -217,7 +225,8 @@ export default function createBundles({
 
     for (const encoding of isCurrent ? encodings : ENCODINGS) {
       const needed = bundles.values().filter(({ id, digests, broken }) => {
-        return !broken && isDigest(digests[encoding]) && !memory.get(id)?.representations.has(encoding);
+        if (broken || !isDigest(digests[encoding])) return false;
+        return !memory.get(id)?.representations.has(encoding);
       });
       function pathFor({ id }) {
         return cachePath(entry.folder, id + REPRESENTATIONS[encoding].extension);
@@ -268,38 +277,22 @@ export default function createBundles({
     }
   }
 
-  async function checkPublication() {
-    const listing = await readWithRetry(readdir, current.folder, writeRetries);
-    if (listing.value) return listing.value.some(file => file.endsWith('.json'));
-
-    // A directory without read permission can still allow repairs by file name.
-    // Until activation nothing writes here, so later attempts can skip known misses.
-    current.uncheckedIds ??= new Set(plannedModules.keys());
-    for (const id of current.uncheckedIds) {
-      const metadata = await readWithRetry(lstat, cachePath(current.folder, `${ id }.json`), writeRetries);
-      if (metadata.error) throw metadata.error;
-      if (metadata.value?.isFile()) return true;
-      current.uncheckedIds.delete(id);
-    }
-    throw listing.error ?? new Error('Missing generation directory');
-  }
-
   async function ensureActivated() {
-    if (current.activationError) throw current.activationError;
-    if (activated) return;
-    if (activating) {
-      try {
-        return await activating;
-      } catch {
-        // The initiating writer reports the failure. Let another writer try again.
-        return ensureActivated();
+    while (!activated) {
+      if (current.activationError) throw current.activationError;
+      if (activating) {
+        try {
+          await activating;
+        } catch { /* Only the initiating writer reports the failure. */ }
+        continue;
       }
-    }
-    activating = activateGeneration();
-    try {
-      await activating;
-    } finally {
-      activating = undefined;
+      activating = activateGeneration();
+      try {
+        await activating;
+        activated = true;
+      } finally {
+        activating = undefined;
+      }
     }
   }
 
@@ -308,21 +301,24 @@ export default function createBundles({
     const { value, error } = await readWithRetry(lstat, current.folder, writeRetries);
     if (!value?.isDirectory()) throw error ?? new Error('Invalid generation directory');
 
-    // A failed scan can leave a reused ID in the history even if its directory is empty.
-    const hasHistory = current.confirmed.includes(generation) || current.recovering.includes(generation);
-    if (hasHistory && !current.files?.length) {
-      previousPublication ??= await checkPublication();
-      if (!previousPublication) {
+    // A failed lstat during discovery may have hidden an empty directory with a reused ID.
+    if (current.needsListing) {
+      const listing = await readWithRetry(readdir, current.folder, writeRetries);
+      if (!listing.value) {
+        current.activationError = listing.error ?? new Error('Missing generation directory');
+        throw current.activationError;
+      }
+      current.needsListing = false;
+      if (listing.value.every(file => !file.endsWith('.json'))) {
         current.confirmed = current.confirmed.filter(id => id !== generation);
         current.recovering = current.recovering.filter(id => id !== generation);
       }
     }
     await recordActivation(current, writeRetries);
-    activated = true;
   }
 
   async function writeBundle(bundleId, { modules, representations }) {
-    if (root === null) return;
+    if (!current) return;
     try {
       await ensureActivated();
       const { folder } = current;

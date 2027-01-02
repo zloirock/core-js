@@ -132,7 +132,11 @@ Use a writable filesystem that supports renaming directories within the cache. C
 
 The service retries failed disk reads once, waiting briefly for file locks or exhausted file descriptors. If the order file is missing or fails structural validation, the service starts a new history. It cannot detect changes that leave the structure valid. For positive retention it warns and loads unlisted generations last, outside the limit, until enough newer generations have been confirmed to fill both groups. Restarting one of those generations preserves its protection until it completes or both groups fill.
 
-If the order file remains unreadable after a retry, the service warns and can still use readable cached bundles. It keeps new builds in memory and skips disk writes and cleanup until you restart it. If a generation directory remains inaccessible, the service warns at load time and uses the other readable bundles. With positive retention, an incomplete scan of previous generations defers their removal. Disk use can grow until you restore access. With `retain: 0`, the service can still remove accessible generations after a successful scan of the cache root.
+If the service still cannot read the order file or list the current generation's directory after a retry, it warns and uses any readable cached bundles. It keeps new builds in memory and skips disk writes and cleanup until you restart it.
+
+With positive or unlimited retention, the service warns at load time if a previous generation is inaccessible and uses the other readable bundles. If `retain` is positive, an incomplete scan defers removal of previous generations and disk use can grow until you restore access. With `retain: null`, cleanup is always disabled.
+
+With `retain: 0`, the service skips loading previous generations. It reports inaccessible ones only if cleanup runs and can still remove accessible ones after a successful scan of the cache root.
 
 Upgrading only Rolldown or SWC does not change bundle IDs. To deploy changed output, use a fresh cache directory and a new public route so previously cached URLs keep their original bytes.
 

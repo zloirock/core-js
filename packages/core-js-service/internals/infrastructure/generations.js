@@ -137,24 +137,26 @@ async function readOrder(path, retries) {
 
 // A missing dist in dist/../cache hides an existing cache until the first mkdir.
 // Cancel only missing segments. The OS must still resolve '..' after a symlink.
-async function listRoot(root) {
-  if (sep === '/' && root.startsWith('/') && root.split('/').includes('..')) {
-    const parts = [];
-    for (const part of root.split('/')) {
-      if (!part || part === '.') continue;
-      if (part === '..' && parts.length && parts.at(-1) !== '..') {
-        try {
-          await lstat(`/${ parts.join('/') }`);
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-          parts.pop();
-          continue;
-        }
+async function collapseMissingParents(root) {
+  const parts = [];
+  for (const part of root.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..' && parts.length && parts.at(-1) !== '..') {
+      try {
+        await lstat(`/${ parts.join('/') }`);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        parts.pop();
+        continue;
       }
-      parts.push(part);
     }
-    root = `/${ parts.join('/') }`;
+    parts.push(part);
   }
+  return `/${ parts.join('/') }`;
+}
+
+async function listRoot(root) {
+  if (sep === '/' && root.startsWith('/') && root.split('/').includes('..')) root = await collapseMissingParents(root);
   try {
     return { root, entries: await readdir(root) };
   } catch (error) {
@@ -163,11 +165,11 @@ async function listRoot(root) {
   }
 }
 
-async function scanGenerations(root, generation, retain) {
+async function scanGenerations(configuredRoot, generation, retain) {
   const retries = createRetryDelays();
   const name = `${ generation }.v5`;
-  const listing = await readWithRetry(listRoot, root, retries);
-  root = listing.value?.root ?? root;
+  const listing = await readWithRetry(listRoot, configuredRoot, retries);
+  const root = listing.value?.root ?? configuredRoot;
   const names = listing.value?.entries;
   const orderPath = cachePath(root, 'order');
   const { order, error } = names?.includes('order') ? await readOrder(orderPath, retries) : {};
@@ -177,7 +179,6 @@ async function scanGenerations(root, generation, retain) {
   const present = new Set();
   let failure = current.activationError;
   let readError;
-  let reactivating = false;
 
   const candidates = [];
   for (const entry of names ?? [name]) {
@@ -193,9 +194,9 @@ async function scanGenerations(root, generation, retain) {
     if (directory.error) {
       // Keep the position of a generation that may become readable again.
       present.add(id);
-      if (id !== generation) failure ??= directory.error;
+      if (id === generation) current.needsListing = true;
+      else failure ??= directory.error;
       if (id === generation || retain !== 0) readError ??= directory.error;
-      if (id === generation) reactivating = !order?.active.includes(id);
       continue;
     }
     if (!directory.value?.isDirectory()) continue;
@@ -218,35 +219,33 @@ async function scanGenerations(root, generation, retain) {
     if (files?.length || entries.error) present.add(id);
     if (id === generation) {
       current.files = files ?? [];
-      // An interrupted reactivation cannot establish whether the lost history confirmed this generation.
-      reactivating = !order?.active.includes(id) && (current.files.length > 0 || !!entries.error);
+      current.listingError = entries.error;
     } else if (files) previous.set(id, { id, folder, files });
     else failure ??= entries.error;
   }
 
   current.recovering = order?.recovering?.filter(id => present.has(id)) ?? [];
-  if (reactivating) current.recovering.push(generation);
+  // After history loss, protect a reused generation until its warm-up completes.
+  if (present.has(generation) && !order?.active.includes(generation)) current.recovering.push(generation);
   current.active = moveFirst(generation, order?.active.filter(id => present.has(id)) ?? []);
   current.confirmed = order?.confirmed.filter(id => present.has(id)) ?? [];
   return { root, current, previous, interrupted, failure, readError };
 }
 
 // An interrupted rollback can be the latest activation without being the latest confirmation.
-export async function discover(root, generation, retain, readMetadata) {
-  const scan = await scanGenerations(root, generation, retain);
-  const { current, previous, interrupted } = scan;
+export async function discover(configuredRoot, generation, retain, hasMetadata) {
+  const scan = await scanGenerations(configuredRoot, generation, retain);
+  const { root, current, previous, interrupted, readError } = scan;
+  let { failure } = scan;
   const limit = retain ?? Infinity;
   const selected = new Set();
 
   // A broken sidecar must not displace the last readable generation in either window.
   async function published(entry) {
     if (!entry?.files.length) return false;
-    if (previous.size <= limit || entry.firstMetadata) return true;
-    // Resume the same scan when loading the rest of the selected generation.
-    entry.remainingMetadata = readMetadata(entry);
-    entry.firstMetadata = (await entry.remainingMetadata.next()).value;
-    if (entry.firstMetadata) return true;
-    scan.failure ??= entry.readError;
+    if (previous.size <= limit || selected.has(entry.id)) return true;
+    if (await hasMetadata(entry)) return true;
+    failure ??= entry.readError;
     entry.files = [];
     return false;
   }
@@ -263,9 +262,9 @@ export async function discover(root, generation, retain, readMetadata) {
   }
 
   await select(current.active);
-  const confirmed = await select(current.confirmed);
+  const confirmedCount = await select(current.confirmed);
   const unordered = [];
-  if (confirmed < limit) {
+  if (confirmedCount < limit) {
     for (const id of current.recovering) {
       if (previous.get(id)?.files?.length && !selected.has(id)) {
         selected.add(id);
@@ -276,19 +275,19 @@ export async function discover(root, generation, retain, readMetadata) {
   const retained = current.active.filter(id => selected.has(id)).map(id => previous.get(id));
 
   // After losing the order, keep unlisted bundles until newer confirmations fill both windows.
-  if (confirmed < limit) {
+  if (confirmedCount < limit) {
     const known = new Set(current.active);
     for (const id of previous.keys().toArray().sort()) {
-      if (previous.get(id)?.files?.length && !known.has(id)) {
-        selected.add(id);
-        retained.push(previous.get(id));
-        unordered.push(id);
-      }
+      const entry = previous.get(id);
+      if (known.has(id) || !entry.files?.length) continue;
+      selected.add(id);
+      retained.push(entry);
+      unordered.push(id);
     }
   }
-  const { root: folder, failure } = scan;
-  const obsolete = failure && retain !== 0 ? [] : previous.values().filter(row => !selected.has(row.id)).toArray();
-  return { current, retained, readError: scan.readError, cleanup: { root: folder, obsolete, interrupted, failure, unordered } };
+  const canPrune = !failure || retain === 0;
+  const obsolete = canPrune ? previous.values().filter(entry => !selected.has(entry.id)).toArray() : [];
+  return { current, retained, readError, cleanup: { root, obsolete, interrupted, failure, unordered } };
 }
 
 export async function prune({ root, obsolete, interrupted, failure }, retries) {
