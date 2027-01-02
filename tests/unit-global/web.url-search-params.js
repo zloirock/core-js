@@ -2471,6 +2471,9 @@ if (typeof XMLHttpRequest == 'function') QUnit.test('URLSearchParams with XMLHtt
   assert.same(conversions, 0, 'checks required arguments before converting them');
   assert.throws(() => xhr.open('\u0100', counted), TypeError);
   assert.same(conversions, 0, 'rejects non-ByteString methods before converting URL');
+  xhr.open('GET', '/');
+  assert.same(xhr.readyState, 1, 'opens a valid request');
+  xhr.setRequestHeader('X-Test', '1');
 });
 
 const nodeFS = NODE && !DENO && getBuiltInNodeModule('fs');
